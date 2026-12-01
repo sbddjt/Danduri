@@ -7,6 +7,7 @@ import re
 import secrets
 import sqlite3
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -16,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .analysis import Catalog, configured_extractor, prepare_image
 from .budget import Quota
+from .events import SOURCE as EVENTS_SOURCE, fetch_events
 from .providers import configured_provider
 from .state import StorageUnavailable, transaction
 
@@ -36,6 +38,9 @@ if not isinstance(BETA_TOKENS, dict) or any(
 if HOSTED and (not DATABASE.startswith(("postgresql://", "postgres://")) or len(set(BETA_TOKENS.values())) < 2):
     raise RuntimeError("Hosted mode requires PostgreSQL and two distinct beta access codes")
 SERIAL = asyncio.Lock()
+EVENTS_LOCK = asyncio.Lock()
+SEOUL_TIME = timezone(timedelta(hours=9))
+EVENTS_RETRY_AT = 0.0
 LOGGER = logging.getLogger("uvicorn.error")
 
 
@@ -111,6 +116,32 @@ def analysis_account(request: Request) -> str:
 def check_access(request: Request):
     analysis_account(request)
     return {"status": "ok"}
+
+
+@APP.get("/v1/events")
+async def list_events(request: Request):
+    global EVENTS_RETRY_AT
+    analysis_account(request)
+    key = os.getenv("DANDURI_SEOUL_EVENTS_KEY", "")
+    if not key or key == "sample":
+        return {"status": "not_configured", "source": EVENTS_SOURCE, "events": []}
+    async with EVENTS_LOCK:
+        today = datetime.now(SEOUL_TIME).date()
+        cache_id = "seoul-events-v1:" + today.isoformat()
+        try:
+            cached = await asyncio.to_thread(cache_read, cache_id)
+            if cached is not None:
+                return cached
+            if time.monotonic() < EVENTS_RETRY_AT:
+                return {"status": "unavailable", "source": EVENTS_SOURCE, "events": []}
+            async with asyncio.timeout(55):
+                events = await fetch_events(key, today)
+            result = {"status": "ok", "source": EVENTS_SOURCE, "events": events[:500]}
+            await asyncio.to_thread(cache_write, cache_id, result, 86_400)
+            return result
+        except (StorageUnavailable, sqlite3.Error, TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError):
+            EVENTS_RETRY_AT = time.monotonic() + 300
+            return {"status": "unavailable", "source": EVENTS_SOURCE, "events": []}
 
 
 @APP.post("/v1/imports/analyze")
