@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: danduri-analysis-beta
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: python -m uvicorn backend.main:APP --host 0.0.0.0 --port $PORT --no-proxy-headers --no-access-log
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.12
+      - key: DANDURI_HOSTED
+        value: "1"
+      - key: DANDURI_AI_PROVIDER
+        value: gemini
+      - key: DANDURI_GEMINI_FREE_CONFIRMED
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DANDURI_DATABASE_URL
+        sync: false
+      - key: DANDURI_BETA_TOKENS
+        sync: false

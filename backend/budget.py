@@ -1,15 +1,15 @@
 """A local fail-closed cap for external model attempts."""
 
 import os
-import sqlite3
 import time
-from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .state import transaction
+
 
 class Quota:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path | str):
         self.path = path
         self.limits = tuple(
             max(0, int(os.getenv(name, str(default))))
@@ -25,11 +25,10 @@ class Quota:
         current = datetime.fromtimestamp(now, UTC)
         day = int(current.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
         month = int(current.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp())
-        with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            db.execute("CREATE TABLE IF NOT EXISTS ai_attempts (at INTEGER NOT NULL)")
+        with transaction(self.path, quota=True) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS ai_attempts (at BIGINT NOT NULL)")
             db.execute("CREATE INDEX IF NOT EXISTS ai_attempt_time ON ai_attempts(at)")
-            db.execute("CREATE TABLE IF NOT EXISTS ai_cooldowns (provider TEXT PRIMARY KEY, until INTEGER)")
+            db.execute("CREATE TABLE IF NOT EXISTS ai_cooldowns (provider TEXT PRIMARY KEY, until BIGINT)")
             db.execute("DELETE FROM ai_attempts WHERE at < ?", (min(month, now - 59),))
             if db.execute("SELECT 1 FROM ai_cooldowns WHERE provider = ? AND until > ?",
                           (provider, now)).fetchone():
@@ -44,6 +43,7 @@ class Quota:
     def cool_down(self, provider: str, seconds: int | None):
         now = int(time.time())
         until = now + (max(60, seconds) if seconds is not None else 86_400)
-        with closing(sqlite3.connect(self.path)) as db, db:
+        with transaction(self.path, quota=True) as db:
             db.execute("INSERT INTO ai_cooldowns VALUES (?, ?) ON CONFLICT(provider) "
-                       "DO UPDATE SET until = max(until, excluded.until)", (provider, until))
+                       "DO UPDATE SET until = CASE WHEN ai_cooldowns.until > excluded.until "
+                       "THEN ai_cooldowns.until ELSE excluded.until END", (provider, until))

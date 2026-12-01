@@ -1,6 +1,7 @@
 package kr.ohucollect.day;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -10,6 +11,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -20,6 +22,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.EditText;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -44,6 +47,7 @@ public final class MapActivity extends Activity {
     private static final Pattern COURSE = Pattern.compile(Pattern.quote(SITE) + "/c/[A-Za-z0-9-]{1,64}(?![A-Za-z0-9-])");
     private WebView web;
     private final ExecutorService importRequests = Executors.newSingleThreadExecutor();
+    private BetaAccess betaAccess;
     private RecordExport records;
     private String pending;
     private boolean ready;
@@ -53,6 +57,7 @@ public final class MapActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        betaAccess = new BetaAccess(this);
         FrameLayout safe = new FrameLayout(this);
         safe.setBackgroundColor(Color.rgb(255, 252, 247));
         safe.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -174,7 +179,13 @@ public final class MapActivity extends Activity {
     }
     private final class Bridge {
         @JavascriptInterface public boolean analysisAvailable() {
-            return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+            return remoteAnalysisAvailable() || (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        }
+        @JavascriptInterface public boolean remoteAnalysisAvailable() {
+            return !BuildConfig.BETA_ANALYSIS_HOST.isEmpty();
+        }
+        @JavascriptInterface public void configureBetaAccess() {
+            if (remoteAnalysisAvailable()) runOnUiThread(() -> openBetaAccess());
         }
         @JavascriptInterface public void analyzeImport(int requestId, String payload) {
             if (!analysisAvailable() || payload == null || payload.length() > 4_030_000
@@ -217,18 +228,28 @@ public final class MapActivity extends Activity {
         HttpURLConnection connection = null;
         String result = "";
         try {
-            URL endpoint = new URL("http://127.0.0.1:8765/v1/imports/analyze");
+            String host = BuildConfig.BETA_ANALYSIS_HOST;
+            String code = host.isEmpty() ? "" : betaAccess.read();
+            if (!host.isEmpty() && code.isEmpty()) {
+                returnImportResult(requestId, "{\"reason\":\"beta_access_required\"}");
+                return;
+            }
+            URL endpoint = new URL((host.isEmpty() ? "http://127.0.0.1:8765" : "https://" + host)
+                + "/v1/imports/analyze");
             connection = (HttpURLConnection) endpoint.openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(2000);
-            connection.setReadTimeout(45000);
+            connection.setReadTimeout(host.isEmpty() ? 45000 : 90000);
             connection.setRequestMethod("POST");
             connection.setRequestProperty("Content-Type", "application/json");
+            if (!code.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + code);
             connection.setDoOutput(true);
             byte[] request = payload.getBytes(StandardCharsets.UTF_8);
             connection.setFixedLengthStreamingMode(request.length);
             try (OutputStream output = connection.getOutputStream()) { output.write(request); }
-            if (connection.getResponseCode() == 200) {
+            int status = connection.getResponseCode();
+            if (status == 401 || status == 403) result = "{\"reason\":\"beta_access_required\"}";
+            if (status == 200) {
                 try (InputStream input = connection.getInputStream();
                      ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                     byte[] buffer = new byte[4096];
@@ -244,12 +265,35 @@ public final class MapActivity extends Activity {
         } finally {
             if (connection != null) connection.disconnect();
         }
-        String response = result;
+        returnImportResult(requestId, result);
+    }
+    private void returnImportResult(int requestId, String response) {
         runOnUiThread(() -> {
             if (isDestroyed() || web.getUrl() == null || !web.getUrl().split("#", 2)[0].equals(HOME)) return;
             String quoted = JSONObject.quote(response).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
             web.evaluateJavascript("window.danduriImportResult(" + requestId + "," + quoted + ")", null);
         });
+    }
+    private void openBetaAccess() {
+        if (isFinishing() || isDestroyed()) return;
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setHint("내 베타 연결 코드");
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("원격 베타 연결")
+            .setMessage("받은 코드로 분석 서버에 연결해요. 커플 계정 비밀번호는 그대로 사용하세요.")
+            .setView(input).setNegativeButton("취소", null)
+            .setNeutralButton("연결 해제", (ignored, button) -> betaAccess.clear())
+            .setPositiveButton("연결", null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            String value = input.getText().toString().trim();
+            if (!value.matches("[A-Za-z0-9_-]{32,120}") || !betaAccess.save(value)) {
+                input.setError("베타 연결 코드를 다시 확인해 주세요.");
+                return;
+            }
+            dialog.dismiss();
+            web.evaluateJavascript("window.danduriRetryRemoteImport?.()", null);
+        }));
+        dialog.show();
     }
     @Override protected void onDestroy(){importRequests.shutdownNow();records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
 }

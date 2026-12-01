@@ -45,6 +45,8 @@ python -m uvicorn backend.main:APP --host 127.0.0.1 --port 8765 --no-proxy-heade
 
 외부 AI와 유료 수집은 초기 설정에서 꺼져 있다. [무료 AI 설정과 배포 비교](docs/FREE_OPERATION.md)에서 Gemini 무료 프로젝트, 자체 요청 한도와 Android 원격 연결에 필요한 조건을 확인한다.
 
+PC 밖에서 두 휴대폰을 연결하는 절차는 [Render·Neon 원격 베타 안내](docs/REMOTE_BETA.md)를 따른다. 운영 커플 계정 DB와 분석 캐시·한도 DB는 별도로 유지한다.
+
 ## 복원 범위
 
 - `android/`는 0.5.0 원본의 네이티브 앱, 공유 인텐트, WebView 브리지와 개인 기록 내보내기 코드다.

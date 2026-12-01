@@ -6,7 +6,6 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -17,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .analysis import Catalog, configured_extractor, prepare_image
 from .budget import Quota
 from .providers import configured_provider
+from .state import StorageUnavailable, transaction
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = FastAPI(title="Danduri place analysis", docs_url=None, redoc_url=None, openapi_url=None)
@@ -24,7 +24,16 @@ CATALOG = Catalog(ROOT / "shared/together/search/index.json")
 PROVIDER = configured_provider()
 EXTRACTOR = configured_extractor()
 CACHE = Path(os.getenv("DANDURI_CACHE_PATH", ROOT / "backend/.state/analysis.sqlite3"))
+DATABASE = os.getenv("DANDURI_DATABASE_URL", "")
 TOKEN = os.getenv("DANDURI_ANALYSIS_TOKEN", "")
+HOSTED = os.getenv("DANDURI_HOSTED") == "1"
+BETA_TOKENS = json.loads(os.getenv("DANDURI_BETA_TOKENS", "{}"))
+if not isinstance(BETA_TOKENS, dict) or any(
+    not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value) for value in BETA_TOKENS.values()
+):
+    raise RuntimeError("DANDURI_BETA_TOKENS must map account labels to SHA-256 digests")
+if HOSTED and (not DATABASE.startswith(("postgresql://", "postgres://")) or len(set(BETA_TOKENS.values())) < 2):
+    raise RuntimeError("Hosted mode requires PostgreSQL and two distinct beta access codes")
 SERIAL = asyncio.Lock()
 
 
@@ -48,18 +57,22 @@ def canonical_instagram(raw: str) -> str:
 
 
 def cache_read(key: str):
-    CACHE.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(CACHE)) as db, db:
-        db.execute("CREATE TABLE IF NOT EXISTS result (key TEXT PRIMARY KEY, expires INTEGER, payload TEXT)")
+    with transaction(DATABASE or CACHE, quota=bool(DATABASE)) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS result (key TEXT PRIMARY KEY, expires BIGINT, payload TEXT)")
         db.execute("DELETE FROM result WHERE expires <= ?", (int(time.time()),))
         row = db.execute("SELECT payload FROM result WHERE key = ?", (key,)).fetchone()
     return json.loads(row[0]) if row else None
 
 
 def cache_write(key: str, result: dict, seconds: int):
-    with closing(sqlite3.connect(CACHE)) as db, db:
-        db.execute("INSERT OR REPLACE INTO result VALUES (?, ?, ?)",
-                   (key, int(time.time()) + seconds, json.dumps(result, ensure_ascii=False)))
+    try:
+        with transaction(DATABASE or CACHE) as db:
+            db.execute("INSERT INTO result VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE "
+                       "SET expires = excluded.expires, payload = excluded.payload",
+                       (key, int(time.time()) + seconds, json.dumps(result, ensure_ascii=False)))
+    except (sqlite3.Error, StorageUnavailable):
+        # A completed result remains usable even if cache persistence failed.
+        return
 
 
 def result_for(candidates, source, reason):
@@ -73,12 +86,34 @@ def health():
     return {"status": "ok"}
 
 
-@APP.post("/v1/imports/analyze")
-async def analyze(request: Request):
-    if TOKEN and not secrets.compare_digest(request.headers.get("authorization", ""), "Bearer " + TOKEN):
+def analysis_account(request: Request) -> str:
+    authorization = request.headers.get("authorization", "")
+    if BETA_TOKENS or HOSTED:
+        code = authorization.removeprefix("Bearer ")
+        if not authorization.startswith("Bearer ") or not re.fullmatch(r"[A-Za-z0-9_-]{32,120}", code):
+            raise HTTPException(401, "unauthorized")
+        digest = hashlib.sha256(code.encode("ascii")).hexdigest()
+        account = next((label for label, expected in BETA_TOKENS.items()
+                        if secrets.compare_digest(digest, expected)), None)
+        if account is None:
+            raise HTTPException(401, "unauthorized")
+        return account
+    if TOKEN and not secrets.compare_digest(authorization, "Bearer " + TOKEN):
         raise HTTPException(401, "unauthorized")
     if not TOKEN and (not request.client or request.client.host not in {"127.0.0.1", "::1"}):
         raise HTTPException(403, "local_only")
+    return "local"
+
+
+@APP.get("/v1/access")
+def check_access(request: Request):
+    analysis_account(request)
+    return {"status": "ok"}
+
+
+@APP.post("/v1/imports/analyze")
+async def analyze(request: Request):
+    account = analysis_account(request)
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 4_035_000:
@@ -101,12 +136,15 @@ async def analyze(request: Request):
 
     ai_enabled = data.use_ai and bool(EXTRACTOR.key)
     source = "image" if image else "caption" if caption else "provider"
-    key_data = [3, CATALOG.version, PROVIDER.version, url, caption,
+    key_data = [4, account, CATALOG.version, PROVIDER.version, url, caption,
                 hashlib.sha256(image).hexdigest() if image else "", data.use_ai,
                 (EXTRACTOR.name, EXTRACTOR.model) if ai_enabled else None]
     key = hashlib.sha256(json.dumps(key_data).encode()).hexdigest()
     async with SERIAL:
-        cached = cache_read(key)
+        try:
+            cached = await asyncio.to_thread(cache_read, key)
+        except (sqlite3.Error, StorageUnavailable):
+            return {**result_for(CATALOG.match(caption), source, "quota_unavailable"), "cached": False}
         if cached is not None:
             return {**cached, "cached": True}
         if source == "provider":
@@ -118,14 +156,14 @@ async def analyze(request: Request):
             if not caption:
                 result = result_for([], "", content.status)
                 if content.status == "content_unavailable":
-                    cache_write(key, result, 600)
+                    await asyncio.to_thread(cache_write, key, result, 600)
                 return {**result, "cached": False}
         candidates = CATALOG.match(caption)
         if ai_enabled and (image or not candidates or any(p["ambiguous"] for p in candidates)):
-            quota_path = Path(os.getenv("DANDURI_AI_QUOTA_PATH", str(CACHE)))
+            quota_path = DATABASE or Path(os.getenv("DANDURI_AI_QUOTA_PATH", str(CACHE)))
             try:
-                allowed = Quota(quota_path).reserve(EXTRACTOR.name)
-            except (sqlite3.Error, ValueError):
+                allowed = await asyncio.to_thread(Quota(quota_path).reserve, EXTRACTOR.name)
+            except (sqlite3.Error, StorageUnavailable, ValueError):
                 return {**result_for(candidates, source, "quota_unavailable"), "cached": False}
             if not allowed:
                 return {**result_for(candidates, source, "ai_quota_reached"), "cached": False}
@@ -136,8 +174,9 @@ async def analyze(request: Request):
                 if error.response.status_code == 429:
                     retry = error.response.headers.get("retry-after", "")
                     try:
-                        Quota(quota_path).cool_down(EXTRACTOR.name, int(retry) if retry.isdecimal() and len(retry) <= 8 else None)
-                    except (sqlite3.Error, ValueError):
+                        await asyncio.to_thread(Quota(quota_path).cool_down, EXTRACTOR.name,
+                                                int(retry) if retry.isdecimal() and len(retry) <= 8 else None)
+                    except (sqlite3.Error, StorageUnavailable, ValueError):
                         return {**result_for(candidates, source, "quota_unavailable"), "cached": False}
                     return {**result_for(candidates, source, "ai_quota_reached"), "cached": False}
                 return {**result_for(candidates, source, "analysis_unavailable"), "cached": False}
@@ -146,5 +185,5 @@ async def analyze(request: Request):
         reason = "" if candidates else "image_analysis_not_configured" if image and not ai_enabled else "no_catalog_match"
         result = result_for(candidates, source, reason)
         if reason != "image_analysis_not_configured":
-            cache_write(key, result, 86_400 if candidates else 600)
+            await asyncio.to_thread(cache_write, key, result, 86_400 if candidates else 600)
         return {**result, "cached": False}

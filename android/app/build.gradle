@@ -1,5 +1,10 @@
 plugins { id 'com.android.application' }
 
+def betaHost = providers.environmentVariable('DANDURI_RENDER_HOST').orElse('').get()
+if (betaHost && !(betaHost ==~ /[a-z0-9-]+\.onrender\.com/)) {
+    throw new GradleException('DANDURI_RENDER_HOST must be an onrender.com hostname')
+}
+
 android {
     namespace 'kr.ohucollect.day'
     compileSdk 36
@@ -9,7 +14,9 @@ android {
         targetSdk 36
         versionCode 5
         versionName '0.5.0'
+        buildConfigField 'String', 'BETA_ANALYSIS_HOST', '"' + betaHost + '"'
     }
+    buildFeatures { buildConfig true }
     buildTypes { debug { applicationIdSuffix '.beta' } }
     sourceSets { main.assets.srcDirs = ['../../shared'] }
     compileOptions {

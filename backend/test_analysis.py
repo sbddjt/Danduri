@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import io
 import os
 import tempfile
@@ -127,6 +128,22 @@ class AnalysisTests(unittest.TestCase):
             self.assertEqual(configured_extractor().name, "gemini")
         with patch.dict(os.environ, {"DANDURI_AI_PROVIDER": "openai", "OPENAI_API_KEY": "test"}, clear=True):
             self.assertEqual(configured_extractor().name, "off")
+
+    def test_beta_codes_authenticate_two_accounts_and_isolate_cache(self):
+        a = "A" * 43
+        b = "B" * 43
+        tokens = {name: hashlib.sha256(code.encode()).hexdigest()
+                  for name, code in (("one", a), ("two", b))}
+        with patch.multiple(main, HOSTED=True, BETA_TOKENS=tokens):
+            self.assertEqual(self.client.get("/health").status_code, 200)
+            self.assertEqual(self.client.get("/v1/access").status_code, 401)
+            self.assertEqual(self.client.get("/v1/access", headers={"Authorization": f"Bearer {a}"}).status_code, 200)
+            for code, cached in ((a, False), (a, True), (b, False), (b, True)):
+                response = self.client.post("/v1/imports/analyze", json={"url": URL},
+                                            headers={"Authorization": f"Bearer {code}"})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["cached"], cached)
+        self.assertEqual(self.provider.calls, 2)
 
 
 class GeminiContractTest(unittest.IsolatedAsyncioTestCase):

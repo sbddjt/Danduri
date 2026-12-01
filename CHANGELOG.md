@@ -2,6 +2,8 @@
 
 ## 미출시
 
+- Render Free·Neon PostgreSQL용 원격 베타 설정과 두 개의 접속 코드를 추가했다. Android는 실제 Render 호스트로 빌드한 경우에만 HTTPS 분석을 사용한다.
+
 - Gemini 분석 어댑터, 외부 호출 기본 차단, SQLite 기반 분·일·월 자체 상한과 제공사 429 후 일시 중단을 추가했다.
 
 - FastAPI 분석 개발 서버와 Android 디버그 공유 화면을 연결했다. 공급자 교체, OSM 장소 대조, 스크린샷 대체 입력과 SQLite 캐시를 추가했다.
