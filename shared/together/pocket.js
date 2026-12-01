@@ -133,8 +133,32 @@ function sharedPlacesPage() {
 function openSharedPlace(id) {
   const place=sharedPlaces().find(place=>place.id===id);
   if(!place)return;
-  const saved=U(id) || {...place, address:place.address||"", description:""};
-  ta(saved);ze(saved);
+  const entries=sharedItems("heart").filter(item=>item.body.place.id===id);
+  const space=coupleState.space;
+  const own=entries.find(item=>item.body.seat===space.seat);
+  const partnerNotes=entries.filter(item=>item!==own && item.body.note).map(item=>{
+    const author=space.people.find(person=>person.seat===item.body.seat)?.nickname || "상대방";
+    return '<div class="shared-note"><strong>'+h(author)+'의 메모</strong><p>'+h(item.body.note)+'</p></div>';
+  }).join("");
+  const saved=U(id) || {...place,address:place.address||"",description:""};
+  E(saved.name,
+    '<p>'+h(saved.address || _(saved.area))+'</p>'+partnerNotes+
+    '<form id="couple-form"><label class="field">내 메모<textarea name="note" maxlength="180" rows="3">'+h(own?.body.note||"")+'</textarea></label>'+
+    '<button type="submit" class="primary wide">메모 저장</button><p role="status"></p></form>'+
+    '<button type="button" id="couple-place-detail" class="textlink">장소 상세 보기</button>'+
+    (own ? '<button type="button" id="couple-place-remove" class="textlink">내 저장 취소</button>' : ""),"couplePlace");
+  const base={action:"heart",space:space.id,place:couplePlacePayload(place),revision:own?.revision||0};
+  wireCoupleForm(form=>({...base,note:form.elements.note.value.trim(),url:own?.body.url||"",visited:own?.body.visited===true}),()=>N("메모를 저장했어요."));
+  k("#couple-place-detail").onclick=()=>{ta(saved);ze(saved);};
+  const remove=k("#couple-place-remove");
+  if(remove)remove.onclick=async()=>{
+    if(!window.confirm("내 저장과 메모를 지울까요?"))return;
+    remove.disabled=true;
+    const result=await coupleRequest({...base,remove:true});
+    remove.disabled=false;
+    if(!result?.ok){N(result?.error||"저장을 취소하지 못했어요.");return;}
+    Se();await refreshCouple();
+  };
 }
 async function saveSharedPlace(id) {
   if(placesBeingSaved.has(id))return;

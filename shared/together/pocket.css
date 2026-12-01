@@ -1530,6 +1530,8 @@ button:focus,a:focus { outline-offset: 2px; }
 .personal-row-copy strong { font-size: var(--type-body); font-weight: 690; }
 .personal-row-copy small, .personal-empty { color: var(--muted); font-size: var(--type-caption); }
 .personal-empty { margin: .625rem 0 0; }
+.shared-note { padding-block: .75rem; border-block-start: 1px solid var(--line); }
+.shared-note p { margin: .25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .personal-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .personal-actions button { flex: 1 0 auto; min-height: 3rem; }
 .personal-row:active, .personal-options summary:active { background: var(--pink); }
