@@ -1,8 +1,8 @@
 """Same-origin access to the existing private couple service."""
 
 import json
+import logging
 import re
-from http.cookies import SimpleCookie
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -11,6 +11,8 @@ ORIGIN = "https://ohu-collect-seoul.pithyemu2.chatgpt.site"
 UPSTREAM_COOKIE = "__Host-danduri-session"
 COOKIE = "__Host-danduri_couple"
 TOKEN = re.compile(r"[a-f0-9]{48}")
+SESSION_HEADER = re.compile(r"(?:^|,)\s*" + re.escape(UPSTREAM_COOKIE) + r"=([a-f0-9]{48})(?=\s*(?:;|,|$))")
+LOGGER = logging.getLogger("uvicorn.error")
 WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan"}
 router = APIRouter()
 
@@ -23,6 +25,13 @@ def same_origin(request):
 def session_token(request):
     value = request.cookies.get(COOKIE, "")
     return value if TOKEN.fullmatch(value) else ""
+
+
+def upstream_session_token(response):
+    # Gateways can forward multiple Set-Cookie headers separately or coalesce them.
+    tokens = {match.group(1) for line in response.headers.get_list("set-cookie")
+              for match in SESSION_HEADER.finditer(line)}
+    return next(iter(tokens)) if len(tokens) == 1 else ""
 
 
 async def upstream(token, payload=None, summary=False):
@@ -64,11 +73,12 @@ async def couple(request: Request):
     if payload and result.is_success:
         action = payload["action"]
         if action == "passwordLogin":
-            received = SimpleCookie(result.headers.get("set-cookie", ""))
-            session = received.get(UPSTREAM_COOKIE)
-            if not session or not TOKEN.fullmatch(session.value):
+            session = upstream_session_token(result)
+            if not session:
+                LOGGER.warning("Couple login response contained no unique valid session cookie (%d Set-Cookie headers)",
+                               len(result.headers.get_list("set-cookie")))
                 raise HTTPException(502, "missing_session")
-            response.set_cookie(COOKIE, session.value, max_age=30 * 86400, secure=True, httponly=True, samesite="strict")
+            response.set_cookie(COOKIE, session, max_age=30 * 86400, secure=True, httponly=True, samesite="strict")
         elif action == "logout":
             response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
     return response
