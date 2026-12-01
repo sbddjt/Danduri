@@ -1532,6 +1532,7 @@ button:focus,a:focus { outline-offset: 2px; }
 .personal-empty { margin: .625rem 0 0; }
 .shared-note { padding-block: .75rem; border-block-start: 1px solid var(--line); }
 .shared-note p { margin: .25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.shared-filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(5.5rem, 1fr); gap: .75rem; }
 .personal-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .personal-actions button { flex: 1 0 auto; min-height: 3rem; }
 .personal-row:active, .personal-options summary:active { background: var(--pink); }
@@ -1565,4 +1566,10 @@ button:focus,a:focus { outline-offset: 2px; }
 .calendar-grid span, .calendar-grid b { padding: .4rem .1rem; font-size: var(--type-caption); }
 .calendar-grid span.has-plan { background: var(--pink); color: var(--berry); border-radius: .5rem; font-weight: 750; }
 #couple-stops { padding-inline-start: 1.25rem; }
-#couple-stops li { padding-block: .25rem; }
+#couple-stops li { padding-block: .5rem; border-bottom: 1px solid var(--line); }
+#couple-stops li div { display: flex; flex-wrap: wrap; gap: .25rem; }
+#couple-stops button, #plan-delete { min-height: 44px; padding-inline: .5rem; }
+.plan-management { margin-top: .75rem; }
+#plan-delete-confirm { padding: .75rem; border: 1px solid var(--line); border-radius: .75rem; }
+#plan-delete-confirm p { margin: 0 0 .75rem; }
+#plan-delete-confirm [role="status"]:empty { display: none; }

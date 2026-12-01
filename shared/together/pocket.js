@@ -36,6 +36,7 @@ async function refreshCouple() {
   if(n.tab==="saved") $s();
   if(n.tab==="plans") Qs();
   if(n.tab==="us") Js();
+  if(n.tab==="home") us();
 }
 document.addEventListener("visibilitychange",()=>{
   if(!document.hidden && Date.now()-coupleLastRefresh>10_000 && ["saved","plans","us"].includes(n.tab)) refreshCouple();
@@ -64,7 +65,7 @@ function openCoupleLogin() {
     if(coupleInvite)openCouplePartner();else if(draft)me("",draft);
   });
 }
-function wireCoupleForm(payload, after) {
+function wireCoupleForm(payload, after, onConflict) {
   const form=k("#couple-form");
   form.addEventListener("submit",async event=>{
     event.preventDefault();
@@ -73,6 +74,7 @@ function wireCoupleForm(payload, after) {
     status.textContent="처리 중이에요…";
     try {
       const result=await coupleRequest(await payload(form));
+      if(result?.conflict)onConflict?.();
       if(result?.error || result?.status==="unavailable" || !result?.ok) throw Error(result?.error || "연결을 확인해 주세요.");
       Se();
       eventsData=null;
@@ -122,14 +124,38 @@ function sharedItems(kind) { return (coupleState?.space?.items || []).filter(ite
 function sharedPlaces() {
   return [...new Map(sharedItems("heart").map(item=>[item.body.place.id,item.body.place])).values()];
 }
+let sharedQuery="", sharedCategory="";
+function sharedPlaceRows(places) {
+  const query=ye(sharedQuery);
+  const results=places.filter(place=>
+    (!sharedCategory || place.group===sharedCategory) &&
+    (!query || ye([place.name,place.address,_(place.area)].filter(Boolean).join(" ")).includes(query)));
+  return results.length ? results.map(place=>
+    personalRow("couplePlace",place.name,place.address || _(place.area),place.group,place.id)).join("")
+    : '<p class="personal-empty">검색 조건과 일치하는 장소가 없어요.</p>';
+}
 function sharedPlacesPage() {
   const gate=coupleGate("공동 장소");
   if(gate)return gate;
   const places=sharedPlaces();
-  return staleCoupleNotice()+personalSection("공동 저장",places.length?places.map(place=>
-    personalRow("couplePlace",place.name,place.address || _(place.area),place.group,place.id)).join("")
+  const groups=[...new Set(places.map(place=>place.group))].sort();
+  const labels={cafe:"카페",food:"음식점",shop:"쇼핑",walk:"산책",culture:"문화",experience:"체험",exhibition:"전시",other:"기타"};
+  return staleCoupleNotice()+personalSection("공동 저장",places.length?
+    '<div class="shared-filters"><label class="field">저장한 장소 검색<input id="shared-search" type="search" maxlength="80" value="'+O(sharedQuery)+'" placeholder="이름, 동네, 주소"></label>'+
+    '<label class="field">종류<select id="shared-category">'+eventOptions([["","전체"],...groups.map(group=>[group,labels[group]||"기타"])],sharedCategory)+'</select></label></div>'+
+    '<div id="shared-place-list" aria-live="polite">'+sharedPlaceRows(places)+'</div>'
     : '<p class="personal-empty">함께 저장한 장소가 없어요.</p>');
 }
+Ue.addEventListener("input",event=>{
+  if(event.target.id!=="shared-search")return;
+  sharedQuery=event.target.value;
+  k("#shared-place-list").innerHTML=sharedPlaceRows(sharedPlaces());
+});
+Ue.addEventListener("change",event=>{
+  if(event.target.id!=="shared-category")return;
+  sharedCategory=event.target.value;
+  k("#shared-place-list").innerHTML=sharedPlaceRows(sharedPlaces());
+});
 function openSharedPlace(id) {
   const place=sharedPlaces().find(place=>place.id===id);
   if(!place)return;
@@ -141,8 +167,10 @@ function openSharedPlace(id) {
     return '<div class="shared-note"><strong>'+h(author)+'의 메모</strong><p>'+h(item.body.note)+'</p></div>';
   }).join("");
   const saved=U(id) || {...place,address:place.address||"",description:""};
+  const sources=[...new Set(entries.map(item=>item.body.url).filter(url=>/^https:\/\/(?:www\.)?instagram\.com\/(?:p|reels?)\/[A-Za-z0-9_-]+\/?(?:\?[^#]*)?$/i.test(url)))];
   E(saved.name,
-    '<p>'+h(saved.address || _(saved.area))+'</p>'+partnerNotes+
+    '<p>'+h(saved.address || _(saved.area))+'</p>'+sources.map((url,index)=>
+      T(url,sources.length===1?"원본 게시물 열기":"원본 게시물 "+(index+1)+" 열기")).join("")+partnerNotes+
     '<form id="couple-form"><label class="field">내 메모<textarea name="note" maxlength="180" rows="3">'+h(own?.body.note||"")+'</textarea></label>'+
     '<button type="submit" class="primary wide">메모 저장</button><p role="status"></p></form>'+
     '<button type="button" id="couple-place-detail" class="textlink">장소 상세 보기</button>'+
@@ -202,16 +230,22 @@ function sharedPlansPage() {
     const day=index+1, date=month+"-"+String(day).padStart(2,"0");
     return '<span'+(plans.some(plan=>plan.body.date===date)?' class="has-plan"':'')+'>'+day+'</span>';
   }).join("");
+  const today=fe();
+  const upcoming=plans.filter(item=>item.body.date>=today);
+  const past=plans.filter(item=>item.body.date<today).reverse();
+  const planRows=items=>items.map(item=>personalRow("coupleEditPlan",item.body.title,item.body.date,"route",item.id)).join("");
   return staleCoupleNotice()+'<section class="shared-calendar"><div class="personal-section-head">'+
     u("coupleMonth","이전 달","textlink","",-1)+'<h2>'+h(month)+'</h2>'+u("coupleMonth","다음 달","textlink","",1)+
     '</div><div class="calendar-grid">'+["일","월","화","수","목","금","토"].map(day=>"<b>"+day+"</b>").join("")+
     "<span></span>".repeat(start.getUTCDay())+days+'</div></section>'+
     u("coupleNewPlan","공동 일정 만들기","primary wide personal-primary","route")+
-    personalSection("이번 달 일정",plans.length ? plans.map(item=>personalRow("coupleEditPlan",item.body.title,item.body.date,"route",item.id)).join("") :
-    '<p class="personal-empty">등록된 일정이 없어요.</p>');
+    (upcoming.length || !past.length ? personalSection("예정된 일정",planRows(upcoming) ||
+    '<p class="personal-empty">이달에 예정된 일정이 없어요.</p>') : "")+
+    (past.length ? personalSection("지난 일정",planRows(past)) : "");
 }
 function editCouplePlan(item, draft) {
   const body = item?.body || draft;
+  const canDelete=item && coupleState.space.planDeletion===true;
   const stops=[...(body?.stops||[])];
   const places=[...new Map([...sharedPlaces(),...savedPlaces(),...stops].map(place=>[place.id,place])).values()];
   E(item?"데이트 코스 편집":"새 데이트 일정",
@@ -219,26 +253,84 @@ function editCouplePlan(item, draft) {
     '<label class="field">날짜<input name="date" type="date" required value="'+O(body?.date||fe())+'"></label>'+
     '<label class="field">장소 추가<select id="couple-stop-select"><option value="">저장한 장소 선택</option>'+
     places.map(place=>'<option value="'+O(place.id)+'">'+h(place.name)+'</option>').join("")+'</select></label>'+
-    '<ol id="couple-stops"></ol><button class="primary wide" type="submit">일정 저장</button><p role="status"></p></form>',"couplePlan");
+    '<ol id="couple-stops" aria-label="방문 순서"></ol><button class="primary wide" type="submit">일정 저장</button><p role="status"></p></form>'+
+    (item ? '<div class="plan-management"><button type="button" id="plan-reload" class="secondary wide" hidden>최신 일정 열기</button>'+
+      (canDelete ? '<button type="button" id="plan-delete" class="textlink" aria-expanded="false" aria-controls="plan-delete-confirm">일정 삭제</button>'+
+      '<section id="plan-delete-confirm" hidden><p>이 일정을 두 사람의 캘린더에서 지울까요?</p>'+
+      '<div class="personal-actions"><button type="button" id="plan-delete-cancel" class="secondary">취소</button>'+
+      '<button type="button" id="plan-delete-apply" class="primary">일정 삭제 확인</button></div><p role="status"></p></section>' : "")+'</div>' : ""),"couplePlan");
   const list=k("#couple-stops");
-  const draw=()=>{list.innerHTML=stops.map((place,i)=>'<li>'+h(place.name)+
-    (i?'<button type="button" data-shift="'+i+'" class="textlink">위로</button>':"")+
-    '<button type="button" data-remove="'+i+'" class="textlink">빼기</button></li>').join("");};
+  const draw=()=>{list.innerHTML=stops.map((place,i)=>'<li><strong>'+h(place.name)+'</strong><div>'+
+    '<button type="button" data-index="'+i+'" data-step="-1" class="textlink" '+(i===0?'disabled ':'')+'aria-label="'+O(place.name+' 위로')+'">위로</button>'+
+    '<button type="button" data-index="'+i+'" data-step="1" class="textlink" '+(i===stops.length-1?'disabled ':'')+'aria-label="'+O(place.name+' 아래로')+'">아래로</button>'+
+    '<button type="button" data-remove="'+i+'" class="textlink" aria-label="'+O(place.name+' 빼기')+'">빼기</button></div></li>').join("");};
   k("#couple-stop-select").onchange=({target})=>{
     const place=places.find(item=>item.id===target.value);
     if(place && stops.length<10 && !stops.some(item=>item.id===place.id)) stops.push({...couplePlacePayload(place),minutes:45,cost:-1});
     target.value="";draw();
   };
   list.onclick=({target})=>{
-    if(target.dataset.shift){const i=Number(target.dataset.shift);[stops[i-1],stops[i]]=[stops[i],stops[i-1]];}
-    if(target.dataset.remove!==undefined)stops.splice(Number(target.dataset.remove),1);
-    draw();
+    if(target.dataset.step){
+      const i=Number(target.dataset.index), next=i+Number(target.dataset.step);
+      [stops[next],stops[i]]=[stops[i],stops[next]];
+      draw();
+      (list.querySelector('button[data-index="'+next+'"][data-step="'+target.dataset.step+'"]:enabled') ||
+        list.querySelector('button[data-remove="'+next+'"]'))?.focus();
+    }else if(target.dataset.remove!==undefined){
+      const i=Number(target.dataset.remove);
+      stops.splice(i,1);draw();
+      (list.querySelector('button[data-remove="'+Math.min(i,stops.length-1)+'"]') || k("#couple-stop-select")).focus();
+    }
   };draw();
   const id=item?.id||crypto.randomUUID();
+  const space=coupleState.space.id;
+  const form=k("#couple-form");
+  const reload=k("#plan-reload");
+  const showConflict=()=>{if(reload)reload.hidden=false;};
   wireCoupleForm(form=>{
     if(!stops.length)throw Error("방문할 장소를 하나 이상 골라 주세요.");
-    return {action:"plan",space:coupleState.space.id,id,revision:item?.revision||0,title:form.elements.title.value.trim(),date:form.elements.date.value,stops};
-  });
+    return {action:"plan",space,id,revision:item?.revision||0,title:form.elements.title.value.trim(),date:form.elements.date.value,stops};
+  },undefined,showConflict);
+  if(!item)return;
+  reload.onclick=async()=>{
+    const status=form.querySelector("[role=status]");
+    reload.disabled=true;
+    const latest=await coupleRequest();
+    reload.disabled=false;
+    if(n.dialogKey!=="couplePlan" || !form.isConnected)return;
+    if(latest?.space?.id!==space){status.textContent="최신 일정을 불러오지 못했어요.";return;}
+    coupleState=latest;
+    const updated=sharedItems("plan").find(plan=>plan.id===id);
+    if(updated){editCouplePlan(updated);return;}
+    Se();Qs();N("이미 삭제된 일정이에요.");
+  };
+  if(!canDelete)return;
+  const remove=k("#plan-delete"), confirm=k("#plan-delete-confirm");
+  const cancel=k("#plan-delete-cancel"), apply=k("#plan-delete-apply");
+  remove.onclick=()=>{
+    if(form.querySelector("button[type=submit]").disabled)return;
+    remove.setAttribute("aria-expanded","true");confirm.hidden=false;cancel.focus();
+  };
+  cancel.onclick=()=>{
+    confirm.hidden=true;remove.setAttribute("aria-expanded","false");remove.focus();
+  };
+  apply.onclick=async()=>{
+    const save=form.querySelector("button[type=submit]");
+    if(save.disabled)return;
+    const status=confirm.querySelector("[role=status]");
+    apply.disabled=cancel.disabled=save.disabled=true;
+    status.textContent="일정을 지우고 있어요…";
+    const result=await coupleRequest({action:"deletePlan",space,id,revision:item.revision});
+    apply.disabled=cancel.disabled=save.disabled=false;
+    if(!result?.ok){
+      status.textContent=result?.error||"삭제를 확인하지 못했어요. 다시 시도해 주세요.";
+      if(result?.conflict)showConflict();
+      return;
+    }
+    if(form.isConnected)Se();
+    await refreshCouple();
+    N("일정을 삭제했어요.");
+  };
 }
 function personalPage(title, sections) {
   Ue.innerHTML = '<div class="personal-page"><h1>'+h(title)+'</h1>'+sections+'</div>';
@@ -266,16 +358,22 @@ function savedPlaceRow(place) {
   return personalRow("detail", he(place), place.address || _(place.area), place.group, place.id);
 }
 function us() {
-  const places = savedPlaces().slice(0,3);
-  const latestCourse = f.plans[0];
+  if (!coupleBusy && Date.now()-coupleLastRefresh>60_000 &&
+      (window.DanduriWeb || window.DanduriNative?.remoteAnalysisAvailable())) refreshCouple();
+  const shared=sharedPlaces();
+  const places=(shared.length ? shared : savedPlaces()).slice(0,3);
+  const next=sharedItems("plan").filter(item=>item.body.date>=fe())
+    .sort((a,b)=>a.body.date.localeCompare(b.body.date))[0];
   personalPage("홈",
     u("import","인스타에서 장소 가져오기","primary wide personal-primary","ig")+
     u("search","직접 장소 찾기","textlink","search")+
     personalSection("다음 데이트",
-      personalRow("plans","둘의 일정 보기","","route")+
-      (latestCourse ? planRow(latestCourse,"최근 만든 코스") : ""))+
+      (next ? personalRow("coupleEditPlan",next.body.title,next.body.date,"route",next.id) :
+        personalRow("plans","둘의 일정 보기","","route")))+
     personalSection("최근 저장한 장소",
-      places.length ? places.map(savedPlaceRow).join("") : '<p class="personal-empty">저장한 장소가 없어요.</p>',
+      places.length ? places.map(place=>shared.length ?
+        personalRow("couplePlace",place.name,place.address || _(place.area),place.group,place.id) : savedPlaceRow(place)).join("") :
+        '<p class="personal-empty">저장한 장소가 없어요.</p>',
       places.length ? u("saved","전체 보기","textlink personal-section-action") : ""));
 }
 
@@ -342,8 +440,9 @@ function renderEvents() {
     '<section id="event-list" aria-live="polite"></section>'+source);
   function showList() {
     const selected = eventsInPeriod(events);
+    const today=fe();
     k("#event-list").innerHTML = selected.length ? selected.map(event=>personalRow("eventDetail",event.title,
-      event.start+(event.start===event.end?"":" ~ "+event.end)+" · "+event.district+(event.free?" · 무료":""),"calendar",event.id)).join("")
+      (event.start<=today?"진행 중":"예정")+" · "+event.start+(event.start===event.end?"":" ~ "+event.end)+" · "+event.district+(event.free?" · 무료":""),"calendar",event.id)).join("")
       : '<p class="personal-empty">조건에 맞는 행사가 없어요.</p>';
   }
   for (const field of ["period","district","kind","free"]) {
@@ -376,7 +475,14 @@ async function openEvent(id) {
   if (place) {
     ta(place);
     target.innerHTML = u("nearbyCourse","주변 데이트 코스 만들기","primary wide","route",place.id)+
+      '<button type="button" id="event-plan" class="secondary wide">공동 일정에 추가</button>'+
       u("coupleSavePlace","행사 장소를 공동 보관함에 담기","textlink","heart",place.id);
+    k("#event-plan").onclick=()=>{
+      if(!coupleState?.signed){openCoupleLogin();return;}
+      if(coupleState.space?.people?.length!==2){openCouplePartner();return;}
+      editCouplePlan(null,{title:event.title,date:event.start>fe()?event.start:fe(),
+        stops:[{...couplePlacePayload(place),minutes:60,cost:-1}]});
+    };
   } else {
     target.textContent = "지도에서 확인된 장소가 없어요. 방문 전 공식 안내를 확인해 주세요.";
   }
