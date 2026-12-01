@@ -12,7 +12,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .analysis import Catalog, configured_extractor, prepare_image
@@ -42,6 +43,7 @@ EVENTS_LOCK = asyncio.Lock()
 SEOUL_TIME = timezone(timedelta(hours=9))
 EVENTS_RETRY_AT = 0.0
 LOGGER = logging.getLogger("uvicorn.error")
+WEB_COOKIE = "__Host-danduri_beta"
 
 
 class Input(BaseModel):
@@ -96,20 +98,55 @@ def health():
 def analysis_account(request: Request) -> str:
     authorization = request.headers.get("authorization", "")
     if BETA_TOKENS or HOSTED:
-        code = authorization.removeprefix("Bearer ")
-        if not authorization.startswith("Bearer ") or not re.fullmatch(r"[A-Za-z0-9_-]{32,120}", code):
+        code = authorization.removeprefix("Bearer ") if authorization else request.cookies.get(WEB_COOKIE, "")
+        if not authorization and code and request.method not in {"GET", "HEAD"}:
+            require_web_origin(request)
+        if (authorization and not authorization.startswith("Bearer ")) or not re.fullmatch(r"[A-Za-z0-9_-]{32,120}", code):
             raise HTTPException(401, "unauthorized")
-        digest = hashlib.sha256(code.encode("ascii")).hexdigest()
-        account = next((label for label, expected in BETA_TOKENS.items()
-                        if secrets.compare_digest(digest, expected)), None)
-        if account is None:
-            raise HTTPException(401, "unauthorized")
-        return account
+        return beta_account(code)
     if TOKEN and not secrets.compare_digest(authorization, "Bearer " + TOKEN):
         raise HTTPException(401, "unauthorized")
     if not TOKEN and (not request.client or request.client.host not in {"127.0.0.1", "::1"}):
         raise HTTPException(403, "local_only")
     return "local"
+
+
+def beta_account(code: str) -> str:
+    digest = hashlib.sha256(code.encode("ascii")).hexdigest()
+    for label, expected in BETA_TOKENS.items():
+        if secrets.compare_digest(digest, expected):
+            return label
+    raise HTTPException(401, "unauthorized")
+
+
+def require_web_origin(request: Request):
+    if request.headers.get("origin") != "https://" + request.url.netloc:
+        raise HTTPException(403, "invalid_origin")
+
+
+@APP.post("/v1/web/session")
+async def web_session(request: Request, response: Response):
+    require_web_origin(request)
+    payload = bytearray()
+    async for chunk in request.stream():
+        if len(payload) + len(chunk) > 120:
+            raise HTTPException(413, "input_too_large")
+        payload.extend(chunk)
+    if not re.fullmatch(rb"[A-Za-z0-9_-]{32,120}", payload):
+        raise HTTPException(401, "unauthorized")
+    code = payload.decode("ascii")
+    beta_account(code)
+    response.headers["Cache-Control"] = "no-store"
+    response.set_cookie(WEB_COOKIE, code, max_age=30 * 86400, secure=True, httponly=True, samesite="strict")
+    return {"status": "ok"}
+
+
+@APP.delete("/v1/web/session")
+def close_web_session(request: Request, response: Response):
+    require_web_origin(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.delete_cookie(WEB_COOKIE, secure=True, httponly=True, samesite="strict")
+    return {"status": "ok"}
 
 
 @APP.get("/v1/access")
@@ -235,3 +272,6 @@ async def analyze(request: Request):
         if reason != "image_analysis_not_configured":
             await asyncio.to_thread(cache_write, key, result, 86_400 if candidates else 600)
         return finish(result)
+
+
+APP.mount("/together", StaticFiles(directory=ROOT / "shared/together", html=True), name="web_app")

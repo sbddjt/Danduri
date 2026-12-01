@@ -2,6 +2,10 @@
 
 인스타그램에서 발견한 장소를 저장하고 두 사람이 함께 데이트를 계획하는 모바일 앱이다.
 
+각 기기에 배정한 연결 코드를 입력하고 커플 공간에는 각자 계정으로 로그인한다. 분석은 Render Free, Neon Free, Gemini Free를 사용하고 PC의 로컬 서버 없이 연결한다.
+
+Android에서는 APK를 설치하고, iPhone에서는 Safari의 홈 화면 추가로 웹앱을 설치한다. [iPhone 설치와 단축어](docs/IPHONE.md) · [공식 서비스 벤치마킹](docs/UX_BENCHMARK.md)
+
 ## 로컬 웹 미리보기
 
 프로젝트 루트에서 Node.js로 정적 파일을 실행한다. 별도 패키지 설치는 필요 없다.
@@ -13,6 +17,8 @@ node tools/preview.mjs
 브라우저에서 [단둘이 미리보기](http://127.0.0.1:8000/together/)를 연다. APK에 들어가는 화면과 로컬 검색 데이터를 확인할 수 있다. Android 공유 메뉴와 WebView 브리지는 Android에서 검증한다. 미리보기 서버는 정적 파일만 제공하며 로그인·동기화 API를 대신하거나 요청을 운영 서버로 중계하지 않는다.
 
 ## Android 빌드
+
+원격 UI 베타는 빌드 전에 `DANDURI_RENDER_HOST`에 기존 Render 호스트를 설정한다. **프로필 → 기록 및 앱 관리 → 분석 연결 코드**에서 기기별 코드를 등록한다. [원격 베타 설정](docs/REMOTE_BETA.md)
 
 JDK 17, Android SDK Platform 36, Build-Tools 36.0.0이 필요하다. 프로젝트에 포함된 Gradle Wrapper가 Gradle 8.13을 사용한다. PowerShell에서 `ANDROID_HOME`을 SDK 위치로 지정하거나 `android/local.properties`에 `sdk.dir`을 설정한다.
 

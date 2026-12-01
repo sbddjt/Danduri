@@ -1,0 +1,12 @@
+{
+  "id": "/together/",
+  "name": "단둘이",
+  "short_name": "단둘이",
+  "lang": "ko",
+  "start_url": "/together/",
+  "scope": "/together/",
+  "display": "standalone",
+  "background_color": "#fffcf7",
+  "theme_color": "#fffcf7",
+  "icons": [{"src":"./app-icon.png","sizes":"512x512","type":"image/png","purpose":"any"}]
+}
