@@ -293,6 +293,7 @@ function editCouplePlan(item, draft) {
   },undefined,showConflict);
   if(!item)return;
   reload.onclick=async()=>{
+    if(!window.confirm("이 화면의 편집 내용을 지우고 최신 일정을 열까요?"))return;
     const status=form.querySelector("[role=status]");
     reload.disabled=true;
     const latest=await coupleRequest();

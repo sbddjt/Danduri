@@ -1570,6 +1570,7 @@ button:focus,a:focus { outline-offset: 2px; }
 #couple-stops li div { display: flex; flex-wrap: wrap; gap: .25rem; }
 #couple-stops button, #plan-delete { min-height: 44px; padding-inline: .5rem; }
 .plan-management { margin-top: .75rem; }
+.plan-management [hidden] { display: none; }
 #plan-delete-confirm { padding: .75rem; border: 1px solid var(--line); border-radius: .75rem; }
 #plan-delete-confirm p { margin: 0 0 .75rem; }
 #plan-delete-confirm [role="status"]:empty { display: none; }
