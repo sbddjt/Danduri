@@ -3,9 +3,11 @@
 let coupleState = null;
 let coupleBusy = false;
 let coupleError = false;
+let coupleLastRefresh = 0;
 let coupleId = 0;
 let coupleMonth = "";
 const couplePending = new Map();
+const placesBeingSaved = new Set();
 window.danduriCoupleResult = (id, raw) => {
   try { couplePending.get(id)?.(JSON.parse(raw)); }
   catch { couplePending.get(id)?.({error:"공동 공간에 연결할 수 없어요."}); }
@@ -28,12 +30,16 @@ async function refreshCouple() {
   coupleBusy=true;
   const state=await coupleRequest();
   coupleBusy=false;
+  coupleLastRefresh=Date.now();
   coupleError=!state || typeof state.signed!=="boolean";
   if(!coupleError) coupleState=state;
   if(n.tab==="saved") $s();
   if(n.tab==="plans") Qs();
   if(n.tab==="us") Js();
 }
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden && Date.now()-coupleLastRefresh>10_000 && ["saved","plans","us"].includes(n.tab)) refreshCouple();
+});
 function coupleGate(label) {
   if(coupleState?.space?.people?.length===2) return "";
   if (coupleError) return '<p role="status" class="personal-empty">공동 정보를 불러오지 못했어요.</p>'+u("coupleRefresh","다시 시도","textlink");
@@ -43,6 +49,9 @@ function coupleGate(label) {
   }
   return coupleState.signed ? u("couplePartner","연인 연결하기","secondary wide","heart")
     : u("openCoupleLogin","로그인","secondary wide","lock");
+}
+function staleCoupleNotice() {
+  return coupleError ? '<p role="status" class="personal-empty">마지막으로 불러온 정보예요.</p>'+u("coupleRefresh","새로고침","textlink") : "";
 }
 let coupleInvite = "";
 function openCoupleLogin() {
@@ -117,7 +126,7 @@ function sharedPlacesPage() {
   const gate=coupleGate("공동 장소");
   if(gate)return gate;
   const places=sharedPlaces();
-  return personalSection("공동 저장",places.length?places.map(place=>
+  return staleCoupleNotice()+personalSection("공동 저장",places.length?places.map(place=>
     personalRow("couplePlace",place.name,place.address || _(place.area),place.group,place.id)).join("")
     : '<p class="personal-empty">함께 저장한 장소가 없어요.</p>');
 }
@@ -128,6 +137,12 @@ function openSharedPlace(id) {
   ta(saved);ze(saved);
 }
 async function saveSharedPlace(id) {
+  if(placesBeingSaved.has(id))return;
+  placesBeingSaved.add(id);
+  try { await writeSharedPlace(id); }
+  finally { placesBeingSaved.delete(id); }
+}
+async function writeSharedPlace(id) {
   const place=U(id);
   if(!place)return;
   if(!coupleState) {
@@ -163,7 +178,7 @@ function sharedPlansPage() {
     const day=index+1, date=month+"-"+String(day).padStart(2,"0");
     return '<span'+(plans.some(plan=>plan.body.date===date)?' class="has-plan"':'')+'>'+day+'</span>';
   }).join("");
-  return '<section class="shared-calendar"><div class="personal-section-head">'+
+  return staleCoupleNotice()+'<section class="shared-calendar"><div class="personal-section-head">'+
     u("coupleMonth","이전 달","textlink","",-1)+'<h2>'+h(month)+'</h2>'+u("coupleMonth","다음 달","textlink","",1)+
     '</div><div class="calendar-grid">'+["일","월","화","수","목","금","토"].map(day=>"<b>"+day+"</b>").join("")+
     "<span></span>".repeat(start.getUTCDay())+days+'</div></section>'+

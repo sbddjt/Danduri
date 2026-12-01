@@ -8,6 +8,13 @@ from . import couple, main
 
 
 class CoupleSessionTest(TestCase):
+    def test_strict_mode_blocks_old_beta_credentials(self):
+        origin = "https://danduri-test.onrender.com"
+        with patch.object(main, "COUPLE_ONLY", True), TestClient(main.APP, base_url=origin) as client:
+            self.assertEqual(client.get("/v1/access", headers={"Authorization": "Bearer " + "a" * 40}).status_code, 401)
+            self.assertEqual(client.post("/v1/web/session", content="a" * 40,
+                                         headers={"Origin": origin}).status_code, 410)
+
     def test_single_login_authenticates_analysis_only_for_paired_space(self):
         origin = "https://danduri-test.onrender.com"
         token = "a" * 48
