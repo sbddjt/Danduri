@@ -18,12 +18,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .analysis import Catalog, configured_extractor, prepare_image
 from .budget import Quota
+from . import couple
 from .events import SOURCE as EVENTS_SOURCE, fetch_events
 from .providers import configured_provider
 from .state import StorageUnavailable, transaction
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = FastAPI(title="Danduri place analysis", docs_url=None, redoc_url=None, openapi_url=None)
+APP.include_router(couple.router)
 CATALOG = Catalog(ROOT / "shared/together/search/index.json")
 PROVIDER = configured_provider()
 EXTRACTOR = configured_extractor()
@@ -95,8 +97,24 @@ def health():
     return {"status": "ok"}
 
 
-def analysis_account(request: Request) -> str:
+async def analysis_account(request: Request) -> str:
     authorization = request.headers.get("authorization", "")
+    token = couple.session_token(request)
+    if token and not authorization:
+        if request.method not in {"GET", "HEAD"}:
+            couple.same_origin(request)
+        result = await couple.upstream(token)
+        try:
+            state = result.json()
+            space = state.get("space") or {}
+        except (ValueError, AttributeError):
+            raise HTTPException(503, "couple_unavailable") from None
+        allowed = os.getenv("DANDURI_COUPLE_SPACE", "")
+        if not result.is_success or not state.get("signed"):
+            raise HTTPException(401, "unauthorized")
+        if not allowed or space.get("id") != allowed or space.get("closed") or len(space.get("people", [])) != 2:
+            raise HTTPException(403, "couple_not_enabled")
+        return "couple:" + allowed + ":" + str(space.get("seat"))
     if BETA_TOKENS or HOSTED:
         code = authorization.removeprefix("Bearer ") if authorization else request.cookies.get(WEB_COOKIE, "")
         if not authorization and code and request.method not in {"GET", "HEAD"}:
@@ -150,15 +168,15 @@ def close_web_session(request: Request, response: Response):
 
 
 @APP.get("/v1/access")
-def check_access(request: Request):
-    analysis_account(request)
+async def check_access(request: Request):
+    await analysis_account(request)
     return {"status": "ok"}
 
 
 @APP.get("/v1/events")
 async def list_events(request: Request):
     global EVENTS_RETRY_AT
-    analysis_account(request)
+    await analysis_account(request)
     key = os.getenv("DANDURI_SEOUL_EVENTS_KEY", "")
     if not key or key == "sample":
         return {"status": "not_configured", "source": EVENTS_SOURCE, "events": []}
@@ -184,7 +202,7 @@ async def list_events(request: Request):
 @APP.post("/v1/imports/analyze")
 async def analyze(request: Request):
     started = time.monotonic()
-    account = analysis_account(request)
+    account = await analysis_account(request)
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 4_035_000:

@@ -7,7 +7,11 @@
     try {
       const response = await fetch(path, { ...options, cache: "no-store", credentials: "same-origin",
         redirect: "error", signal: abort.signal });
-      if (response.status === 401 || response.status === 403) return { reason: "beta_access_required" };
+      if (path === "/v1/couple") return await response.json();
+      if (response.status === 401 || response.status === 403) {
+        const data = await response.json();
+        return { reason: data.detail === "couple_not_enabled" ? data.detail : "beta_access_required" };
+      }
       return response.ok ? await response.json() : { status: "unavailable", reason: "provider_unavailable" };
     } catch {
       return { status: "unavailable", reason: "provider_unavailable" };
@@ -28,8 +32,8 @@
       const result = await request("/v1/events");
       window.danduriEventsResult?.(id, JSON.stringify(result));
     },
-    enterCode: code => request("/v1/web/session", { method: "POST", body: code }),
-    disconnect: () => request("/v1/web/session", { method: "DELETE" }),
+    coupleRequest: payload => request("/v1/couple", payload ? { method: "POST", body: JSON.stringify(payload),
+      headers: { "Content-Type": "application/json" } } : undefined),
   };
 
   navigator.serviceWorker?.register("./web-worker.js").catch(() => {});

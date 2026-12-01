@@ -21,6 +21,7 @@ Render 대시보드에서 GitHub를 연동할 때 `sbddjt/Danduri` 저장소만 
 | `DANDURI_DATABASE_URL` | Neon의 pooled PostgreSQL URL |
 | `DANDURI_BETA_TOKENS` | 생성 도구가 출력한 해시 JSON |
 | `DANDURI_SEOUL_EVENTS_KEY` | 선택 사항. 서울 열린데이터광장 문화행사 전용 Open API 키. 발급 후 Render Environment에 직접 입력한다. |
+| `DANDURI_COUPLE_SPACE` | 통합판의 AI·행사 조회를 사용할 기존 두 사람의 공간 ID. 운영자 터미널에서 `python -m backend.show_couple_space`로 조회해 Render에 직접 입력한다. |
 
 기본값은 외부 수집 비활성화와 Gemini 호출 분당 3회·하루 10회·월 100회다. 서버는 hosted 모드에서 PostgreSQL과 서로 다른 코드 해시 두 개가 없으면 시작하지 않는다. Neon 연결에는 TLS 인증서 검증을 사용한다. Render가 파일을 지우거나 다시 시작해도 Neon에 기록한 결과와 호출 횟수가 남도록 설계했다. 실패 시 SQLite로 대체하지 않는다.
 

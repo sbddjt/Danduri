@@ -1557,3 +1557,10 @@ button:focus,a:focus { outline-offset: 2px; }
 #web-code { display: grid; gap: .75rem; }
 .web-instructions { padding-inline-start: 1.4rem; }
 .web-instructions li + li { margin-top: .5rem; }
+#couple-form { display: grid; gap: .75rem; }
+.shared-calendar { padding: .75rem 0; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center; gap: .25rem; }
+.calendar-grid span, .calendar-grid b { padding: .4rem .1rem; font-size: var(--type-caption); }
+.calendar-grid span.has-plan { background: var(--pink); color: var(--berry); border-radius: .5rem; font-weight: 750; }
+#couple-stops { padding-inline-start: 1.25rem; }
+#couple-stops li { padding-block: .25rem; }
