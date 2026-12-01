@@ -16,7 +16,7 @@ node tools/preview.mjs
 
 ## Android 빌드
 
-원격 UI 베타는 빌드 전에 `DANDURI_RENDER_HOST`에 기존 Render 호스트를 설정한다. 인스타 가져오기 화면에서 **캡션·스크린샷으로 장소 찾기 → 분석 서버 설정 → 원격 베타 연결**을 열어 기기별 코드를 등록한다. [원격 베타 설정](docs/REMOTE_BETA.md)
+원격 UI 베타는 빌드 전에 `DANDURI_RENDER_HOST`에 기존 Render 호스트를 설정한다. **우리 → 기록 및 앱 관리 → 분석 연결 코드**에서 기기별 코드를 등록한다. [원격 베타 설정](docs/REMOTE_BETA.md)
 
 JDK 17, Android SDK Platform 36, Build-Tools 36.0.0이 필요하다. 프로젝트에 포함된 Gradle Wrapper가 Gradle 8.13을 사용한다. PowerShell에서 `ANDROID_HOME`을 SDK 위치로 지정하거나 `android/local.properties`에 `sdk.dir`을 설정한다.
 

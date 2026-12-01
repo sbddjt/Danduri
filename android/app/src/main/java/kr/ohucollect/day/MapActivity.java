@@ -192,6 +192,10 @@ public final class MapActivity extends Activity {
                 || importRequests.isShutdown()) return;
             importRequests.execute(() -> sendImportRequest(requestId, payload));
         }
+        @JavascriptInterface public void loadEvents(int requestId) {
+            if (!remoteAnalysisAvailable() || importRequests.isShutdown()) return;
+            importRequests.execute(() -> sendImportRequest(requestId, null));
+        }
         @JavascriptInterface public void pasteCaption() {
             runOnUiThread(() -> {
                 String current = web.getUrl();
@@ -225,28 +229,31 @@ public final class MapActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);web.saveState(out);if(pending!=null)out.putString("pending-share",pending);}
     @Override public void onBackPressed(){back();}
     private void sendImportRequest(int requestId, String payload) {
+        boolean events = payload == null;
         HttpURLConnection connection = null;
         String result = "";
         try {
             String host = BuildConfig.BETA_ANALYSIS_HOST;
             String code = host.isEmpty() ? "" : betaAccess.read();
             if (!host.isEmpty() && code.isEmpty()) {
-                returnImportResult(requestId, "{\"reason\":\"beta_access_required\"}");
+                returnAnalysisResult(requestId, "{\"reason\":\"beta_access_required\"}", events);
                 return;
             }
             URL endpoint = new URL((host.isEmpty() ? "http://127.0.0.1:8765" : "https://" + host)
-                + "/v1/imports/analyze");
+                + (events ? "/v1/events" : "/v1/imports/analyze"));
             connection = (HttpURLConnection) endpoint.openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(2000);
             connection.setReadTimeout(host.isEmpty() ? 45000 : 90000);
-            connection.setRequestMethod("POST");
-            connection.setRequestProperty("Content-Type", "application/json");
             if (!code.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + code);
-            connection.setDoOutput(true);
-            byte[] request = payload.getBytes(StandardCharsets.UTF_8);
-            connection.setFixedLengthStreamingMode(request.length);
-            try (OutputStream output = connection.getOutputStream()) { output.write(request); }
+            if (!events) {
+                connection.setRequestMethod("POST");
+                connection.setRequestProperty("Content-Type", "application/json");
+                connection.setDoOutput(true);
+                byte[] request = payload.getBytes(StandardCharsets.UTF_8);
+                connection.setFixedLengthStreamingMode(request.length);
+                try (OutputStream output = connection.getOutputStream()) { output.write(request); }
+            }
             int status = connection.getResponseCode();
             if (status == 401 || status == 403) result = "{\"reason\":\"beta_access_required\"}";
             if (status == 200) {
@@ -254,7 +261,7 @@ public final class MapActivity extends Activity {
                      ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                     byte[] buffer = new byte[4096];
                     for (int size; (size = input.read(buffer)) != -1;) {
-                        if (output.size() + size > 65536) throw new java.io.IOException("Response too large");
+                        if (output.size() + size > (events ? 1_048_576 : 65_536)) throw new java.io.IOException("Response too large");
                         output.write(buffer, 0, size);
                     }
                     result = output.toString(StandardCharsets.UTF_8.name());
@@ -265,13 +272,14 @@ public final class MapActivity extends Activity {
         } finally {
             if (connection != null) connection.disconnect();
         }
-        returnImportResult(requestId, result);
+        returnAnalysisResult(requestId, result, events);
     }
-    private void returnImportResult(int requestId, String response) {
+    private void returnAnalysisResult(int requestId, String response, boolean events) {
         runOnUiThread(() -> {
             if (isDestroyed() || web.getUrl() == null || !web.getUrl().split("#", 2)[0].equals(HOME)) return;
             String quoted = JSONObject.quote(response).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
-            web.evaluateJavascript("window.danduriImportResult(" + requestId + "," + quoted + ")", null);
+            String callback = events ? "window.danduriEventsResult" : "window.danduriImportResult";
+            web.evaluateJavascript(callback + "(" + requestId + "," + quoted + ")", null);
         });
     }
     private void openBetaAccess() {
