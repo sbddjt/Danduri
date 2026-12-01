@@ -20,6 +20,7 @@ from .analysis import Catalog, configured_extractor, prepare_image
 from .budget import Quota
 from . import couple
 from .events import SOURCE as EVENTS_SOURCE, fetch_events
+from .course import CourseInput, candidates_for, recommend
 from .providers import configured_provider
 from .state import StorageUnavailable, transaction
 
@@ -299,6 +300,50 @@ async def analyze(request: Request):
         if reason != "image_analysis_not_configured":
             await asyncio.to_thread(cache_write, key, result, 86_400 if candidates else 600)
         return finish(result)
+
+
+@APP.post("/v1/courses/recommend")
+async def recommend_course(request: Request):
+    account = await analysis_account(request)
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 4096:
+            raise HTTPException(413, "input_too_large")
+        body.extend(chunk)
+    try:
+        data = CourseInput.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(422, "invalid_input") from None
+    if EXTRACTOR.name != "gemini" or not EXTRACTOR.key:
+        return {"status": "unavailable", "reason": "provider_disabled"}
+    quota = Quota(DATABASE or CACHE)
+    async with SERIAL:
+        try:
+            today = datetime.now(SEOUL_TIME).date().isoformat()
+            feed = await asyncio.to_thread(cache_read, "seoul-events-v1:" + today)
+            anchor, allowed = candidates_for(data, CATALOG.records, (feed or {}).get("events", []))
+            if not allowed:
+                return {"status": "unavailable", "reason": "no_candidates"}
+            key = hashlib.sha256(json.dumps(["course-v1", account, CATALOG.version, EXTRACTOR.model,
+                                            data.model_dump(mode="json"), allowed], sort_keys=True).encode()).hexdigest()
+            cached = await asyncio.to_thread(cache_read, key)
+            if cached is not None:
+                return {**cached, "cached": True}
+            if not await asyncio.to_thread(quota.reserve, "gemini"):
+                return {"status": "unavailable", "reason": "ai_quota_reached"}
+            result = {"status": "ok", **await recommend(EXTRACTOR, data, anchor, allowed)}
+            await asyncio.to_thread(cache_write, key, result, 86400)
+            return {**result, "cached": False}
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code == 429:
+                try:
+                    await asyncio.to_thread(quota.cool_down, "gemini", None)
+                except StorageUnavailable:
+                    pass
+                return {"status": "unavailable", "reason": "ai_quota_reached"}
+        except (httpx.HTTPError, StorageUnavailable, sqlite3.Error, ValueError, KeyError, TypeError):
+            pass
+        return {"status": "unavailable", "reason": "course_unavailable"}
 
 
 APP.mount("/together", StaticFiles(directory=ROOT / "shared/together", html=True), name="web_app")

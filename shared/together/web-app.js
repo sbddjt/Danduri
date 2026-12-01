@@ -32,6 +32,11 @@
       const result = await request("/v1/events");
       window.danduriEventsResult?.(id, JSON.stringify(result));
     },
+    async recommendCourse(id, payload) {
+      const result = await request("/v1/courses/recommend", { method: "POST", body: payload,
+        headers: { "Content-Type": "application/json" } });
+      window.danduriCourseResult?.(id, JSON.stringify(result));
+    },
     coupleRequest: payload => request("/v1/couple", payload ? { method: "POST", body: JSON.stringify(payload),
       headers: { "Content-Type": "application/json" } } : undefined),
   };

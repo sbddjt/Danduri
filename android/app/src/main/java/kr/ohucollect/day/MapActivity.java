@@ -202,6 +202,10 @@ public final class MapActivity extends Activity {
                 || importRequests.isShutdown()) return;
             importRequests.execute(() -> sendImportRequest(requestId, payload, "couple"));
         }
+        @JavascriptInterface public void recommendCourse(int requestId, String payload) {
+            if (!remoteAnalysisAvailable() || payload == null || payload.length() > 4096 || importRequests.isShutdown()) return;
+            importRequests.execute(() -> sendImportRequest(requestId, payload, "course"));
+        }
         @JavascriptInterface public void pasteCaption() {
             runOnUiThread(() -> {
                 String current = web.getUrl();
@@ -245,7 +249,8 @@ public final class MapActivity extends Activity {
             String cookie = host.isEmpty() ? null : CookieManager.getInstance().getCookie(origin);
             String code = host.isEmpty() || couple || (cookie != null && cookie.contains("__Host-danduri_couple="))
                 ? "" : betaAccess.read();
-            URL endpoint = new URL(origin + (couple ? "/v1/couple" : events ? "/v1/events" : "/v1/imports/analyze"));
+            URL endpoint = new URL(origin + (couple ? "/v1/couple" : events ? "/v1/events"
+                : "course".equals(kind) ? "/v1/courses/recommend" : "/v1/imports/analyze"));
             connection = (HttpURLConnection) endpoint.openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(2000);
@@ -296,7 +301,8 @@ public final class MapActivity extends Activity {
             if (isDestroyed() || web.getUrl() == null || !web.getUrl().split("#", 2)[0].equals(HOME)) return;
             String quoted = JSONObject.quote(response).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
             String callback = "couple".equals(kind) ? "window.danduriCoupleResult"
-                : "events".equals(kind) ? "window.danduriEventsResult" : "window.danduriImportResult";
+                : "events".equals(kind) ? "window.danduriEventsResult" : "course".equals(kind)
+                  ? "window.danduriCourseResult" : "window.danduriImportResult";
             web.evaluateJavascript(callback + "(" + requestId + "," + quoted + ")", null);
         });
     }
