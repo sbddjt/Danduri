@@ -13,7 +13,7 @@ COOKIE = "__Host-danduri_couple"
 TOKEN = re.compile(r"[a-f0-9]{48}")
 SESSION_HEADER = re.compile(r"(?:^|,)\s*" + re.escape(UPSTREAM_COOKIE) + r"=([a-f0-9]{48})(?=\s*(?:;|,|$))")
 LOGGER = logging.getLogger("uvicorn.error")
-WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan"}
+WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan"}
 router = APIRouter()
 
 

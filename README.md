@@ -4,7 +4,7 @@
 
 각 기기에 배정한 연결 코드를 입력하고 커플 공간에는 각자 계정으로 로그인한다. 분석은 Render Free, Neon Free, Gemini Free를 사용하고 PC의 로컬 서버 없이 연결한다.
 
-Android에서는 APK를 설치하고, iPhone에서는 Safari의 홈 화면 추가로 웹앱을 설치한다. [iPhone 설치와 단축어](docs/IPHONE.md) · [공식 서비스 벤치마킹](docs/UX_BENCHMARK.md)
+Android에서는 APK를 설치하고, iPhone에서는 Safari의 홈 화면 추가로 웹앱을 설치한다. [운영 웹앱](https://danduri-analysis-beta.onrender.com/together/) · [iPhone 설치와 단축어](docs/IPHONE.md) · [공식 서비스 벤치마킹](docs/UX_BENCHMARK.md)
 
 ## 로컬 웹 미리보기
 
