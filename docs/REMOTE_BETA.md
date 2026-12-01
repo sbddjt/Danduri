@@ -36,4 +36,6 @@ Render 대시보드에서 GitHub를 연동할 때 `sbddjt/Danduri` 저장소만 
 
 Gemini 텍스트·시험 이미지·두 코드 인증은 `python -m backend.verify_remote_beta <실제 Render 호스트> qa-01 --phase before`로 검증한다. 터미널은 코드를 숨겨서 입력받는다. 실제 Render 재시작 후 같은 호스트와 시험 라벨로 `--phase after`를 실행해 응답이 캐시에서 오는지 확인한다. 브라우저 대시보드나 Neon SQL Editor에서 `SELECT count(*) FROM ai_attempts`를 두 단계 사이에 비교하면 재시작 전 사용량 보존도 확인할 수 있다.
 
-현재 이 문서는 원격 베타를 준비하는 절차이며 실제 계정·호스트의 배포 결과는 [실기기 기록](DEVICE_TEST.md)에 별도로 남긴다.
+Render Logs의 `analysis` 줄에서 `method=osm`은 OSM 검색, `method=gemini`는 Gemini 결과를 OSM과 매칭한 분석이다. `cached=True`와 `api_attempts=0`이 함께 표시되면 저장된 결과를 재사용한 것이다. `elapsed_ms`는 전체 처리 시간, `analysis quota`의 `minute`, `day`, `month`는 공유 한도에 기록된 호출 시도 수다. API 실패도 시도 수에 포함되며, 캡션·링크·인증 값은 로그에 남기지 않는다.
+
+Gemini 3.5 Flash-Lite 텍스트와 이미지 분석은 결제가 연결되지 않은 Free 프로젝트의 제공량 안에서 예상 비용 0원이다. 실제 프로젝트 한도와 사용량은 AI Studio에서 확인한다. 단둘이의 분 3회·일 10회·월 100회 제한은 Google의 한도와 별도로 적용된다. [Gemini 가격](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite) · [호출 한도](https://ai.google.dev/gemini-api/docs/rate-limits)

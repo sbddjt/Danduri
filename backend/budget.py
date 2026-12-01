@@ -1,5 +1,6 @@
 """A local fail-closed cap for external model attempts."""
 
+import logging
 import os
 import time
 from datetime import UTC, datetime
@@ -7,6 +8,7 @@ from pathlib import Path
 
 from .state import transaction
 
+LOGGER = logging.getLogger("uvicorn.error")
 
 class Quota:
     def __init__(self, path: Path | str):
@@ -33,12 +35,15 @@ class Quota:
             if db.execute("SELECT 1 FROM ai_cooldowns WHERE provider = ? AND until > ?",
                           (provider, now)).fetchone():
                 return False
-            for start, limit in zip((now - 59, day, month), self.limits):
-                count = db.execute("SELECT count(*) FROM ai_attempts WHERE at >= ?", (start,)).fetchone()[0]
-                if count >= limit:
-                    return False
+            counts = tuple(db.execute("SELECT count(*) FROM ai_attempts WHERE at >= ?", (start,)).fetchone()[0]
+                           for start in (now - 59, day, month))
+            if any(count >= limit for count, limit in zip(counts, self.limits)):
+                LOGGER.info("analysis quota provider=%s allowed=false minute=%d day=%d month=%d", provider, *counts)
+                return False
             db.execute("INSERT INTO ai_attempts VALUES (?)", (now,))
-            return True
+        LOGGER.info("analysis quota provider=%s allowed=true minute=%d day=%d month=%d",
+                    provider, *(count + 1 for count in counts))
+        return True
 
     def cool_down(self, provider: str, seconds: int | None):
         now = int(time.time())

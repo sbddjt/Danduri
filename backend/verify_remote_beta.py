@@ -42,7 +42,8 @@ def main():
             client.get("/v1/access", headers={"Authorization": "Bearer " + code}).raise_for_status()
         print("PASS: HTTPS, anonymous denial, two valid beta codes")
         tests = (
-            ("caption", {"caption": "스타벅스에서 만나요. QA " + args.case, "use_ai": True}),
+            ("caption", {"url": "https://www.instagram.com/p/Df8nIb2kUAh/",
+                         "caption": "스타벅스에서 만나요. QA " + args.case, "use_ai": True}),
             ("synthetic screenshot", {"image_base64": fixture_image(args.case), "use_ai": True}),
         )
         for (label, payload), code in zip(tests, codes):
@@ -58,6 +59,15 @@ def main():
             if result.get("cached") != (args.phase == "after"):
                 raise SystemExit(f"FAIL: wrong cache status for {label} in phase {args.phase}")
             print(f"PASS: {label}, Gemini and OSM candidates, cached={result['cached']}")
+            if args.phase == "before":
+                repeat = dict(payload)
+                if "url" in repeat:
+                    repeat["url"] += "?qa=" + args.case
+                replay = client.post("/v1/imports/analyze", headers=headers, json=repeat)
+                replay.raise_for_status()
+                if replay.json() != {**result, "cached": True}:
+                    raise SystemExit(f"FAIL: {label} repeat did not reuse the stored result")
+                print(f"PASS: {label} repeat reused the cached response")
 
 
 if __name__ == "__main__":

@@ -57,3 +57,8 @@
 - **Instagram 콘텐츠**는 Android 공유가 실제로 넘긴 텍스트를 우선 사용한다. Meta Instagram oEmbed는 공개 임베딩 용도의 API이며, 공개 게시물 링크가 전체 캡션이나 영상 분석 권한을 보장하지 않는다. Meta 문서의 토큰 없는 요청 한도는 엔드포인트당 시간당 1,000회다. [Meta 정책과 한도](https://developers.facebook.com/docs/graph-api/reference/oembed-post)
 - **AI 장소 후보 추출**은 서버에서만 OpenAI 프로젝트 API 키를 사용한다. 예를 들어 GPT-5.4 nano의 공개 단가는 입력 100만 토큰당 0.20달러, 출력 100만 토큰당 1.25달러다. 실제 선택 전 한국어 장소명과 동명이점 구분을 비교해야 한다. 입력과 함께 전달한 단서에서 후보를 추출하고 주소는 신뢰할 수 있는 장소 데이터에서 대조한다. [OpenAI 모델 및 요금](https://openai.com/index/introducing-gpt-5-4-mini-and-nano/)
 - **최신 장소 조회**가 필요하면 Kakao Local REST API를 검토한다. 서버에 Kakao REST API 키가 필요하다. 카테고리 장소 검색의 공시 무료 쿼터는 대상 앱 기준 하루 10만 건이며, 공시 유료 단가는 건당 2원이다. 현재 주변 추천은 번들 OSM 데이터를 사용해 호출 비용이 없다. [카테고리 API](https://developers.kakao.com/docs/ko/local/dev-guide) · [쿼터 및 요금](https://developers.kakao.com/docs/ko/getting-started/quota)
+# Render 원격 베타 추가 검증
+
+- 2026-12-02 Android 한 대에서 원격 베타 설치 및 `phone_a` 인증을 거쳐 캡션 분석 요청에 대한 OSM 주소 후보 5개를 확인했다. 당시 화면만으로 Gemini 응답 여부는 판별할 수 없었다.
+- 운영 호스트에서 HTTPS 상태 응답과 인증 없는 요청의 `401`을 확인했다. 분석 로그 배포 후 실제 Gemini 응답, 동일 입력 재사용, 재시작 전후 Neon 호출 기록을 검증한다.
+- 두 번째 스마트폰 인증 및 기존 커플 서비스의 양방향 장소·일정 동기화, 모바일 데이터 환경은 별도 실기기 확인이 필요하다.

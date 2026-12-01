@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -35,6 +36,7 @@ if not isinstance(BETA_TOKENS, dict) or any(
 if HOSTED and (not DATABASE.startswith(("postgresql://", "postgres://")) or len(set(BETA_TOKENS.values())) < 2):
     raise RuntimeError("Hosted mode requires PostgreSQL and two distinct beta access codes")
 SERIAL = asyncio.Lock()
+LOGGER = logging.getLogger("uvicorn.error")
 
 
 class Input(BaseModel):
@@ -113,6 +115,7 @@ def check_access(request: Request):
 
 @APP.post("/v1/imports/analyze")
 async def analyze(request: Request):
+    started = time.monotonic()
     account = analysis_account(request)
     body = bytearray()
     async for chunk in request.stream():
@@ -136,6 +139,15 @@ async def analyze(request: Request):
 
     ai_enabled = data.use_ai and bool(EXTRACTOR.key)
     source = "image" if image else "caption" if caption else "provider"
+    attempt = 0
+
+    def finish(result, *, cached=False):
+        LOGGER.info("analysis source=%s method=%s cached=%s api_attempts=%d elapsed_ms=%d candidates=%d reason=%s",
+                    source, result.get("model_provider") or ("osm" if result.get("evidence_source") else "none"),
+                    cached, attempt, round((time.monotonic() - started) * 1000),
+                    len(result["candidates"]), result["reason"] or "ok")
+        return {**result, "cached": cached}
+
     key_data = [5, account, CATALOG.version, PROVIDER.version, url, caption,
                 hashlib.sha256(image).hexdigest() if image else "", data.use_ai,
                 (EXTRACTOR.name, EXTRACTOR.model) if ai_enabled else None]
@@ -144,20 +156,20 @@ async def analyze(request: Request):
         try:
             cached = await asyncio.to_thread(cache_read, key)
         except (sqlite3.Error, StorageUnavailable):
-            return {**result_for(CATALOG.match(caption), source, "quota_unavailable"), "cached": False}
+            return finish(result_for(CATALOG.match(caption), source, "quota_unavailable"))
         if cached is not None:
-            return {**cached, "cached": True}
+            return finish(cached, cached=True)
         if source == "provider":
             try:
                 content = await PROVIDER.fetch(url)
             except (httpx.HTTPError, ValueError):
-                return {**result_for([], "", "provider_unavailable"), "cached": False}
+                return finish(result_for([], "", "provider_unavailable"))
             caption = content.text
             if not caption:
                 result = result_for([], "", content.status)
                 if content.status == "content_unavailable":
                     await asyncio.to_thread(cache_write, key, result, 600)
-                return {**result, "cached": False}
+                return finish(result)
         candidates = CATALOG.match(caption)
         model_provider = None
         if ai_enabled and (image or not candidates or any(p["ambiguous"] for p in candidates)):
@@ -165,9 +177,10 @@ async def analyze(request: Request):
             try:
                 allowed = await asyncio.to_thread(Quota(quota_path).reserve, EXTRACTOR.name)
             except (sqlite3.Error, StorageUnavailable, ValueError):
-                return {**result_for(candidates, source, "quota_unavailable"), "cached": False}
+                return finish(result_for(candidates, source, "quota_unavailable"))
             if not allowed:
-                return {**result_for(candidates, source, "ai_quota_reached"), "cached": False}
+                return finish(result_for(candidates, source, "ai_quota_reached"))
+            attempt = 1
             try:
                 hints = await EXTRACTOR.extract(caption, image)
                 candidates = CATALOG.match(caption, hints)
@@ -179,15 +192,15 @@ async def analyze(request: Request):
                         await asyncio.to_thread(Quota(quota_path).cool_down, EXTRACTOR.name,
                                                 int(retry) if retry.isdecimal() and len(retry) <= 8 else None)
                     except (sqlite3.Error, StorageUnavailable, ValueError):
-                        return {**result_for(candidates, source, "quota_unavailable"), "cached": False}
-                    return {**result_for(candidates, source, "ai_quota_reached"), "cached": False}
-                return {**result_for(candidates, source, "analysis_unavailable"), "cached": False}
+                        return finish(result_for(candidates, source, "quota_unavailable"))
+                    return finish(result_for(candidates, source, "ai_quota_reached"))
+                return finish(result_for(candidates, source, "analysis_unavailable"))
             except (httpx.HTTPError, ValueError, KeyError, TypeError):
-                return {**result_for(candidates, source, "analysis_unavailable"), "cached": False}
+                return finish(result_for(candidates, source, "analysis_unavailable"))
         reason = "" if candidates else "image_analysis_not_configured" if image and not ai_enabled else "no_catalog_match"
         result = result_for(candidates, source, reason)
         if model_provider:
             result["model_provider"] = model_provider
         if reason != "image_analysis_not_configured":
             await asyncio.to_thread(cache_write, key, result, 86_400 if candidates else 600)
-        return {**result, "cached": False}
+        return finish(result)
