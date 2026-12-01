@@ -1,0 +1,36 @@
+# 단둘이
+
+인스타그램에서 발견한 장소를 저장하고 두 사람이 함께 데이트를 계획하는 모바일 앱이다.
+
+## 로컬 웹 미리보기
+
+프로젝트 루트에서 Node.js로 정적 파일을 실행한다. 별도 패키지 설치는 필요 없다.
+
+```powershell
+node tools/preview.mjs
+```
+
+브라우저에서 [단둘이 미리보기](http://127.0.0.1:8000/together/)를 연다. APK에 들어가는 화면과 로컬 검색 데이터를 확인할 수 있다. Android 공유 메뉴와 WebView 브리지는 Android에서 검증한다. 미리보기 서버는 정적 파일만 제공하며 로그인·동기화 API를 대신하거나 요청을 운영 서버로 중계하지 않는다.
+
+## Android 빌드
+
+JDK 17, Android SDK Platform 36, Build-Tools 36.0.0이 필요하다. 프로젝트에 포함된 Gradle Wrapper가 Gradle 8.13을 사용한다. PowerShell에서 `ANDROID_HOME`을 SDK 위치로 지정하거나 `android/local.properties`에 `sdk.dir`을 설정한다.
+
+```powershell
+# 인계 작업 중 설치한 프로젝트 전용 SDK를 사용하는 경우
+$env:ANDROID_HOME = (Resolve-Path .handoff/android-sdk).Path
+
+.\android\gradlew.bat -p android :app:assembleDebug :app:bundleRelease
+```
+
+디버그 APK는 `android/app/build/outputs/apk/debug/`에, 서명 없는 배포 AAB는 `android/app/build/outputs/bundle/release/`에 생성된다. 디버그 APK에는 개발 환경의 디버그 키가 쓰인다. 기존 베타를 업데이트하려면 해당 베타를 서명한 원래 키가 필요하다. `tools/build-android.sh`는 원래 0.5.0 배포 절차를 보존한 스크립트다.
+
+## 복원 범위
+
+- `android/`는 0.5.0 원본의 네이티브 앱, 공유 인텐트, WebView 브리지와 개인 기록 내보내기 코드다.
+- `shared/`는 APK에 번들되는 화면, 장소와 코스 데이터다. 0.5.3 시험 APK와 일치하는 HTML·CSS·JS 및 SUIT 글꼴을 반영했다. WebView가 WOFF2를 바이너리 글꼴로 응답하도록 조정했다. 기존 네이티브 버전 번호와 앱 ID를 유지했다.
+- `ios/`는 원본에 포함된 0.3 계열 Xcode 참고 프로젝트다.
+- `.handoff/`에는 인계 문서, 과거 소스, APK, 화면 자료와 검증 기록을 로컬에 보관한다. 0.5.1 기록은 글꼴·레이아웃·중복 장소 처리 변경을, 0.5.2 기록은 인스타 초안 보존·Android 뒤로 가기·로그아웃 개선을 설명한다. 기록에만 있는 네이티브나 운영 서버 변경의 소스는 복원 범위에 포함되지 않는다.
+- 11월 30일 Date Beta의 편집 가능한 소스, 운영 웹·서버, DB 마이그레이션과 운영 데이터는 인계본에 없다. `tools/export-mobile-guide.mjs`를 다시 실행하려면 원래 웹 소스와 그 의존성이 필요하다.
+
+다음 개발 범위는 인스타 링크 입력, 장소 및 주소 확인, 주변 식당·카페 추천, 이동을 고려한 일정 생성, 저장과 커플 공유다. 기존 개인 보관함·오프라인 검색·일기 동작을 기준으로 회귀를 확인한다.
