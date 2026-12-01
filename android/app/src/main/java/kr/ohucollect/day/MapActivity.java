@@ -80,11 +80,12 @@ public final class MapActivity extends Activity {
                         case "svg": type="image/svg+xml";break;
                         case "webp": type="image/webp";break;
                         case "png": type="image/png";break;
+                        case "woff2": type="font/woff2";break;
                         case "json": type="application/json";break;
                         default:type="text/plain";
                     }
                     InputStream stream=getAssets().open(path.substring(1));
-                    return new WebResourceResponse(type,type.startsWith("image/")?null:"UTF-8",stream);
+                    return new WebResourceResponse(type,type.startsWith("image/")||type.startsWith("font/")?null:"UTF-8",stream);
                 } catch(Exception ex){return missing();}
             }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
