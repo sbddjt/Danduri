@@ -186,12 +186,13 @@ function sharedPlansPage() {
     personalSection("이번 달 일정",plans.length ? plans.map(item=>personalRow("coupleEditPlan",item.body.title,item.body.date,"route",item.id)).join("") :
     '<p class="personal-empty">등록된 일정이 없어요.</p>');
 }
-function editCouplePlan(item) {
-  const stops=[...(item?.body.stops||[])];
+function editCouplePlan(item, draft) {
+  const body = item?.body || draft;
+  const stops=[...(body?.stops||[])];
   const places=[...new Map([...sharedPlaces(),...savedPlaces(),...stops].map(place=>[place.id,place])).values()];
   E(item?"데이트 코스 편집":"새 데이트 일정",
-    '<form id="couple-form"><label class="field">일정 이름<input name="title" required maxlength="72" value="'+O(item?.body.title||"")+'"></label>'+
-    '<label class="field">날짜<input name="date" type="date" required value="'+O(item?.body.date||fe())+'"></label>'+
+    '<form id="couple-form"><label class="field">일정 이름<input name="title" required maxlength="72" value="'+O(body?.title||"")+'"></label>'+
+    '<label class="field">날짜<input name="date" type="date" required value="'+O(body?.date||fe())+'"></label>'+
     '<label class="field">장소 추가<select id="couple-stop-select"><option value="">저장한 장소 선택</option>'+
     places.map(place=>'<option value="'+O(place.id)+'">'+h(place.name)+'</option>').join("")+'</select></label>'+
     '<ol id="couple-stops"></ol><button class="primary wide" type="submit">일정 저장</button><p role="status"></p></form>',"couplePlan");
@@ -596,6 +597,7 @@ function Ye(){let e=n.importing;if(k("#ig-url")){let t=k("#ig-url").value;e.raw=
   i.disabled=!e.url||!s;
   i.textContent=!e.url?"게시물 링크를 입력해 주세요":s?"장소 저장":"장소를 선택해 주세요";
 }}function Yt(e,t){if(!e.url)return z("\uC778\uC2A4\uD0C0 \uAC8C\uC2DC\uBB3C, \uB9B4\uC2A4, \uB124\uC774\uBC84\uC9C0\uB3C4 \uB610\uB294 \uCE74\uCE74\uC624\uB9F5 \uB9C1\uD06C\uB97C \uB123\uC5B4 \uC8FC\uC138\uC694."),!1;let{updated:a,entry:s,duplicate:o}=Va(f.imports,e,t,De()),i=f.imports.find(r=>r.id===s.id);return f.imports=a,t&&vt(U(t)),t&&!f.saved.includes(t)&&f.saved.unshift(t),Oe()?(new URL(s.url).hostname==="www.instagram.com"&&(o||X("source_saved"),t&&!(i!=null&&i.place)&&X("source_linked")),Xe(null),{entry:s,duplicate:o}):null}function ao(){let e=Ye();if(!e.url){z("\uBA3C\uC800 \uC778\uC2A4\uD0C0 \uAC8C\uC2DC\uBB3C\uC774\uB098 \uB9B4\uC2A4 \uB9C1\uD06C\uB97C \uB123\uC5B4 \uC8FC\uC138\uC694.");return}E("\uC0C8 \uC7A5\uC18C \uD540",'<label class="field">\uAC00\uAC8C \uC774\uB984<input id="pin-name" maxlength="45" placeholder="\uAC04\uD310\uC5D0 \uC801\uD78C \uAC00\uAC8C \uC774\uB984" value="'+O(e.note.slice(0,45))+'"></label><label class="field">\uB3D9\uB124<select id="pin-area">'+Object.entries(G).map(([t,a])=>'<option value="'+t+'" '+(t===(rt(e.note)||n.area)?"selected":"")+">"+h(a.name)+"</option>").join("")+'</select></label><label class="field">\uC885\uB958<select id="pin-group">'+Object.entries(le).map(([t,a])=>'<option value="'+t+'">'+h(a)+"</option>").join("")+"</select></label>"+Me+u("positionPin","\uC9C0\uB3C4\uC5D0\uC11C \uC704\uCE58 \uC120\uD0DD","primary","pin"),"pin")}function so(e){let t=n.pin;if(t){if(Q({lat:G[t.area].center[1],lng:G[t.area].center[0]},e)>6500){N("\uC120\uD0DD\uD55C \uB3D9\uB124 \uC548\uC758 \uC704\uCE58\uB97C \uB20C\uB7EC \uC8FC\uC138\uC694.");return}n.pin={...t,...e},E("\uC774 \uC704\uCE58\uC5D0 \uB2F4\uC744\uAE4C\uC694?","<p><b>"+h(t.name)+"</b> \xB7 "+h(_(t.area))+'</p><p class="meta">\uC9C1\uC811 \uC120\uD0DD\uD55C \uC704\uCE58\uB85C \uAE30\uB85D\uD574\uC694.</p><div class="actions grow">'+u("retryPin","\uC704\uCE58 \uB2E4\uC2DC \uC120\uD0DD","secondary")+u("commitPin","\uD540\uACFC \uB9C1\uD06C \uB2F4\uAE30","primary","check")+"</div>","pinConfirm")}}
+let aiCourseRequest = 0;
 async function openNearbyCourse(id) {
   const anchor = U(id);
   if (!anchor || !Number.isFinite(anchor.lat) || !Number.isFinite(anchor.lng)) {
@@ -608,13 +610,15 @@ async function openNearbyCourse(id) {
   try {
     const directory = await ke();
     if (!F.open || !content.isConnected) return;
-    const options = { food: [], cafe: [] };
+    const options = { food: [], cafe: [], activities: [] };
     for (const place of directory) {
-      if (place.id === id || !Object.hasOwn(options, place.group)) continue;
+      const group = ["food","cafe"].includes(place.group) ? place.group :
+        ["exhibition","experience","culture","walk","popup"].includes(place.group) ? "activities" : "";
+      if (!group || place.id === id) continue;
       const distance = Q(anchor, place);
       if (distance > 1500 || !Number.isFinite(distance)) continue;
       if (place.address === anchor.address && he(place) === he(anchor)) continue;
-      options[place.group].push({ place, distance });
+      options[group].push({ place, distance });
     }
     let sections = "";
     let hasOptions = false;
@@ -630,10 +634,41 @@ async function openNearbyCourse(id) {
         }).join("") + '</select></label><p class="meta" id="nearby-' + group + '-address"></p>' +
         (nearest.length ? '' : '<p class="meta">이 범위에서 찾은 ' + label + '이 없어요.</p>') + '</section>';
     }
+    const aiCandidates = Object.values(options).flatMap(group => group.sort((a,b)=>a.distance-b.distance).slice(0,6).map(({place})=>{
+      ta(place);return place;
+    }));
     content.innerHTML = '<p><strong>' + h(he(anchor)) + '</strong></p><p class="meta">' +
       h(anchor.address || "직접 선택한 위치") + '</p><p class="helperbox">선택한 장소에서 직선 1.5km 이내예요. 실제 이동 경로와 영업 여부는 방문 전에 확인해 주세요.</p>' +
-      sections + (hasOptions ? Me + u("previewNearby", "코스 미리보기", "primary wide", "route", id) : '') +
+      (typeof analysisBridge()?.recommendCourse === "function" && /^osm-[nwr]\d+$/.test(id) && aiCandidates.length
+        ? '<form id="ai-course"><div class="date-grid"><label class="field">날짜<input name="day" type="date" required value="'+O(fe())+'"></label>'+
+          '<label class="field">출발<input name="start" type="time" required value="14:00"></label>'+
+          '<label class="field">시간(분)<input name="minutes" type="number" required min="45" max="720" value="180"></label>'+
+          '<label class="field">2인 예산(원)<input name="budget" type="number" required min="0" max="10000000" value="50000"></label></div>'+
+          '<button type="submit" class="primary wide">AI로 코스 추천</button><p role="status"></p></form>' : "")+
+      '<details class="personal-options" open><summary>직접 고르기</summary>'+sections +
+      (hasOptions ? Me + u("previewNearby", "코스 미리보기", "secondary wide", "route", id) : '')+'</details>'+
       '<p class="meta">' + T("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors") + '</p>';
+    const form=content.querySelector("#ai-course");
+    if(form) form.onsubmit=event=>{
+      event.preventDefault();
+      const id=++aiCourseRequest, submit=form.querySelector("button"), status=form.querySelector("[role=status]");
+      const fields=Object.fromEntries(new FormData(form));
+      submit.disabled=true;
+      status.textContent="가까운 장소를 조합하고 있어요…";
+      window.danduriCourseResult=(responseId,raw)=>{
+        if(responseId!==id||!form.isConnected)return;
+        submit.disabled=false;
+        let result;
+        try {result=JSON.parse(raw);} catch {result={};}
+        const ids=result.ids||[];
+        if(result.status!=="ok"||ids[0]!==anchor.id||ids.length<2||ids.slice(1).some(key=>!aiCandidates.some(place=>place.id===key))){
+          status.textContent=result.reason==="ai_quota_reached"?"무료 분석 한도에 도달했어요. 직접 고를 수 있어요.":"지금은 AI 코스를 만들 수 없어요. 아래에서 직접 골라 주세요.";
+          return;
+        }
+        showAIPlan(anchor,aiCandidates,fields,result);
+      };
+      analysisBridge().recommendCourse(id,JSON.stringify({...fields,minutes:Number(fields.minutes),budget:Number(fields.budget),anchor:anchor.id,candidates:aiCandidates.map(place=>place.id)}));
+    };
     for (const group of ["food", "cafe"]) {
       const select = content.querySelector("#nearby-" + group);
       const address = content.querySelector("#nearby-" + group + "-address");
@@ -647,6 +682,23 @@ async function openNearbyCourse(id) {
         u("nearbyCourse", "다시 시도", "secondary wide", "", id);
     }
   }
+}
+function showAIPlan(anchor, places, fields, result) {
+  const choices = result.ids.slice(1).map(id=>'<label class="field">방문 장소<select class="ai-stop"><option value="">제외</option>'+
+    eventOptions(places.map(place=>[place.id,he(place)]),id)+'</select></label>').join("");
+  E("AI 코스 미리보기",'<p><strong>'+h(he(anchor))+'</strong>에서 출발</p><p>'+h(result.reason)+'</p>'+choices+
+    '<p class="meta">'+h(fields.day)+' · '+h(fields.start)+' 출발 · 직선거리 약 '+h(Vt(result.metres))+
+    ' · 체류 포함 약 '+h(result.estimated_minutes)+'분</p><p class="meta">예상 비용과 영업시간은 방문 전에 확인해 주세요. 장소를 바꾸면 위 시간과 거리가 달라질 수 있어요.</p>'+
+    '<button type="button" id="ai-save" class="primary wide">공동 일정에 추가</button>',"aiPreview");
+  k("#ai-save").onclick=async()=>{
+    if(!coupleState) await refreshCouple();
+    if(!coupleState?.signed){openCoupleLogin();return;}
+    if(coupleState.space?.people?.length!==2){openCouplePartner();return;}
+    const selected=[anchor,...[...document.querySelectorAll(".ai-stop")].map(field=>U(field.value)).filter(Boolean)];
+    if(selected.length<2||new Set(selected.map(place=>place.id)).size!==selected.length){N("서로 다른 방문 장소를 골라 주세요.");return;}
+    editCouplePlan(null,{title:(he(anchor)+"에서 시작하는 데이트").slice(0,72),date:fields.day,
+      stops:selected.map(place=>({...couplePlacePayload(place),minutes:30,cost:-1}))});
+  };
 }
 function previewNearbyCourse(id) {
   const stops = [id, k("#nearby-food").value, k("#nearby-cafe").value].filter(Boolean).map(U);

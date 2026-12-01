@@ -137,13 +137,17 @@ class GeminiExtractor:
         if image:
             parts.append({"inlineData": {"mimeType": "image/jpeg",
                                          "data": base64.b64encode(image).decode("ascii")}})
+        answer = await self.structured(parts, INSTRUCTIONS, SCHEMA)
+        return grounded_hints(answer, text, image)
+
+    async def structured(self, parts, instructions, schema):
         endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         async with httpx.AsyncClient(timeout=18, follow_redirects=False) as client:
             response = await client.post(
                 endpoint, headers={"x-goog-api-key": self.key},
-                json={"systemInstruction": {"parts": [{"text": INSTRUCTIONS}]},
+                json={"systemInstruction": {"parts": [{"text": instructions}]},
                       "contents": [{"role": "user", "parts": parts}],
-                      "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": SCHEMA,
+                      "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": schema,
                                            "maxOutputTokens": 750}},
             )
             response.raise_for_status()
@@ -152,7 +156,7 @@ class GeminiExtractor:
         answer = "".join(part.get("text", "") for part in parts if not part.get("thought"))
         if not answer:
             raise ValueError("model output unavailable")
-        return grounded_hints(answer, text, image)
+        return answer
 
 
 def configured_extractor():
