@@ -136,7 +136,7 @@ async def analyze(request: Request):
 
     ai_enabled = data.use_ai and bool(EXTRACTOR.key)
     source = "image" if image else "caption" if caption else "provider"
-    key_data = [4, account, CATALOG.version, PROVIDER.version, url, caption,
+    key_data = [5, account, CATALOG.version, PROVIDER.version, url, caption,
                 hashlib.sha256(image).hexdigest() if image else "", data.use_ai,
                 (EXTRACTOR.name, EXTRACTOR.model) if ai_enabled else None]
     key = hashlib.sha256(json.dumps(key_data).encode()).hexdigest()
@@ -159,6 +159,7 @@ async def analyze(request: Request):
                     await asyncio.to_thread(cache_write, key, result, 600)
                 return {**result, "cached": False}
         candidates = CATALOG.match(caption)
+        model_provider = None
         if ai_enabled and (image or not candidates or any(p["ambiguous"] for p in candidates)):
             quota_path = DATABASE or Path(os.getenv("DANDURI_AI_QUOTA_PATH", str(CACHE)))
             try:
@@ -170,6 +171,7 @@ async def analyze(request: Request):
             try:
                 hints = await EXTRACTOR.extract(caption, image)
                 candidates = CATALOG.match(caption, hints)
+                model_provider = EXTRACTOR.name
             except httpx.HTTPStatusError as error:
                 if error.response.status_code == 429:
                     retry = error.response.headers.get("retry-after", "")
@@ -184,6 +186,8 @@ async def analyze(request: Request):
                 return {**result_for(candidates, source, "analysis_unavailable"), "cached": False}
         reason = "" if candidates else "image_analysis_not_configured" if image and not ai_enabled else "no_catalog_match"
         result = result_for(candidates, source, reason)
+        if model_provider:
+            result["model_provider"] = model_provider
         if reason != "image_analysis_not_configured":
             await asyncio.to_thread(cache_write, key, result, 86_400 if candidates else 600)
         return {**result, "cached": False}

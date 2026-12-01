@@ -3,6 +3,7 @@ services:
     name: danduri-analysis-beta
     runtime: python
     plan: free
+    region: singapore
     buildCommand: pip install -r backend/requirements.txt
     startCommand: python -m uvicorn backend.main:APP --host 0.0.0.0 --port $PORT --no-proxy-headers --no-access-log
     healthCheckPath: /health
