@@ -6,6 +6,15 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 LOGGER = logging.getLogger("uvicorn.error")
+CONNECTION_ERRORS = {
+    "authentication failed": "authentication",
+    "channel binding": "channel_binding",
+    "certificate": "tls_certificate",
+    "could not translate host name": "dns",
+    "timeout expired": "timeout",
+    "connection refused": "connection_refused",
+    "invalid connection option": "connection_options",
+}
 
 
 class StorageUnavailable(Exception):
@@ -31,11 +40,12 @@ def transaction(target: Path | str, *, quota: bool = False):
             yield Transaction(db, False)
         return
 
+    import certifi
     import psycopg
 
     stage = "connect"
     try:
-        with psycopg.connect(target, connect_timeout=8, sslmode="verify-full", sslrootcert="system",
+        with psycopg.connect(target, connect_timeout=8, sslmode="verify-full", sslrootcert=certifi.where(),
                              prepare_threshold=None) as db:
             stage = "transaction"
             db.execute("SET LOCAL statement_timeout = '8s'")
@@ -43,6 +53,8 @@ def transaction(target: Path | str, *, quota: bool = False):
                 db.execute("SELECT pg_advisory_xact_lock(83574602)")
             yield Transaction(db, True)
     except psycopg.Error as error:
-        LOGGER.warning("Hosted database unavailable during %s (%s, SQLSTATE %s)",
-                       stage, type(error).__name__, error.sqlstate or "unavailable")
+        detail = str(error).lower()
+        reason = next((label for marker, label in CONNECTION_ERRORS.items() if marker in detail), "unknown")
+        LOGGER.warning("Hosted database unavailable during %s (%s, SQLSTATE %s, reason %s)",
+                       stage, type(error).__name__, error.sqlstate or "unavailable", reason)
         raise StorageUnavailable from None
