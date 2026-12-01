@@ -31,6 +31,18 @@ $env:ANDROID_HOME = (Resolve-Path .handoff/android-sdk).Path
 
 추천은 APK에 들어 있는 서울 OpenStreetMap 검색 데이터와 직선거리 1.5km를 사용한다. 영업시간, 현재 운영 상태, 평점이나 실제 도보 경로는 방문 전에 따로 확인해야 한다. 공유한 글에 장소 단서가 없는 경우 현재 앱에서는 수동 검색으로 연결할 수 있다. 실기기 결과는 [검증 기록](docs/DEVICE_TEST.md)에 정리한다.
 
+## Instagram 분석 개발 서버
+
+Python 환경에서 루트의 다음 명령을 실행한다. 이 서버는 개발용 루프백에서만 시작한다.
+
+```powershell
+python -m pip install -r backend/requirements.txt
+python -m unittest backend.test_analysis -v
+python -m uvicorn backend.main:APP --host 127.0.0.1 --port 8765 --no-proxy-headers --no-access-log
+```
+
+기존 ADB 연결에서 `adb reverse tcp:8765 tcp:8765`를 설정하고 디버그 APK를 설치한다. 단둘이로 Instagram 링크를 공유하면 자동 분석을 시도하고, 링크에서 단서를 확보하지 못하면 캡션, 스크린샷, 직접 검색에서 이어진다. 키 없이도 캡션과 내장 서울 OSM 장소 매칭, 후보 선택, 기존 코스 저장을 시험할 수 있다. [수집 권한과 키 발급 안내](docs/INSTAGRAM_IMPORT.md)
+
 ## 복원 범위
 
 - `android/`는 0.5.0 원본의 네이티브 앱, 공유 인텐트, WebView 브리지와 개인 기록 내보내기 코드다.

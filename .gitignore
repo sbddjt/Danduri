@@ -1,4 +1,7 @@
 /.handoff/
+/.venv/
+**/__pycache__/
+/backend/.state/
 /.gradle/
 **/.gradle/
 **/build/

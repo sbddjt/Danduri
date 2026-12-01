@@ -22,8 +22,15 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 import org.json.JSONObject;
 
@@ -36,6 +43,7 @@ public final class MapActivity extends Activity {
     private static final int PHOTO_PICKER = 2405;
     private static final Pattern COURSE = Pattern.compile(Pattern.quote(SITE) + "/c/[A-Za-z0-9-]{1,64}(?![A-Za-z0-9-])");
     private WebView web;
+    private final ExecutorService importRequests = Executors.newSingleThreadExecutor();
     private RecordExport records;
     private String pending;
     private boolean ready;
@@ -165,6 +173,14 @@ public final class MapActivity extends Activity {
         try {startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(ActivityNotFoundException e){Toast.makeText(this,"이 링크를 열 앱이 없어요.",Toast.LENGTH_SHORT).show();}
     }
     private final class Bridge {
+        @JavascriptInterface public boolean analysisAvailable() {
+            return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        }
+        @JavascriptInterface public void analyzeImport(int requestId, String payload) {
+            if (!analysisAvailable() || payload == null || payload.length() > 4_030_000
+                || importRequests.isShutdown()) return;
+            importRequests.execute(() -> sendImportRequest(requestId, payload));
+        }
         @JavascriptInterface public void pasteCaption() {
             runOnUiThread(() -> {
                 String current = web.getUrl();
@@ -197,5 +213,43 @@ public final class MapActivity extends Activity {
     private void back(){if(!ready){finish();return;}web.evaluateJavascript("Boolean(window.danduriBack && window.danduriBack())",value->{if(!"true".equals(value))finish();});}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);web.saveState(out);if(pending!=null)out.putString("pending-share",pending);}
     @Override public void onBackPressed(){back();}
-    @Override protected void onDestroy(){records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
+    private void sendImportRequest(int requestId, String payload) {
+        HttpURLConnection connection = null;
+        String result = "";
+        try {
+            URL endpoint = new URL("http://127.0.0.1:8765/v1/imports/analyze");
+            connection = (HttpURLConnection) endpoint.openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(2000);
+            connection.setReadTimeout(45000);
+            connection.setRequestMethod("POST");
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setDoOutput(true);
+            byte[] request = payload.getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(request.length);
+            try (OutputStream output = connection.getOutputStream()) { output.write(request); }
+            if (connection.getResponseCode() == 200) {
+                try (InputStream input = connection.getInputStream();
+                     ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[4096];
+                    for (int size; (size = input.read(buffer)) != -1;) {
+                        if (output.size() + size > 65536) throw new java.io.IOException("Response too large");
+                        output.write(buffer, 0, size);
+                    }
+                    result = output.toString(StandardCharsets.UTF_8.name());
+                }
+            }
+        } catch (java.io.IOException ignored) {
+            // The UI keeps the local draft and offers other input methods on failure.
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+        String response = result;
+        runOnUiThread(() -> {
+            if (isDestroyed() || web.getUrl() == null || !web.getUrl().split("#", 2)[0].equals(HOME)) return;
+            String quoted = JSONObject.quote(response).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+            web.evaluateJavascript("window.danduriImportResult(" + requestId + "," + quoted + ")", null);
+        });
+    }
+    @Override protected void onDestroy(){importRequests.shutdownNow();records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
 }

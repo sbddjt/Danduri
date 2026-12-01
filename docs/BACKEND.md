@@ -1,5 +1,7 @@
 # 단둘이 콘텐츠 분석과 커플 서버
 
+공개 Instagram 응답 실측, 공급자 비교와 Android 연동용 별도 분석 서버의 계약은 [FastAPI 설계](INSTAGRAM_IMPORT.md)에 있다.
+
 ## 복구한 소스
 
 - 운영 사이트의 원본을 로컬 `.handoff/site-service/.sites-checkout`에 열었다. 기준 커밋은 `04a7d8c`이다. `app/api/duo/route.ts`가 `lib/duo.ts`와 D1을 사용하고, `drizzle/0004_duo_workspace.sql`, `0005_account_signin.sql`에 데이터 구조가 있다.
