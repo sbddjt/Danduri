@@ -1,0 +1,172 @@
+package kr.ohucollect.day;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.util.Locale;
+import java.util.regex.Pattern;
+import org.json.JSONObject;
+
+/** Offline map application. The only WebView origin is the read-only, packaged UI. */
+public final class MapActivity extends Activity {
+    private static final String HOST = "danduri.invalid";
+    private static final String HOME = "https://" + HOST + "/together/index.html";
+    private static final String SITE = "https://ohu-collect-seoul.pithyemu2.chatgpt.site";
+    private static final int COUPLE = 2407;
+    private static final int PHOTO_PICKER = 2405;
+    private static final Pattern COURSE = Pattern.compile(Pattern.quote(SITE) + "/c/[A-Za-z0-9-]{1,64}(?![A-Za-z0-9-])");
+    private WebView web;
+    private RecordExport records;
+    private String pending;
+    private boolean ready;
+    private ValueCallback<Uri[]> files;
+    private byte[] card;
+    private static final int SAVE_CARD = 2406;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        FrameLayout safe = new FrameLayout(this);
+        safe.setBackgroundColor(Color.rgb(255, 252, 247));
+        safe.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                         insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        web = new WebView(this);
+        records = new RecordExport(this, web, HOME);
+        safe.addView(web, new FrameLayout.LayoutParams(-1,-1));
+        setContentView(safe);
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSupportMultipleWindows(false);
+        web.addJavascriptInterface(new Bridge(), "DanduriNative");
+        web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
+                Uri url=request.getUrl(); String path=url.getPath();
+                // Public read-only feeds only. Never forward cookies, private account requests, or arbitrary URLs.
+                if("https".equals(url.getScheme()) && HOST.equals(url.getHost()) && url.getPort()==-1 && url.getEncodedQuery()==null && "GET".equals(request.getMethod())
+                    && ("/api/courses".equals(path)||"/api/place-provider".equals(path)))return readPublic(path);
+                if (!"https".equals(url.getScheme()) || !HOST.equals(url.getHost()) || url.getPort()!=-1 || path==null || !path.matches("/together/[a-zA-Z0-9._/-]+") || path.contains(".."))
+                    return missing();
+                try {
+                    String ext=path.substring(path.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
+                    String type;
+                    switch(ext) {
+                        case "html": type="text/html";break;
+                        case "js": type="application/javascript";break;
+                        case "css": type="text/css";break;
+                        case "svg": type="image/svg+xml";break;
+                        case "webp": type="image/webp";break;
+                        case "png": type="image/png";break;
+                        case "json": type="application/json";break;
+                        default:type="text/plain";
+                    }
+                    InputStream stream=getAssets().open(path.substring(1));
+                    return new WebResourceResponse(type,type.startsWith("image/")?null:"UTF-8",stream);
+                } catch(Exception ex){return missing();}
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
+                if (req.isForMainFrame() && records.handles(req.getUrl())) { records.start(); return true; }
+                if (req.isForMainFrame()&&HOME.equals(req.getUrl().toString().split("#",2)[0])) return false;
+                if(req.isForMainFrame() && req.hasGesture()) launchExternal(req.getUrl().toString());
+                return true;
+            }
+            @Override public void onPageFinished(WebView v,String url) {
+                if(HOME.equals(url.split("#",2)[0])) {ready=true; deliver();}
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> result,FileChooserParams params){
+                if (files!=null) files.onReceiveValue(null);
+                files=result;
+                boolean json=java.util.Arrays.asList(params.getAcceptTypes()).contains("application/json");
+                Intent photo=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(json?"application/json":"image/*");
+                try { startActivityForResult(photo,PHOTO_PICKER); } catch(ActivityNotFoundException e){files.onReceiveValue(null);files=null;}
+                return true;
+            }
+        });
+        if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::back);
+        if(state==null || web.restoreState(state)==null)web.loadUrl(HOME);
+        if(state==null) receive(getIntent());
+        else pending=state.getString("pending-share");
+    }
+    private WebResourceResponse readPublic(String path){
+        javax.net.ssl.HttpsURLConnection conn=null;
+        try{
+            conn=(javax.net.ssl.HttpsURLConnection)new java.net.URL(SITE+path).openConnection();
+            conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(3500);conn.setReadTimeout(5000);
+            conn.setRequestProperty("Accept","application/json");
+            if(conn.getResponseCode()!=200 || !String.valueOf(conn.getContentType()).contains("application/json"))return missing();
+            try(InputStream input=conn.getInputStream();java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+                byte[] part=new byte[8192];int n;
+                while((n=input.read(part))!=-1){if(out.size()+n>600000)return missing();out.write(part,0,n);}
+                return new WebResourceResponse("application/json","UTF-8",200,"OK",java.util.Collections.singletonMap("Cache-Control","no-store"),new ByteArrayInputStream(out.toByteArray()));
+            }
+        }catch(Exception e){return missing();}finally{if(conn!=null)conn.disconnect();}
+    }
+    private WebResourceResponse missing(){return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
+    @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);receive(intent);}
+    private void receive(Intent i) {
+        if(i==null)return;
+        if(Intent.ACTION_VIEW.equals(i.getAction()) && CoupleActivity.isHub(i.getData())){openCouple(i.getData(),false);return;}
+        if(!Intent.ACTION_SEND.equals(i.getAction()))return;
+        String t=i.getStringExtra(Intent.EXTRA_TEXT);if(t==null || t.length()>12000)return;
+        String caption=i.getStringExtra(Intent.EXTRA_SUBJECT);
+        if(caption!=null && !caption.isEmpty() && !t.contains(caption))t=(caption.length()>1000?caption.substring(0,1000):caption)+"\n"+t;
+        if (COURSE.matcher(t).find()) {
+            startActivity(new Intent(this,MainActivity.class).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,t));
+        } else {pending=t;deliver();}
+    }
+    private void deliver(){if(ready && pending!=null){String s=pending;pending=null;web.evaluateJavascript("window.danduriReceive("+JSONObject.quote(s).replace("\u2028","\\u2028").replace("\u2029","\\u2029")+")",null);}}
+    private void openCouple(Uri uri,boolean localAction){startActivityForResult(new Intent(this,CoupleActivity.class).setData(uri).putExtra("pickedHere",localAction),COUPLE);}
+    private void launchExternal(String u){
+        Uri uri=Uri.parse(u);
+        if(CoupleActivity.isHub(uri)){openCouple(uri,true);return;}
+        if(!"https".equals(uri.getScheme()) || uri.getHost()==null || HOST.equals(uri.getHost()))return;
+        try {startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(ActivityNotFoundException e){Toast.makeText(this,"이 링크를 열 앱이 없어요.",Toast.LENGTH_SHORT).show();}
+    }
+    private final class Bridge {
+        @JavascriptInterface public void open(String u){if(u!=null&&u.length()<24000)runOnUiThread(()->launchExternal(u));}
+        @JavascriptInterface public void share(String u){if(u!=null&&u.length()<12000&&u.startsWith(SITE+"/together/"))runOnUiThread(()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,u),"코스 링크 공유")));}
+        @JavascriptInterface public void saveImage(String raw){
+            if(raw==null||raw.length()>3500000)return;
+            try{
+                byte[] bytes=android.util.Base64.decode(raw, android.util.Base64.DEFAULT);
+                if(bytes.length<8 || bytes[0]!=(byte)0x89 || bytes[1]!=0x50 || bytes[2]!=0x4e || bytes[3]!=0x47)return;
+                runOnUiThread(()->{card=bytes;try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/png").putExtra(Intent.EXTRA_TITLE,"Danduri-course.png"),SAVE_CARD);}catch(ActivityNotFoundException e){card=null;Toast.makeText(MapActivity.this,"이미지 저장 앱을 열 수 없어요.",Toast.LENGTH_SHORT).show();}});
+            }catch(IllegalArgumentException ignored){}
+        }
+        @JavascriptInterface public void legacy(String tab){if("diary".equals(tab)||"plans".equals(tab)||"discover".equals(tab))runOnUiThread(()->startActivity(new Intent(MapActivity.this,MainActivity.class).putExtra("section",tab)));}
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==RecordExport.CREATE){ records.result(result,data);return; }if(request==COUPLE){
+        if(result==RESULT_OK&&data!=null){String tab=data.getStringExtra("section");
+            if(tab!=null&&tab.length()<16000)web.evaluateJavascript("window.danduriNavigate && window.danduriNavigate("+JSONObject.quote(tab)+")",null);}
+        return;
+    }if(request==SAVE_CARD){byte[] bytes=card;card=null;if(bytes!=null&&result==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme())){try(java.io.OutputStream os=getContentResolver().openOutputStream(data.getData())){if(os!=null)os.write(bytes);Toast.makeText(this,"이미지 카드를 저장했어요.",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"파일을 저장할 수 없어요.",Toast.LENGTH_SHORT).show();}}return;}if(request==PHOTO_PICKER&&files!=null){Uri u=result==RESULT_OK&&data!=null?data.getData():null;files.onReceiveValue(u!=null&&"content".equals(u.getScheme())?new Uri[]{u}:null);files=null;}}
+    private void back(){if(!ready){finish();return;}web.evaluateJavascript("Boolean(window.danduriBack && window.danduriBack())",value->{if(!"true".equals(value))finish();});}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);web.saveState(out);if(pending!=null)out.putString("pending-share",pending);}
+    @Override public void onBackPressed(){back();}
+    @Override protected void onDestroy(){records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
+}

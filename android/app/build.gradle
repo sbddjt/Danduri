@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'kr.ohucollect.day'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'kr.ohucollect.day'
+        minSdk 26
+        targetSdk 36
+        versionCode 5
+        versionName '0.5.0'
+    }
+    buildTypes { debug { applicationIdSuffix '.beta' } }
+    sourceSets { main.assets.srcDirs = ['../../shared'] }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

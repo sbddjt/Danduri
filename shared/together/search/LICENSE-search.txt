@@ -1,0 +1,29 @@
+단둘이 서울 장소 검색 데이터
+© OpenStreetMap contributors · https://www.openstreetmap.org/copyright
+데이터베이스 라이선스 ODbL 1.0 · https://opendatacommons.org/licenses/odbl/1-0/
+
+이 안내에 동봉된 seoul-places.json(기기에 담는 표본)과 districts.json이 가리키는 districts/*.json(전체 검색 데이터)은 Open Data Commons Open Database License 1.0이 적용되는 기계 판독용 파생 데이터입니다. 모아 둔 구별 샤드를 내려받으면 전체 파생 데이터베이스를 받을 수 있습니다. 각 레코드의 sourceUrl을 열면 기준이 된 OSM 객체를 볼 수 있습니다. 데이터의 영업 상태·영업시간·가격·재고·예약 가능 여부를 검증하거나 보증하지 않습니다. 사실 정보가 최신인지 확인하려면 매장의 공식 안내를 이용하세요.
+
+원본과 재현
+BBBike의 서울 OpenStreetMap PBF 추출본
+https://download.bbbike.org/osm/bbbike/Seoul/
+https://download.bbbike.org/osm/bbbike/Seoul/Seoul.osm.pbf
+원본 식별 SHA-256 1159fef1ac582d4a5a50e739910d29dc7850284c2bd491687a256aab79bb6b4d
+PBF 헤더 데이터 시점 2026-11-14 00:00 UTC
+생성 스크립트 build_search.py, GDAL/OGR 3.10.3.
+재생성 예시
+/usr/bin/python3 build_search.py Seoul.osm.pbf output
+
+선택 기준
+서울 25개 구 경계 안의 카페·음식점·문화 공간·일부 상점을 추출했습니다. 이름, 좌표, 직접 기재된 도로명(addr:street)과 건물 번호(addr:housenumber)가 모두 있는 객체만 사용합니다. 좌표는 노드의 WGS84 위치 또는 면 내부의 대표점입니다. 자치구는 주소 구와 경계의 일치를 검사하고, 구 태그가 없으면 점이 실제 들어있는 서울 자치구 경계를 사용합니다. 세부 주소와 지점·별칭은 동일 객체에 해당 태그가 있는 경우에만 제공합니다. 같은 이름·주소·지점의 중복을 제거하고 검색 분야에 맞춰 OSM 분류를 번역했습니다. 입구·층·좌석 위치는 별도 검증하지 않습니다. 수집 범위는 실제 서울 상점 전체 또는 모든 팝업을 대표하지 않습니다. 검색과 상세 정보에서 “© OpenStreetMap contributors”를 저작권 페이지 링크와 함께 표시하세요.
+
+English
+This derived Seoul places database contains material from OpenStreetMap. Copyright OpenStreetMap contributors. It is available under the Open Database License 1.0 at https://opendatacommons.org/licenses/odbl/1-0/. Read districts.json and download every listed districts/*.json file for the complete machine-readable derivative. The offline sample and per-district shards contain the same record type and stable OSM object identifiers. The JSON stores source URLs for each record. The data includes no verified opening-hours, price, rating, trend, or booking claims.
+
+서울 개요 지도 seoul-map.js
+지리 데이터 © OpenStreetMap contributors. ODbL 1.0. 출처는 위 서울 PBF(구 경계)와 BBBike 배포 Seoul Shortbread 벡터 자료(도로, 물길, 공원, 지명)입니다. Shortbread 자료는 OpenStreetMap contributors와 Geofabrik GmbH를 명시합니다.
+https://download.bbbike.org/osm/bbbike/Seoul/Seoul.osm.mbtiles-shortbread.zip
+2026-11-15 생성 Shortbread ZIP SHA-256 87bbd07c21d59f9606cf84d7a69a6be6811924a7464f2cbaf567fb24c129e10f
+내부 Seoul.mbtiles SHA-256 d0014ba97ff224ed774b9acc27604fd65c2335dbafb7b7c16961e2f8054731b7
+서울의 넓은 범위에서 국도·간선도로, 주요 물길과 큰 녹지, 일부 구·동 이름을 비교하기 위해 형태를 단순화한 개요도입니다. 구별 시작점은 그 구 표본 장소 분포의 중앙값에 가까운 실제 장소 좌표 중 하나로 골랐습니다. 길찾기, 보행 접근성 또는 모든 골목의 배치에 관한 자료는 없습니다. 전체 지도 파생 데이터는 같은 디렉터리의 seoul-map.js에 있습니다. 재현 예시
+/usr/bin/python3 build_overview.py Seoul.mbtiles Seoul.osm.pbf output

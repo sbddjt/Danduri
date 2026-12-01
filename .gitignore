@@ -1,0 +1,16 @@
+/.handoff/
+/.gradle/
+**/.gradle/
+**/build/
+/out/
+/builds/
+local.properties
+.env
+.env.*
+*.apk
+*.aab
+*.idsig
+*.jks
+*.keystore
+*.p12
+*.mobileprovision

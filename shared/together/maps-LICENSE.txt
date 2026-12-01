@@ -1,0 +1,23 @@
+서울 오프라인 지도 데이터 / Seoul offline basemap data
+
+© OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+
+배포 파일 maps.js의 지리 데이터는 Open Data Commons Open Database License (ODbL) 1.0으로 제공합니다. 이 안내와 같은 위치의 maps.js가 내려받을 수 있는 기계 판독용 파생 데이터 전체입니다.
+
+The geographic database in maps.js is licensed under the Open Data Commons Open Database License (ODbL) v1.0:
+https://opendatacommons.org/licenses/odbl/1-0/
+The complete machine-readable derivative database is the maps.js file distributed alongside this notice.
+
+원본 / Sources
+OpenStreetMap vector data, Seoul extract distributed by BBBike, 2026-11-14.
+https://download.bbbike.org/osm/bbbike/Seoul/
+Seoul.osm.pbf SHA-256: 1159fef1ac582d4a5a50e739910d29dc7850284c2bd491687a256aab79bb6b4d
+Large water polygons were supplemented using the downloadable BBBike Seoul Shortbread vector archive, created 2026-11-15. Geographic data © OpenStreetMap contributors. The archive credits OpenStreetMap contributors and Geofabrik GmbH. Only coordinates from the vector database were used.
+https://download.bbbike.org/osm/bbbike/Seoul/Seoul.osm.mbtiles-shortbread.zip
+Archive SHA-256: 87bbd07c21d59f9606cf84d7a69a6be6811924a7464f2cbaf567fb24c129e10f
+
+파생 과정 / Changes
+Public map features were selected and clipped to seven Seoul neighborhoods, grouped by type, simplified, rounded to WGS84 longitude/latitude and annotated with a subset of Korean place and street labels. Surface, path and building details are generalized for display. This database supplies a visual basemap and contains no routing or accessibility model.
+
+Use “© OpenStreetMap contributors” by the map, linking to the copyright page above. Keep this notice and the accompanying data available when redistributing the basemap. No public map tile servers are queried by these local data files.

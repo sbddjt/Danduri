@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="단둘이" android:icon="@drawable/ohu_icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="kr.ohucollect.day.CoupleActivity" android:exported="false" android:configChanges="keyboardHidden|orientation|screenSize|screenLayout" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="kr.ohucollect.day.MainActivity" android:exported="false" />
+        <activity android:name="kr.ohucollect.day.MapActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="keyboardHidden|orientation|screenSize|screenLayout" android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
+            <intent-filter android:autoVerify="true"><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="ohu-collect-seoul.pithyemu2.chatgpt.site" android:pathPrefix="/together/us"/></intent-filter>
+        </activity>
+    </application>
+</manifest>

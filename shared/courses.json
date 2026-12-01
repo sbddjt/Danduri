@@ -1,0 +1,1203 @@
+[
+  {
+    "id": "field-bukchon-books",
+    "title": "독립운동 역사도, 노벨문학상의 감동도! 뜻깊은 북촌 코스 제안",
+    "area": "종로 · 북촌",
+    "category": "전시·문화",
+    "cover": "bukchon",
+    "editorial": true,
+    "summary": "안국역에서 골목을 따라 정독도서관의 노벨문학라운지를 들여다보고, 화개길의 독립운동가 벽화까지 이어 걸은 기록이에요.",
+    "tip": "",
+    "parent": "",
+    "stops": [
+      {
+        "name": "안국역 1번 출구",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": false,
+        "note": "",
+        "guide": {
+          "kind": "area",
+          "access": "지하철 3호선 안국역에서 서울공예박물관 쪽으로 나오는 출구예요. 지상에서 만나 북촌 산책을 시작할 수 있어요.",
+          "source": {
+            "label": "서울공예박물관 오시는 길",
+            "url": "https://craftmuseum.seoul.go.kr/preview/visit"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-bukchon-books",
+            "title": "독립운동 역사도, 노벨문학상의 감동도! 뜻깊은 북촌 코스 제안",
+            "area": "종로 · 북촌",
+            "category": "전시·문화",
+            "cover": "bukchon",
+            "stops": [
+              "안국역 1번 출구",
+              "감고당길",
+              "정독도서관",
+              "화개길 독립운동가의 길"
+            ],
+            "author": "김지연",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-11-12",
+            "url": "https://mediahub.seoul.go.kr/archives/2019982",
+            "description": "안국역에서 골목을 따라 정독도서관의 노벨문학라운지를 들여다보고, 화개길의 독립운동가 벽화까지 이어 걸은 기록이에요."
+          }
+        }
+      },
+      {
+        "name": "감고당길",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": false,
+        "note": "",
+        "guide": {
+          "kind": "area",
+          "access": "서울공예박물관 뒤편에서 정독도서관 방향으로 이어지는 골목이에요. 학교 담장을 따라 걸을 수 있어요.",
+          "source": {
+            "label": "한국관광공사 감고당길 안내",
+            "url": "https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=2a77e3ec-d86b-448d-9f3a-177d9b3fa71a"
+          },
+          "checked": "2026-11-19",
+          "aliases": [
+            "북촌한옥마을 감고당길"
+          ],
+          "story": {
+            "id": "field-bukchon-books",
+            "title": "독립운동 역사도, 노벨문학상의 감동도! 뜻깊은 북촌 코스 제안",
+            "area": "종로 · 북촌",
+            "category": "전시·문화",
+            "cover": "bukchon",
+            "stops": [
+              "안국역 1번 출구",
+              "감고당길",
+              "정독도서관",
+              "화개길 독립운동가의 길"
+            ],
+            "author": "김지연",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-11-12",
+            "url": "https://mediahub.seoul.go.kr/archives/2019982",
+            "description": "안국역에서 골목을 따라 정독도서관의 노벨문학라운지를 들여다보고, 화개길의 독립운동가 벽화까지 이어 걸은 기록이에요."
+          }
+        }
+      },
+      {
+        "name": "정독도서관",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": true,
+        "note": "",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 종로구 북촌로5길 48",
+          "access": "실내 자료실은 매달 첫째·셋째 수요일에 쉬어요. 평일에는 자료실별로 닫는 시간이 달라요.",
+          "source": {
+            "label": "서울관광재단 이용 안내",
+            "url": "https://korean.visitseoul.net/attractions1/%EC%A0%95%EB%8F%85%EB%8F%84%EC%84%9C%EA%B4%80/KOP001596"
+          },
+          "checked": "2026-11-19",
+          "aliases": [
+            "서울특별시교육청 정독도서관"
+          ],
+          "story": {
+            "id": "field-bukchon-books",
+            "title": "독립운동 역사도, 노벨문학상의 감동도! 뜻깊은 북촌 코스 제안",
+            "area": "종로 · 북촌",
+            "category": "전시·문화",
+            "cover": "bukchon",
+            "stops": [
+              "안국역 1번 출구",
+              "감고당길",
+              "정독도서관",
+              "화개길 독립운동가의 길"
+            ],
+            "author": "김지연",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-11-12",
+            "url": "https://mediahub.seoul.go.kr/archives/2019982",
+            "description": "안국역에서 골목을 따라 정독도서관의 노벨문학라운지를 들여다보고, 화개길의 독립운동가 벽화까지 이어 걸은 기록이에요."
+          }
+        }
+      },
+      {
+        "name": "화개길 독립운동가의 길",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": false,
+        "note": "",
+        "guide": {
+          "kind": "area",
+          "access": "정독도서관 앞 갈림길에서 화개길로 들어서면 독립운동가들의 모습을 담은 타일 벽화를 볼 수 있어요.",
+          "source": {
+            "label": "서울시 북촌 도보 코스",
+            "url": "https://mediahub.seoul.go.kr/archives/2019982"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-bukchon-books",
+            "title": "독립운동 역사도, 노벨문학상의 감동도! 뜻깊은 북촌 코스 제안",
+            "area": "종로 · 북촌",
+            "category": "전시·문화",
+            "cover": "bukchon",
+            "stops": [
+              "안국역 1번 출구",
+              "감고당길",
+              "정독도서관",
+              "화개길 독립운동가의 길"
+            ],
+            "author": "김지연",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-11-12",
+            "url": "https://mediahub.seoul.go.kr/archives/2019982",
+            "description": "안국역에서 골목을 따라 정독도서관의 노벨문학라운지를 들여다보고, 화개길의 독립운동가 벽화까지 이어 걸은 기록이에요."
+          }
+        }
+      }
+    ],
+    "activities": [
+      "산책",
+      "전시",
+      "책·소품"
+    ],
+    "sourceArticle": {
+      "id": "field-bukchon-books",
+      "title": "독립운동 역사도, 노벨문학상의 감동도! 뜻깊은 북촌 코스 제안",
+      "area": "종로 · 북촌",
+      "category": "전시·문화",
+      "cover": "bukchon",
+      "stops": [
+        "안국역 1번 출구",
+        "감고당길",
+        "정독도서관",
+        "화개길 독립운동가의 길"
+      ],
+      "author": "김지연",
+      "publication": "내 손안에 서울 · 시민기자",
+      "date": "2026-11-12",
+      "url": "https://mediahub.seoul.go.kr/archives/2019982",
+      "description": "안국역에서 골목을 따라 정독도서관의 노벨문학라운지를 들여다보고, 화개길의 독립운동가 벽화까지 이어 걸은 기록이에요."
+    }
+  },
+  {
+    "id": "field-mangwon-bridge",
+    "title": "선유도공원에서 망원시장까지…서울의 매력 담은 2km 코스!",
+    "area": "마포 · 망원",
+    "category": "동네 산책",
+    "cover": "mangwon",
+    "editorial": true,
+    "summary": "선유도공원의 옛 정수장 풍경에서 출발해 강을 건너고, 망원시장 먹거리 골목까지 사진으로 남긴 봄 산책이에요.",
+    "tip": "",
+    "parent": "",
+    "stops": [
+      {
+        "name": "선유도공원",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": false,
+        "note": "",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 영등포구 선유로 343",
+          "access": "옛 정수장 터에 조성된 공원이에요. 공원 개방시간은 오전 6시부터 자정까지이며, 실내 시설은 운영시간이 달라요.",
+          "source": {
+            "label": "서울시 선유도공원 안내",
+            "url": "https://parks.seoul.go.kr/content.do?key=2604300019"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-mangwon-bridge",
+            "title": "선유도공원에서 망원시장까지…서울의 매력 담은 2km 코스!",
+            "area": "마포 · 망원",
+            "category": "동네 산책",
+            "cover": "mangwon",
+            "stops": [
+              "선유도공원",
+              "양화대교",
+              "망원한강공원",
+              "망원시장"
+            ],
+            "author": "이봉덕",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-06-02",
+            "url": "https://mediahub.seoul.go.kr/archives/2018289",
+            "description": "선유도공원의 옛 정수장 풍경에서 출발해 강을 건너고, 망원시장 먹거리 골목까지 사진으로 남긴 봄 산책이에요."
+          }
+        }
+      },
+      {
+        "name": "양화대교",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": false,
+        "note": "",
+        "guide": {
+          "kind": "area",
+          "access": "선유도공원에서 망원동 방향으로 강을 건너는 도보 구간이에요. 공원에서 양화대교의 보행로로 이어가세요.",
+          "source": {
+            "label": "서울시 양화대교 도보 코스",
+            "url": "https://mediahub.seoul.go.kr/archives/2018289"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-mangwon-bridge",
+            "title": "선유도공원에서 망원시장까지…서울의 매력 담은 2km 코스!",
+            "area": "마포 · 망원",
+            "category": "동네 산책",
+            "cover": "mangwon",
+            "stops": [
+              "선유도공원",
+              "양화대교",
+              "망원한강공원",
+              "망원시장"
+            ],
+            "author": "이봉덕",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-06-02",
+            "url": "https://mediahub.seoul.go.kr/archives/2018289",
+            "description": "선유도공원의 옛 정수장 풍경에서 출발해 강을 건너고, 망원시장 먹거리 골목까지 사진으로 남긴 봄 산책이에요."
+          }
+        }
+      },
+      {
+        "name": "망원한강공원",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": false,
+        "note": "",
+        "guide": {
+          "kind": "area",
+          "address": "서울 마포구 마포나루길 467",
+          "access": "성산대교와 원효대교 사이 강 북쪽에 있는 공원이에요. 돗자리를 펼칠 잔디밭과 강변 산책로가 있어요.",
+          "source": {
+            "label": "서울시 한강공원 이용 안내",
+            "url": "https://hangang.seoul.go.kr/www/contents/666.do?mid=468&tr_code=sweb"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-mangwon-bridge",
+            "title": "선유도공원에서 망원시장까지…서울의 매력 담은 2km 코스!",
+            "area": "마포 · 망원",
+            "category": "동네 산책",
+            "cover": "mangwon",
+            "stops": [
+              "선유도공원",
+              "양화대교",
+              "망원한강공원",
+              "망원시장"
+            ],
+            "author": "이봉덕",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-06-02",
+            "url": "https://mediahub.seoul.go.kr/archives/2018289",
+            "description": "선유도공원의 옛 정수장 풍경에서 출발해 강을 건너고, 망원시장 먹거리 골목까지 사진으로 남긴 봄 산책이에요."
+          }
+        }
+      },
+      {
+        "name": "망원시장",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": false,
+        "note": "",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 마포구 포은로6길 27",
+          "access": "시장 골목에서 먹거리를 골라 포장할 수 있어요. 영업시간과 쉬는 날은 점포별로 달라요.",
+          "source": {
+            "label": "한국관광공사 시장 안내",
+            "url": "https://access.visitkorea.or.kr/ms/detail.do?cotId=2e79d923-c59c-4058-b6c2-fbe316910e33"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-mangwon-bridge",
+            "title": "선유도공원에서 망원시장까지…서울의 매력 담은 2km 코스!",
+            "area": "마포 · 망원",
+            "category": "동네 산책",
+            "cover": "mangwon",
+            "stops": [
+              "선유도공원",
+              "양화대교",
+              "망원한강공원",
+              "망원시장"
+            ],
+            "author": "이봉덕",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-06-02",
+            "url": "https://mediahub.seoul.go.kr/archives/2018289",
+            "description": "선유도공원의 옛 정수장 풍경에서 출발해 강을 건너고, 망원시장 먹거리 골목까지 사진으로 남긴 봄 산책이에요."
+          }
+        }
+      }
+    ],
+    "activities": [
+      "산책",
+      "먹거리"
+    ],
+    "sourceArticle": {
+      "id": "field-mangwon-bridge",
+      "title": "선유도공원에서 망원시장까지…서울의 매력 담은 2km 코스!",
+      "area": "마포 · 망원",
+      "category": "동네 산책",
+      "cover": "mangwon",
+      "stops": [
+        "선유도공원",
+        "양화대교",
+        "망원한강공원",
+        "망원시장"
+      ],
+      "author": "이봉덕",
+      "publication": "내 손안에 서울 · 시민기자",
+      "date": "2026-06-02",
+      "url": "https://mediahub.seoul.go.kr/archives/2018289",
+      "description": "선유도공원의 옛 정수장 풍경에서 출발해 강을 건너고, 망원시장 먹거리 골목까지 사진으로 남긴 봄 산책이에요."
+    }
+  },
+  {
+    "id": "field-seochon-alleys",
+    "title": "봄 산책 코스 추천! 예술과 이야기가 있는 서촌 골목 여행",
+    "area": "종로 · 서촌",
+    "category": "동네 산책",
+    "cover": "books",
+    "editorial": true,
+    "summary": "문화해설사와 함께 통인시장에서 인왕산 자락까지 올라간 뒤, 예술가들이 살았던 골목으로 내려온 하루예요.",
+    "tip": "",
+    "parent": "",
+    "stops": [
+      {
+        "name": "서촌 세종마을",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": false,
+        "note": "",
+        "guide": {
+          "kind": "area",
+          "access": "경복궁 서쪽의 동네를 걷는 구간이에요. 경복궁역에서 통인시장으로 이어지는 길을 지도로 볼 수 있어요.",
+          "source": {
+            "label": "한국관광공사 세종마을 안내",
+            "url": "https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=c7d3e28a-27a3-4f15-a203-d8643db53b4e"
+          },
+          "checked": "2026-11-19",
+          "aliases": [
+            "서촌마을",
+            "서촌 세종마을 골목"
+          ],
+          "story": {
+            "id": "field-seochon-alleys",
+            "title": "봄 산책 코스 추천! 예술과 이야기가 있는 서촌 골목 여행",
+            "area": "종로 · 서촌",
+            "category": "동네 산책",
+            "cover": "books",
+            "stops": [
+              "서촌 세종마을",
+              "통인시장",
+              "상촌재",
+              "수성동계곡",
+              "이상의 집"
+            ],
+            "author": "김연희",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-03-30",
+            "url": "https://mediahub.seoul.go.kr/archives/2017570",
+            "description": "문화해설사와 함께 통인시장에서 인왕산 자락까지 올라간 뒤, 예술가들이 살았던 골목으로 내려온 하루예요."
+          }
+        }
+      },
+      {
+        "name": "통인시장",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": false,
+        "note": "",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 종로구 자하문로15길 18",
+          "access": "점포마다 쉬는 날이 달라요. 엽전 도시락을 먹으려면 시장 안 도시락카페의 별도 운영시간을 확인하세요.",
+          "source": {
+            "label": "한국관광공사 시장 안내",
+            "url": "https://access.visitkorea.or.kr/ms/detail.do?cotId=78bb4a8e-36ff-4fe5-b237-87be2916d53e"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-seochon-alleys",
+            "title": "봄 산책 코스 추천! 예술과 이야기가 있는 서촌 골목 여행",
+            "area": "종로 · 서촌",
+            "category": "동네 산책",
+            "cover": "books",
+            "stops": [
+              "서촌 세종마을",
+              "통인시장",
+              "상촌재",
+              "수성동계곡",
+              "이상의 집"
+            ],
+            "author": "김연희",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-03-30",
+            "url": "https://mediahub.seoul.go.kr/archives/2017570",
+            "description": "문화해설사와 함께 통인시장에서 인왕산 자락까지 올라간 뒤, 예술가들이 살았던 골목으로 내려온 하루예요."
+          }
+        }
+      },
+      {
+        "name": "상촌재",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": true,
+        "note": "",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 종로구 자하문로17길 12-11",
+          "access": "전통 한옥 안을 무료로 관람할 수 있어요. 화~일요일 오전 9시부터 오후 6시까지 열고, 단체 관람은 사전 예약을 받아요.",
+          "source": {
+            "label": "종로문화재단 상촌재 안내",
+            "url": "https://jfac.or.kr/site/main/content/sangchj01"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-seochon-alleys",
+            "title": "봄 산책 코스 추천! 예술과 이야기가 있는 서촌 골목 여행",
+            "area": "종로 · 서촌",
+            "category": "동네 산책",
+            "cover": "books",
+            "stops": [
+              "서촌 세종마을",
+              "통인시장",
+              "상촌재",
+              "수성동계곡",
+              "이상의 집"
+            ],
+            "author": "김연희",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-03-30",
+            "url": "https://mediahub.seoul.go.kr/archives/2017570",
+            "description": "문화해설사와 함께 통인시장에서 인왕산 자락까지 올라간 뒤, 예술가들이 살았던 골목으로 내려온 하루예요."
+          }
+        }
+      },
+      {
+        "name": "수성동계곡",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": false,
+        "note": "",
+        "guide": {
+          "kind": "area",
+          "address": "서울 종로구 옥인동 185-3",
+          "access": "인왕산 자락의 계곡을 따라 무료로 걸을 수 있는 야외 산책 구간이에요.",
+          "source": {
+            "label": "서울관광재단 계곡 안내",
+            "url": "https://korean.visitseoul.net/nature/%EC%88%98%EC%84%B1%EB%8F%99-%EA%B3%84%EA%B3%A1/KOP037952"
+          },
+          "checked": "2026-11-19",
+          "aliases": [
+            "인왕산 수성동계곡"
+          ],
+          "story": {
+            "id": "field-seochon-alleys",
+            "title": "봄 산책 코스 추천! 예술과 이야기가 있는 서촌 골목 여행",
+            "area": "종로 · 서촌",
+            "category": "동네 산책",
+            "cover": "books",
+            "stops": [
+              "서촌 세종마을",
+              "통인시장",
+              "상촌재",
+              "수성동계곡",
+              "이상의 집"
+            ],
+            "author": "김연희",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-03-30",
+            "url": "https://mediahub.seoul.go.kr/archives/2017570",
+            "description": "문화해설사와 함께 통인시장에서 인왕산 자락까지 올라간 뒤, 예술가들이 살았던 골목으로 내려온 하루예요."
+          }
+        }
+      },
+      {
+        "name": "이상의 집",
+        "minutes": 0,
+        "cost": -1,
+        "indoor": true,
+        "note": "",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 종로구 자하문로7길 18",
+          "access": "작가 이상의 옛 집터에 마련한 문화공간이에요. 오전 10시~오후 5시에 방문할 수 있고, 낮 12시~오후 1시와 월요일에는 쉬어요.",
+          "source": {
+            "label": "서울시 공간·방문 안내",
+            "url": "https://mediahub.seoul.go.kr/archives/2015991"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-seochon-alleys",
+            "title": "봄 산책 코스 추천! 예술과 이야기가 있는 서촌 골목 여행",
+            "area": "종로 · 서촌",
+            "category": "동네 산책",
+            "cover": "books",
+            "stops": [
+              "서촌 세종마을",
+              "통인시장",
+              "상촌재",
+              "수성동계곡",
+              "이상의 집"
+            ],
+            "author": "김연희",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-03-30",
+            "url": "https://mediahub.seoul.go.kr/archives/2017570",
+            "description": "문화해설사와 함께 통인시장에서 인왕산 자락까지 올라간 뒤, 예술가들이 살았던 골목으로 내려온 하루예요."
+          }
+        }
+      }
+    ],
+    "activities": [
+      "산책",
+      "먹거리"
+    ],
+    "sourceArticle": {
+      "id": "field-seochon-alleys",
+      "title": "봄 산책 코스 추천! 예술과 이야기가 있는 서촌 골목 여행",
+      "area": "종로 · 서촌",
+      "category": "동네 산책",
+      "cover": "books",
+      "stops": [
+        "서촌 세종마을",
+        "통인시장",
+        "상촌재",
+        "수성동계곡",
+        "이상의 집"
+      ],
+      "author": "김연희",
+      "publication": "내 손안에 서울 · 시민기자",
+      "date": "2026-03-30",
+      "url": "https://mediahub.seoul.go.kr/archives/2017570",
+      "description": "문화해설사와 함께 통인시장에서 인왕산 자락까지 올라간 뒤, 예술가들이 살았던 골목으로 내려온 하루예요."
+    }
+  },
+  {
+    "id": "bukchon",
+    "title": "북촌 골목을 걷는 느긋한 오후",
+    "area": "종로 · 북촌",
+    "category": "동네 산책",
+    "cover": "bukchon",
+    "summary": "한옥 처마 아래 골목부터 작은 전시까지, 천천히 걸으며 수집하는 북촌의 장면들.",
+    "tip": "두 시간만 있다면 전시와 골목 산책을 남겨보세요. 한옥 주거지는 관람 가능 시간과 현장 안내를 먼저 확인해 주세요.",
+    "stops": [
+      {
+        "name": "서울공예박물관",
+        "minutes": 60,
+        "cost": 0,
+        "indoor": true,
+        "note": "서로 가장 마음에 든 공예품을 하나씩 골라보세요.",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 종로구 율곡로3길 4",
+          "access": "개인은 일반 전시를 예약 없이 둘러볼 수 있어요. 대관 전시는 유료일 수 있고, 체험은 프로그램별로 신청해요.",
+          "source": {
+            "label": "서울공예박물관 관람 안내",
+            "url": "https://craftmuseum.seoul.go.kr/preview/visit"
+          },
+          "booking": {
+            "label": "공예 프로그램 신청",
+            "url": "https://craftmuseum.seoul.go.kr/progrm/list/1"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "title": "자수 한 땀 한 땀에 담은 인생…'서울공예박물관' 상설전 개편",
+            "author": "정향선",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-01-16",
+            "url": "https://mediahub.seoul.go.kr/archives/2016785",
+            "description": "자수 전시에서 아기 옷과 혼례복을 본 관람 기록이에요."
+          }
+        }
+      },
+      {
+        "name": "북촌문화센터",
+        "minutes": 40,
+        "cost": 0,
+        "indoor": false,
+        "note": "한옥의 마당과 처마를 살펴봐요.",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 종로구 계동길 37",
+          "access": "매주 월요일은 쉬어요. 수요일은 오후 8시까지, 주말은 오후 5시까지 문을 열어요. 한옥 해설은 별도로 신청해요.",
+          "source": {
+            "label": "서울한옥포털 이용 안내",
+            "url": "https://hanok.seoul.go.kr/front/kor/exp/expCenter.do?tab=1"
+          },
+          "booking": {
+            "label": "2026년 한국어 한옥 해설 예약",
+            "url": "https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S251205110536031129"
+          },
+          "checked": "2026-11-19"
+        }
+      },
+      {
+        "name": "정독도서관",
+        "minutes": 35,
+        "cost": 0,
+        "indoor": false,
+        "note": "벤치에서 잠시 쉬면서 오늘 찍은 사진을 골라요.",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 종로구 북촌로5길 48",
+          "access": "실내 자료실은 매달 첫째·셋째 수요일에 쉬어요. 평일에는 자료실별로 닫는 시간이 달라요.",
+          "source": {
+            "label": "서울관광재단 이용 안내",
+            "url": "https://korean.visitseoul.net/attractions1/%EC%A0%95%EB%8F%85%EB%8F%84%EC%84%9C%EA%B4%80/KOP001596"
+          },
+          "checked": "2026-11-19",
+          "aliases": [
+            "서울특별시교육청 정독도서관"
+          ],
+          "story": {
+            "id": "field-bukchon-books",
+            "title": "독립운동 역사도, 노벨문학상의 감동도! 뜻깊은 북촌 코스 제안",
+            "area": "종로 · 북촌",
+            "category": "전시·문화",
+            "cover": "bukchon",
+            "stops": [
+              "안국역 1번 출구",
+              "감고당길",
+              "정독도서관",
+              "화개길 독립운동가의 길"
+            ],
+            "author": "김지연",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-11-12",
+            "url": "https://mediahub.seoul.go.kr/archives/2019982",
+            "description": "안국역에서 골목을 따라 정독도서관의 노벨문학라운지를 들여다보고, 화개길의 독립운동가 벽화까지 이어 걸은 기록이에요."
+          }
+        }
+      },
+      {
+        "name": "안국역 카페 거리",
+        "minutes": 45,
+        "cost": 18000,
+        "indoor": true,
+        "note": "마음에 드는 찻집을 골라 마무리해요.",
+        "guide": {
+          "kind": "area",
+          "access": "안국역 근처에서 카페를 고르는 구간이에요. 지도에서 가고 싶은 가게를 고른 뒤 영업시간과 예약 여부를 확인하세요."
+        }
+      }
+    ],
+    "editorial": true,
+    "parent": "",
+    "activities": [
+      "산책",
+      "카페",
+      "전시",
+      "책·소품"
+    ]
+  },
+  {
+    "id": "yeonnam",
+    "title": "연남에서 커피 한 잔, 산책 한 바퀴",
+    "area": "마포 · 연남",
+    "category": "맛집·카페",
+    "cover": "yeonnam",
+    "summary": "나무 그늘을 따라 걷다가 작은 카페에 머무는 연남의 반나절.",
+    "tip": "경의선숲길이 붐비면 연남동 안쪽 골목을 먼저 걷고, 돌아오는 길에 짧게 들러보세요.",
+    "stops": [
+      {
+        "name": "경의선숲길 연남동",
+        "minutes": 45,
+        "cost": 0,
+        "indoor": false,
+        "note": "공원에서 오늘 걸을 방향을 골라요.",
+        "guide": {
+          "kind": "area",
+          "address": "서울 마포구 연남동 경의선숲길",
+          "access": "홍대입구역 3번 출구 쪽에서 옛 철길을 따라 걷는 구간이에요.",
+          "source": {
+            "label": "서울관광재단 산책로 안내",
+            "url": "https://korean.visitseoul.net/nature/경의선-숲길/KOP037160"
+          },
+          "checked": "2026-11-19",
+          "aliases": [
+            "경의선숲길 연남동 구간",
+            "연트럴파크"
+          ],
+          "story": {
+            "title": "[공원이야기] '용산에서 마포까지' 경의선숲길공원",
+            "author": "권혁창",
+            "publication": "연합뉴스",
+            "date": "2026-07-08",
+            "url": "https://www.yna.co.kr/view/AKR20260611070300542",
+            "description": "용산에서 출발해 연남동까지 걸은 기자가 철도 건널목과 연남사거리 풍경을 적었어요."
+          }
+        }
+      },
+      {
+        "name": "연남동 카페거리",
+        "minutes": 60,
+        "cost": 18000,
+        "indoor": true,
+        "note": "창가에 앉아 잠깐 쉬어가요.",
+        "guide": {
+          "kind": "area",
+          "address": "서울 마포구 연남동 경의선숲길 주변 골목",
+          "access": "숲길 양옆 골목에서 카페를 골라요. 영업시간과 좌석은 선택한 가게에서 확인해 주세요.",
+          "source": {
+            "label": "서울관광재단 연남동 산책 안내",
+            "url": "https://korean.visitseoul.net/hallyu/도심-속-쉼터-경의선-숲길/KON017350"
+          },
+          "checked": "2026-11-19"
+        }
+      },
+      {
+        "name": "동진시장",
+        "minutes": 45,
+        "cost": 12000,
+        "indoor": true,
+        "note": "골목을 둘러보며 함께 나눌 간식을 골라요.",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 마포구 성미산로 198",
+          "access": "시장 정비사업 시행계획이 인가됐어요. 방문 전 가려는 점포의 영업 여부를 확인해 주세요.",
+          "source": {
+            "label": "서울시 시장 정비사업 고시",
+            "url": "https://news.seoul.go.kr/citybuild/archives/542058"
+          },
+          "checked": "2026-11-19",
+          "aliases": [
+            "연남동 동진시장"
+          ]
+        }
+      }
+    ],
+    "editorial": true,
+    "parent": "",
+    "activities": [
+      "산책",
+      "카페",
+      "먹거리"
+    ]
+  },
+  {
+    "id": "seongsu",
+    "title": "오래된 벽돌길에서 만난 성수",
+    "area": "성동 · 성수",
+    "category": "전시·문화",
+    "cover": "seongsu",
+    "summary": "붉은 벽돌 사이를 걷고 취향이 담긴 물건과 전시를 발견해요.",
+    "tip": "팝업은 회차마다 운영일이 달라요. 출발 전 가고 싶은 공간의 공지를 확인해 보세요.",
+    "stops": [
+      {
+        "name": "성수연방",
+        "minutes": 50,
+        "cost": 0,
+        "indoor": true,
+        "note": "오래된 건물 안의 작은 가게들을 둘러봐요.",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 성동구 성수이로14길 14",
+          "access": "성수역 3번 출구 쪽 복합문화공간이에요. 입점 가게와 팝업마다 운영 시간이 달라요.",
+          "source": {
+            "label": "서울관광재단 성수연방 안내",
+            "url": "https://korean.visitseoul.net/entertainment/성수연방/KOP028794"
+          },
+          "checked": "2026-11-19"
+        }
+      },
+      {
+        "name": "연무장길",
+        "minutes": 40,
+        "cost": 0,
+        "indoor": false,
+        "note": "붉은 벽돌길을 천천히 걸어요.",
+        "guide": {
+          "kind": "area",
+          "address": "서울 성동구 성수동2가 연무장길 일대",
+          "access": "편집숍과 팝업이 모인 거리예요. 방문하려는 팝업의 날짜와 입장 방법은 브랜드 공지를 확인해 주세요.",
+          "source": {
+            "label": "서울관광재단 연무장길 안내",
+            "url": "https://korean.visitseoul.net/etc-area/Yeonmujang-gil/KOP7u7jrk"
+          },
+          "checked": "2026-11-19",
+          "aliases": [
+            "성수 연무장길",
+            "성수동 연무장길"
+          ],
+          "story": {
+            "title": "서울 소공인이 만든 제품 구경하세요~ 팝업스토어 ‘서울 사세요? 서울 살게요!’",
+            "author": "이소현",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2025-09-29",
+            "url": "https://mediahub.seoul.go.kr/archives/2015699",
+            "description": "2025년 9월 연무장길에서 열린 팝업의 여섯 부스를 돌며 스탬프를 모은 방문기예요. 당시 행사는 종료됐어요."
+          }
+        }
+      },
+      {
+        "name": "성수동 카페거리",
+        "minutes": 60,
+        "cost": 22000,
+        "indoor": true,
+        "note": "각자의 취향을 닮은 디저트를 골라요.",
+        "guide": {
+          "kind": "area",
+          "address": "서울 성동구 성수동2가 연무장길 주변",
+          "access": "옛 창고와 공장 사이 골목에서 카페를 골라요. 영업시간과 휴무일은 가게마다 달라요.",
+          "source": {
+            "label": "한국관광공사 카페거리 안내",
+            "url": "https://access.visitkorea.or.kr/ms/detail.do?cotId=8c6ba3d1-2b09-4a37-9606-3e4f2d960e44"
+          },
+          "checked": "2026-11-19"
+        }
+      }
+    ],
+    "editorial": true,
+    "parent": "",
+    "activities": [
+      "카페",
+      "전시"
+    ]
+  },
+  {
+    "id": "mangwon",
+    "title": "망원에서 노을을 기다리는 시간",
+    "area": "마포 · 망원",
+    "category": "동네 산책",
+    "cover": "mangwon",
+    "summary": "시장에서 간식을 챙겨 한강에 앉아 노을을 기다리는 산책 코스.",
+    "tip": "돗자리가 없어도 강변 벤치에서 잠시 머물 수 있어요. 해 지는 시각에 맞춰 시장부터 들러보세요.",
+    "stops": [
+      {
+        "name": "망원시장",
+        "minutes": 45,
+        "cost": 16000,
+        "indoor": true,
+        "note": "시장 안에서 간식을 나눠 골라요.",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 마포구 포은로6길 27",
+          "access": "시장 골목에서 먹거리를 골라 포장할 수 있어요. 영업시간과 쉬는 날은 점포별로 달라요.",
+          "source": {
+            "label": "한국관광공사 시장 안내",
+            "url": "https://access.visitkorea.or.kr/ms/detail.do?cotId=2e79d923-c59c-4058-b6c2-fbe316910e33"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-mangwon-bridge",
+            "title": "선유도공원에서 망원시장까지…서울의 매력 담은 2km 코스!",
+            "area": "마포 · 망원",
+            "category": "동네 산책",
+            "cover": "mangwon",
+            "stops": [
+              "선유도공원",
+              "양화대교",
+              "망원한강공원",
+              "망원시장"
+            ],
+            "author": "이봉덕",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-06-02",
+            "url": "https://mediahub.seoul.go.kr/archives/2018289",
+            "description": "선유도공원의 옛 정수장 풍경에서 출발해 강을 건너고, 망원시장 먹거리 골목까지 사진으로 남긴 봄 산책이에요."
+          }
+        }
+      },
+      {
+        "name": "망리단길",
+        "minutes": 35,
+        "cost": 8000,
+        "indoor": false,
+        "note": "작은 가게를 둘러보며 강변으로 향해요.",
+        "guide": {
+          "kind": "area",
+          "address": "서울 마포구 포은로 일대",
+          "access": "망원동 골목의 식당과 카페를 둘러보는 구간이에요. 예약이 필요하면 방문할 매장에 확인해 주세요.",
+          "source": {
+            "label": "서울관광재단 망리단길 안내",
+            "url": "https://korean.visitseoul.net/mapo-around/망리단길/KOP041785"
+          },
+          "checked": "2026-11-19"
+        }
+      },
+      {
+        "name": "망원한강공원",
+        "minutes": 70,
+        "cost": 0,
+        "indoor": false,
+        "note": "강변에서 오늘 본 색을 사진으로 남겨요.",
+        "guide": {
+          "kind": "area",
+          "address": "서울 마포구 마포나루길 467",
+          "access": "성산대교와 원효대교 사이 강 북쪽에 있는 공원이에요. 돗자리를 펼칠 잔디밭과 강변 산책로가 있어요.",
+          "source": {
+            "label": "서울시 한강공원 이용 안내",
+            "url": "https://hangang.seoul.go.kr/www/contents/666.do?mid=468&tr_code=sweb"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-mangwon-bridge",
+            "title": "선유도공원에서 망원시장까지…서울의 매력 담은 2km 코스!",
+            "area": "마포 · 망원",
+            "category": "동네 산책",
+            "cover": "mangwon",
+            "stops": [
+              "선유도공원",
+              "양화대교",
+              "망원한강공원",
+              "망원시장"
+            ],
+            "author": "이봉덕",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-06-02",
+            "url": "https://mediahub.seoul.go.kr/archives/2018289",
+            "description": "선유도공원의 옛 정수장 풍경에서 출발해 강을 건너고, 망원시장 먹거리 골목까지 사진으로 남긴 봄 산책이에요."
+          }
+        }
+      }
+    ],
+    "editorial": true,
+    "parent": "",
+    "activities": [
+      "산책",
+      "먹거리"
+    ]
+  },
+  {
+    "id": "books",
+    "title": "서촌의 오래된 서점과 시장 골목",
+    "area": "종로 · 서촌",
+    "category": "취미·체험",
+    "cover": "books",
+    "summary": "대오서점과 통인시장을 지나 골목 풍경을 둘러보는 서촌 나들이.",
+    "tip": "오래된 서점 건물을 먼저 둘러보고 통인시장에서는 함께 나눌 먹거리를 골라보세요.",
+    "stops": [
+      {
+        "name": "대오서점",
+        "minutes": 35,
+        "cost": 12000,
+        "indoor": true,
+        "note": "영업 안내를 확인하고 오래된 서점을 만나봐요.",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 종로구 자하문로7길 55",
+          "access": "옛 서점을 카페 겸 문화공간으로 꾸몄어요. 음료 없이 공간만 둘러볼 때는 기념 엽서 세트를 구입하는 방식이에요.",
+          "source": {
+            "label": "한국관광공사 공간 안내",
+            "url": "https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=da747f58-c013-4eb4-98cf-d3adeb2e4077"
+          },
+          "checked": "2026-11-19"
+        }
+      },
+      {
+        "name": "통인시장",
+        "minutes": 45,
+        "cost": 14000,
+        "indoor": true,
+        "note": "둘이 나눠 먹을 점심을 골라요.",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 종로구 자하문로15길 18",
+          "access": "점포마다 쉬는 날이 달라요. 엽전 도시락을 먹으려면 시장 안 도시락카페의 별도 운영시간을 확인하세요.",
+          "source": {
+            "label": "한국관광공사 시장 안내",
+            "url": "https://access.visitkorea.or.kr/ms/detail.do?cotId=78bb4a8e-36ff-4fe5-b237-87be2916d53e"
+          },
+          "checked": "2026-11-19",
+          "story": {
+            "id": "field-seochon-alleys",
+            "title": "봄 산책 코스 추천! 예술과 이야기가 있는 서촌 골목 여행",
+            "area": "종로 · 서촌",
+            "category": "동네 산책",
+            "cover": "books",
+            "stops": [
+              "서촌 세종마을",
+              "통인시장",
+              "상촌재",
+              "수성동계곡",
+              "이상의 집"
+            ],
+            "author": "김연희",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-03-30",
+            "url": "https://mediahub.seoul.go.kr/archives/2017570",
+            "description": "문화해설사와 함께 통인시장에서 인왕산 자락까지 올라간 뒤, 예술가들이 살았던 골목으로 내려온 하루예요."
+          }
+        }
+      },
+      {
+        "name": "서촌 세종마을",
+        "minutes": 40,
+        "cost": 0,
+        "indoor": false,
+        "note": "조용한 골목을 천천히 걸어봐요.",
+        "guide": {
+          "kind": "area",
+          "access": "경복궁 서쪽의 동네를 걷는 구간이에요. 경복궁역에서 통인시장으로 이어지는 길을 지도로 볼 수 있어요.",
+          "source": {
+            "label": "한국관광공사 세종마을 안내",
+            "url": "https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=c7d3e28a-27a3-4f15-a203-d8643db53b4e"
+          },
+          "checked": "2026-11-19",
+          "aliases": [
+            "서촌마을",
+            "서촌 세종마을 골목"
+          ],
+          "story": {
+            "id": "field-seochon-alleys",
+            "title": "봄 산책 코스 추천! 예술과 이야기가 있는 서촌 골목 여행",
+            "area": "종로 · 서촌",
+            "category": "동네 산책",
+            "cover": "books",
+            "stops": [
+              "서촌 세종마을",
+              "통인시장",
+              "상촌재",
+              "수성동계곡",
+              "이상의 집"
+            ],
+            "author": "김연희",
+            "publication": "내 손안에 서울 · 시민기자",
+            "date": "2026-03-30",
+            "url": "https://mediahub.seoul.go.kr/archives/2017570",
+            "description": "문화해설사와 함께 통인시장에서 인왕산 자락까지 올라간 뒤, 예술가들이 살았던 골목으로 내려온 하루예요."
+          }
+        }
+      }
+    ],
+    "editorial": true,
+    "parent": "",
+    "activities": [
+      "산책",
+      "카페",
+      "먹거리",
+      "책·소품"
+    ]
+  },
+  {
+    "id": "gallery",
+    "title": "비 오는 날, 전시 한 편과 긴 대화",
+    "area": "종로 · 삼청",
+    "category": "전시·문화",
+    "cover": "gallery",
+    "summary": "전시장 안에서 취향을 나누고 따뜻한 차와 함께 여운을 남겨요.",
+    "tip": "특별전은 예매와 입장료가 다를 수 있어요. 가기 전에 원하는 전시의 공식 안내를 확인하세요.",
+    "stops": [
+      {
+        "name": "국립현대미술관 서울",
+        "minutes": 80,
+        "cost": 12000,
+        "indoor": true,
+        "note": "작품 앞에 잠깐 멈춰 서로의 감상을 나눠요.",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 종로구 삼청로 30",
+          "access": "수·토요일은 오후 9시까지 열어요. 보고 싶은 전시를 고르면 관람료와 예매 가능 일정을 확인할 수 있어요.",
+          "source": {
+            "label": "국립현대미술관 서울관 안내",
+            "url": "https://www.mmca.go.kr/visitingInfo/seoulInfo.do"
+          },
+          "booking": {
+            "label": "미술관 전시 관람권 예매",
+            "url": "https://booking.mmca.go.kr/"
+          },
+          "checked": "2026-11-19",
+          "aliases": [
+            "국립현대미술관 서울관",
+            "MMCA 서울",
+            "MMCA 서울관"
+          ],
+          "story": {
+            "title": "'올해의 작가상 2026'에서 살펴본 '한국현대미술'의 흐름",
+            "author": "한유민",
+            "publication": "대한민국 정책브리핑 · 정책기자단",
+            "date": "2026-09-02",
+            "url": "https://www.korea.kr/news/reporterView.do?newsId=148970928",
+            "description": "서울관 1층과 지하 전시실을 돌며 네 작가의 작품을 살펴본 기록이에요."
+          }
+        }
+      },
+      {
+        "name": "삼청동 카페거리",
+        "minutes": 55,
+        "cost": 18000,
+        "indoor": true,
+        "note": "오늘 가장 오래 바라본 작품을 이야기해요.",
+        "guide": {
+          "kind": "area",
+          "access": "삼청로 주변 골목에 카페와 갤러리가 모여 있어요. 가게를 고르면 그곳의 영업시간을 확인하세요.",
+          "source": {
+            "label": "한국관광공사 삼청동거리 안내",
+            "url": "https://access.visitkorea.or.kr/ms/detail.do?cotId=fced6585-581d-4731-aa30-89691b21f0fb"
+          },
+          "checked": "2026-11-19"
+        }
+      }
+    ],
+    "editorial": true,
+    "parent": "",
+    "activities": [
+      "카페",
+      "전시",
+      "먹거리",
+      "실내"
+    ]
+  },
+  {
+    "id": "seongsu-art",
+    "title": "성수에서 전시 한 편, 커피 한 잔",
+    "area": "성동 · 성수",
+    "category": "전시·문화",
+    "cover": "gallery",
+    "summary": "서울숲역 근처 디뮤지엄에서 전시를 보고 성수동 카페에서 이야기하는 오후예요.",
+    "tip": "디뮤지엄 공식 일정에서 전시 기간과 요금을 확인한 뒤 카페에 갈 시간을 맞춰보세요.",
+    "stops": [
+      {
+        "name": "디뮤지엄",
+        "minutes": 80,
+        "cost": -1,
+        "indoor": true,
+        "note": "공식 예매 일정에서 디뮤지엄 전시를 골라요.",
+        "guide": {
+          "kind": "venue",
+          "address": "서울 성동구 왕십리로 83-21",
+          "access": "서울숲역 4번 출구 가까이에 있어요. 재단 예매 페이지에서 장소가 ‘디뮤지엄’인 전시와 관람 날짜를 골라 주세요.",
+          "source": {
+            "label": "서울관광재단 디뮤지엄 안내",
+            "url": "https://korean.visitseoul.net/etc-area/D-MUSEUM/KOPmv93re"
+          },
+          "booking": {
+            "label": "대림문화재단 전시 예매 일정",
+            "url": "https://daelimmuseum.org/ticket/list/exhibition"
+          },
+          "checked": "2026-11-19",
+          "aliases": [
+            "D MUSEUM",
+            "성수 디뮤지엄"
+          ]
+        }
+      },
+      {
+        "name": "성수동 카페거리",
+        "minutes": 50,
+        "cost": 22000,
+        "indoor": true,
+        "note": "방금 본 전시에서 기억에 남는 장면을 이야기해요.",
+        "guide": {
+          "kind": "area",
+          "address": "서울 성동구 성수동2가 연무장길 주변",
+          "access": "옛 창고와 공장 사이 골목에서 카페를 골라요. 영업시간과 휴무일은 가게마다 달라요.",
+          "source": {
+            "label": "한국관광공사 카페거리 안내",
+            "url": "https://access.visitkorea.or.kr/ms/detail.do?cotId=8c6ba3d1-2b09-4a37-9606-3e4f2d960e44"
+          },
+          "checked": "2026-11-19"
+        }
+      }
+    ],
+    "editorial": true,
+    "parent": "",
+    "activities": [
+      "카페",
+      "전시",
+      "실내"
+    ]
+  }
+]
