@@ -8,6 +8,26 @@ from . import couple, main
 
 
 class CoupleSessionTest(TestCase):
+    def test_login_accepts_coalesced_headers_and_rewraps_only_its_session(self):
+        origin = "https://danduri-test.onrender.com"
+        cookie = f"{couple.UPSTREAM_COOKIE}={'b' * 48}; Path=/; Secure; HttpOnly"
+        upstream = AsyncMock(return_value=httpx.Response(200, json={"ok": True}, headers=[
+            ("set-cookie", "gateway=value; Expires=Wed, 02 Dec 2026 10:00:00 GMT; Partitioned, " + cookie),
+            ("set-cookie", "another-gateway=value; Path=/"),
+        ]))
+        with patch.object(couple, "upstream", upstream), TestClient(main.APP, base_url=origin) as client:
+            response = client.post("/v1/couple", json={"action": "passwordLogin"}, headers={"Origin": origin})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(client.cookies.get(couple.COOKIE), "b" * 48)
+            self.assertNotIn("gateway", response.headers["set-cookie"])
+
+    def test_session_header_rejects_conflicting_tokens_and_similar_names(self):
+        r = httpx.Response(200, headers=[("set-cookie", f"{couple.UPSTREAM_COOKIE}={'a' * 48}"),
+                                        ("set-cookie", f"{couple.UPSTREAM_COOKIE}={'b' * 48}")])
+        self.assertEqual(couple.upstream_session_token(r), "")
+        r = httpx.Response(200, headers={"set-cookie": f"other-{couple.UPSTREAM_COOKIE}={'a' * 48}"})
+        self.assertEqual(couple.upstream_session_token(r), "")
+
     def test_strict_mode_blocks_old_beta_credentials(self):
         origin = "https://danduri-test.onrender.com"
         with patch.object(main, "COUPLE_ONLY", True), TestClient(main.APP, base_url=origin) as client:
