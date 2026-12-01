@@ -2,7 +2,10 @@ package kr.ohucollect.day;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -133,12 +136,25 @@ public final class MapActivity extends Activity {
         if(i==null)return;
         if(Intent.ACTION_VIEW.equals(i.getAction()) && CoupleActivity.isHub(i.getData())){openCouple(i.getData(),false);return;}
         if(!Intent.ACTION_SEND.equals(i.getAction()))return;
-        String t=i.getStringExtra(Intent.EXTRA_TEXT);if(t==null || t.length()>12000)return;
+        CharSequence extra = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        ClipData clip = i.getClipData();
+        CharSequence clipText = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
         String caption=i.getStringExtra(Intent.EXTRA_SUBJECT);
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            android.util.Log.d("DanduriShare", "textLength=" + length(extra)
+                + " subjectLength=" + length(caption) + " clipTextLength=" + length(clipText)
+                + " stream=" + i.hasExtra(Intent.EXTRA_STREAM));
+        }
+        CharSequence shared = length(extra) > 0 ? extra : clipText;
+        if (length(shared) == 0 || length(shared) > 12000) return;
+        String t = shared.toString();
         if(caption!=null && !caption.isEmpty() && !t.contains(caption))t=(caption.length()>1000?caption.substring(0,1000):caption)+"\n"+t;
         if (COURSE.matcher(t).find()) {
             startActivity(new Intent(this,MainActivity.class).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,t));
         } else {pending=t;deliver();}
+    }
+    private static int length(CharSequence value) {
+        return value == null ? 0 : value.length();
     }
     private void deliver(){if(ready && pending!=null){String s=pending;pending=null;web.evaluateJavascript("window.danduriReceive("+JSONObject.quote(s).replace("\u2028","\\u2028").replace("\u2029","\\u2029")+")",null);}}
     private void openCouple(Uri uri,boolean localAction){startActivityForResult(new Intent(this,CoupleActivity.class).setData(uri).putExtra("pickedHere",localAction),COUPLE);}
@@ -149,6 +165,18 @@ public final class MapActivity extends Activity {
         try {startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(ActivityNotFoundException e){Toast.makeText(this,"이 링크를 열 앱이 없어요.",Toast.LENGTH_SHORT).show();}
     }
     private final class Bridge {
+        @JavascriptInterface public void pasteCaption() {
+            runOnUiThread(() -> {
+                String current = web.getUrl();
+                if (isFinishing() || current == null || !HOME.equals(current.split("#", 2)[0])) return;
+                ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
+                CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+                String value = text == null ? "" : text.subSequence(0, Math.min(text.length(), 500)).toString();
+                web.evaluateJavascript("window.danduriPasteCaption(" + JSONObject.quote(value)
+                    .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")", null);
+            });
+        }
         @JavascriptInterface public void open(String u){if(u!=null&&u.length()<24000)runOnUiThread(()->launchExternal(u));}
         @JavascriptInterface public void share(String u){if(u!=null&&u.length()<12000&&u.startsWith(SITE+"/together/"))runOnUiThread(()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,u),"코스 링크 공유")));}
         @JavascriptInterface public void saveImage(String raw){
