@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import android.webkit.CookieManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -190,11 +191,16 @@ public final class MapActivity extends Activity {
         @JavascriptInterface public void analyzeImport(int requestId, String payload) {
             if (!analysisAvailable() || payload == null || payload.length() > 4_030_000
                 || importRequests.isShutdown()) return;
-            importRequests.execute(() -> sendImportRequest(requestId, payload));
+            importRequests.execute(() -> sendImportRequest(requestId, payload, "import"));
         }
         @JavascriptInterface public void loadEvents(int requestId) {
             if (!remoteAnalysisAvailable() || importRequests.isShutdown()) return;
-            importRequests.execute(() -> sendImportRequest(requestId, null));
+            importRequests.execute(() -> sendImportRequest(requestId, null, "events"));
+        }
+        @JavascriptInterface public void coupleRequest(int requestId, String payload) {
+            if (!remoteAnalysisAvailable() || (payload != null && payload.length() > 32_000)
+                || importRequests.isShutdown()) return;
+            importRequests.execute(() -> sendImportRequest(requestId, payload, "couple"));
         }
         @JavascriptInterface public void pasteCaption() {
             runOnUiThread(() -> {
@@ -228,43 +234,54 @@ public final class MapActivity extends Activity {
     private void back(){if(!ready){finish();return;}web.evaluateJavascript("Boolean(window.danduriBack && window.danduriBack())",value->{if(!"true".equals(value))finish();});}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);web.saveState(out);if(pending!=null)out.putString("pending-share",pending);}
     @Override public void onBackPressed(){back();}
-    private void sendImportRequest(int requestId, String payload) {
-        boolean events = payload == null;
+    private void sendImportRequest(int requestId, String payload, String kind) {
+        boolean events = "events".equals(kind);
+        boolean couple = "couple".equals(kind);
         HttpURLConnection connection = null;
         String result = "";
         try {
             String host = BuildConfig.BETA_ANALYSIS_HOST;
-            String code = host.isEmpty() ? "" : betaAccess.read();
-            if (!host.isEmpty() && code.isEmpty()) {
-                returnAnalysisResult(requestId, "{\"reason\":\"beta_access_required\"}", events);
-                return;
-            }
-            URL endpoint = new URL((host.isEmpty() ? "http://127.0.0.1:8765" : "https://" + host)
-                + (events ? "/v1/events" : "/v1/imports/analyze"));
+            String origin = host.isEmpty() ? "http://127.0.0.1:8765" : "https://" + host;
+            String cookie = host.isEmpty() ? null : CookieManager.getInstance().getCookie(origin);
+            String code = host.isEmpty() || couple || (cookie != null && cookie.contains("__Host-danduri_couple="))
+                ? "" : betaAccess.read();
+            URL endpoint = new URL(origin + (couple ? "/v1/couple" : events ? "/v1/events" : "/v1/imports/analyze"));
             connection = (HttpURLConnection) endpoint.openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(2000);
             connection.setReadTimeout(host.isEmpty() ? 45000 : 90000);
             if (!code.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + code);
-            if (!events) {
+            if (cookie != null) connection.setRequestProperty("Cookie", cookie);
+            if (payload != null) {
                 connection.setRequestMethod("POST");
                 connection.setRequestProperty("Content-Type", "application/json");
+                connection.setRequestProperty("Origin", origin);
                 connection.setDoOutput(true);
                 byte[] request = payload.getBytes(StandardCharsets.UTF_8);
                 connection.setFixedLengthStreamingMode(request.length);
                 try (OutputStream output = connection.getOutputStream()) { output.write(request); }
             }
             int status = connection.getResponseCode();
-            if (status == 401 || status == 403) result = "{\"reason\":\"beta_access_required\"}";
-            if (status == 200) {
-                try (InputStream input = connection.getInputStream();
+            if (couple) {
+                String updated = connection.getHeaderField("Set-Cookie");
+                if (updated != null && updated.startsWith("__Host-danduri_couple=")) {
+                    CookieManager.getInstance().setCookie(origin, updated);
+                    CookieManager.getInstance().flush();
+                }
+            } else if (status == 401 || status == 403) result = "{\"reason\":\"beta_access_required\"}";
+            if (status == 200 || couple || status == 403) {
+                try (InputStream input = status < 400 ? connection.getInputStream() : connection.getErrorStream();
                      ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                    if (input == null) throw new java.io.IOException("Empty response");
                     byte[] buffer = new byte[4096];
                     for (int size; (size = input.read(buffer)) != -1;) {
-                        if (output.size() + size > (events ? 1_048_576 : 65_536)) throw new java.io.IOException("Response too large");
+                        if (output.size() + size > (events || couple ? 1_048_576 : 65_536)) throw new java.io.IOException("Response too large");
                         output.write(buffer, 0, size);
                     }
-                    result = output.toString(StandardCharsets.UTF_8.name());
+                    String body = output.toString(StandardCharsets.UTF_8.name());
+                    if (!couple && status == 403) {
+                        if (body.contains("couple_not_enabled")) result = "{\"reason\":\"couple_not_enabled\"}";
+                    } else result = body;
                 }
             }
         } catch (java.io.IOException ignored) {
@@ -272,13 +289,14 @@ public final class MapActivity extends Activity {
         } finally {
             if (connection != null) connection.disconnect();
         }
-        returnAnalysisResult(requestId, result, events);
+        returnAnalysisResult(requestId, result, kind);
     }
-    private void returnAnalysisResult(int requestId, String response, boolean events) {
+    private void returnAnalysisResult(int requestId, String response, String kind) {
         runOnUiThread(() -> {
             if (isDestroyed() || web.getUrl() == null || !web.getUrl().split("#", 2)[0].equals(HOME)) return;
             String quoted = JSONObject.quote(response).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
-            String callback = events ? "window.danduriEventsResult" : "window.danduriImportResult";
+            String callback = "couple".equals(kind) ? "window.danduriCoupleResult"
+                : "events".equals(kind) ? "window.danduriEventsResult" : "window.danduriImportResult";
             web.evaluateJavascript(callback + "(" + requestId + "," + quoted + ")", null);
         });
     }

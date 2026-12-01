@@ -21,8 +21,16 @@ Render 대시보드에서 GitHub를 연동할 때 `sbddjt/Danduri` 저장소만 
 | `DANDURI_DATABASE_URL` | Neon의 pooled PostgreSQL URL |
 | `DANDURI_BETA_TOKENS` | 생성 도구가 출력한 해시 JSON |
 | `DANDURI_SEOUL_EVENTS_KEY` | 선택 사항. 서울 열린데이터광장 문화행사 전용 Open API 키. 발급 후 Render Environment에 직접 입력한다. |
+| `DANDURI_COUPLE_SPACE` | 통합판의 AI·행사 조회를 사용할 기존 두 사람의 공간 ID. 운영자 터미널에서 `python -m backend.show_couple_space`로 조회해 Render에 직접 입력한다. |
+| `DANDURI_REQUIRE_COUPLE` | 운영 전환 시 `1`. 연결된 위 공간의 두 세션만 분석과 행사 API에 접근할 수 있게 하고 기존 분석 코드 로그인을 차단한다. |
 
-기본값은 외부 수집 비활성화와 Gemini 호출 분당 3회·하루 10회·월 100회다. 서버는 hosted 모드에서 PostgreSQL과 서로 다른 코드 해시 두 개가 없으면 시작하지 않는다. Neon 연결에는 TLS 인증서 검증을 사용한다. Render가 파일을 지우거나 다시 시작해도 Neon에 기록한 결과와 호출 횟수가 남도록 설계했다. 실패 시 SQLite로 대체하지 않는다.
+기본값은 외부 수집 비활성화와 Gemini 호출 분당 3회·하루 10회·월 100회다. 호스팅 서버는 PostgreSQL을 사용하며, 커플 전용 모드에서는 공간 ID가 필수다. 구형 앱을 지원하는 모드는 별도로 베타 코드 두 개를 사용한다. Neon 연결에는 TLS 인증서 검증을 사용한다. Render가 다시 시작해도 Neon에 기록한 결과와 호출 횟수가 남는다. 실패 시 SQLite로 대체하지 않는다.
+
+### 통합판 전환
+
+1. 기존 단둘이 계정으로 로컬 운영자 도구 `python -m backend.show_couple_space`를 실행한다. 비밀번호 입력은 숨겨지고, 도구는 로그인 확인용 임시 세션을 종료한다. 기존 장소·일정에 쓰지 않는다. Windows 인계 환경에서 패키지를 미리 설치한 경우 먼저 `$env:PYTHONPATH = (Resolve-Path .handoff/python-deps).Path`를 사용한다.
+2. Render의 `danduri-analysis-beta`에서 **Environment**를 열어 `DANDURI_COUPLE_SPACE`에 출력된 ID를 직접 넣고 `DANDURI_REQUIRE_COUPLE`을 `1`로 설정한다. 기존 Neon·Gemini·서울시 환경변수는 유지한다. 키나 비밀번호를 채팅 또는 Git에 붙여넣지 않는다.
+3. 새 배포 커밋을 수동 배포한 뒤 먼저 새 통합판 두 기기에서 기존 계정으로 로그인한다. 구형 APK의 분석 코드는 이 모드에서 쓸 수 없다. 롤백이 필요하면 Render에서 이전 성공 배포를 선택한다. 이번 통합은 기존 D1 또는 Neon 스키마 변경이나 기존 데이터 이전을 요구하지 않는다.
 
 배포가 성공하면 **공개 Gemini 키나 주소 전체가 포함된 화면이 아닌 Render HTTPS 호스트 이름만** 공유한다. 예를 들어 대시보드가 실제로 보여 준 `…onrender.com` 도메인이다.
 
