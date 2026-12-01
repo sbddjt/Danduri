@@ -43,6 +43,8 @@ python -m uvicorn backend.main:APP --host 127.0.0.1 --port 8765 --no-proxy-heade
 
 기존 ADB 연결에서 `adb reverse tcp:8765 tcp:8765`를 설정하고 디버그 APK를 설치한다. 단둘이로 Instagram 링크를 공유하면 자동 분석을 시도하고, 링크에서 단서를 확보하지 못하면 캡션, 스크린샷, 직접 검색에서 이어진다. 키 없이도 캡션과 내장 서울 OSM 장소 매칭, 후보 선택, 기존 코스 저장을 시험할 수 있다. [수집 권한과 키 발급 안내](docs/INSTAGRAM_IMPORT.md)
 
+외부 AI와 유료 수집은 초기 설정에서 꺼져 있다. [무료 AI 설정과 배포 비교](docs/FREE_OPERATION.md)에서 Gemini 무료 프로젝트, 자체 요청 한도와 Android 원격 연결에 필요한 조건을 확인한다.
+
 ## 복원 범위
 
 - `android/`는 0.5.0 원본의 네이티브 앱, 공유 인텐트, WebView 브리지와 개인 기록 내보내기 코드다.

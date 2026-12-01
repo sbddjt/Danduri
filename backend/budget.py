@@ -1,0 +1,49 @@
+"""A local fail-closed cap for external model attempts."""
+
+import os
+import sqlite3
+import time
+from contextlib import closing
+from datetime import UTC, datetime
+from pathlib import Path
+
+
+class Quota:
+    def __init__(self, path: Path):
+        self.path = path
+        self.limits = tuple(
+            max(0, int(os.getenv(name, str(default))))
+            for name, default in (
+                ("DANDURI_AI_MAX_PER_MINUTE", 3),
+                ("DANDURI_AI_MAX_PER_DAY", 10),
+                ("DANDURI_AI_MAX_PER_MONTH", 100),
+            )
+        )
+
+    def reserve(self, provider: str) -> bool:
+        now = int(time.time())
+        current = datetime.fromtimestamp(now, UTC)
+        day = int(current.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+        month = int(current.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp())
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE TABLE IF NOT EXISTS ai_attempts (at INTEGER NOT NULL)")
+            db.execute("CREATE INDEX IF NOT EXISTS ai_attempt_time ON ai_attempts(at)")
+            db.execute("CREATE TABLE IF NOT EXISTS ai_cooldowns (provider TEXT PRIMARY KEY, until INTEGER)")
+            db.execute("DELETE FROM ai_attempts WHERE at < ?", (min(month, now - 59),))
+            if db.execute("SELECT 1 FROM ai_cooldowns WHERE provider = ? AND until > ?",
+                          (provider, now)).fetchone():
+                return False
+            for start, limit in zip((now - 59, day, month), self.limits):
+                count = db.execute("SELECT count(*) FROM ai_attempts WHERE at >= ?", (start,)).fetchone()[0]
+                if count >= limit:
+                    return False
+            db.execute("INSERT INTO ai_attempts VALUES (?)", (now,))
+            return True
+
+    def cool_down(self, provider: str, seconds: int | None):
+        now = int(time.time())
+        until = now + (max(60, seconds) if seconds is not None else 86_400)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("INSERT INTO ai_cooldowns VALUES (?, ?) ON CONFLICT(provider) "
+                       "DO UPDATE SET until = max(until, excluded.until)", (provider, until))

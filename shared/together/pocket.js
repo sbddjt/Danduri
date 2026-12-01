@@ -62,6 +62,8 @@ window.danduriImportResult = async (id, raw) => {
       provider_disabled: "링크의 내용을 가져올 수 없어요. 캡션, 스크린샷, 직접 검색으로 이어갈 수 있어요.",
       url_not_authorized: "이 링크는 자동 수집 대상이 아니에요. 캡션을 붙여넣거나 장소를 직접 찾아 주세요.",
       image_analysis_not_configured: "이 시험 서버에는 이미지 분석이 연결되어 있지 않아요. 가게 이름이나 주소를 입력해 주세요.",
+      ai_quota_reached: "오늘의 분석 한도 또는 제공사 한도에 도달했어요. 직접 검색으로 계속할 수 있어요.",
+      quota_unavailable: "분석 한도를 확인할 수 없어요. 직접 검색으로 계속할 수 있어요.",
       provider_unavailable: "자동 분석에 연결하지 못했어요. 캡션 붙여넣기와 직접 검색은 계속 사용할 수 있어요.",
       no_catalog_match: "확인할 수 있는 서울 장소가 없어요. 주소를 더 입력하거나 직접 검색해 주세요."
     };

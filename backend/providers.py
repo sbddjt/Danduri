@@ -71,6 +71,7 @@ class ApifyProvider:
 def configured_provider() -> ContentProvider:
     token = os.getenv("APIFY_API_TOKEN")
     authorized = set(os.getenv("DANDURI_APIFY_ALLOWED_URLS", "").split())
-    if os.getenv("DANDURI_CONTENT_PROVIDER") == "apify" and token and authorized:
+    if (os.getenv("DANDURI_CONTENT_PROVIDER") == "apify"
+            and os.getenv("DANDURI_ALLOW_METERED_COLLECTION") == "1" and token and authorized):
         return ApifyProvider(token, authorized)
     return DisabledProvider()

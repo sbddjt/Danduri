@@ -1,14 +1,18 @@
 import base64
 import io
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+import httpx
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from . import main
+from .analysis import configured_extractor, GeminiExtractor
+from .budget import Quota
 from .providers import DisabledProvider, SourceContent
 
 URL = "https://www.instagram.com/p/DANDURITest/"
@@ -93,6 +97,72 @@ class AnalysisTests(unittest.TestCase):
         with patch.object(main, "TOKEN", "test-token"):
             self.assertEqual(self.analyze(url=URL).status_code, 401)
             self.assertEqual(self.provider.calls, 0)
+
+    def test_daily_budget_and_cache(self):
+        extract = AsyncMock(return_value=[])
+        with patch.dict(os.environ, {"DANDURI_AI_MAX_PER_DAY": "1"}), patch.object(main.EXTRACTOR, "key", "test"), patch.object(main.EXTRACTOR, "extract", extract):
+            first = self.analyze(caption="QA unknown alpha 987654", use_ai=True).json()
+            repeat = self.analyze(caption="QA unknown alpha 987654", use_ai=True).json()
+            blocked = self.analyze(caption="QA unknown beta 987654", use_ai=True).json()
+        self.assertEqual(first["reason"], "no_catalog_match")
+        self.assertTrue(repeat["cached"])
+        self.assertEqual(blocked["reason"], "ai_quota_reached")
+        extract.assert_awaited_once()
+
+    def test_provider_429_persists_cooldown(self):
+        request = httpx.Request("POST", "https://example.org")
+        error = httpx.HTTPStatusError("quota", request=request, response=httpx.Response(429))
+        extract = AsyncMock(side_effect=error)
+        with patch.object(main.EXTRACTOR, "key", "test"), patch.object(main.EXTRACTOR, "extract", extract):
+            self.assertEqual(self.analyze(caption="QA unknown first 987654", use_ai=True).json()["reason"],
+                             "ai_quota_reached")
+            self.assertEqual(self.analyze(caption="QA unknown next 987654", use_ai=True).json()["reason"],
+                             "ai_quota_reached")
+        extract.assert_awaited_once()
+
+    def test_provider_opt_in(self):
+        with patch.dict(os.environ, {"DANDURI_AI_PROVIDER": "gemini", "GEMINI_API_KEY": "test"}, clear=True):
+            self.assertEqual(configured_extractor().name, "off")
+            os.environ["DANDURI_GEMINI_FREE_CONFIRMED"] = "1"
+            self.assertEqual(configured_extractor().name, "gemini")
+        with patch.dict(os.environ, {"DANDURI_AI_PROVIDER": "openai", "OPENAI_API_KEY": "test"}, clear=True):
+            self.assertEqual(configured_extractor().name, "off")
+
+
+class GeminiContractTest(unittest.IsolatedAsyncioTestCase):
+    async def test_text_and_image_format_and_grounded_response(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-only"}, clear=True):
+            extractor = GeminiExtractor()
+        client = AsyncMock()
+        client.__aenter__.return_value = client
+        client.post.return_value = httpx.Response(200, request=httpx.Request("POST", "https://example.org"), json={
+            "candidates": [{"content": {"parts": [{"text": '{"places":[{"name":"Blue Bottle Coffee","evidence":"Blue Bottle Coffee"}]}' }]}}]
+        })
+        with patch("backend.analysis.httpx.AsyncClient", return_value=client):
+            self.assertEqual(await extractor.extract("", b"test image"), ["Blue Bottle Coffee"])
+        call = client.post.await_args
+        self.assertTrue(call.args[0].endswith("gemini-3.5-flash-lite:generateContent"))
+        self.assertNotIn("test-only", call.args[0])
+        self.assertEqual(call.kwargs["headers"]["x-goog-api-key"], "test-only")
+        self.assertEqual(call.kwargs["json"]["contents"][0]["parts"][1]["inlineData"]["mimeType"], "image/jpeg")
+
+
+class QuotaTest(unittest.TestCase):
+    def test_minute_rollover_and_month_cap_survive_reopen_and_provider_switch(self):
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        path = Path(root) / "quota.db"
+        self.enterContext(patch.dict(os.environ, {"DANDURI_AI_MAX_PER_MINUTE": "1",
+                                                 "DANDURI_AI_MAX_PER_DAY": "10",
+                                                 "DANDURI_AI_MAX_PER_MONTH": "2"}))
+        # 2026-12-02T00:00:00Z
+        start = 1796169600
+        with patch("backend.budget.time.time", return_value=start):
+            self.assertTrue(Quota(path).reserve("gemini"))
+            self.assertFalse(Quota(path).reserve("openai"))
+        with patch("backend.budget.time.time", return_value=start + 60):
+            self.assertTrue(Quota(path).reserve("gemini"))
+        with patch("backend.budget.time.time", return_value=start + 86400):
+            self.assertFalse(Quota(path).reserve("gemini"))
 
 
 if __name__ == "__main__":

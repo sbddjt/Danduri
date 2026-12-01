@@ -14,14 +14,15 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .analysis import Catalog, OpenAIExtractor, prepare_image
+from .analysis import Catalog, configured_extractor, prepare_image
+from .budget import Quota
 from .providers import configured_provider
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = FastAPI(title="Danduri place analysis", docs_url=None, redoc_url=None, openapi_url=None)
 CATALOG = Catalog(ROOT / "shared/together/search/index.json")
 PROVIDER = configured_provider()
-EXTRACTOR = OpenAIExtractor()
+EXTRACTOR = configured_extractor()
 CACHE = Path(os.getenv("DANDURI_CACHE_PATH", ROOT / "backend/.state/analysis.sqlite3"))
 TOKEN = os.getenv("DANDURI_ANALYSIS_TOKEN", "")
 SERIAL = asyncio.Lock()
@@ -100,9 +101,9 @@ async def analyze(request: Request):
 
     ai_enabled = data.use_ai and bool(EXTRACTOR.key)
     source = "image" if image else "caption" if caption else "provider"
-    key_data = [2, CATALOG.version, PROVIDER.version, url, caption,
+    key_data = [3, CATALOG.version, PROVIDER.version, url, caption,
                 hashlib.sha256(image).hexdigest() if image else "", data.use_ai,
-                EXTRACTOR.model if ai_enabled else ""]
+                (EXTRACTOR.name, EXTRACTOR.model) if ai_enabled else None]
     key = hashlib.sha256(json.dumps(key_data).encode()).hexdigest()
     async with SERIAL:
         cached = cache_read(key)
@@ -121,9 +122,25 @@ async def analyze(request: Request):
                 return {**result, "cached": False}
         candidates = CATALOG.match(caption)
         if ai_enabled and (image or not candidates or any(p["ambiguous"] for p in candidates)):
+            quota_path = Path(os.getenv("DANDURI_AI_QUOTA_PATH", str(CACHE)))
+            try:
+                allowed = Quota(quota_path).reserve(EXTRACTOR.name)
+            except (sqlite3.Error, ValueError):
+                return {**result_for(candidates, source, "quota_unavailable"), "cached": False}
+            if not allowed:
+                return {**result_for(candidates, source, "ai_quota_reached"), "cached": False}
             try:
                 hints = await EXTRACTOR.extract(caption, image)
                 candidates = CATALOG.match(caption, hints)
+            except httpx.HTTPStatusError as error:
+                if error.response.status_code == 429:
+                    retry = error.response.headers.get("retry-after", "")
+                    try:
+                        Quota(quota_path).cool_down(EXTRACTOR.name, int(retry) if retry.isdecimal() and len(retry) <= 8 else None)
+                    except (sqlite3.Error, ValueError):
+                        return {**result_for(candidates, source, "quota_unavailable"), "cached": False}
+                    return {**result_for(candidates, source, "ai_quota_reached"), "cached": False}
+                return {**result_for(candidates, source, "analysis_unavailable"), "cached": False}
             except (httpx.HTTPError, ValueError, KeyError, TypeError):
                 return {**result_for(candidates, source, "analysis_unavailable"), "cached": False}
         reason = "" if candidates else "image_analysis_not_configured" if image and not ai_enabled else "no_catalog_match"
