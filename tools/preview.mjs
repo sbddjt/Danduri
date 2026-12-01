@@ -10,10 +10,12 @@ const mime = {
   ".css": "text/css",
   ".html": "text/html",
   ".jpg": "image/jpeg",
+  ".png": "image/png",
   ".js": "application/javascript",
   ".json": "application/json",
   ".svg": "image/svg+xml",
   ".webp": "image/webp",
+  ".webmanifest": "application/manifest+json",
   ".woff2": "font/woff2",
 };
 

@@ -9,6 +9,7 @@
     <meta name="theme-color" content="#fffcf7" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="단둘이" />
+    <meta name="referrer" content="no-referrer" />
     <meta
       name="description"
       content="인스타에서 발견한 곳을 둘만의 지도에 담고, 같이 보낸 하루를 일기로 남겨요."
@@ -19,8 +20,11 @@
     />
     <title>단둘이 · 함께 갈 곳, 함께한 하루</title>
     <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="apple-touch-icon" href="./app-icon.png" />
     <link rel="stylesheet" href="./pocket.css" />
     <script src="./compat.js" defer></script>
+    <script src="./web-app.js" defer></script>
     <script src="./pocket.js" defer></script>
   </head>
   <body>
@@ -28,6 +32,7 @@
       <header class="top">
         <a id="brand" href="#home" aria-label="단둘이 홈"
           ><img src="./brand.svg" width="84" height="28" alt="단둘이" /></a>
+        <button type="button" class="profile-button" data-act="ourHome">프로필</button>
       </header>
       <main id="page"><p class="section">데이트 코스를 불러오는 중이에요.</p></main>
       <nav id="tabs" aria-label="앱 메뉴"></nav>

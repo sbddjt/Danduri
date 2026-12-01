@@ -1544,3 +1544,16 @@ button:focus,a:focus { outline-offset: 2px; }
 .event-details dd { margin: 0; overflow-wrap: anywhere; }
 #event-list { margin-top: .75rem; }
 @media (max-width: 360px) { #tabs { padding-inline: .25rem; } }
+
+.profile-button {
+  min-height: var(--control);
+  min-width: var(--control);
+  padding-inline: .75rem;
+  border-radius: .75rem;
+  color: var(--berry);
+  font-weight: 690;
+}
+.profile-button:active { background: var(--pink); }
+#web-code { display: grid; gap: .75rem; }
+.web-instructions { padding-inline-start: 1.4rem; }
+.web-instructions li + li { margin-top: .5rem; }
