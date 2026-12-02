@@ -159,9 +159,13 @@ public final class MapActivity extends Activity {
                 + " subjectLength=" + length(caption) + " clipTextLength=" + length(clipText)
                 + " stream=" + i.hasExtra(Intent.EXTRA_STREAM));
         }
-        CharSequence shared = length(extra) > 0 ? extra : clipText;
-        if (length(shared) == 0 || length(shared) > 12000) return;
-        String t = shared.toString();
+        String t = extra == null ? "" : extra.toString().trim();
+        if (length(clipText) > 0 && !t.contains(clipText)) {
+            String additional = clipText.toString().trim();
+            if (t.isEmpty() || additional.contains(t)) t = additional;
+            else t += "\n" + additional.substring(0, Math.min(4000, additional.length()));
+        }
+        if (t.isEmpty() || t.length() > 12000) return;
         if(caption!=null && !caption.isEmpty() && !t.contains(caption))t=(caption.length()>1000?caption.substring(0,1000):caption)+"\n"+t;
         if (COURSE.matcher(t).find()) {
             startActivity(new Intent(this,MainActivity.class).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,t));
