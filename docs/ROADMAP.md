@@ -2,6 +2,8 @@
 
 ## 현재 기준
 
+- 저장 탭에서는 내 장소를 검색하고 고른 장소를 추천한다. 둘만의 공간에서는 추천 장소와 공동 지도, 캘린더, 둘의 일기와 인스타 게시물을 확인한다. 이전 기기 기록은 프로필에서 찾을 수 있다.
+
 - 둘러보기는 서울 행사 카드와 데이터가 있는 경우의 국내 상영작 카드로 구성한다. 영화는 [TMDB API 설정](https://www.themoviedb.org/settings/api)에서 받은 API Read Access Token을 Render의 `DANDURI_TMDB_READ_TOKEN`에 등록해야 표시된다. 한국 지역 목록은 하루 단위로 캐시하며, 영화관별 실시간 상영표와 예매 가능 여부는 제공하지 않는다.
 - [KOBIS 발급 키](https://www.kobis.or.kr/kobisopenapi/homepg/main/main.do)를 Render의 `DANDURI_KOBIS_API_KEY`에 추가하면 영화 목록은 전날 국내 극장 관객이 집계된 상위 10편을 우선 표시한다. 개봉일·관객·장르·상영 시간 등은 KOBIS에서, 제목과 개봉 연도가 정확하게 확인된 포스터는 TMDB에서 가져온다. KOBIS 공개 API에서 제공하는 항목에 맞춰 별점과 후기 대신 실제 관객 집계를 표시한다.
 

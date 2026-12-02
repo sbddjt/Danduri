@@ -20,6 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 PLACE = {"id": "pin-test-cafe", "name": "검증용 카페", "area": "hongdae", "group": "cafe",
          "lat": 37.55, "lng": 126.92, "address": "검증용 도로 10"}
+PRIVATE = {**PLACE, "id": "pin-private", "name": "내가 찾은 식당", "group": "food"}
 CODE = "f" * 48
 EVENT_POSTER = "./photos/anguk-craft-museum.webp"
 EVENT_BOOKING = "https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S261020143521956865"
@@ -69,7 +70,7 @@ class Fixtures(SimpleHTTPRequestHandler):
             if mode == "error":
                 return self.respond({"detail": "unavailable"}, 503)
             if mode in {"paired", "slow"}:
-                return self.respond({"signed": True, "nickname": "하나", "personal": [{"place": PLACE}],
+                return self.respond({"signed": True, "nickname": "하나", "personal": [{"id": PRIVATE["id"], "place": PRIVATE}],
                     "space": {"id": "test-space", "seat": 1, "planDeletion": True, "dateExperience": True,
                               "people": [{"seat": 1, "nickname": "하나"}, {"seat": 2, "nickname": "두리"}],
                               "items": self.server.items}})
@@ -127,6 +128,14 @@ class Fixtures(SimpleHTTPRequestHandler):
                 return self.respond({"ok": True}, cookie="test_session=paired; Path=/; HttpOnly")
         if payload.get("action") == "socialManage":
             return self.respond({"ok": True, "partner": {"nickname": "두리"}, "providers": ["kakao"]})
+        if payload.get("action") == "heart":
+            assert payload["place"]["id"] == PRIVATE["id"] and payload["space"] == "test-space"
+            self.server.items.append({"kind": "heart", "id": PRIVATE["id"] + "~1", "revision": 1,
+                                      "body": {"place": PRIVATE, "seat": 1}})
+        if payload.get("action") == "plan":
+            assert payload["space"] == "test-space"
+            self.server.items.append({"kind": "plan", "id": payload["id"], "revision": 1,
+                                      "body": {key: payload[key] for key in ("title", "date", "start", "stops")}})
         if payload.get("action") == "completePlan":
             plan = next(item for item in self.server.items if item["id"] == payload["id"])
             plan["revision"] += 1
@@ -302,24 +311,42 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.evaluate("window.danduriBack()")
     page.get_by_role("button", name="행사", exact=True).click()
     page.locator("#tabs [data-act=saved]").click()
-    expect(page.get_by_text("내 장소", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="내 장소")).to_be_visible()
+    expect(page.get_by_text(PLACE["name"], exact=True)).to_have_count(0)
+    expect(page.locator("#personal-place-list").get_by_text(PRIVATE["name"], exact=True)).to_be_visible()
+    page.get_by_role("button", name="추천하기").click()
+    expect(page.get_by_role("dialog", name="둘만의 공간에 추천")).to_be_visible()
+    assert not any(item["id"] == PRIVATE["id"] + "~1" for item in server.items)
+    page.locator("#confirm-place-recommendation").click()
+    expect(page.get_by_role("dialog", name="둘만의 공간에 추천")).to_be_hidden()
+    expect(page.get_by_text("추천함", exact=True)).to_be_visible()
+    expect(page.locator("#personal-place-list").get_by_text(PRIVATE["name"], exact=True)).to_be_visible()
     shot("07-saved")
+    page.locator("#tabs [data-act=home]").click()
+    expect(page.locator("#page [data-act=recommend]")).to_have_count(0)
+    page.get_by_role("button", name="둘만의 공간", exact=False).click()
+    space = page.get_by_role("dialog", name="둘만의 공간")
+    expect(space.get_by_text("하나", exact=True)).to_be_visible()
+    expect(space.get_by_text("두리", exact=True)).to_be_visible()
+    shot("20-couple-space")
+    space.get_by_role("button", name="함께 갈 곳", exact=False).click()
+    expect(page.locator("#shared-place-list").get_by_text(PRIVATE["name"])).to_be_visible()
     page.locator("[data-visit=planned]").click()
     expect(page.locator("#shared-place-list").get_by_text(PLACE["name"])).to_be_visible()
+    expect(page.locator("#shared-place-list").get_by_text(PRIVATE["name"])).to_have_count(0)
     page.locator("#saved-map").click()
-    expect(page.get_by_role("heading",name="저장한 장소 지도")).to_be_visible()
+    expect(page.get_by_role("heading", name="공동 지도")).to_be_visible()
     expect(page.locator("#saved-map-view")).to_be_visible()
     shot("15-map")
-    page.evaluate("window.danduriBack()")
-    page.locator('#page [data-act="couplePlace"]').first.click()
+    page.get_by_role("button", name="함께 갈 곳으로").click()
+    page.locator('#sheet [data-act="couplePlace"]').first.click()
     expect(page.locator("#sheet").get_by_text("검증용 도로 10", exact=False).first).to_be_visible()
     shot("12-place")
     page.locator("#place-to-plan").click()
     page.locator("[data-add-plan=test-plan]").click()
     expect(page.locator("#couple-stops li")).to_have_count(1)
-    page.evaluate("window.danduriBack()")
-    page.locator("#tabs [data-act=plans]").click()
-    expect(page.get_by_text("우리 일정", exact=True)).to_be_visible()
+    page.get_by_role("button", name="우리 캘린더로").click()
+    expect(page.get_by_role("dialog", name="우리 캘린더")).to_be_visible()
     shot("08-dates")
     page.get_by_text("우리 일정", exact=True).click()
     expect(page.locator('input[name="start"]')).to_have_value("14:00")
@@ -327,31 +354,34 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator("#plan-complete").click()
     expect(page.locator("#plan-memory")).to_be_visible()
     page.locator("#plan-memory").click()
-    expect(page.get_by_role("heading",name="추억 기록")).to_be_visible()
+    expect(page.get_by_role("heading", name="추억 기록")).to_be_visible()
     shot("16-memory")
     page.get_by_label("오늘의 기록").fill("정말 즐거웠어")
     if shots:
         photo=ROOT/".handoff/site-service/.sites-checkout/tests/duo-photo.jpg"
         if photo.is_file():
             page.locator('input[name="photo"]').set_input_files(photo)
-    page.get_by_role("button",name="추억 저장").click()
+    page.get_by_role("button", name="추억 저장").click()
+    expect(page.get_by_role("dialog", name="둘의 일기")).to_be_visible()
     expect(page.get_by_text("함께한 날")).to_be_visible()
+    shot("21-shared-diary")
+    page.get_by_role("button", name="둘만의 공간으로").click()
+    space.get_by_role("button", name="데이트 제안하기").click()
+    proposal = page.get_by_role("dialog", name="데이트 제안하기")
+    expect(proposal).to_be_visible()
+    proposal.get_by_label("일정 이름").fill("산책 데이트")
+    proposal.get_by_label("장소 추가").select_option(PRIVATE["id"])
+    shot("22-date-proposal")
+    proposal.get_by_role("button", name="일정 저장").click()
+    expect(page.get_by_role("dialog", name="우리 캘린더").get_by_text("산책 데이트")).to_be_visible()
     page.goto(home)
     page.locator(".profile-button").click()
-    expect(page.get_by_text("커플 연결됨")).to_be_visible()
+    expect(page.get_by_text("커플 연결됨", exact=False)).to_be_visible()
     shot("10-profile")
-    page.get_by_role("button", name="둘만의 공간", exact=False).click()
-    space = page.get_by_role("dialog", name="둘만의 공간")
-    expect(space.get_by_text("하나", exact=True)).to_be_visible()
-    expect(space.get_by_text("두리", exact=True)).to_be_visible()
-    space.get_by_role("button", name="우리 일정", exact=False).click()
-    expect(page.get_by_role("heading", name="추억 기록")).to_be_visible()
-    assert page.url.startswith(home)
-    page.evaluate("window.danduriBack()")
-    page.get_by_role("button", name="추억과 일기", exact=False).click()
-    page.get_by_role("button", name="둘만의 공간", exact=True).click()
-    expect(page.get_by_role("dialog", name="둘만의 공간").get_by_text("두리", exact=True)).to_be_visible()
-    assert page.url.startswith(home)
+    page.get_by_role("button", name="이 기기 기록", exact=False).click()
+    page.get_by_role("button", name="이 기기 일기", exact=True).click()
+    expect(page.get_by_role("heading", name="이 기기 일기")).to_be_visible()
+    expect(page.get_by_role("button", name="둘만의 공간", exact=True)).to_have_count(0)
     page.goto(home)
     page.locator('#page [data-act="import"]').click()
     expect(page.get_by_role("heading", name="인스타에서 담기")).to_be_visible()
@@ -362,7 +392,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v22"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v23"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
@@ -460,8 +490,16 @@ def main():
                 page = chromium.new_page(viewport={"width": 390, "height": 844}, is_mobile=True,
                                          has_touch=True, reduced_motion="reduce")
                 page.goto(origin + "/together/", wait_until="domcontentloaded")
-                expect(page.locator("#welcome-login")).to_be_visible()
+                page.wait_for_function("""() => ['#session-startup','#welcome'].some(selector => {
+                  const element = document.querySelector(selector);
+                  return element && element.getClientRects().length > 0;
+                })""")
                 page.screenshot(path=args.output / "before-session.png", animations="disabled")
+                expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
+                page.screenshot(path=args.output / "before-home.png", animations="disabled")
+                page.locator("#tabs [data-act=saved]").click()
+                expect(page.get_by_role("heading", name="저장", exact=True)).to_be_visible()
+                page.screenshot(path=args.output / "before-saved.png", animations="disabled")
                 page.context.close()
                 server.baseline = {}
             chromium.close()
