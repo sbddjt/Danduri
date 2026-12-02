@@ -2,6 +2,7 @@
 
 let coupleState = null;
 let coupleBusy = false;
+let coupleRefreshPending;
 let coupleError = false;
 let coupleLastRefresh = 0;
 let coupleId = 0;
@@ -29,9 +30,16 @@ function coupleRequest(payload) {
     window.DanduriNative.coupleRequest(id,payload?JSON.stringify(payload):null);
   });
 }
-async function refreshCouple() {
-  if (coupleBusy) return;
+function refreshCouple() {
+  if (coupleRefreshPending) return coupleRefreshPending;
   coupleBusy=true;
+  coupleRefreshPending=refreshCoupleState().finally(()=>{
+    coupleBusy=false;
+    coupleRefreshPending=null;
+  });
+  return coupleRefreshPending;
+}
+async function refreshCoupleState() {
   const state=await coupleRequest();
   coupleBusy=false;
   coupleLastRefresh=Date.now();
