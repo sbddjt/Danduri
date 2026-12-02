@@ -1,4 +1,4 @@
-const CACHE = "danduri-shell-v26";
+const CACHE = "danduri-shell-v27";
 const SHELL = ["./", "./compat.js", "./pocket.js", "./web-app.js", "./pocket.css", "./brand.svg", "./mark.svg", "./app-icon.png", "./fonts/SUIT-Variable.woff2",
   "./auth-kakao.svg", "./auth-google.png", "./auth-naver.png", "./social-policy.html", "./tmdb-credit.svg"];
 const staticURLs = new Set(SHELL.map(path => new URL(path, self.registration.scope).href));

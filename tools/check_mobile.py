@@ -4,6 +4,7 @@ import argparse
 import base64
 import json
 import mimetypes
+import re
 import subprocess
 from datetime import datetime, timedelta, timezone
 from functools import partial
@@ -433,6 +434,19 @@ def mobile_flow(browser, origin, server, options, shots=None):
     proposal.get_by_text("저장한 장소에서 고르기").click()
     proposal.locator("#couple-stop-select").select_option(PRIVATE["id"])
     expect(proposal.locator("#couple-stops li")).to_have_count(2)
+    proposal.get_by_text("방문 정보·길찾기", exact=True).click()
+    route = proposal.get_by_role("link", name="이 구간 길찾기")
+    expect(route).to_have_attribute("href", re.compile(r"^https://map\.kakao\.com/link/from/.+/to/.+"))
+    expect(proposal.get_by_text("이전 장소에서 직선", exact=False)).to_be_visible()
+    expect(proposal.get_by_role("link", name="영업시간·휴무 확인")).to_have_count(2)
+    shot("27-visit-info")
+    proposal.get_by_text("두 사람 예상 비용", exact=True).click()
+    expect(proposal.locator("#date-budget-total")).to_have_text("비용 미정")
+    proposal.locator("[data-stop-cost='0']").fill("16000")
+    expect(proposal.locator("#date-budget-total")).to_have_text("입력한 금액 합계 16,000원 · 미정 1곳")
+    proposal.locator("[data-stop-cost='1']").fill("0")
+    expect(proposal.locator("#date-budget-total")).to_have_text("두 사람 예상 합계 16,000원")
+    shot("28-date-budget")
     proposal.get_by_role("button", name=SEARCH_CAFE["name"] + " 빼기").click()
     expect(add).to_be_enabled()
     add.click()
@@ -446,6 +460,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     created = next(item["body"] for item in server.items if item["body"].get("title") == "산책 데이트")
     assert [place["id"] for place in created["stops"]] == [SEARCH_CAFE["id"], PRIVATE["id"]]
     assert created["start"] == "16:30" and created["note"] == "창가 자리"
+    assert [place["cost"] for place in created["stops"]] == [-1, 0]
     page.goto(home)
     page.get_by_role("button", name="직접 장소 찾기").click()
     page.locator("#place-search").fill(DISCOVERY["name"])
@@ -476,7 +491,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v26"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v27"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()

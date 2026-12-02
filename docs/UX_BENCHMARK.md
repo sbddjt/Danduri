@@ -1,5 +1,19 @@
 # 단둘이 화면 설계와 서비스 조사
 
+## 0.6.27-beta 데이트 당일 방문 정보
+
+0.6.26에서 이미 장소 검색, 지도, 공동 후보와 일정 연결이 가능하다. 이번 개선의 기준은 약속을 잡은 뒤 실제 방문까지 외부 앱에서 반복하는 검색과 입력이다. 공식 제품 화면과 문서를 조사했다. 외부 앱의 로그인 뒤 화면이나 실제 이용 빈도는 측정하지 않았다.
+
+| 필요 | 비교에서 확인한 점 | 단둘이 판단 |
+| --- | --- | --- |
+| 주변 맛집·카페 | 트리플은 위치 권한을 받아 주변을 탐색한다. 공공 상가정보에는 업종·좌표·주소가 있다. | 이미 동네별 식당·카페 검색이 된다. 현재 위치를 쓴다면 버튼을 눌렀을 때만 위치를 받아 거리순으로 보여주는 방식이 가능하다. Android WebView와 iPhone PWA의 권한·거절·부정확한 위치 확인이 다음 선행 조건이다. [트리플](https://apps.apple.com/kr/app/id1225499481) · [공공 상가정보](https://www.data.go.kr/data/15012005/openapi.do) |
+| 지도 공유 링크 | 네이버 지도는 장소 정보를 공유할 수 있고 카카오맵은 장소 ID나 좌표로 지도 및 길찾기 링크를 연다. | 기존 가져오기에서 네이버·카카오 지도 URL을 인식한다. 단축 URL만으로 상호·주소를 자동 확인해 공동 일정에 넣는 기능까지 제공하지는 않는다. 사용자가 고른 링크를 보관하고 독립적으로 확인한 장소와 연결하는 게 비용과 권한 부담이 작다. [네이버 장소 공유](https://help.naver.com/service/5637/contents/18766?osType=PC) · [카카오맵 웹 링크](https://apis.map.kakao.com/web/guide/) |
+| 영업시간·휴무 | 네이버 스마트플레이스는 업체가 정기·공휴일 휴무를 직접 관리하며 반영에 시차가 있다. 캐치테이블은 문을 여는 시각과 별개로 예약 가능 시간을 관리한다. | 일정에서 해당 장소의 네이버 지도 검색을 바로 연다. 검색 화면의 지점명과 다음 방문일 영업시간을 확인한다. 공공데이터에 없는 영업시간·예약 가능 여부는 표시하지 않는다. [스마트플레이스](https://help.naver.com/service/30026/contents/20380?lang=ko&osType=MOBILE) · [캐치테이블 예약](https://biz.catchtable.co.kr/n/knowhow/signup-guide) |
+| 거리·소요시간 | 트리플은 일정과 동선을 지도에서 함께 보여준다. 네이버 Directions 15는 자동차 경로를 제공하며, 카카오맵은 도보·대중교통 API와 무료 한도 조건을 별도로 제공한다. | 지금은 좌표에서 계산한 구간 직선거리와 카카오맵 길찾기를 제공한다. 도보 시간이나 실시간 교통을 앱에 직접 표시하는 방안은 카카오맵 API 권한·요금과 표시 조건을 확인한 뒤 검토한다. [카카오 REST 명세](https://developers.kakao.com/docs/ko/kakaomap/rest-api) · [쿼터](https://developers.kakao.com/docs/ko/getting-started/quota) · [네이버 Directions 15](https://guide.ncloud-docs.com/docs/maps-direction15-api) |
+| 예상 비용 | 트리플은 동행자 가계부와 비용 정산을 별도로 제공한다. | 단둘이에는 일정의 기존 비용 칸을 재사용해 장소별 두 사람 예상 비용과 합계만 넣었다. 실제 결제·정산이나 별도 가계부는 검증 후 필요할 때 검토한다. [트리플](https://apps.apple.com/kr/app/id1225499481) |
+| 실제 후기·별점 | 네이버 지역 검색의 후기순은 카페·블로그 글 수 순이며 실제 평점 필드가 없다. Google Places는 영업시간·평점·리뷰를 공식 제공하나 선택 필드에 따라 과금되며 출처 표시와 데이터 보관 제한이 적용된다. | 원문을 읽는 지도 링크를 우선한다. API를 도입한다면 제공사 결과를 분리 표시하고, Google의 지도 표시·출처·보관 조건을 검증하고, 비용 승인을 받아야 한다. [네이버 지역 검색](https://developers.naver.com/docs/serviceapi/search/local/local.md) · [Google 필드](https://developers.google.com/maps/documentation/places/web-service/data-fields) · [Google 데이터 정책](https://developers.google.com/maps/documentation/places/web-service/policies) |
+| 다음 데이트 결정 | 비트윈은 일정과 커플 기록을 함께 모은다. 여행 플래너는 장소 선택과 이동을 같은 일정에 둔다. | 두 사람이 모두 담은 후보 필터를 재사용한다. 실사용에서 필요성이 확인되면 홈의 다음 일정에서 첫 장소 길찾기와 마지막 확인 항목만 바로 보여 주는 ‘당일 보기’를 우선 검토한다. 별도 투표나 평점판은 추가하지 않았다. [비트윈](https://between.us/?lang=ko) · [트리플](https://apps.apple.com/kr/app/id1225499481) |
+
 ## 0.6.26-beta 장소에서 일정과 추억까지
 
 공식 도움말, 공개 제품 화면, 서비스 소개를 비교하고 단둘이의 가상 커플 공간을 모바일 브라우저에서 실행했다. 아래 외부 제품의 로그인 뒤 화면은 직접 조작하지 않았다.

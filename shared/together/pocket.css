@@ -1597,6 +1597,12 @@ button:focus,a:focus { outline-offset: 2px; }
 .date-search-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; padding-block: .55rem; border-bottom: 1px solid var(--line); }
 .date-search-result small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 #date-map-view { height: 215px; }
+#date-visit-info { margin: 0; padding-inline-start: 1.3rem; }
+#date-visit-info li { padding-block: .4rem; border-bottom: 1px solid var(--line); }
+#date-visit-info small { display: block; color: var(--muted); }
+#date-visit-info .rowactions { flex-wrap: wrap; }
+#date-budget-items { display: grid; gap: .4rem; }
+#date-budget-total { color: var(--date-accent); font-weight: 720; }
 #couple-stops li { padding-block: .5rem; border-bottom: 1px solid var(--line); }
 #couple-stops li div { display: flex; flex-wrap: wrap; gap: .25rem; }
 #couple-stops button, #plan-delete { min-height: 44px; padding-inline: .5rem; }

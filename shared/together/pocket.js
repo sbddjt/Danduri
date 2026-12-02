@@ -1044,11 +1044,46 @@ function setupDatePlaceSearch(addPlace, stops) {
   k("#date-place-submit").onclick=search;
   return syncButtons;
 }
+function drawVisitDetails(stops) {
+  const visit=k("#date-visit-info"), costs=k("#date-budget-items");
+  visit.closest("details").hidden=!stops.length;
+  costs.closest("details").hidden=!stops.length;
+  const point=place=>[encodeURIComponent(place.name),place.lat,place.lng].join(",");
+  const mapped=place=>place && Number.isFinite(place.lat) && Number.isFinite(place.lng) &&
+    Math.abs(place.lat)<=90 && Math.abs(place.lng)<=180;
+  const maps="https://map.kakao.com/link/";
+  visit.innerHTML=stops.map((place,index)=>{
+    const previous=stops[index-1];
+    const hasSegment=mapped(previous) && mapped(place);
+    const metres=hasSegment?Q(previous,place):null;
+    const distance=metres===null?"":metres<50?"50m 미만":metres<950?
+      Math.round(metres/10)*10+"m":(metres/1000).toFixed(1)+"km";
+    const route=hasSegment?maps+"from/"+point(previous)+"/to/"+point(place):mapped(place)?maps+"to/"+point(place):"";
+    const address=place.address || U(place.id)?.address || "";
+    const naver="https://map.naver.com/p/search/"+encodeURIComponent([place.name,address||_(place.area)].filter(Boolean).join(" "));
+    return '<li><strong>'+h(place.name)+'</strong>'+
+      (distance?'<small>이전 장소에서 직선 '+h(distance)+'</small>':"")+
+      '<div class="rowactions">'+(route?T(route,hasSegment?"이 구간 길찾기":"이 장소 길찾기"):"")+
+      T(naver,"영업시간·휴무 확인")+'</div></li>';
+  }).join("");
+  costs.innerHTML=stops.map((place,index)=>'<label class="field">'+h(place.name)+
+    '<input type="number" min="0" max="1000000" step="1" inputmode="numeric" data-stop-cost="'+index+
+    '" placeholder="미정" value="'+(Number.isInteger(place.cost) && place.cost>=0?place.cost:"")+'"></label>').join("");
+  updateDateBudget(stops);
+}
+function updateDateBudget(stops) {
+  const known=stops.filter(place=>Number.isInteger(place.cost) && place.cost>=0);
+  const subtotal=known.reduce((sum,place)=>sum+place.cost,0);
+  const missing=stops.length-known.length;
+  k("#date-budget-total").textContent=known.length?
+    (missing?"입력한 금액 합계 ":"두 사람 예상 합계 ")+subtotal.toLocaleString("ko-KR")+"원"+(missing?" · 미정 "+missing+"곳":""):
+    "비용 미정";
+}
 function editCouplePlan(item, draft) {
   const body = item?.body || draft;
   const memory=memoryForPlan(item);
   const canDelete=item && coupleState.space.planDeletion===true;
-  const stops=[...(body?.stops||[])];
+  const stops=(body?.stops||[]).map(place=>({...place}));
   if(draft?.add && stops.length<10 && !stops.some(place=>place.id===draft.add.id))stops.push(draft.add);
   const places=[...new Map([...sharedPlaces(),...accountPlaces(),...savedPlaces(),...stops].map(place=>[place.id,place])).values()];
   E(item?"데이트 코스 편집":draft?.proposal?"데이트 제안하기":"새 데이트 일정",
@@ -1062,6 +1097,8 @@ function editCouplePlan(item, draft) {
     (draft?.suggestedVenue?'<p class="meta">공식 행사 장소 · '+h(draft.suggestedVenue)+'<br>일정에 넣을 장소를 골라 주세요.</p>':"")+
     '<section class="date-place-picker" aria-labelledby="date-places-heading"><h3 id="date-places-heading">방문 장소</h3>'+
     '<ol id="couple-stops" aria-label="방문 순서"></ol>'+
+    '<details class="personal-options" hidden><summary>방문 정보·길찾기</summary>'+
+    '<ol id="date-visit-info"></ol></details>'+
     '<div class="date-place-query"><label class="field">장소 검색<input id="date-place-query" type="search" maxlength="100" placeholder="연남동 카페, 가게 이름, 주소"></label>'+
     '<button id="date-place-submit" type="button" class="secondary">검색</button></div>'+
     '<div id="date-place-results" aria-live="polite"></div>'+
@@ -1069,6 +1106,9 @@ function editCouplePlan(item, draft) {
       '<label class="field">저장한 장소<select id="couple-stop-select"><option value="">장소 선택</option>'+
       places.map(place=>'<option value="'+O(place.id)+'">'+h(place.name)+'</option>').join("")+'</select></label></details>':"")+
     '</section>'+
+    '<details class="personal-options" hidden><summary>두 사람 예상 비용</summary>'+
+    '<p class="meta">장소별로 두 사람이 쓸 금액을 입력해요. 모르면 비워 두세요.</p>'+
+    '<div id="date-budget-items"></div><p id="date-budget-total" role="status"></p></details>'+
     '<label class="field">일정 메모<textarea name="note" maxlength="500" rows="2">'+h(body?.note||"")+'</textarea></label>'+
     '</form><div class="plan-footer"><p role="status"></p>'+
     '<button class="primary wide" type="submit" form="couple-form" name="savePlan">일정 저장</button></div>'+
@@ -1080,10 +1120,19 @@ function editCouplePlan(item, draft) {
       '<div class="personal-actions"><button type="button" id="plan-delete-cancel" class="secondary">취소</button>'+
       '<button type="button" id="plan-delete-apply" class="primary">일정 삭제 확인</button></div><p role="status"></p></section>' : "")+'</div>' : ""),"couplePlan");
   const list=k("#couple-stops");
-  const draw=()=>{list.innerHTML=stops.map((place,i)=>'<li><strong>'+h(place.name)+'</strong><div>'+
+  const draw=()=>{
+    list.innerHTML=stops.map((place,i)=>'<li><strong>'+h(place.name)+'</strong><div>'+
     '<button type="button" data-index="'+i+'" data-step="-1" class="textlink" '+(i===0?'disabled ':'')+'aria-label="'+O(place.name+' 위로')+'">위로</button>'+
     '<button type="button" data-index="'+i+'" data-step="1" class="textlink" '+(i===stops.length-1?'disabled ':'')+'aria-label="'+O(place.name+' 아래로')+'">아래로</button>'+
-    '<button type="button" data-remove="'+i+'" class="textlink" aria-label="'+O(place.name+' 빼기')+'">빼기</button></div></li>').join("");};
+    '<button type="button" data-remove="'+i+'" class="textlink" aria-label="'+O(place.name+' 빼기')+'">빼기</button></div></li>').join("");
+    drawVisitDetails(stops);
+  };
+  k("#date-budget-items").oninput=({target})=>{
+    const stop=stops[Number(target.dataset.stopCost)];
+    if(!stop)return;
+    stop.cost=target.value && target.validity.valid?target.valueAsNumber:-1;
+    updateDateBudget(stops);
+  };
   const savedSelect=k("#couple-stop-select");
   const addPlace=place=>{
     if(!place)return false;
