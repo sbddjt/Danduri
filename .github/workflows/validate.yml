@@ -1,0 +1,71 @@
+name: Validate
+on:
+  pull_request:
+  push:
+    branches: ["main", "codex/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.22.3'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12.12'
+      - run: npm ci --prefix backend/d1
+      - run: node tools/build-pocket.mjs --check
+      - run: |
+          git ls-files -z -- '*.js' '*.mjs' | xargs -0 -r -n 1 node --check
+          npm test --prefix backend/d1
+      - run: python -m pip install -r backend/requirements-ci.txt
+      - run: |
+          ruff check --select E9,F63,F7,F82 backend tools
+          python -m unittest discover -s backend -t .
+      - run: python -m playwright install --with-deps chromium webkit
+      - run: python tools/check_mobile.py --bundled-chromium --output "$RUNNER_TEMP/mobile"
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - run: bash android/gradlew -p android :app:assembleDebug --console=plain
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history and tracked files
+        working-directory: ${{ runner.temp }}
+        run: |
+          version=8.28.0
+          base="https://github.com/gitleaks/gitleaks/releases/download/v$version"
+          archive="gitleaks_${version}_linux_x64.tar.gz"
+          curl -fsSLO "$base/$archive"
+          curl -fsSLO "$base/gitleaks_${version}_checksums.txt"
+          grep "  $archive$" "gitleaks_${version}_checksums.txt" | sha256sum --check -
+          tar -xzf "$archive" gitleaks
+          config="$GITHUB_WORKSPACE/.gitleaks.toml"
+          ./gitleaks git --config "$config" --log-opts="--all --full-history" --redact=100 --no-banner "$GITHUB_WORKSPACE"
+          mkdir source
+          git -C "$GITHUB_WORKSPACE" archive HEAD | tar -x -C source
+          ./gitleaks dir --config "$config" --redact=100 --no-banner source

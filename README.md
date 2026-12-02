@@ -8,6 +8,27 @@ Android에서는 APK를 설치하고, iPhone에서는 Safari의 홈 화면 추�
 
 인스타 링크 분석의 수집 범위, 서버 환경변수, 모의 검증과 승인된 링크 측정 도구는 [Apify 기반 가져오기](docs/APIFY_IMPORT.md)에 정리했다.
 
+## 버전과 개발
+
+| 범위 | 기준 |
+| --- | --- |
+| 현재 Render 웹앱 | `0.6.26-beta` |
+| 기능 개발 기준 | `0.6.27-beta` (`82c8a94`) |
+| 검증 중인 안정화 버전 | `0.6.28-beta`, Android와 Render·iPhone 공통 화면 |
+| D1 통합 검증 | 실제 서버의 모듈과 마이그레이션 `0004`–`0007`을 로컬 workerd에서 실행 |
+
+수정 가능한 화면 소스는 [frontend/pocket](frontend/pocket)에서 관리한다. Android와 iPhone이 읽는 번들은 다음 명령으로 재생성한다.
+
+```sh
+npm ci --prefix backend/d1
+node tools/build-pocket.mjs
+npm test --prefix backend/d1
+python -m pip install -r backend/requirements-ci.txt
+python -m unittest discover -s backend -t .
+```
+
+자동 검증, 브랜치 승격, 웹 캐시, 호환성과 롤백은 [안정화 및 릴리스 절차](docs/STABILITY.md)에 있다. [변경 이력](CHANGELOG.md)과 [D1 테스트 안내](backend/d1/README.md)에서 변경 범위를 확인할 수 있다.
+
 ## 로컬 웹 미리보기
 
 프로젝트 루트에서 Node.js로 정적 파일을 실행한다. 별도 패키지 설치는 필요 없다.
@@ -24,7 +45,7 @@ node tools/preview.mjs
 
 원격 UI 베타는 빌드 전에 `DANDURI_RENDER_HOST`에 기존 Render 호스트를 설정한다. 공동 일정과 분석 권한은 기존 커플 로그인에 연결한다. [원격 베타 설정](docs/REMOTE_BETA.md)
 
-JDK 17, Android SDK Platform 36, Build-Tools 36.0.0이 필요하다. 프로젝트에 포함된 Gradle Wrapper가 Gradle 8.13을 사용한다. PowerShell에서 `ANDROID_HOME`을 SDK 위치로 지정하거나 `android/local.properties`에 `sdk.dir`을 설정한다.
+JDK 17, Android SDK Platform 36, Build-Tools 35.0.0이 필요하다. 예전 배포 스크립트는 Build-Tools 36.0.0을 사용한다. 프로젝트에 포함된 Gradle Wrapper가 Gradle 8.13을 사용한다. PowerShell에서 `ANDROID_HOME`을 SDK 위치로 지정하거나 `android/local.properties`에 `sdk.dir`을 설정한다.
 
 ```powershell
 # 인계 작업 중 설치한 프로젝트 전용 SDK를 사용하는 경우

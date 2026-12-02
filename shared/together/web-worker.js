@@ -1,23 +1,50 @@
-const CACHE = "danduri-shell-v27";
-const SHELL = ["./", "./compat.js", "./pocket.js", "./web-app.js", "./pocket.css", "./brand.svg", "./mark.svg", "./app-icon.png", "./fonts/SUIT-Variable.woff2",
-  "./auth-kakao.svg", "./auth-google.png", "./auth-naver.png", "./social-policy.html", "./tmdb-credit.svg"];
-const staticURLs = new Set(SHELL.map(path => new URL(path, self.registration.scope).href));
+importScripts("./shell-assets.js");
+
+const { revision, assets } = self.DANDURI_SHELL;
+const cacheName = "danduri-shell-v28-" + revision;
+const scope = new URL(self.registration.scope);
+const urls = new Map(Object.entries(assets).map(([name, digest]) => [
+  new URL(name, scope).href, digest,
+]));
+const indexUrl = new URL("index.html", scope).href;
+
+async function verifiedAsset(url, expectedHash) {
+  const response = await fetch(url, { cache: "reload", credentials: "same-origin", redirect: "error" });
+  if (!response.ok) throw new Error("Could not load shell asset");
+  const bytes = await response.clone().arrayBuffer();
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  const actual = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+  if (actual !== expectedHash) throw new Error("Inconsistent shell version");
+  return response;
+}
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache =>
-    cache.addAll(SHELL.map(path => new Request(new URL(path, self.registration.scope), {cache: "reload"})))));
+  // Verify all files before writing the new snapshot. Keep the active version
+  // for open tabs until they close instead of replacing assets page by page.
+  event.waitUntil((async () => {
+    const verified = await Promise.all([...urls].map(async ([url, hash]) => [url, await verifiedAsset(url, hash)]));
+    const cache = await caches.open(cacheName);
+    await Promise.all(verified.map(([url, response]) => cache.put(url, response)));
+  })());
 });
+
 self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("danduri-shell-") && key !== CACHE).map(key => caches.delete(key)))));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(key => key.startsWith("danduri-shell-") && key !== cacheName)
+    .map(key => caches.delete(key)))));
 });
+
 self.addEventListener("fetch", event => {
-  const request = event.request;
-  if (request.method !== "GET" || !staticURLs.has(request.url)) return;
-  event.respondWith(fetch(request, {cache: "no-cache"}).then(response => {
-    if (response.ok) {
-      const copy = response.clone();
-      event.waitUntil(caches.open(CACHE).then(cache => cache.put(request, copy)));
-    }
-    return response;
-  }).catch(() => caches.match(request).then(response => response || Response.error())));
+  if (event.request.method !== "GET") return;
+  const requestUrl = new URL(event.request.url);
+  const appNavigation = event.request.mode === "navigate" &&
+    requestUrl.origin === scope.origin &&
+    (requestUrl.pathname === scope.pathname || requestUrl.pathname === new URL(indexUrl).pathname);
+  const url = appNavigation ? indexUrl : requestUrl.href;
+  const hash = urls.get(url);
+  if (!hash) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(cacheName);
+    return (await cache.match(url)) || verifiedAsset(url, hash);
+  })().catch(() => Response.error()));
 });

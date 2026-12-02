@@ -41,5 +41,5 @@
       headers: { "Content-Type": "application/json" } } : undefined),
   };
 
-  navigator.serviceWorker?.register("./web-worker.js").catch(() => {});
+  navigator.serviceWorker?.register("./web-worker.js", { updateViaCache: "none" }).catch(() => {});
 })();

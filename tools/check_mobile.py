@@ -3,6 +3,7 @@
 import argparse
 import base64
 import json
+from hashlib import sha256
 import mimetypes
 import re
 import subprocess
@@ -62,15 +63,38 @@ class Fixtures(SimpleHTTPRequestHandler):
         except ConnectionError:
             pass  # Navigating away can cancel a response.
 
+    @staticmethod
+    def web_app():
+        return (ROOT / "shared/together/web-app.js").read_bytes().replace(
+            b'location.hostname.endsWith(".onrender.com")', b'location.hostname === "127.0.0.1"')
+
+    @staticmethod
+    def updated_compat():
+        return (ROOT / "shared/together/compat.js").read_bytes() + b"\nwindow.fixtureShellUpdated = true; document.documentElement.dataset.fixtureShellUpdated = 1;"
+
     def do_GET(self):
         path = urlparse(self.path).path
         baseline = self.server.baseline.get(path)
         if baseline is not None:
             return self.send_payload(baseline, mimetypes.guess_type(path)[0] or "text/html")
         if path == "/together/web-app.js":
-            source = (ROOT / "shared/together/web-app.js").read_bytes()
-            raw = source.replace(b'location.hostname.endsWith(".onrender.com")', b'location.hostname === "127.0.0.1"')
-            self.send_payload(raw, "text/javascript")
+            self.send_payload(self.web_app(), "text/javascript")
+        elif path == "/together/shell-assets.js":
+            source = (ROOT / "shared/together/shell-assets.js").read_text(encoding="utf-8")
+            manifest = json.loads(source.split("self.DANDURI_SHELL = ",1)[1].strip().removesuffix(";"))
+            manifest["assets"]["web-app.js"] = sha256(self.web_app()).hexdigest()
+            if self.server.shell_phase != "original":
+                manifest["revision"] = "update-fixture"
+                manifest["assets"]["compat.js"] = sha256(self.updated_compat()).hexdigest()
+            self.send_payload(("self.DANDURI_SHELL = " + json.dumps(manifest) + ";").encode(), "text/javascript")
+        elif path == "/together/web-worker.js" and self.server.shell_phase != "original":
+            worker = (ROOT / "shared/together/web-worker.js").read_bytes() + b"\n// Update fixture"
+            self.send_payload(worker, "text/javascript")
+        elif path == "/together/compat.js" and self.server.shell_phase != "original":
+            payload = self.updated_compat()
+            if self.server.shell_phase == "mixed":
+                payload += b"\n// Asset from a different release"
+            self.send_payload(payload, "text/javascript")
         elif path == "/v1/couple":
             mode = self.cookie("test_session") or self.server.mode
             if mode == "slow":
@@ -491,7 +515,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v27"]
+        keys = page.evaluate("caches.keys()")
+        assert len(keys) == 1 and keys[0].startswith("danduri-shell-v28-")
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
@@ -563,20 +588,72 @@ def invite_contexts(browser, origin, server, shots):
         messenger.close()
 
 
+def verify_shell_update(browser, origin, server):
+    server.mode = "paired"
+    context = browser.new_context()
+    context.add_cookies([{"name": "test_session", "value": "paired", "url": origin, "httpOnly": True}])
+    home = origin + "/together/"
+    page = context.new_page()
+    page.goto(home)
+    page.evaluate("() => navigator.serviceWorker.ready.then(() => true)")
+    page.reload()
+    assert page.evaluate("navigator.serviceWorker.controller !== null")
+    old_cache, = page.evaluate("caches.keys()")
+
+    def update(phase):
+        server.shell_phase = phase
+        return page.evaluate("""async () => {
+          const registration = await navigator.serviceWorker.ready;
+          const outcome = new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error('worker update timed out')), 12000);
+            registration.addEventListener('updatefound', () => {
+              const worker = registration.installing;
+              worker.addEventListener('statechange', () => {
+                if (['installed','redundant'].includes(worker.state)) {
+                  clearTimeout(timeout);
+                  resolve(worker.state);
+                }
+              });
+            }, {once: true});
+          });
+          await registration.update();
+          return outcome;
+        }""")
+
+    try:
+        assert update("mixed") == "redundant"
+        assert page.evaluate("caches.keys()") == [old_cache]
+        assert update("complete") == "installed"
+        page.reload()
+        expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
+        assert page.evaluate("Boolean(window.fixtureShellUpdated)") is False
+        page.close()
+        page = context.new_page()
+        page.goto(home)
+        expect(page.locator("html")).to_have_attribute("data-fixture-shell-updated", "1")
+        expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v28-update-fixture"]
+    finally:
+        context.close()
+        server.shell_phase = "original"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--compare-ref", help="Git revision used to capture the previous login startup")
+    parser.add_argument("--bundled-chromium", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     mimetypes.add_type("application/manifest+json", ".webmanifest")
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Fixtures, directory=ROOT / "shared"))
     server.mode, server.invite, server.baseline, server.expire_preview = "guest", "", {}, False
+    server.shell_phase = "original"
     Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://127.0.0.1:{server.server_port}"
     try:
         with sync_playwright() as playwright:
-            chromium = playwright.chromium.launch(channel="chrome")
+            chromium = playwright.chromium.launch(channel=None if args.bundled_chromium else "chrome")
             for name, width, height in (("small", 320, 568), ("phone", 390, 844), ("landscape", 844, 390)):
                 mobile_flow(chromium, origin, server, {"viewport": {"width": width, "height": height},
                             "is_mobile": True, "has_touch": True}, args.output if name == "phone" else None)
@@ -615,6 +692,8 @@ def main():
                     expect(page.get_by_role("img", name="공동 추억 사진")).to_be_visible()
                 page.context.close()
                 server.baseline = {}
+            verify_shell_update(chromium, origin, server)
+            print("PWA shell: refuses mixed assets, activates coherent update and retains session.", flush=True)
             chromium.close()
             webkit = playwright.webkit.launch()
             mobile_flow(webkit, origin, server, playwright.devices["iPhone 13"])

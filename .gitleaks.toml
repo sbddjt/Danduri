@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "danduri-secret-assignment"
+description = "Literal Danduri credentials in dotenv or deployment configuration"
+regex = '''(?im)^\s*(?:export\s+)?(?:DANDURI_(?:SOCIAL_SECRET|KAKAO_CLIENT_SECRET|GOOGLE_CLIENT_SECRET|NAVER_CLIENT_SECRET|BETA_TOKENS|SEOUL_EVENTS_KEY|TMDB_(?:READ_TOKEN|ACCESS_TOKEN|API_KEY)|KOBIS_API_KEY)|GEMINI_API_KEY|APIFY_API_TOKEN|CLOUDFLARE_API_TOKEN)\s*[:=]\s*["']?([A-Za-z0-9_~+/=-]{24,})["']?\s*$'''
+secretGroup = 1
+entropy = 3.25
