@@ -1232,15 +1232,14 @@ function renderEvents() {
   const events = eventsData.events || [];
   const source = '<p class="personal-empty">'+T(eventsSource,"출처 · 서울 열린데이터광장")+'</p>';
   const explore = '<div class="shelf-tabs" aria-label="탐색 종류"><span class="chip" aria-current="true">행사</span>'+
-    [["cafe","카페"],["experience","놀거리"]].map(([group,label])=>
-      '<button type="button" class="chip" data-discover="'+group+'">'+label+'</button>').join("")+'</div>';
+    '<button type="button" class="chip" id="discover-experiences">놀거리</button></div>';
   function wireExplore() {
-    Ue.querySelectorAll("[data-discover]").forEach(button=>button.onclick=()=>{
+    k("#discover-experiences").onclick=()=>{
       gt();
       const category=k("#search-category");
-      category.value=button.dataset.discover;
+      category.value="experience";
       category.dispatchEvent(new Event("change",{bubbles:true}));
-    });
+    };
   }
   if (eventsData.status!=="ok") {
     const loading = eventsData.status==="loading";

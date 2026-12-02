@@ -260,9 +260,11 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.evaluate("window.danduriBack()")
     expect(page.locator(".notice-dot")).to_be_hidden()
     page.locator("#tabs [data-act=events]").click()
-    expect(page.locator("[data-discover=food]")).to_have_count(0)
-    expect(page.locator("[data-discover=experience]")).to_be_visible()
-    page.get_by_role("button", name="카페", exact=True).click()
+    expect(page.get_by_role("button", name="맛집", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name="카페", exact=True)).to_have_count(0)
+    page.get_by_role("button", name="놀거리", exact=True).click()
+    expect(page.locator("#search-category")).to_have_value("experience")
+    page.locator("#search-category").select_option("cafe")
     expect(page.locator("#search-category")).to_have_value("cafe")
     page.locator("#search-category").select_option("food")
     expect(page.locator("#search-category")).to_have_value("food")
@@ -340,7 +342,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v18"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v19"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
