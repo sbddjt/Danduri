@@ -235,7 +235,8 @@ async function finishSocial() {
       const value=await response.json();
       if(response.status===401) {await openCoupleLogin("로그인 시간이 지났어요. 다시 시도해 주세요.");return;}
       if(!value.ok) throw Error(value.error==="already_linked" ?
-        "이미 가입한 계정이에요. 카카오 로그인을 다시 눌러 주세요." : "연결을 완료하지 못했어요. 다시 시도해 주세요.");
+        (linking ? "이미 다른 단둘이 계정에 연결된 로그인 방법이에요." : "이미 가입한 계정이에요. 같은 방법으로 다시 로그인해 주세요.") :
+        "연결을 완료하지 못했어요. 다시 시도해 주세요.");
       if(value.grant && /^[0-9a-f]{48}$/.test(value.grant)) {
         E("가입했어요",'<a class="primary wide" href="danduri-auth://return/session?code='+value.grant+'">단둘이 앱으로 돌아가기</a>',"socialReturn");
         return;

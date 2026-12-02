@@ -24,6 +24,13 @@
 
 배포 뒤에도 카카오가 표시되지 않으면 Render Logs의 `social_config` 줄에서 실행 중인 서버의 설정 상태를 확인한다. 정상 형식은 `kakao_selected=True kakao_client_id_set=True kakao_client_secret_set=True bridge_key=valid_format`이다. 이 줄에는 환경변수의 실제 값이 들어가지 않는다.
 
+### Google과 카카오를 함께 사용하기
+
+1. [Google Auth Platform](https://console.cloud.google.com/auth/overview)에서 **Branding**을 설정한다. **Audience**가 **Testing**이면 실제 사용할 Google 계정을 테스트 사용자에 추가한다. 단둘이는 로그인에 `openid profile`만 요청한다.
+2. [OAuth 클라이언트](https://console.cloud.google.com/auth/clients)에서 **Web application**을 만들고 승인된 리디렉션 URI에 `https://danduri-analysis-beta.onrender.com/v1/social/google/callback`을 그대로 입력한다. 서버에서 완료하는 리디렉션 방식이므로 승인된 JavaScript 원본과 Android·iOS 전용 클라이언트는 추가할 필요가 없다.
+3. [Render Environment](https://dashboard.render.com/web/srv-dc7fff6k1f9s73dkic20/env)에 `DANDURI_GOOGLE_CLIENT_ID`와 `DANDURI_GOOGLE_CLIENT_SECRET`을 저장하고 `DANDURI_SOCIAL_PROVIDERS`를 `kakao,google`로 지정한 뒤 배포한다. Google 키를 APK나 Cloudflare에 복사하지 않는다. 이미 배포된 Android 앱과 iPhone 웹앱은 서버에서 새 로그인 옵션을 받아온다.
+4. 로그인 전 화면에 두 버튼이 표시되는지 확인한다. 카카오로 가입한 사람이 보낸 초대로 다른 사람이 Google에서 신규 가입하면 같은 초대로 돌아온다. 같은 사람이 자신의 기존 카카오 계정에 Google도 연결하려면, 먼저 그 기존 계정에 로그인한 뒤 웹앱의 프로필 → 계정과 로그인에서 Google을 추가한다.
+
 온보딩은 TimeTree의 메신저 초대 링크와 네이버의 간소한 가입 가이드처럼, 필요한 정보만 받은 뒤 사용자가 할 행동을 한 가지씩 제시한다. 기존 설계의 토스·당근·트리플 조사에서는 탐색 구조와 버튼 위계를 참고했다. 해당 앱들의 최신 비공개 가입 환경은 이번에 직접 조작해 확인하지 못했다. 버튼 자산은 개발자 사이트에서 받은 공식 자산을 사용한다. [기존 UI 조사](UX_BENCHMARK.md) · [TimeTree 초대 안내](https://support.timetreeapp.com/hc/ko/articles/203005579) · [카카오 디자인](https://developers.kakao.com/docs/ko/kakaologin/design-guide) · [Google 디자인](https://developers.google.com/identity/branding-guidelines) · [네이버 디자인](https://developers.naver.com/docs/login/bi/bi.md)
 
 첫 화면은 토스 디자인팀이 공개한 가입 사례의 주요 버튼 위치와 TimeTree의 시작 화면 → 로그인 방법 선택 흐름을 참고했다. 단둘이의 한 장면을 화면 전체에 배치하고 시작 버튼은 첫 프레임부터 누를 수 있게 했다. 서울의 골목에서 카페로 걸어가는 남녀를 따뜻한 저녁 빛과 자연스러운 자세로 그린 이미지다. 기본 이미지 생성 도구에서 만들었고, 175KiB WebP와 5초짜리 카메라 움직임을 사용한다. 시스템에서 동작 줄이기를 선택한 사용자는 정지 이미지를 본다. [토스 가입 개선 사례](https://toss.tech/article/signup) · [TimeTree 기존 계정 로그인](https://support.timetreeapp.com/hc/en-us/articles/205141919-How-to-log-in-to-your-account-and-use-existing-data) · [Apple 온보딩 가이드](https://developer.apple.com/design/human-interface-guidelines/onboarding)
