@@ -157,7 +157,8 @@ function us() {
       '<div class="home-actions">' +
       u("import", "인스타에서 장소 가져오기", "home-action", "ig") +
       "</div>" +
-      u("search", "직접 장소 찾기", "textlink", "search") +
+      '<div class="rowactions">' + u("search", "직접 장소 찾기", "textlink", "search") +
+      u("mapLinkImport", "지도 링크 가져오기", "textlink", "link") + "</div>" +
       (coupleState?.signed
         ? personalSection("이번 주 가볼 만한 곳", homeWeek(), u("events", "더 보기", "textlink"))
         : ""),

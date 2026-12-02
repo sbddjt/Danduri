@@ -37,6 +37,10 @@
 
 어떤 입력이 공유되는지는 Instagram이 결정한다. Instagram이 링크만 전달하면 웹앱은 게시물 본문을 추가로 확보하지 않는다. 단축어가 여는 위치가 Safari인지 홈 화면 앱인지, 로그인 상태 공유 여부는 실제 iPhone에서 확인해야 한다. 현재 웹앱에는 iOS 시스템 공유 확장을 설치하지 않는다. [Apple 단축어 공유 안내](https://support.apple.com/guide/shortcuts/apd163eb9f95/ios) · [단축어 입력 형식](https://support.apple.com/guide/shortcuts/apd7644168e1/ios)
 
+## 지도 링크 가져오기
+
+네이버 지도나 카카오맵에서 장소를 공유하거나 복사한다. 홈 화면의 단둘이에서 **지도 링크 가져오기**를 열고 링크 또는 공유 메시지를 붙여넣은 뒤 **장소 찾기**를 누른다. 기존 **단둘이에 담기** 단축어가 URL과 텍스트를 받도록 설정되어 있으면 같은 단축어로 보낼 수 있다. 문자로 전달된 상호·주소와, 지원되는 주소 형식에 담긴 이름을 이용해 OSM·공공 상가정보에서 후보를 찾는다. 짧은 주소에 장소 텍스트가 없으면 **원본 열기**에서 상호·주소를 확인해 입력한다. 저장에는 선택한 장소가 사용된다. [Apple 공유 시트 단축어](https://support.apple.com/en-gb/guide/shortcuts/apd163eb9f95/9.0/ios/26) · [카카오맵 공식 링크 형식](https://apis.map.kakao.com/web/guide/) · [네이버 지도앱 링크 안내](https://guide-gov.ncloud-docs.com/release-20260820/docs/naveropenapiv3-maps-url-scheme-url-scheme)
+
 ## 검증 범위
 
 - **데이트 → 일정 선택**에서 제목과 날짜를 바꾸고 방문 장소를 위·아래로 옮길 수 있다. 공동 일정 삭제를 확인하면 두 사람의 캘린더에 반영된다. 편집 중 상대방이 먼저 저장했다면 현재 입력은 남아 있고 최신 일정을 열어 확인할 수 있다.

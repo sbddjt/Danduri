@@ -1,7 +1,7 @@
 importScripts("./shell-assets.js");
 
 const { revision, assets } = self.DANDURI_SHELL;
-const cacheName = "danduri-shell-v28-" + revision;
+const cacheName = "danduri-shell-v29-" + revision;
 const scope = new URL(self.registration.scope);
 const urls = new Map(Object.entries(assets).map(([name, digest]) => [
   new URL(name, scope).href, digest,

@@ -42,6 +42,9 @@ function mo(e, t, a) {
     case "nearbyPlaces":
       openNearbyPlaces();
       break;
+    case "mapLinkImport":
+      openMapLinkImport();
+      break;
     case "sharedPosts":
       openSharedPosts();
       break;

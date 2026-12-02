@@ -162,7 +162,8 @@ class Fixtures(SimpleHTTPRequestHandler):
         if payload.get("action") == "socialManage":
             return self.respond({"ok": True, "partner": {"nickname": "두리"}, "providers": ["kakao"]})
         if payload.get("action") == "searchCatalog":
-            records = {"연남동 카페": [SEARCH_CAFE], DISCOVERY["name"]: [DISCOVERY]}
+            records = {"연남동 카페": [SEARCH_CAFE], DISCOVERY["name"]: [DISCOVERY],
+                       f"{DISCOVERY['name']} {DISCOVERY['address']}": [DISCOVERY, SEARCH_CAFE]}
             return self.respond({"candidates": records.get(payload["query"], [])})
         if payload.get("action") == "nearbyCatalog":
             assert (payload["lat"], payload["lng"]) == (37.565, 126.923)
@@ -546,6 +547,36 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(detail.get_by_role("button", name="함께 갈 곳에 담기")).to_be_visible()
     expect(detail.get_by_role("button", name="일정에 추가")).to_be_visible()
     page.evaluate("window.danduriBack()")
+    page.goto(home)
+    page.get_by_role("button", name="지도 링크 가져오기").click()
+    map_form = page.locator("#map-import-form")
+    map_form.locator('[name="share"]').fill("https://map.naver.com.example.org/p/entry/place/123")
+    map_form.get_by_role("button", name="장소 찾기").click()
+    expect(page.locator("#map-import-status")).to_contain_text("링크를 확인")
+    expect(map_form.get_by_role("link")).to_have_count(0)
+    naver = "https://map.naver.com/p/entry/place/123"
+    message = f"[네이버 지도]\n{DISCOVERY['name']}\n{DISCOVERY['address']}\n{naver}"
+    map_form.locator('[name="share"]').fill(message)
+    expect(map_form.locator('[name="query"]')).to_have_value(f"{DISCOVERY['name']} {DISCOVERY['address']}")
+    map_form.get_by_role("button", name="장소 찾기").click()
+    candidates = page.locator("[data-map-import-index]")
+    expect(candidates).to_have_count(2)
+    assert all(row["id"] != DISCOVERY["id"] for row in server.personal)
+    shot("31-map-link-import")
+    candidates.first.click()
+    detail = page.get_by_role("dialog", name=DISCOVERY["name"])
+    expect(detail.get_by_role("link", name="네이버 지도 원본 열기")).to_have_attribute("href", naver)
+    detail.get_by_role("button", name="내 장소에 저장").click()
+    expect(detail.get_by_role("button", name="내 장소에서 빼기")).to_be_visible()
+    assert any(row["id"] == DISCOVERY["id"] for row in server.personal)
+    page.evaluate("""(name) => window.danduriReceive(
+        'https://map.kakao.com/link/map/' + encodeURIComponent(name) + ',37.56,126.92')""", DISCOVERY["name"])
+    expect(page.locator("#map-import-results")).to_contain_text(DISCOVERY["name"])
+    expect(page.locator("#map-import-source").get_by_role("link", name="카카오맵 원본 열기")).to_be_visible()
+    page.goto(home + "#incoming=https%3A%2F%2Fnaver.me%2FTt012345")
+    expect(page.locator("#map-import-status")).to_contain_text("장소명이나 주소")
+    expect(page.locator("#map-import-results")).to_be_empty()
+    page.evaluate("window.danduriBack()")
     page.locator(".profile-button").click()
     expect(page.get_by_text("커플 연결됨", exact=False)).to_be_visible()
     shot("10-profile")
@@ -564,7 +595,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
         keys = page.evaluate("caches.keys()")
-        assert len(keys) == 1 and keys[0].startswith("danduri-shell-v28-")
+        assert len(keys) == 1 and keys[0].startswith("danduri-shell-v29-")
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
@@ -680,7 +711,7 @@ def verify_shell_update(browser, origin, server):
         page.goto(home)
         expect(page.locator("html")).to_have_attribute("data-fixture-shell-updated", "1")
         expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v28-update-fixture"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v29-update-fixture"]
     finally:
         context.close()
         server.shell_phase = "original"
