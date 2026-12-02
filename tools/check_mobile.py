@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PLACE = {"id": "pin-test-cafe", "name": "검증용 카페", "area": "hongdae", "group": "cafe",
          "lat": 37.55, "lng": 126.92, "address": "검증용 도로 10"}
 CODE = "f" * 48
+EVENT_POSTER = "./auth-google.png"
+EVENT_BOOKING = "https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S261020143521956865"
 
 
 def today_seoul():
@@ -85,9 +87,10 @@ class Fixtures(SimpleHTTPRequestHandler):
             sample = {"venue": "테스트 전시장", "district": "종로구", "kind": "전시", "price": "무료", "free": True,
                       "url": "https://culture.seoul.go.kr/"}
             self.respond({"status": "ok", "events": [
-                {**sample, "id": "running", "title": "진행 중인 검증 행사", "start": str(today), "end": str(today)},
                 {**sample, "id": "upcoming", "title": "예정된 검증 행사", "start": str(today + timedelta(days=2)),
-                 "end": str(today + timedelta(days=3))},
+                 "end": str(today + timedelta(days=3)), "kind": "공연·기타"},
+                {**sample, "id": "running", "title": "진행 중인 검증 행사", "start": str(today), "end": str(today),
+                 "image": EVENT_POSTER, "booking_url": EVENT_BOOKING, "hours": "10:00~19:00", "summary": "전시 안내문"},
                 {**sample, "id": "over", "title": "종료된 검증 행사", "start": "2026-01-01", "end": "2026-01-01"}]})
         else:
             try:
@@ -242,6 +245,14 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_text("D+1",exact=True)).to_be_visible()
     expect(page.get_by_text("진행 중인 검증 행사")).to_be_visible()
     shot("05-home")
+    page.get_by_text("진행 중인 검증 행사").click()
+    expect(page.get_by_role("img", name="진행 중인 검증 행사 포스터")).to_be_visible()
+    page.wait_for_function("document.querySelector('#event-poster')?.naturalWidth > 0")
+    expect(page.get_by_text("10:00~19:00", exact=True)).to_be_visible()
+    expect(page.get_by_text("전시 안내문")).to_be_visible()
+    expect(page.get_by_text("예약 페이지 열기", exact=True)).to_be_visible()
+    shot("16-event-detail")
+    page.evaluate("window.danduriBack()")
     page.locator("#notification-toggle").click()
     expect(page.get_by_text("상대가 장소를 저장했어요")).to_be_visible()
     expect(page.get_by_text("상대가 데이트 일정을 만들었어요")).to_be_visible()
@@ -250,7 +261,12 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.locator(".notice-dot")).to_be_hidden()
     page.locator("#tabs [data-act=events]").click()
     expect(page.get_by_text("진행 중인 검증 행사")).to_be_visible()
+    expect(page.locator("#event-list .event-card").first).to_contain_text("오늘 종료")
     expect(page.get_by_text("종료된 검증 행사")).to_have_count(0)
+    page.locator("#events-kind").select_option("공연·기타")
+    expect(page.get_by_text("예정된 검증 행사")).to_be_visible()
+    expect(page.get_by_text("진행 중인 검증 행사")).to_have_count(0)
+    page.locator("#events-kind").select_option("")
     page.locator("#events-period").select_option("upcoming")
     expect(page.get_by_text("예정된 검증 행사")).to_be_visible()
     expect(page.get_by_text("진행 중인 검증 행사")).to_have_count(0)
@@ -305,7 +321,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v14"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v16"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()

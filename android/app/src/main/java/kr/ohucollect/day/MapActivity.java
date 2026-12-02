@@ -85,7 +85,8 @@ public final class MapActivity extends Activity {
                 // Public read-only feeds only. Never forward cookies, private account requests, or arbitrary URLs.
                 if("https".equals(url.getScheme()) && HOST.equals(url.getHost()) && url.getPort()==-1 && url.getEncodedQuery()==null && "GET".equals(request.getMethod())
                     && ("/api/courses".equals(path)||"/api/place-provider".equals(path)))return readPublic(path);
-                if ("GET".equals(request.getMethod()) && allowedAvatar(url)) return readAvatar(url);
+                if ("GET".equals(request.getMethod()) && (allowedAvatar(url) || allowedEventPoster(url)))
+                    return readPublicImage(url);
                 if (!"https".equals(url.getScheme()) || !HOST.equals(url.getHost()) || url.getPort()!=-1 || path==null || !path.matches("/together/[a-zA-Z0-9._/-]+") || path.contains(".."))
                     return missing();
                 try {
@@ -164,7 +165,13 @@ public final class MapActivity extends Activity {
             uri.toString().length() <= 400 && (host.endsWith(".googleusercontent.com") ||
             host.endsWith(".kakaocdn.net") || host.endsWith(".pstatic.net"));
     }
-    private WebResourceResponse readAvatar(Uri uri) {
+    private boolean allowedEventPoster(Uri uri) {
+        String query = uri.getEncodedQuery();
+        return "https".equals(uri.getScheme()) && "culture.seoul.go.kr".equals(uri.getAuthority())
+            && "/cmmn/file/getImage.do".equals(uri.getEncodedPath()) && query != null
+            && query.matches("atchFileId=[0-9a-fA-F]{32}&thumb=Y");
+    }
+    private WebResourceResponse readPublicImage(Uri uri) {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection)new URL(uri.toString()).openConnection();
@@ -172,15 +179,17 @@ public final class MapActivity extends Activity {
             conn.setConnectTimeout(2500);
             conn.setReadTimeout(3000);
             String type = conn.getContentType();
-            if (conn.getResponseCode() != 200 || type == null ||
-                !type.matches("image/(jpeg|png|webp|gif)(?:;.*)?")) return missing();
+            if (conn.getResponseCode() != 200 || type == null) return missing();
+            String mime = type.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+            if ("image/jpg".equals(mime)) mime = "image/jpeg";
+            if (!mime.matches("image/(jpeg|png|webp|gif)")) return missing();
             try (InputStream input = conn.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[4096];
                 for (int len; (len = input.read(buffer)) >= 0;) {
                     if (out.size() + len > 512_000) return missing();
                     out.write(buffer, 0, len);
                 }
-                return new WebResourceResponse(type.split(";", 2)[0], null,
+                return new WebResourceResponse(mime, null,
                     new ByteArrayInputStream(out.toByteArray()));
             }
         } catch (java.io.IOException e) { return missing(); }

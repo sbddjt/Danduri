@@ -33,6 +33,24 @@ class EventNormalizationTest(TestCase):
         self.assertEqual(result[0]["price"], "요금 확인 필요")
         self.assertIsNone(result[0]["lat"])
 
+    def test_visit_details_and_booking_require_official_urls(self):
+        image = "https://culture.seoul.go.kr/cmmn/file/getImage.do?atchFileId=" + "a" * 32
+        booking = "https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S261020143521956865"
+        row = {"TITLE": "전시", "PLACE": "전시장", "GUNAME": "종로구",
+               "STRTDATE": "2026-12-02", "END_DATE": "2026-12-03", "PRO_TIME": "10:00~19:00",
+               "PROGRAM": "<p>작가와 함께하는&nbsp;전시</p>", "HMPG_ADDR": "https://culture.seoul.go.kr/"}
+        today = date(2026, 12, 2)
+        unrelated = "https://yeyak.seoul.go.kr/web/search.do?rsv_svc_id=S261020143521956865"
+        first = {**row, "MAIN_IMG": image.replace("culture.seoul.go.kr", "other.example"), "ORG_LINK": unrelated}
+        sparse = normalize_events([first], today)[0]
+        self.assertEqual((sparse["image"], sparse["booking_url"]), ("", ""))
+        result = normalize_events([first, {**row, "MAIN_IMG": image, "ORG_LINK": booking + "&locale=ko"}], today)[0]
+        self.assertEqual(result["image"], image + "&thumb=Y")
+        self.assertEqual(result["booking_url"], booking)
+        self.assertEqual(result["summary"], "작가와 함께하는 전시")
+        self.assertEqual(result["hours"], "10:00~19:00")
+        self.assertEqual(result["detail_url"], row["HMPG_ADDR"])
+
     def test_canceled_online_and_signup_notices_are_removed_and_conflicting_fees_are_unknown(self):
         row = {"TITLE": "겨울 전시", "PLACE": "시립미술관", "GUNAME": "중구",
                "STRTDATE": "2026-12-01", "END_DATE": "2026-12-10", "IS_FREE": "무료", "USE_FEE": "무료"}
