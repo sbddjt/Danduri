@@ -31,15 +31,27 @@ class Catalog:
                 "lat": lat, "lng": lng, "address": address, "source": "OpenStreetMap",
             }
             for label in (name, name + branch, *aliases):
-                if len(key := normalize(label)) >= 3:
+                if len(key := normalize(label)) >= 3 or re.fullmatch(r"[가-힣]{2}", key):
                     self.names[key].add(place_id)
 
     def match(self, text: str, hints: list[str] | None = None) -> list[dict]:
         text = re.sub(r"https?://\S+", " ", text or "")
         direct = normalize(text)
         tokens = set(re.findall(r"[0-9a-z가-힣]+", text.casefold()))
-        names = {name for name in self.names if name in direct and (len(name) >= 5 or name in tokens)}
-        names.update(name for hint in hints or [] if (name := normalize(hint)) in self.names)
+        names = {name for name in self.names if len(name) >= 3 and name in direct and (len(name) >= 5 or name in tokens)}
+        for hint in hints or []:
+            exact = normalize(hint)
+            if exact in self.names:
+                names.add(exact)
+                continue
+            # Match a visible business name followed by additional words such as a branch or address.
+            words = re.findall(r"[0-9a-z가-힣]+", hint.casefold())
+            for end in range(len(words) - 1, 0, -1):
+                prefix = normalize(" ".join(words[:end]))
+                if len(prefix) >= 4 and prefix in self.names:
+                    names.add(prefix)
+                    break
+        direct += "".join(normalize(hint) for hint in hints or [])
         names = {name for name in names if not any(name != other and name in other for other in names)}
         found = {}
         for name in sorted(names, key=lambda value: (-len(value), value)):
@@ -63,7 +75,7 @@ def prepare_image(encoded: str) -> bytes:
         if image.width * image.height > 16_000_000:
             raise ValueError("image dimensions too large")
         image = ImageOps.exif_transpose(image)
-        image.thumbnail((1280, 1280))
+        image.thumbnail((1600, 1600))
         result = io.BytesIO()
         image.convert("RGB").save(result, format="JPEG", quality=83)
         return result.getvalue()
@@ -81,7 +93,7 @@ def grounded_hints(answer: str, text: str, image: bytes | None) -> list[str]:
     hints = []
     for place in json.loads(answer)["places"][:5]:
         name, evidence = normalize(place["name"][:140]), normalize(place["evidence"][:250])
-        if len(name) >= 3 and name in evidence and (image or evidence in normalize(text)):
+        if (len(name) >= 3 or re.fullmatch(r"[가-힣]{2}", name)) and name in evidence and (image or evidence in normalize(text)):
             hints.append(place["name"][:140])
     return hints
 

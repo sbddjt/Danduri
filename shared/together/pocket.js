@@ -668,15 +668,27 @@ window.danduriImportResult = async (id, raw) => {
     const reasons = {
       provider_disabled: "링크의 내용을 가져올 수 없어요. 캡션, 스크린샷, 직접 검색으로 이어갈 수 있어요.",
       url_not_authorized: "이 링크는 자동 수집 대상이 아니에요. 캡션을 붙여넣거나 장소를 직접 찾아 주세요.",
-      image_analysis_not_configured: "이 시험 서버에는 이미지 분석이 연결되어 있지 않아요. 가게 이름이나 주소를 입력해 주세요.",
+      image_analysis_not_configured: "지금은 스크린샷을 분석할 수 없어요. 가게 이름이나 주소를 검색해 주세요.",
+      analysis_unavailable: "분석을 끝내지 못했어요. 잠시 뒤 다시 시도하거나 장소를 직접 검색해 주세요.",
       couple_not_enabled: "이 커플 공간에서 아직 분석을 사용할 수 없어요.",
       ai_quota_reached: "오늘의 분석 한도 또는 제공사 한도에 도달했어요. 직접 검색으로 계속할 수 있어요.",
       quota_unavailable: "분석 한도를 확인할 수 없어요. 직접 검색으로 계속할 수 있어요.",
       provider_unavailable: "자동 분석에 연결하지 못했어요. 캡션 붙여넣기와 직접 검색은 계속 사용할 수 있어요.",
       beta_access_required: "로그인하고 커플을 연결하면 분석을 쓸 수 있어요.",
+      image_place_not_read: "스크린샷에서 장소 이름을 읽지 못했어요. 간판이나 위치 태그가 보이는 화면으로 다시 찍거나 캡션을 넣어 주세요.",
+      image_place_not_indexed: "장소 이름은 읽었지만 지도에서 일치하는 곳을 찾지 못했어요. 아래 이름으로 직접 검색할 수 있어요.",
       no_catalog_match: "확인할 수 있는 서울 장소가 없어요. 주소를 더 입력하거나 직접 검색해 주세요."
     };
     view.textContent = reasons[result.reason] || "장소 단서를 읽지 못했어요. 캡션이나 장소 이름을 추가해 주세요.";
+    for (const hint of (Array.isArray(result.search_hints) ? result.search_hints : []).slice(0,5)) {
+      if(typeof hint!=="string" || !hint.trim())continue;
+      const button=document.createElement("button");
+      button.type="button";
+      button.className="textlink";
+      button.textContent=hint+" 검색";
+      button.onclick=()=>{n.returnImport={...Ye()};gt("import",hint);};
+      view.append(button);
+    }
     if (result.reason === "beta_access_required") view.insertAdjacentHTML("beforeend", u("openCoupleLogin","로그인","textlink","lock"));
     return;
   }
@@ -708,7 +720,7 @@ async function analyzeImportImage(input) {
     image.src = url;
     await image.decode();
     if (!view.isConnected || request !== importRequestId) return;
-    const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));

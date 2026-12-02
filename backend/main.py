@@ -244,7 +244,7 @@ async def analyze(request: Request):
                     len(result["candidates"]), result["reason"] or "ok")
         return {**result, "cached": cached}
 
-    key_data = [5, account, CATALOG.version, PROVIDER.version, url, caption,
+    key_data = [6, account, CATALOG.version, PROVIDER.version, url, caption,
                 hashlib.sha256(image).hexdigest() if image else "", data.use_ai,
                 (EXTRACTOR.name, EXTRACTOR.model) if ai_enabled else None]
     key = hashlib.sha256(json.dumps(key_data).encode()).hexdigest()
@@ -268,6 +268,7 @@ async def analyze(request: Request):
                 return finish(result)
         candidates = CATALOG.match(caption)
         model_provider = None
+        hints = []
         if ai_enabled and (image or not candidates or any(p["ambiguous"] for p in candidates)):
             quota_path = DATABASE or Path(os.getenv("DANDURI_AI_QUOTA_PATH", str(CACHE)))
             try:
@@ -297,6 +298,10 @@ async def analyze(request: Request):
         result = result_for(candidates, source, reason)
         if model_provider:
             result["model_provider"] = model_provider
+            if image and not candidates:
+                result["reason"] = "image_place_not_indexed" if hints else "image_place_not_read"
+                if hints:
+                    result["search_hints"] = list(dict.fromkeys(hints))
         if reason != "image_analysis_not_configured":
             await asyncio.to_thread(cache_write, key, result, 86_400 if candidates else 600)
         return finish(result)
