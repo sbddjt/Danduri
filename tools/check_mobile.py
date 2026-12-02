@@ -7,6 +7,7 @@ import subprocess
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.cookies import SimpleCookie
 from pathlib import Path
 from threading import Thread
 from time import sleep
@@ -30,14 +31,20 @@ class Fixtures(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-    def respond(self, value, status=200):
-        raw = json.dumps(value, ensure_ascii=False).encode()
-        self.send_payload(raw, "application/json", status)
+    def cookie(self, key):
+        values = SimpleCookie(self.headers.get("Cookie", ""))
+        return values[key].value if key in values else ""
 
-    def send_payload(self, raw, content_type, status=200):
+    def respond(self, value, status=200, cookie=""):
+        raw = json.dumps(value, ensure_ascii=False).encode()
+        self.send_payload(raw, "application/json", status, cookie)
+
+    def send_payload(self, raw, content_type, status=200, cookie=""):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(raw)))
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         try:
             self.wfile.write(raw)
@@ -54,7 +61,7 @@ class Fixtures(SimpleHTTPRequestHandler):
             raw = source.replace(b'location.hostname.endsWith(".onrender.com")', b'location.hostname === "127.0.0.1"')
             self.send_payload(raw, "text/javascript")
         elif path == "/v1/couple":
-            mode = self.server.mode
+            mode = self.cookie("test_session") or self.server.mode
             if mode == "slow":
                 sleep(1)
             if mode == "error":
@@ -72,7 +79,7 @@ class Fixtures(SimpleHTTPRequestHandler):
         elif path == "/v1/social/profile":
             self.respond({"nickname": "하나", "avatar": "", "provider": "kakao", "existing": False})
         elif path == "/v1/social/couple-invitation":
-            self.respond({"invite": self.server.invite})
+            self.respond({"invite": self.cookie("test_invite") or self.server.invite})
         elif path == "/v1/events":
             today = today_seoul()
             sample = {"venue": "테스트 전시장", "district": "종로구", "kind": "전시", "price": "무료", "free": True,
@@ -94,16 +101,21 @@ class Fixtures(SimpleHTTPRequestHandler):
             assert payload["consent"] == "2026-12-social-v1"
             self.server.mode = "solo"
         if self.path == "/v1/social/couple-invitation":
-            self.server.invite = payload["invite"]
+            return self.respond({"ok": True}, cookie=f"test_invite={payload['invite']}; Path=/; HttpOnly; SameSite=Lax")
         if payload.get("action") == "socialOptions":
             return self.respond({"providers": ["kakao"]})
         if payload.get("action") == "invite":
             return self.respond({"ok": True, "token": CODE})
         if payload.get("action") == "socialInvitePreview":
+            if self.server.expire_preview:
+                self.server.expire_preview=False
+                return self.respond({"error": "unauthorized"})
             return self.respond({"ok": payload["code"] == CODE, "nickname": "두리"})
         if payload.get("action") == "join":
             assert payload["token"] == CODE
             self.server.mode = "paired"
+            if self.cookie("test_session"):
+                return self.respond({"ok": True}, cookie="test_session=paired; Path=/; HttpOnly")
         if payload.get("action") == "socialManage":
             return self.respond({"ok": True, "partner": {"nickname": "두리"}, "providers": ["kakao"]})
         if payload.get("action") == "completePlan":
@@ -118,6 +130,11 @@ class Fixtures(SimpleHTTPRequestHandler):
         if payload.get("action") == "contribute":
             assert payload["diary"] == "test-diary" and payload["note"] == "정말 즐거웠어"
         self.respond({"ok": True, "items": [], "posts": []})
+
+    def do_DELETE(self):
+        if self.path == "/v1/social/couple-invitation":
+            return self.respond({"ok": True}, cookie="test_invite=; Path=/; Max-Age=0; HttpOnly")
+        self.respond({}, 404)
 
 
 def mobile_flow(browser, origin, server, options, shots=None):
@@ -188,6 +205,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     server.mode = "solo"
     server.invite = ""
     page.evaluate("sessionStorage.removeItem('danduri:couple-invite')")
+    context.clear_cookies(name="test_invite")
     page.goto(home)
     page.get_by_role("button", name="상대방 초대", exact=False).click()
     page.get_by_role("button", name="상대방 초대", exact=True).click()
@@ -287,7 +305,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v12"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v13"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
@@ -301,6 +319,47 @@ def mobile_flow(browser, origin, server, options, shots=None):
     context.close()
 
 
+def invite_contexts(browser, origin, server):
+    """Use separate cookie jars to model a messenger tab and installed PWA."""
+    server.mode, server.invite = "guest", ""
+    home = origin + "/together/"
+    messenger, app = browser.new_context(), browser.new_context()
+    try:
+        outside = messenger.new_page()
+        inside = app.new_page()
+        outside.goto(home + "#invite=" + CODE + "&source=messenger")
+        expect(outside.get_by_role("heading", name="단둘이 커플 초대")).to_be_visible()
+        copied = outside.locator("#incoming-couple-code").input_value()
+        assert copied == CODE
+        app.add_cookies([{"name": "test_session", "value": "solo", "url": origin}])
+        inside.goto(home)
+        expect(inside.locator("#sheet")).to_be_hidden()
+        inside.get_by_role("button", name="상대방 초대", exact=False).click()
+        inside.get_by_text("받은 초대 코드가 있어요").click()
+        inside.get_by_label("초대 코드 또는 링크").fill(copied)
+        server.expire_preview = True
+        with inside.expect_response(lambda response: response.url.endswith("/v1/social/couple-invitation")
+                                    and response.request.method == "POST"):
+            inside.get_by_role("button", name="초대 확인").click()
+        expect(inside.get_by_text("같은 계정으로 로그인하면 이 초대로 돌아와요.")).to_be_visible()
+        # The browser-opened callback has the session cookie but no prior tab's sessionStorage.
+        reopened = app.new_page()
+        reopened.goto(home + "?social=done")
+        expect(reopened.get_by_role("heading", name="커플 연결 확인")).to_be_visible()
+        expect(reopened.get_by_text("두리님이 초대했어요.")).to_be_visible()
+        # Ordinary signed startup can recover the same invite from that context's cookie.
+        inside.goto(home)
+        expect(inside.get_by_role("heading", name="커플 연결 확인")).to_be_visible()
+        inside.get_by_role("button", name="연결하기", exact=True).click()
+        expect(inside.get_by_role("heading", name="둘의 공간이 열렸어요")).to_be_visible()
+        inside.get_by_role("button", name="홈으로 가기").click()
+        expect(inside.get_by_text("하나 · 두리")).to_be_visible()
+        assert outside.locator("#incoming-couple-code").input_value() == CODE
+    finally:
+        app.close()
+        messenger.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -309,7 +368,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     mimetypes.add_type("application/manifest+json", ".webmanifest")
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Fixtures, directory=ROOT / "shared"))
-    server.mode, server.invite, server.baseline = "guest", "", {}
+    server.mode, server.invite, server.baseline, server.expire_preview = "guest", "", {}, False
     Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://127.0.0.1:{server.server_port}"
     try:
@@ -335,6 +394,8 @@ def main():
             webkit = playwright.webkit.launch()
             mobile_flow(webkit, origin, server, playwright.devices["iPhone 13"])
             print("WebKit iPhone 13: signup, restore, invite, filters and navigation passed.")
+            invite_contexts(webkit, origin, server)
+            print("WebKit separate sessions: invite copy, expiry, existing login and cookie recovery passed.")
             webkit.close()
     finally:
         server.shutdown()

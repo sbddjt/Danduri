@@ -293,7 +293,7 @@ async def couple_invitation(request: Request):
         value = (await read_json(request)).get("invite")
         if not isinstance(value, str) or not couple.TOKEN.fullmatch(value):
             raise HTTPException(422, "invalid_invitation")
-        lifetime = 3600
+        lifetime = 48 * 3600
         response.set_cookie(INVITE, seal({"invite": value, "until": int(time.time()) + lifetime}),
                             max_age=lifetime, secure=True, httponly=True, samesite="lax")
     return response
@@ -352,6 +352,8 @@ async def account_action(payload, token, response):
             session_cookie(response, session)
         return data
     if not token:
+        if action == "socialInvitePreview":
+            return {"error": "unauthorized"}
         return {"error": "먼저 로그인해 주세요."}
     if action == "socialManage":
         data, _ = await bridge("manage", {}, token)

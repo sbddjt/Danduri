@@ -186,6 +186,9 @@ async def couple(request: Request):
         return Response(json.dumps(result, ensure_ascii=False), media_type="application/json",
                         headers={"Cache-Control": "no-store"})
     result = await upstream(token, payload)
+    if payload and payload["action"] == "join" and result.status_code == 401:
+        return Response('{"error":"unauthorized"}', status_code=401, media_type="application/json",
+                        headers={"Cache-Control": "no-store"})
     if not result.headers.get("content-type", "").startswith("application/json"):
         raise HTTPException(503, "couple_unavailable")
     response = Response(result.content, status_code=result.status_code, media_type="application/json",

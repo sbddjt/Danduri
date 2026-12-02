@@ -112,7 +112,9 @@ class SocialFlow(unittest.TestCase):
         headers={"Origin":social.ORIGIN}
         self.assertEqual(self.client.post(path,json={"invite":code}).status_code,403)
         self.assertEqual(self.client.post(path,json={"invite":code},headers=headers).status_code,200)
-        self.assertIn("HttpOnly",self.client.post(path,json={"invite":code},headers=headers).headers["set-cookie"])
+        cookie=self.client.post(path,json={"invite":code},headers=headers).headers["set-cookie"]
+        self.assertIn("HttpOnly",cookie)
+        self.assertIn("Max-Age=172800",cookie)
         with patch.object(social,"identify",AsyncMock(return_value=self.identity)), patch.object(
                 social,"bridge",AsyncMock(side_effect=[({"missing":True},""),({"ok":True},"e"*48)])) as bridge:
             flow=self.authorize()
@@ -124,6 +126,23 @@ class SocialFlow(unittest.TestCase):
             self.assertEqual([call.args[0] for call in bridge.await_args_list],["login","signup"])
         self.assertEqual(self.client.delete(path,headers=headers).status_code,200)
         self.assertEqual(self.client.get(path).json()["invite"],"")
+
+    def test_existing_login_resumes_received_invite_without_signing_up(self):
+        headers = {"Origin": social.ORIGIN}
+        path = "/v1/social/couple-invitation"
+        code = "b" * 48
+        self.assertEqual(self.client.post("/v1/couple", headers=headers,
+                         json={"action": "socialInvitePreview", "code": code}).json()["error"], "unauthorized")
+        self.client.post(path, headers=headers, json={"invite": code})
+        with patch.object(social, "identify", AsyncMock(return_value=self.identity)), patch.object(
+                social, "bridge", AsyncMock(side_effect=[({"ok": True}, "e" * 48),
+                                                        ({"ok": True, "nickname": "초대한 사람"}, "")])) as bridge:
+            state = self.authorize()["state"][0]
+            self.assertEqual(self.confirm(state).headers["location"], "/together/?social=done")
+            self.assertEqual(self.client.get(path).json()["invite"], code)
+            reply = self.client.post("/v1/couple", headers=headers, json={"action": "socialInvitePreview", "code": code})
+            self.assertEqual(reply.json()["nickname"], "초대한 사람")
+            self.assertEqual([call.args[0] for call in bridge.await_args_list], ["login", "preview"])
 
     def test_link_rechecks_exact_existing_session(self):
         self.client.cookies.set(couple.COOKIE, "e" * 48)

@@ -87,6 +87,15 @@ const socialOrder = Object.keys(socialNames);
 let savedLoginDraft;
 let coupleInviteSync;
 const coupleInvitePath="/v1/social/couple-invitation";
+async function inviteRequest(options={}) {
+  const abort=new AbortController();
+  const timeout=setTimeout(()=>abort.abort(),3000);
+  try {
+    const response=await fetch(coupleInvitePath,{...options,cache:"no-store",signal:abort.signal});
+    return response.ok?await response.json():{};
+  } catch {return {};}
+  finally {clearTimeout(timeout);}
+}
 function persistCoupleInvite(code) {
   coupleInvite=code;
   try {
@@ -94,14 +103,16 @@ function persistCoupleInvite(code) {
     else sessionStorage.removeItem("danduri:couple-invite");
   } catch {}
   if(!window.DanduriWeb) return;
-  coupleInviteSync=fetch(coupleInvitePath,code?{
-    method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({invite:code})
-  }:{method:"DELETE",cache:"no-store"}).catch(()=>{});
+  const previous=coupleInviteSync||Promise.resolve();
+  coupleInviteSync=previous.then(()=>inviteRequest(code?{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({invite:code})
+  }:{method:"DELETE"}));
 }
 async function restoreCoupleInvite() {
   if(coupleInvite || !window.DanduriWeb) return;
-  const saved=await fetch(coupleInvitePath,{cache:"no-store"}).then(r=>r.json()).catch(()=>({}));
-  if(/^[a-f0-9]{48}$/.test(saved.invite || "")) coupleInvite=saved.invite;
+  if(coupleInviteSync)await coupleInviteSync;
+  const saved=await inviteRequest();
+  if(!coupleInvite && /^[a-f0-9]{48}$/.test(saved.invite||""))coupleInvite=saved.invite;
 }
 function showWelcome(visible) {
   k("#session-startup").hidden = true;
@@ -190,7 +201,7 @@ function openPasswordLogin(afterLogin) {
   k("#social-entry").onclick=()=>openCoupleLogin();
   wireCoupleForm(form => ({action:"passwordLogin",username:form.elements.username.value.trim(),password:form.elements.password.value}),()=>{
     if(afterLogin)afterLogin();
-    else if(coupleInvite)openCouplePartner();else resumeLoginDraft();
+    else if(coupleInvite)openCouplePartner(true);else resumeLoginDraft();
   });
 }
 async function finishSocial() {
@@ -243,7 +254,7 @@ async function afterSocialLogin(linking=false) {
   Se();
   if(linking) {openAccountManagement();return;}
   await restoreCoupleInvite();
-  if(coupleState?.signed && coupleInvite) openCouplePartner();
+  if(coupleState?.signed && coupleInvite) openCouplePartner(true);
   else {
     H("home");
     resumeLoginDraft();
@@ -268,7 +279,8 @@ async function openInitialScreen() {
   if(startup.hidden)return;
   if(coupleState?.signed) {
     showWelcome(false);
-    if(coupleInvite && !F.open) openCouplePartner();
+    if(coupleState.space?.people?.length!==2)await restoreCoupleInvite();
+    if(coupleInvite && !F.open) openCouplePartner(true);
   } else if(coupleError && navigator.onLine && (window.DanduriWeb || window.DanduriNative)) {
     status.textContent="연결을 확인해 주세요.";
     retry.hidden=false;
@@ -279,7 +291,8 @@ async function initWelcome() {
   if(/^#enroll=[A-Za-z0-9_-]{32,128}$/.test(location.hash))
     history.replaceState(null,"",location.pathname+location.search);
   try {
-    coupleInvite ||= sessionStorage.getItem("danduri:couple-invite") || "";
+    const saved=sessionStorage.getItem("danduri:couple-invite");
+    if(!coupleInvite && /^[a-f0-9]{48}$/.test(saved||""))coupleInvite=saved;
   } catch {}
   k("#welcome-login").onclick=()=>openPasswordLogin();
   if(query.has("social")) {
@@ -347,6 +360,7 @@ function wireCoupleForm(payload, after, onConflict) {
     try {
       const request=await payload(form);
       const result=await coupleRequest(request);
+      if(request.action==="join" && inviteNeedsLogin(result)) {resumeInviteLogin();return;}
       if(result?.conflict)onConflict?.();
       if(result?.error || result?.status==="unavailable" || !result?.ok) throw Error(result?.error || "연결을 확인해 주세요.");
       eventsData=null;
@@ -400,21 +414,22 @@ function openIncomingInvite() {
   E("단둘이 커플 초대",'<p>이미 로그인했다면 초대 코드를 복사해 홈 화면의 단둘이를 열어 주세요.</p>'+
     '<label class="field">초대 코드<input id="incoming-couple-code" readonly></label>'+
     '<button type="button" class="primary wide" id="incoming-copy-code">초대 코드 복사</button>'+
-    '<button type="button" class="textlink wide" id="incoming-login">이 창에서 로그인</button>',"incomingInvite");
+    '<button type="button" class="textlink wide" id="incoming-login">이 창에서 로그인하고 연결</button>',"incomingInvite");
   const input=k("#incoming-couple-code");
   input.value=coupleInvite;
   k("#incoming-copy-code").onclick=()=>copyInviteCode(input,input.value);
   k("#incoming-login").onclick=()=>openCoupleLogin();
 }
-function openCouplePartner() {
+function openCouplePartner(autoPreview=false) {
   if(!coupleState?.signed) return openCoupleLogin();
   const people=coupleState.space?.people || [];
   const connected=people.length===2;
   const partner=people.find(user=>user.seat!==coupleState.space?.seat);
   E(connected?"우리 두 사람":"커플 연결",
     (connected ? '<div id="couple-card"></div>' :
-      '<p id="couple-invite-status" role="status"></p><details'+(coupleInvite?' open':'')+'><summary>받은 초대 코드가 있어요</summary>'+
+      '<p id="couple-invite-status" role="status"></p><details'+(autoPreview && coupleInvite?' open':'')+'><summary>받은 초대 코드가 있어요</summary>'+
       '<form id="couple-form"><label class="field">초대 코드 또는 링크<textarea name="invite" rows="2" required maxlength="1000" autocapitalize="none" spellcheck="false" placeholder="받은 메시지를 붙여넣어 주세요"></textarea></label>'+
+      '<button type="button" id="paste-couple-invite" class="textlink wide">복사한 초대 붙여넣기</button>'+
       '<button type="submit" class="secondary wide">초대 확인</button><p role="status"></p></form></details>')+
     (connected?'<button type="button" class="textlink" id="couple-leave">연결 해제</button>':
       '<button type="button" id="couple-invite" class="primary wide">상대방 초대</button>')+
@@ -425,6 +440,15 @@ function openCouplePartner() {
     if(coupleInvite)persistCoupleInvite("");
   } else {
     const form=k("#couple-form");
+    k("#paste-couple-invite").onclick=async()=>{
+      const field=form.elements.invite;
+      try {
+        const text=await navigator.clipboard.readText();
+        if(text && form.isConnected){field.value=text.slice(0,1000);form.requestSubmit();return;}
+      } catch {}
+      field.focus();
+      form.querySelector("[role=status]").textContent="입력칸을 길게 눌러 붙여넣어 주세요.";
+    };
     form.onsubmit=async event=>{
       event.preventDefault();
       const code=inviteCode(form.elements.invite.value);
@@ -435,11 +459,12 @@ function openCouplePartner() {
           : "초대 코드 48자리 또는 초대 메시지 전체를 붙여넣어 주세요.";
         return;
       }
+      if(coupleInvite!==code)persistCoupleInvite(code);
       const submit=form.querySelector("[type=submit]");
       submit.disabled=true;
       try {await previewCoupleInvite(code,status);} finally {submit.disabled=false;}
     };
-    if(coupleInvite) previewCoupleInvite(coupleInvite,k("#couple-invite-status"));
+    if(autoPreview && coupleInvite) previewCoupleInvite(coupleInvite,k("#couple-invite-status"));
   }
   if(connected) k("#couple-leave").onclick=()=>accountConfirmation(false);
   const inviteButton=k("#couple-invite");
@@ -476,10 +501,19 @@ function openCouplePartner() {
   const logout=k("#couple-logout");
   logout.onclick=logOutCouple;
 }
+function inviteNeedsLogin(reply) {
+  return ["unauthorized","먼저 로그인해 주세요.","로그인이 필요해요."].includes(reply?.error);
+}
+function resumeInviteLogin() {
+  coupleState=null;
+  sharedPosts=null;sharedPostsSpace="";
+  return openCoupleLogin("같은 계정으로 로그인하면 이 초대로 돌아와요.");
+}
 async function previewCoupleInvite(code,status) {
   status.textContent="초대를 확인하고 있어요…";
   const preview=await coupleRequest({action:"socialInvitePreview",code});
   if(!status.isConnected)return;
+  if(inviteNeedsLogin(preview)){resumeInviteLogin();return;}
   if(preview?.error==="invalid_invitation"){
     persistCoupleInvite("");
     status.textContent="만료됐거나 사용할 수 없는 초대예요.";
@@ -1766,10 +1800,11 @@ function bt(e="",t={}){var c;let a=U(e);a&&a.area!==n.area&&Ee(a.area);let s=t.a
   document.querySelectorAll(".remote-choice").forEach(button=>button.setAttribute("aria-pressed",String(draft.placeIds.includes(button.dataset.id))));
   break;
 }case"match":n.autoPlace="",n.importing.place=t,qe(),document.querySelectorAll(".remote-choice").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.id===t)));break;case"keepLink":case"confirmImport":{let r=Ye();if(e==="confirmImport"&&!r.place){z("\uC5F0\uACB0\uD560 \uC7A5\uC18C\uB97C \uC120\uD0DD\uD574 \uC8FC\uC138\uC694.");break}let l=Yt(r,e==="keepLink"?"":r.place);l&&(H("saved"),$t(l.entry.place,l.duplicate,!l.entry.place))}break;case"previousImport":{let r=ra()[Number(t)];r&&me("",r);break}case"editImport":me("",Y(f.imports,t));break;case"customPin":ao();break;case"positionPin":{let r=k("#pin-name").value.trim(),l=k("#pin-area").value,c=k("#pin-group").value;if(!r){z("\uAC00\uAC8C \uC774\uB984\uC744 \uC785\uB825\uD574 \uC8FC\uC138\uC694.");break}Ee(l),H("map"),n.pin={name:r,area:l,group:c},q()}break;case"cancelPin":n.pin=null,q(),me("",n.importing);break;case"retryPin":Se();break;case"commitPin":{let r=n.pin;if(!r)break;let l=Ve().find(p=>p.name===r.name&&Q(p,r)<45),c=l||{...r,id:"pin-"+De(),custom:!0};l||f.pins.unshift(c),Yt(n.importing,c.id)&&(n.pin=null,H("saved"),N("\uC9C1\uC811 \uCC0D\uC740 \uD540\uC744 \uB2F4\uC558\uC5B4\uC694."))}break;case"write":es(t);break;case"editDiary":es("",Y(f.diaries,t));break;case"diaryDraft":io();break;case"saveDiary":no();break;case"entry":lo(Y(f.diaries,t));break;case"removePhoto":n.upload=null,n.clearPhoto=!0,k("#d-photo").value="",k("#d-preview").innerHTML="";break;case"dropPlan":case"deleteDiary":case"removeLink":ho(e,t);break;case"confirmDelete":{let[r,l]=t.split("|"),c=Y(f[r],l);f[r]=f[r].filter(p=>p.id!==l),Oe()&&(r==="diaries"&&(c!=null&&c.photo)&&ve("delete",c.photo).catch(()=>{}),Se(),q(),N("\uC0AD\uC81C\uD588\uC5B4\uC694."))}break;case"credits":ts();break;case"legacy":co(t);break}}document.addEventListener("click",e=>{let t=e.target.closest("a[data-ext]");if(t){e.preventDefault(),Je(t.getAttribute("href"));return}let a=e.target.closest("[data-place]");if(a){let o=U(a.dataset.place);o&&(F.open||(Jt(o),n.map.active=o.id,n.map.paint()),ze(o));return}let s=e.target.closest("[data-act]");s&&mo(s.dataset.act,s.dataset.id||"",s)});we.addEventListener("input",e=>{if(e.target.id==="ig-note"||e.target.id==="ig-url"){importRequestId++;n.importing.placeIds=[];if(e.target.id==="ig-url"&&instagramUrl(n.importing.url)!==instagramUrl(e.target.value))n.importing.sharedPost=false;const result=k("#import-analysis");if(result)result.textContent=""}e.target.id==="place-search"&&(k("#public-search-results")?.replaceChildren(),clearTimeout(n.searchTimer),n.searchTimer=setTimeout(()=>aa(e.target.value),130)),e.target.id==="ig-note"&&(n.importing.place="",Ye(),clearTimeout(n.matchTimer),n.matchTimer=setTimeout(()=>{k("#ig-note")&&qe()},180)),e.target.id==="ig-url"&&(n.importing.place="",qe())});we.addEventListener("change",e=>{var t;if(e.target.id==="import-screenshot"){analyzeImportImage(e.target);return}if(e.target.id==="restore-file"){let a=e.target.files[0];if(!a)return;if(a.size>32*1024*1024){z("32MB \uC774\uD558\uC758 \uBC31\uC5C5 \uD30C\uC77C\uC744 \uC120\uD0DD\uD574 \uC8FC\uC138\uC694.");return}(a.text?a.text():new Promise((s,o)=>{let i=new FileReader;i.onload=()=>s(i.result),i.onerror=()=>o(Error("\uD30C\uC77C \uC77D\uAE30 \uC2E4\uD328")),i.readAsText(a)})).then(s=>{n.restore=Ft(JSON.parse(s)),E("\uC774 \uAE30\uAE30\uC5D0 \uBCF5\uAD6C","<p>\uC9C0\uAE08 \uC788\uB294 \uC77C\uAE30\uC640 \uC0AC\uC9C4\uC740 \uC720\uC9C0\uD558\uACE0 \uC5C6\uB294 \uD56D\uBAA9\uB9CC \uCD94\uAC00\uD574\uC694. \uACC4\uC815\uC774\uB098 \uC5F0\uC778\uC5D0\uAC8C \uC804\uC1A1\uB418\uC9C0 \uC54A\uC544\uC694.</p>"+u("restorePocket","\uAE30\uC874 \uAE30\uB85D\uC5D0 \uD569\uCE58\uAE30","primary wide")+Me,"backup")}).catch(()=>z("\uB2E8\uB458\uC774 \uAC1C\uC778 \uBC31\uC5C5 JSON \uD30C\uC77C\uC778\uC9C0 \uD655\uC778\uD574 \uC8FC\uC138\uC694."))}if(e.target.id==="rec-area"&&bt("",{area:e.target.value,text:k("#rec-text").value,count:Number(k("#rec-count").value)}),e.target.id==="d-plan"&&ms(e.target.value,((t=Y(f.plans,e.target.value))==null?void 0:t.stops)||[]),e.target.id==="d-photo"&&e.target.files[0]){n.upload=e.target.files[0];let a=URL.createObjectURL(n.upload);We.push(a),k("#d-preview").innerHTML='<img class="record-image" alt="\uC120\uD0DD\uD55C \uC0AC\uC9C4 \uBBF8\uB9AC\uBCF4\uAE30" src="'+O(a)+'">'+u("removePhoto","\uC0AC\uC9C4 \uBE7C\uAE30","textlink","x")}});F.addEventListener("close",()=>{var e;F.open||((e=n.routeMap)==null||e.destroy(),n.routeMap=null)});F.addEventListener("click",e=>{if(e.target===F){let t=F.getBoundingClientRect();(e.clientY<t.top||e.clientX<t.left||e.clientX>t.right)&&Se()}});function consumeIncoming(hash) {
-  if(/^#invite=[a-f0-9]{48}$/.test(hash)){
-    persistCoupleInvite(hash.slice(8));history.replaceState(null,"",location.pathname);
+  const codes=new URLSearchParams(hash.slice(1)).getAll("invite");
+  if(codes.length===1 && /^[a-f0-9]{48}$/i.test(codes[0])){
+    persistCoupleInvite(codes[0].toLowerCase());history.replaceState(null,"",location.pathname+location.search);
     refreshCouple().then(()=>{
-      if(coupleState?.signed){showWelcome(false);if(!F.open)openCouplePartner();}
+      if(coupleState?.signed){showWelcome(false);if(!F.open)openCouplePartner(true);}
       else openIncomingInvite();
     });return true;
   }
