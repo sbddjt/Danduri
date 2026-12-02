@@ -6,6 +6,8 @@
 
 Android에서는 APK를 설치하고, iPhone에서는 Safari의 홈 화면 추가로 웹앱을 설치한다. [운영 웹앱](https://danduri-analysis-beta.onrender.com/together/) · [iPhone 설치와 단축어](docs/IPHONE.md) · [공식 서비스 벤치마킹](docs/UX_BENCHMARK.md)
 
+인스타 링크 분석의 수집 범위, 서버 환경변수, 모의 검증과 승인된 링크 측정 도구는 [Apify 기반 가져오기](docs/APIFY_IMPORT.md)에 정리했다.
+
 ## 로컬 웹 미리보기
 
 프로젝트 루트에서 Node.js로 정적 파일을 실행한다. 별도 패키지 설치는 필요 없다.

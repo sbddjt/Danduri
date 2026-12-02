@@ -21,14 +21,19 @@ URL = "https://www.instagram.com/p/DANDURITest/"
 
 class AuthorizedFixture:
     version = "test-caption-provider"
+    enabled = True
+    media = False
 
     def __init__(self):
         self.calls = 0
 
-    async def fetch(self, url):
+    def allows(self, url):
+        return url == URL
+
+    async def fetch(self, url, item):
         self.calls += 1
         assert url == URL
-        return SourceContent("Blue Bottle Coffee에서 커피를 마셨어요.", "ok")
+        return SourceContent(status="ok", caption="Blue Bottle Coffee에서 커피를 마셨어요."), 2700, True
 
 
 class AnalysisTests(unittest.TestCase):
@@ -202,11 +207,11 @@ class AnalysisTests(unittest.TestCase):
             self.assertEqual(self.client.get("/v1/access").status_code, 401)
             self.assertEqual(self.client.get("/v1/access", headers={"Authorization": f"Bearer {a}"}).status_code, 200)
             for code, cached in ((a, False), (a, True), (b, False), (b, True)):
-                response = self.client.post("/v1/imports/analyze", json={"url": URL},
+                response = self.client.post("/v1/imports/analyze", json={"caption": "Blue Bottle Coffee"},
                                             headers={"Authorization": f"Bearer {code}"})
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.json()["cached"], cached)
-        self.assertEqual(self.provider.calls, 2)
+        self.assertEqual(self.provider.calls, 0)
 
 
 class GeminiContractTest(unittest.IsolatedAsyncioTestCase):

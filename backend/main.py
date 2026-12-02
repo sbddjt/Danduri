@@ -20,7 +20,8 @@ from .budget import Quota
 from . import couple
 from .events import SOURCE as EVENTS_SOURCE, fetch_events
 from .course import CourseInput, candidates_for, recommend
-from .providers import configured_provider
+from .instagram import resolve_content
+from .providers import configured_provider, shortcode
 from .posts import canonical_instagram
 from .public_places import PlaceCatalog
 from .state import StorageUnavailable, transaction
@@ -30,10 +31,10 @@ APP = FastAPI(title="Danduri place analysis", docs_url=None, redoc_url=None, ope
 APP.include_router(couple.router)
 PUBLIC_INDEX = Path(os.getenv("DANDURI_PUBLIC_PLACES_PATH", ROOT / "backend/.state/semas.sqlite3"))
 CATALOG = PlaceCatalog(ROOT / "shared/together/search/index.json", PUBLIC_INDEX)
-PROVIDER = configured_provider()
 EXTRACTOR = configured_extractor()
 CACHE = Path(os.getenv("DANDURI_CACHE_PATH", ROOT / "backend/.state/analysis.sqlite3"))
 DATABASE = os.getenv("DANDURI_DATABASE_URL", "")
+PROVIDER = configured_provider(DATABASE or CACHE)
 APP.state.post_target = lambda: DATABASE or CACHE
 APP.state.post_catalog = CATALOG
 TOKEN = os.getenv("DANDURI_ANALYSIS_TOKEN", "")
@@ -90,6 +91,41 @@ def result_for(candidates, source, reason):
     return {"status": "candidates" if candidates else "needs_input",
             "candidates": candidates, "evidence_source": source, "reason": reason,
             "actions": ["caption", "screenshot", "search", "save_link"]}
+
+
+async def analyze_link(url, scope):
+    if not PROVIDER.enabled or (HOSTED and not COUPLE_ONLY):
+        return {**result_for([], "", "provider_disabled"), "cached": False}
+    if not PROVIDER.allows(url):
+        return {**result_for([], "", "url_not_authorized"), "cached": False}
+    item = hashlib.sha256(json.dumps([scope, shortcode(url)]).encode()).hexdigest()
+    key = hashlib.sha256(json.dumps(["instagram-v2", item, CATALOG.version, PROVIDER.version,
+                                    EXTRACTOR.name, EXTRACTOR.model, bool(EXTRACTOR.key)]).encode()).hexdigest()
+    try:
+        cached = await asyncio.to_thread(cache_read, key)
+        if cached is not None:
+            return {**cached, "cached": True, "provider_calls": 0, "api_attempts": 0,
+                    "provider_reported_microusd": 0}
+        content, cost, attempted = await PROVIDER.fetch(url, item)
+        if content.status == "provider_recent":
+            cached = await asyncio.to_thread(cache_read, key)
+            if cached is not None:
+                return {**cached, "cached": True, "provider_calls": 0, "api_attempts": 0,
+                        "provider_reported_microusd": 0}
+        if not content.available:
+            result = result_for([], "", content.status)
+        else:
+            quota = Quota(DATABASE or Path(os.getenv("DANDURI_AI_QUOTA_PATH", str(CACHE))))
+            analysis = await resolve_content(content, PROVIDER, CATALOG, EXTRACTOR, quota)
+            result = {**result_for(analysis["candidates"], "provider", analysis["reason"]),
+                      **analysis, "content_acquired": True}
+        if content.available or content.status == "content_unavailable":
+            ttl = 86_400 if result["candidates"] and not result.get("analysis_incomplete") else 600
+            await asyncio.to_thread(cache_write, key, result, ttl)
+        return {**result, "cached": False, "provider_reported_microusd": cost,
+                "provider_calls": int(attempted)}
+    except (sqlite3.Error, StorageUnavailable):
+        return {**result_for([], "", "quota_unavailable"), "cached": False}
 
 
 @APP.get("/health")
@@ -238,6 +274,14 @@ async def analyze(request: Request):
     if image and not data.use_ai:
         return {**result_for([], "", "image_consent_required"), "cached": False}
 
+    cache_scope = account.rsplit(":", 1)[0] if account.startswith("couple:") else account
+    if not image and not caption:
+        result = await analyze_link(url, cache_scope)
+        LOGGER.info("analysis source=provider method=%s cached=%s api_attempts=%d elapsed_ms=%d candidates=%d reason=%s",
+                    result.get("model_provider", "catalog"), result["cached"], result.get("api_attempts", 0),
+                    round((time.monotonic() - started) * 1000), len(result["candidates"]), result["reason"] or "ok")
+        return result
+
     ai_enabled = data.use_ai and bool(EXTRACTOR.key)
     source = "image" if image else "caption" if caption else "provider"
     attempt = 0
@@ -252,9 +296,7 @@ async def analyze(request: Request):
                     sum(map(len, image or ())), len(result.get("search_hints", [])))
         return {**result, "cached": cached}
 
-    cache_scope = account.rsplit(":", 1)[0] if account.startswith("couple:") else account
-    key_data = [10, cache_scope, CATALOG.version, PROVIDER.version, url if not image and not caption else "", caption,
-                sorted(unique), data.use_ai,
+    key_data = [10, cache_scope, CATALOG.version, "disabled", "", caption, sorted(unique), data.use_ai,
                 (EXTRACTOR.name, EXTRACTOR.model) if ai_enabled else None]
     key = hashlib.sha256(json.dumps(key_data).encode()).hexdigest()
     async with SERIAL:
@@ -264,17 +306,6 @@ async def analyze(request: Request):
             return finish(result_for(CATALOG.match(caption), source, "quota_unavailable"))
         if cached is not None:
             return finish(cached, cached=True)
-        if source == "provider":
-            try:
-                content = await PROVIDER.fetch(url)
-            except (httpx.HTTPError, ValueError):
-                return finish(result_for([], "", "provider_unavailable"))
-            caption = content.text
-            if not caption:
-                result = result_for([], "", content.status)
-                if content.status in {"content_unavailable", "provider_disabled", "url_not_authorized"}:
-                    await asyncio.to_thread(cache_write, key, result, 600)
-                return finish(result)
         candidates = CATALOG.match(caption)
         model_provider = None
         hints = []

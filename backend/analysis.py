@@ -222,12 +222,12 @@ SCHEMA = {"type": "object", "properties": {"places": {"type": "array", "maxItems
 }}}, "required": ["places"], "additionalProperties": False}
 
 
-def grounded_hints(answer: str, text: str, image: tuple[bytes, ...] | None) -> list[PlaceEvidence]:
+def grounded_hints(answer: str, text: str, image: tuple[bytes, ...] | bool | None) -> list[PlaceEvidence]:
     hints = []
     for place in json.loads(answer)["places"][:5]:
         raw_name = place["name"][:100].strip()
         name, evidence = normalize(raw_name), normalize(place["evidence"][:400])
-        if not image and evidence not in normalize(text):
+        if not evidence or (not image and evidence not in normalize(text)):
             continue
         fields = {}
         for key in ("branch", "address", "locality", "alternative_name"):
@@ -295,6 +295,14 @@ class GeminiExtractor:
                                          "data": base64.b64encode(frame).decode("ascii")}})
         answer = await self.structured(parts, INSTRUCTIONS, SCHEMA)
         return grounded_hints(answer, text, image)
+
+    async def extract_clip(self, text: str, mime: str, payload: bytes) -> list[PlaceEvidence]:
+        answer = await self.structured(
+            [{"text": text or "첨부 영상 또는 음성에서 장소 단서를 확인해 주세요."},
+             {"inlineData": {"mimeType": mime, "data": base64.b64encode(payload).decode("ascii")}}],
+            INSTRUCTIONS + " 영상에 보이는 글자와 실제 음성에서 들리는 상호 및 주소를 확인하세요.", SCHEMA,
+        )
+        return grounded_hints(answer, text, True)
 
     async def structured(self, parts, instructions, schema):
         endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
