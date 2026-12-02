@@ -1232,7 +1232,7 @@ function renderEvents() {
   const events = eventsData.events || [];
   const source = '<p class="personal-empty">'+T(eventsSource,"출처 · 서울 열린데이터광장")+'</p>';
   const explore = '<div class="shelf-tabs" aria-label="탐색 종류"><span class="chip" aria-current="true">행사</span>'+
-    [["food","맛집"],["cafe","카페"],["experience","놀거리"]].map(([group,label])=>
+    [["cafe","카페"],["experience","놀거리"]].map(([group,label])=>
       '<button type="button" class="chip" data-discover="'+group+'">'+label+'</button>').join("")+'</div>';
   function wireExplore() {
     Ue.querySelectorAll("[data-discover]").forEach(button=>button.onclick=()=>{
