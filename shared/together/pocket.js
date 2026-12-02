@@ -37,6 +37,7 @@ async function refreshCouple() {
   if(n.tab==="plans") Qs();
   if(n.tab==="us") Js();
   if(n.tab==="home") us();
+  if(n.dialogKey==="import" && F.open)qe();
 }
 document.addEventListener("visibilitychange",()=>{
   if(!document.hidden && Date.now()-coupleLastRefresh>10_000 && ["saved","plans","us"].includes(n.tab)) refreshCouple();
@@ -188,13 +189,13 @@ function openSharedPlace(id) {
     Se();await refreshCouple();
   };
 }
-async function saveSharedPlace(id) {
+async function saveSharedPlace(id, sourceUrl) {
   if(placesBeingSaved.has(id))return;
   placesBeingSaved.add(id);
-  try { await writeSharedPlace(id); }
+  try { return await writeSharedPlace(id,sourceUrl); }
   finally { placesBeingSaved.delete(id); }
 }
-async function writeSharedPlace(id) {
+async function writeSharedPlace(id, sourceUrl) {
   const place=U(id);
   if(!place)return;
   if(!coupleState) {
@@ -204,12 +205,12 @@ async function writeSharedPlace(id) {
   if(!coupleState.signed)return openCoupleLogin();
   if(coupleState.space?.people?.length!==2)return openCouplePartner();
   if(sharedItems("heart").some(item=>item.body.place.id===id&&item.body.seat===coupleState.space.seat)){
-    N("이미 공동 보관함에 있어요.");return;
+    N("이미 공동 보관함에 있어요.");return true;
   }
   const result=await coupleRequest({action:"heart",space:coupleState.space.id,place:couplePlacePayload(place),
-    url:f.imports.find(entry=>entry.place===id)?.url||""});
+    url:sourceUrl || f.imports.find(entry=>entry.place===id)?.url || ""});
   if(!result?.ok){N(result?.error||"공동 저장을 확인하지 못했어요.");return;}
-  N("공동 보관함에 담았어요.");await refreshCouple();
+  N("공동 보관함에 담았어요.");await refreshCouple();return true;
 }
 function couplePlacePayload(place) {
   return {id:place.id,name:he(place),area:place.area,group:place.group,lat:place.lat,lng:place.lng,custom:place.custom===true};
@@ -555,13 +556,29 @@ function ps(e){return u("legacy",e==="diary"?"\uAE30\uC874 \uCF54\uC2A4 \uB2E4\u
     u("customPin","지도에 직접 찍기","textlink","plus")+historyActions+'<div id="ig-source"></div></details>'+
     '<div class="import-footer">'+u("confirmImport","장소 저장","primary wide","pin")+'</div>', "import");
   qe();
+  const save=F.querySelector('[data-act="confirmImport"]');
+  save.onclick=async event=>{
+    if(coupleState?.space?.people?.length!==2)return;
+    event.stopPropagation();
+    const entry=Ye();
+    if(!entry.url||!entry.place)return;
+    const snapshot={...entry};
+    save.dataset.busy="1";
+    save.disabled=true;
+    try {
+      if(await saveSharedPlace(snapshot.place,snapshot.url)) {
+        if(n.importing!==entry || n.dialogKey!=="import" || entry.place!==snapshot.place || entry.url!==snapshot.url)return;
+        if(Yt(snapshot,snapshot.place)){Se();H("saved");}
+      }
+    } finally {delete save.dataset.busy;if(save.isConnected)qe();}
+  };
   $().length || ke().then(() => { if (F.open && n.dialogKey === "import") qe(); }).catch(() => {});
   if (analysisBridge()?.analysisAvailable?.() && Ma(s).startsWith("https://www.instagram.com/")) {
     const draft = n.importing;
     const request = importRequestId;
     ke().catch(() => null).then(() => {
       if (F.open && n.dialogKey === "import" && n.importing === draft && !draft.place && request === importRequestId) {
-        requestImportAnalysis("",false,!o);
+        requestImportAnalysis("",Boolean(e && o),!o);
       }
     });
   }
@@ -655,6 +672,18 @@ function requestImportAnalysis(image = "", useAI = false, automatic = false) {
   view.textContent = image ? "스크린샷에서 장소를 찾는 중이에요…" : "장소를 찾는 중이에요…";
 }
 window.danduriRetryRemoteImport = () => requestImportAnalysis();
+function showImportSearchHints(view, hints) {
+  for (const hint of (Array.isArray(hints) ? hints : []).slice(0,5)) {
+    if(typeof hint!=="string" || !hint.trim())continue;
+    const button=document.createElement("button");
+    button.type="button";
+    button.className="textlink";
+    button.textContent=hint+" 검색";
+    button.onclick=()=>{n.returnImport={...Ye()};gt("import",hint);};
+    view.append(button);
+    view.insertAdjacentHTML("beforeend", T("https://map.naver.com/p/search/"+encodeURIComponent(hint),"전국 지도에서 검색"));
+  }
+}
 window.danduriImportResult = async (id, raw) => {
   const view = k("#import-analysis");
   if (id !== importRequestId || !view || !F.open || n.dialogKey !== "import") return;
@@ -680,15 +709,7 @@ window.danduriImportResult = async (id, raw) => {
       no_catalog_match: "확인할 수 있는 서울 장소가 없어요. 주소를 더 입력하거나 직접 검색해 주세요."
     };
     view.textContent = reasons[result.reason] || "장소 단서를 읽지 못했어요. 캡션이나 장소 이름을 추가해 주세요.";
-    for (const hint of (Array.isArray(result.search_hints) ? result.search_hints : []).slice(0,5)) {
-      if(typeof hint!=="string" || !hint.trim())continue;
-      const button=document.createElement("button");
-      button.type="button";
-      button.className="textlink";
-      button.textContent=hint+" 검색";
-      button.onclick=()=>{n.returnImport={...Ye()};gt("import",hint);};
-      view.append(button);
-    }
+    showImportSearchHints(view,result.search_hints);
     if (result.reason === "beta_access_required") view.insertAdjacentHTML("beforeend", u("openCoupleLogin","로그인","textlink","lock"));
     return;
   }
@@ -697,10 +718,15 @@ window.danduriImportResult = async (id, raw) => {
   const choices = result.candidates.slice(0, 12).map(candidate => ga(candidate.id)).filter(Boolean);
   if (!choices.length) { view.textContent = "기기의 장소 목록에서 일치하는 장소를 찾지 못했어요."; return; }
   view.classList.add("has-candidates");
+  const readPlaces = Array.isArray(result.evidence_places) ? result.evidence_places.filter(value=>typeof value==="string").slice(0,5) : [];
   view.innerHTML = '<h3>어느 장소인가요?</h3>' +
+    (readPlaces.length ? '<p class="meta">스크린샷에서 읽은 이름 · '+h(readPlaces.join(" · "))+'</p>' : "")+
     choices.map(place => '<button type="button" class="remote-choice" data-act="match" data-id="'+O(place.id)+
-      '" aria-pressed="'+(n.importing.place===place.id)+'"><strong>'+h(he(place))+'</strong><small>'+h(place.address)+'</small>'+S("check",18)+'</button>').join("") +
+      '" aria-pressed="'+(n.importing.place===place.id)+'"><strong>'+h(he(place))+'</strong><small>'+
+      h((result.candidates.find(candidate=>candidate.id===place.id)?.match_kind==="similar"?"비슷한 이름 · ":"")+place.address)+
+      '</small>'+S("check",18)+'</button>').join("") +
     '<p class="meta">© OpenStreetMap contributors</p>';
+  showImportSearchHints(view,result.search_hints);
   if (view.dataset.source === "image") {
     k("#import-evidence").open = false;
     we.scrollTop = 0;
@@ -720,7 +746,7 @@ async function analyzeImportImage(input) {
     image.src = url;
     await image.decode();
     if (!view.isConnected || request !== importRequestId) return;
-    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+    const scale = Math.min(1, 1920 / Math.max(image.width, image.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));
@@ -728,7 +754,7 @@ async function analyzeImportImage(input) {
     context.fillStyle = "#fff";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    requestImportAnalysis(canvas.toDataURL("image/jpeg", 0.84).split(",")[1], true);
+    requestImportAnalysis(canvas.toDataURL("image/jpeg", 0.90).split(",")[1], true);
   } catch {
     if (view.isConnected && request === importRequestId) view.textContent = "이미지를 읽지 못했어요. 캡션을 입력하거나 장소를 검색해 주세요.";
   } finally {
@@ -737,8 +763,8 @@ async function analyzeImportImage(input) {
 }
 
 function Ye(){let e=n.importing;if(k("#ig-url")){let t=k("#ig-url").value;e.raw=t,e.url=ce(t),e.note=k("#ig-note").value.trim()||t.replace(/https?:\/\/\S+/gi,"").trim().slice(0,500)}return Xe(e),e}function qe(){var r,l;let e=Ye();e.place===n.autoPlace&&(e.place=""),n.autoPlace="";let t=Ia(e.url,e.note,f.imports,U,[pe,$()]),a=t.choices;if(!a.length&&e.note){let c=Aa(e.note,Ve()),p=$().length?Mt($(),e.note,"","",4):[];a=[...new Map([...c,...p].map(d=>[d.id,d])).values()].slice(0,5)}a.forEach(ta),!e.place&&t.selected&&e.url&&k("#import-analysis")?.dataset.source!=="image"&&(e.place=t.selected.id,n.autoPlace=e.place);let s=e.place&&U(e.place);s&&!a.some(c=>c.id===s.id)&&(a=[s,...a]),Xe(e);let o=k("#ig-source");o&&(o.innerHTML=e.url?'<div class="source-preview"><span class="tile">'+S("link",18)+"</span><div><strong>"+h(new URL(e.url).hostname.includes("instagram")?e.url.includes("/reel")?"\uC778\uC2A4\uD0C0\uADF8\uB7A8 \uB9B4\uC2A4":"\uC778\uC2A4\uD0C0\uADF8\uB7A8 \uAC8C\uC2DC\uBB3C":"\uACF5\uC720\uBC1B\uC740 \uC9C0\uB3C4 \uB9C1\uD06C")+"</strong><small>"+h(new URL(e.url).pathname)+"</small></div>"+T(e.url,"\uC6D0\uBCF8 \uC5F4\uAE30")+"</div>"+(f.imports.some(c=>c.url===e.url)?'<p class="meta">\uC774\uBBF8 \uB2F4\uC740 \uB9C1\uD06C\uC608\uC694. \uC7A5\uC18C \uC5F0\uACB0\uC744 \uD655\uC778\uD558\uAC70\uB098 \uBC14\uAFC0 \uC218 \uC788\uC5B4\uC694.</p>':""):(r=e.raw)!=null&&r.trim()?'<p class="status-error">\uC778\uC2A4\uD0C0 \uAC8C\uC2DC\uBB3C\xB7\uB9B4\uC2A4 \uB610\uB294 \uC9C0\uB3C4 \uB9C1\uD06C\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694.</p>':""),k("#match").innerHTML=a.length?(s?"<h3>"+h(he(s))+', \uC5EC\uAE30\uB97C \uB2F4\uC744\uAE4C\uC694?</h3><p class="meta">'+h(((l=t.selected)==null?void 0:l.id)===s.id?t.reason:"\uC120\uD0DD\uD55C \uC9C0\uC810\uACFC \uC8FC\uC18C\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694.")+(t.source?" "+T(t.source,"\uC6B4\uC601\uCC98 \uC548\uB0B4"):"")+"</p>":'<h3>\uC5B4\uB290 \uC7A5\uC18C\uB97C \uB2F4\uC744\uAE4C\uC694?</h3><p class="meta">\uC9C0\uC810\uACFC \uC8FC\uC18C\uB97C \uBCF4\uACE0 \uD558\uB098\uB97C \uACE8\uB77C \uC8FC\uC138\uC694.</p>')+'<div class="choice-list">'+a.map(c=>'<button class="choice '+(e.place===c.id?"active":"")+'" data-act="match" data-id="'+O(c.id)+'">'+S(c.group,17)+"<strong>"+h(he(c))+"</strong><small>"+h(c.address||_(c.area))+"</small>"+(c.id===e.place?S("check",16):"")+"</button>").join("")+"</div>":'<p class="helperbox">'+(e.note?"\uC77C\uCE58\uD558\uB294 \uC7A5\uC18C\uB97C \uCC3E\uC9C0 \uBABB\uD588\uC5B4\uC694. \uC544\uB798\uC5D0\uC11C \uC11C\uC6B8 \uC804\uCCB4\uB97C \uAC80\uC0C9\uD558\uAC70\uB098 \uC6D0\uBCF8 \uB9C1\uD06C\uB97C \uBA3C\uC800 \uB2F4\uC544 \uB450\uC138\uC694.":"링크와 함께 장소 단서가 오지 않았어요. 게시물 캡션을 붙여넣거나 장소 이름을 검색해 주세요.")+"</p>";let i=F.querySelector('[data-act="confirmImport"]');if(i){
-  i.disabled=!e.url||!s;
-  i.textContent=!e.url?"게시물 링크를 입력해 주세요":s?"장소 저장":"장소를 선택해 주세요";
+  i.disabled=!e.url||!s||i.dataset.busy==="1";
+  i.textContent=!e.url?"게시물 링크를 입력해 주세요":s?(coupleState?.space?.people?.length===2?"공동 저장":"장소 저장"):"장소를 선택해 주세요";
 }}function Yt(e,t){if(!e.url)return z("\uC778\uC2A4\uD0C0 \uAC8C\uC2DC\uBB3C, \uB9B4\uC2A4, \uB124\uC774\uBC84\uC9C0\uB3C4 \uB610\uB294 \uCE74\uCE74\uC624\uB9F5 \uB9C1\uD06C\uB97C \uB123\uC5B4 \uC8FC\uC138\uC694."),!1;let{updated:a,entry:s,duplicate:o}=Va(f.imports,e,t,De()),i=f.imports.find(r=>r.id===s.id);return f.imports=a,t&&vt(U(t)),t&&!f.saved.includes(t)&&f.saved.unshift(t),Oe()?(new URL(s.url).hostname==="www.instagram.com"&&(o||X("source_saved"),t&&!(i!=null&&i.place)&&X("source_linked")),Xe(null),{entry:s,duplicate:o}):null}function ao(){let e=Ye();if(!e.url){z("\uBA3C\uC800 \uC778\uC2A4\uD0C0 \uAC8C\uC2DC\uBB3C\uC774\uB098 \uB9B4\uC2A4 \uB9C1\uD06C\uB97C \uB123\uC5B4 \uC8FC\uC138\uC694.");return}E("\uC0C8 \uC7A5\uC18C \uD540",'<label class="field">\uAC00\uAC8C \uC774\uB984<input id="pin-name" maxlength="45" placeholder="\uAC04\uD310\uC5D0 \uC801\uD78C \uAC00\uAC8C \uC774\uB984" value="'+O(e.note.slice(0,45))+'"></label><label class="field">\uB3D9\uB124<select id="pin-area">'+Object.entries(G).map(([t,a])=>'<option value="'+t+'" '+(t===(rt(e.note)||n.area)?"selected":"")+">"+h(a.name)+"</option>").join("")+'</select></label><label class="field">\uC885\uB958<select id="pin-group">'+Object.entries(le).map(([t,a])=>'<option value="'+t+'">'+h(a)+"</option>").join("")+"</select></label>"+Me+u("positionPin","\uC9C0\uB3C4\uC5D0\uC11C \uC704\uCE58 \uC120\uD0DD","primary","pin"),"pin")}function so(e){let t=n.pin;if(t){if(Q({lat:G[t.area].center[1],lng:G[t.area].center[0]},e)>6500){N("\uC120\uD0DD\uD55C \uB3D9\uB124 \uC548\uC758 \uC704\uCE58\uB97C \uB20C\uB7EC \uC8FC\uC138\uC694.");return}n.pin={...t,...e},E("\uC774 \uC704\uCE58\uC5D0 \uB2F4\uC744\uAE4C\uC694?","<p><b>"+h(t.name)+"</b> \xB7 "+h(_(t.area))+'</p><p class="meta">\uC9C1\uC811 \uC120\uD0DD\uD55C \uC704\uCE58\uB85C \uAE30\uB85D\uD574\uC694.</p><div class="actions grow">'+u("retryPin","\uC704\uCE58 \uB2E4\uC2DC \uC120\uD0DD","secondary")+u("commitPin","\uD540\uACFC \uB9C1\uD06C \uB2F4\uAE30","primary","check")+"</div>","pinConfirm")}}
 let aiCourseRequest = 0;
 async function openNearbyCourse(id) {

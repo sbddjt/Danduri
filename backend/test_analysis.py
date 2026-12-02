@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from . import main
-from .analysis import configured_extractor, GeminiExtractor
+from .analysis import configured_extractor, GeminiExtractor, PlaceEvidence, grounded_hints
 from .budget import Quota
 from .providers import DisabledProvider, SourceContent
 
@@ -114,6 +114,21 @@ class AnalysisTests(unittest.TestCase):
         candidates = main.CATALOG.match("", ["Blue Bottle Coffee 북촌 방문"])
         self.assertIn("osm-w313919899", {candidate["id"] for candidate in candidates})
 
+    def test_structured_address_disambiguates_and_outside_city_does_not_select_seoul(self):
+        result = main.CATALOG.match("", [PlaceEvidence("Starbucks", address="도산대로 458")])
+        self.assertEqual(result[0]["id"], "osm-n7808592485")
+        self.assertEqual(main.CATALOG.match("스타벅스 부산", [PlaceEvidence("스타벅스", locality="부산")]), [])
+
+    def test_structured_fields_require_visible_evidence(self):
+        value = '{"places":[{"name":"스타벅스","evidence":"스타벅스 도산대로 458","address":"도산대로 458","locality":"부산"}]}'
+        self.assertEqual(grounded_hints(value, "스타벅스 도산대로 458", None),
+                         [PlaceEvidence("스타벅스", address="도산대로 458")])
+
+    def test_yeonnam_restaurant_matches_visible_name_in_reversed_osm_order(self):
+        for hint in (PlaceEvidence("육미안 연남"), PlaceEvidence("육미안", locality="연남동"),
+                     PlaceEvidence("육미안 연남점")):
+            self.assertEqual(main.CATALOG.match("", [hint])[0]["id"], "osm-n12074618582")
+
     def test_external_url_and_unauthorized_requests(self):
         self.assertEqual(self.analyze(url="https://www.instagram.com.example.net/p/test/").status_code, 422)
         with patch.object(main, "TOKEN", "test-token"):
@@ -177,7 +192,7 @@ class GeminiContractTest(unittest.IsolatedAsyncioTestCase):
             "candidates": [{"content": {"parts": [{"text": '{"places":[{"name":"Blue Bottle Coffee","evidence":"Blue Bottle Coffee"}]}' }]}}]
         })
         with patch("backend.analysis.httpx.AsyncClient", return_value=client):
-            self.assertEqual(await extractor.extract("", b"test image"), ["Blue Bottle Coffee"])
+            self.assertEqual(await extractor.extract("", b"test image"), [PlaceEvidence("Blue Bottle Coffee")])
         call = client.post.await_args
         self.assertTrue(call.args[0].endswith("gemini-3.5-flash-lite:generateContent"))
         self.assertNotIn("test-only", call.args[0])

@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .analysis import Catalog, configured_extractor, prepare_image
+from .analysis import Catalog, PlaceEvidence, configured_extractor, prepare_image
 from .budget import Quota
 from . import couple
 from .events import SOURCE as EVENTS_SOURCE, fetch_events
@@ -65,12 +65,13 @@ class Input(BaseModel):
 def canonical_instagram(raw: str) -> str:
     try:
         url = urlsplit(raw)
-        path = re.fullmatch(r"/(p|reel)/([A-Za-z0-9_-]{5,32})/?", url.path)
+        path = re.fullmatch(r"/(p|reels?)/([A-Za-z0-9_-]{5,32})/?", url.path)
     except ValueError:
         path = None
     if not path or url.scheme != "https" or url.netloc.lower() not in {"instagram.com", "www.instagram.com"}:
         raise HTTPException(422, "invalid_instagram_url")
-    return f"https://www.instagram.com/{path[1]}/{path[2]}/"
+    kind = "p" if path[1] == "p" else "reel"
+    return f"https://www.instagram.com/{kind}/{path[2]}/"
 
 
 def cache_read(key: str):
@@ -238,13 +239,14 @@ async def analyze(request: Request):
     attempt = 0
 
     def finish(result, *, cached=False):
-        LOGGER.info("analysis source=%s method=%s cached=%s api_attempts=%d elapsed_ms=%d candidates=%d reason=%s",
+        LOGGER.info("analysis source=%s method=%s cached=%s api_attempts=%d elapsed_ms=%d candidates=%d reason=%s url=%s caption_chars=%d image_bytes=%d search_hints=%d",
                     source, result.get("model_provider") or ("osm" if result.get("evidence_source") else "none"),
                     cached, attempt, round((time.monotonic() - started) * 1000),
-                    len(result["candidates"]), result["reason"] or "ok")
+                    len(result["candidates"]), result["reason"] or "ok", bool(url), len(caption),
+                    len(image or b""), len(result.get("search_hints", [])))
         return {**result, "cached": cached}
 
-    key_data = [6, account, CATALOG.version, PROVIDER.version, url, caption,
+    key_data = [7, account, CATALOG.version, PROVIDER.version, url, caption,
                 hashlib.sha256(image).hexdigest() if image else "", data.use_ai,
                 (EXTRACTOR.name, EXTRACTOR.model) if ai_enabled else None]
     key = hashlib.sha256(json.dumps(key_data).encode()).hexdigest()
@@ -298,10 +300,17 @@ async def analyze(request: Request):
         result = result_for(candidates, source, reason)
         if model_provider:
             result["model_provider"] = model_provider
+            queries = list(dict.fromkeys(hint.query if isinstance(hint, PlaceEvidence) else hint for hint in hints))
+            if image and candidates and queries:
+                result["evidence_places"] = queries
             if image and not candidates:
                 result["reason"] = "image_place_not_indexed" if hints else "image_place_not_read"
-                if hints:
-                    result["search_hints"] = list(dict.fromkeys(hints))
+            if queries and not candidates:
+                result["search_hints"] = queries
+            elif candidates:
+                unmatched = [hint.query for hint in hints if isinstance(hint, PlaceEvidence) and not CATALOG.match_evidence(hint)]
+                if unmatched:
+                    result["search_hints"] = list(dict.fromkeys(unmatched))
         if reason != "image_analysis_not_configured":
             await asyncio.to_thread(cache_write, key, result, 86_400 if candidates else 600)
         return finish(result)

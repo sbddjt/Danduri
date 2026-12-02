@@ -89,3 +89,30 @@ Apify 사용권은 Meta 콘텐츠를 수집·처리할 권한과 별개다. 공�
 - **Apify.** 권리자가 허용한 공개 URL과 허용 처리 범위를 먼저 확인한다. 가입을 결정한 뒤 Console → **Settings → API & Integrations → Personal API tokens → Create a new token**에서 전용 토큰과 만료일·권한을 정한다. 서버에만 `APIFY_API_TOKEN`, `DANDURI_CONTENT_PROVIDER=apify`, 공백으로 구분한 정규 URL을 `DANDURI_APIFY_ALLOWED_URLS`로 설정한다. 코드에서 Post는 기본 데이터 모드, Reel은 다운로드·음성 옵션을 끈 상태다. 기본 데이터의 캡션과 선택적으로 반환된 위치명만 사용한다. 실제 반환율은 미검증이다. 공시 Free 단가는 Post $2.70, Reel $2.60/1,000건이며 월 $5 크레딧은 계정이 있어야 쓸 수 있다. [토큰 발급](https://docs.apify.com/integrations/api) · [Apify 가격](https://apify.com/pricing) · [Post](https://apify.com/apify/instagram-post-scraper) · [Reel](https://apify.com/apify/instagram-reel-scraper)
 - **OpenAI.** API Platform의 조직 프로젝트에서 단둘이 전용 프로젝트를 만들고 프로젝트의 **API Keys → Create new secret key** 또는 **Members → Add service account**로 서버 키를 만든다. Responses 쓰기와 해당 모델 접근만 허용하고, 서버의 `OPENAI_API_KEY` 및 필요시 `DANDURI_OPENAI_MODEL`에 넣는다. 신규 선불 API 계정의 최소 충전은 $5이며 자동 충전을 원치 않으면 결제 화면에서 끈다. GPT-5.4 nano 예시 비용은 입력 2,000·출력 500 토큰에 약 $0.001025다. 이미지 비용은 크기와 디테일에 따라 별도다. [프로젝트와 키](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform) · [최소 충전](https://help.openai.com/en/articles/8264644-setting-up-and-managing-prepaid-api-billing) · [이미지 비용](https://developers.openai.com/api/docs/guides/image-cost-calculator)
 - **교체 후보 Bright Data.** 공식 Post/Reel 상품은 공개 게시물·릴스의 설명, 해시태그, 릴스 메타데이터 등을 안내하며 신규 계정에 월 5,000 무료 크레딧을 공시한다. 같은 Meta 권한 검토와 실제 결과 샘플이 필요해 가입하거나 연동하지 않았다. [게시물 API](https://brightdata.com/products/web-scraper/instagram/posts) · [릴스 API](https://brightdata.com/products/web-scraper/instagram/reels)
+# 2026-12-02 장소 인식 재검증
+
+## 사용자 사례
+
+- 공유 진단에는 한 요청에서 본문·클립보드 공유 텍스트가 각 69자, 제목 0자, 미디어 첨부 없음으로 남았다. 실제 공유 화면에서 URL 수신을 확인했다. 원문이나 전체 이미지의 자동 저장은 하지 않는다. 로그에는 입력 유형·길이, 후보 수, 처리 시간, 호출 횟수만 남긴다.
+- 제공한 이미지에서 `육미안 연남`과 `연남동`을 확인했다. 공식 주소는 서울 마포구 동교로38길 5 2층이다. 기존 OSM에 같은 지점이 `연남 육미안`으로 있었다. 이전 매칭에서 이미지가 `육미안 연남`으로 읽혔을 때 후보가 없었고, 단독 `육미안`은 강남 지점을 가리켰다. 당시 Gemini의 원문 답을 보관하지 않아 실제 OCR 출력은 확인하지 못했다. [공식 매장 안내](https://yukmian.kr/)
+- 일반화한 수정은 동네가 앞에 붙은 지도 이름의 별칭, 지점·주소·동네 기반 순위, 명시된 서울 외 지역의 오매칭 차단이다. 텍스트·이미지의 지점·주소·다른 표기를 따로 추출한다. 긴 스크린샷의 최대 변 길이를 1600px에서 1920px로 바꿨다. 해상도 변화만 따로 통제한 정확도 실험은 하지 않았다.
+
+## 공식 접근 경로
+
+| 방법 | 관측과 결정 |
+| --- | --- |
+| Meta Instagram oEmbed | 2026-06-15부터 공개 콘텐츠 임베딩에 토큰과 앱 검토 요구가 제거됐고, 토큰 없는 한도는 엔드포인트당 시간당 1,000건이다. 이전 공개 게시물·릴스 7개 모두 HTTP 200과 HTML을 반환했고 캡션·위치 필드는 0개였다. Meta 문서가 임베딩 외 메타데이터·콘텐츠 활용을 금지하므로 HTML을 분석 입력으로 사용하지 않는다. [Instagram 공식 문서](https://developers.facebook.com/documentation/instagram-platform/oembed) · [2026 변경](https://developers.facebook.com/docs/graph-api/reference/oembed-post) |
+| Apify | Free 월 $5 크레딧이며 카드 등록은 필요 없다. Instagram Scraper는 Free에서 1,000결과당 $2.70이므로 해당 단가만 적용하면 20건은 약 $0.054다. Actor·추가 이벤트·저장 비용과 실패·재시도는 별도다. Reel Scraper는 캡션, 자막, 영상·썸네일 등을 광고하며 단둘이 사례의 반환 여부는 미시험이다. 원본 접근과 복제·AI 전송 권한부터 확보한 뒤 Apify Free 가입, Actor 입력·비용 확인, Console에서 API 토큰 발급, Render 비밀 변수와 허용 URL 설정 순으로 검토한다. 가입, 호출, 유료 전환은 하지 않았다. [Free 요금](https://apify.com/pricing) · [Instagram Scraper](https://apify.com/apify/instagram-scraper) · [Reel Scraper](https://apify.com/apify/instagram-reel-scraper) · [Meta 자동 수집 안내](https://about.fb.com/news/2021/04/how-we-combat-scraping/) |
+| Gemini URL Context·Grounding | URL Context는 공개 접근 가능한 웹·이미지를 읽을 수 있지만 로그인 제한이나 영상·음성을 읽는 경로가 아니다. 현행 모델의 무료 검색 Grounding은 지원되지 않아 운영에 연결하지 않았다. 권한 보유 영상이라면 공식 업로드 입력을 사용해 Gemini로 자막·프레임·음성을 분석하는 구조를 검토할 수 있다. 단둘이 운영은 선택한 스크린샷과 캡션만 전송한다. [URL Context](https://ai.google.dev/gemini-api/docs/url-context) · [모델 요금](https://ai.google.dev/gemini-api/docs/pricing/) · [Gemini 영상 입력](https://ai.google.dev/gemini-api/docs/video-understanding) |
+| 국내·공공 장소 | 서울 OSM에 없는 장소는 부재로 단정하지 않고 전국 지도 검색으로 연결한다. 카카오 로컬은 키와 앱 활성화가 필요하고, 2026-07-21 이후 계정에서 처음 활성화한 앱에 무료 쿼터가 적용된다. 네이버 구 Search API는 API HUB로 이관 중이며 외부 결과를 앱 데이터베이스에 저장해 사용하는 것은 약관에 맞는 별도 권한이 필요하다. 서울시 문화행사 데이터는 공식 일정 확인에 활용하며 음식점 전수 지도는 별도 공공데이터의 라이선스와 최신성을 검증해야 한다. [카카오 로컬](https://developers.kakao.com/docs/ko/local/dev-guide) · [카카오 쿼터](https://developers.kakao.com/docs/ko/getting-started/quota) · [네이버 약관](https://developers.naver.com/products/terms/) · [서울 문화행사](https://data.seoul.go.kr/dataList/OA-15486/A/1/datasetView.do) |
+
+## 서비스 벤치마킹
+
+- Wander는 개인정보 처리방침에 Apify로 공개 게시물을 가져오고 Vertex AI·Anthropic·Deepgram·Groq에 분석을 요청한다고 밝힌다. 공개한 처리방식만 확인했다. [Wander 개인정보 처리방침](https://www.wandermaps.com/privacy)
+- PLIN은 소셜 링크를 지도에 담고, 쏙핀은 공유·직접 검색과 공동 컬렉션을 연결한다. PingPlace는 한 게시물의 복수 장소, Mapstr는 여러 소셜·웹 출처의 지도 가져오기, KPin은 장소 확인과 국내 지도 연결을 제공한다고 공식 소개한다. 단둘이는 복수 후보, 주소 비교, 실패 뒤 검색, 공동 저장을 적용했다. [PLIN](https://apps.apple.com/me/app/plin-korea-local-vibes/id6748636707) · [쏙핀](https://ssokpin.com/) · [PingPlace](https://apps.apple.com/kr/app/pingplace/id6820899236) · [Mapstr](https://en.mapstr.com/faq) · [KPin](https://kpin.place/intro/ko)
+
+## 비교 결과
+
+- 사용자 링크 `DX04vVTzk3y`도 HTTP 200이었다. 반환 필드는 버전, 제공자 이름과 URL, 타입, 너비, 임베드 HTML이었다. 전체 공개 URL 8건의 임베드 성공은 8/8, 캡션·위치 필드 제공은 0/8이다. 임베드를 장소 분석에 사용하지 않아 링크 자체에서 검증된 장소를 얻은 비율은 0/8이다.
+- 서울 지도에서 확인한 20개 장소·복수 장소와 오매칭을 확인하는 입력 3개를 같은 조건으로 시험했다. 기대 지점이 상위 후보에 포함된 사례와 첫 후보 또는 첫 여러 후보가 정확한 사례가 각각 16/20에서 20/20으로 바뀌었다. 오탐은 1/3에서 0/3이었다. 23개 검색의 측정 시간은 약 13ms에서 15ms였다. 이 수치는 고정 장소 단서를 사용하는 로컬 검색이며 Gemini·외부 호출이 0회다. 실제 Instagram 20건의 인식률, OCR 해상도별 변화, 장기 사용자 추가 입력률은 측정하지 않았다.
+- 재실행은 `python -m backend.benchmark_places`로 한다.
