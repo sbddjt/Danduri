@@ -530,23 +530,40 @@ function renderEvents() {
     return;
   }
   const districts = [...new Set(events.map(event=>event.district))].sort((a,b)=>a.localeCompare(b,"ko"));
-  const kinds = ["전시","축제","팝업","공연·기타","체험"];
+  const kinds = ["전시","축제","팝업","공연·기타","체험"].filter(kind=>events.some(event=>event.kind===kind));
+  if (eventFilters.kind && !kinds.includes(eventFilters.kind)) eventFilters.kind = "";
+  if (eventFilters.district && !districts.includes(eventFilters.district)) eventFilters.district = "";
+  const freshness = eventsData.stale
+    ? '<p class="meta" role="status">'+h(eventsData.as_of || "")+'에 확인한 행사예요. 방문 전 공식 안내를 확인해 주세요.</p>'
+    : "";
   personalPage("둘러보기",
     '<div class="events-filters"><label class="field">기간<select id="events-period">'+eventOptions([["all","진행 중·예정"],["today","오늘"],["weekend","이번 주말"],["month","이번 달"]],eventFilters.period)+'</select></label>'+
     '<label class="field">지역<select id="events-district">'+eventOptions([["","서울 전체"],...districts.map(d=>[d,d])],eventFilters.district)+'</select></label>'+
     '<label class="field">종류<select id="events-kind">'+eventOptions([["","모든 행사"],...kinds.map(kind=>[kind,kind])],eventFilters.kind)+'</select></label>'+
     '<label class="event-free"><input type="checkbox" id="events-free" '+(eventFilters.free?"checked":"")+'> 무료만</label></div>'+
-    '<section id="event-list" aria-live="polite"></section>'+source);
+    freshness+'<section id="event-list" aria-live="polite"></section>'+source);
+  let visible = 30;
   function showList() {
     const selected = eventsInPeriod(events);
     const today=fe();
-    k("#event-list").innerHTML = selected.length ? selected.map(event=>personalRow("eventDetail",event.title,
+    const list = k("#event-list");
+    list.innerHTML = selected.length ? selected.slice(0,visible).map(event=>personalRow("eventDetail",event.title,
       (event.start<=today?"진행 중":"예정")+" · "+event.start+(event.start===event.end?"":" ~ "+event.end)+" · "+event.district+(event.free?" · 무료":""),"calendar",event.id)).join("")
       : '<p class="personal-empty">조건에 맞는 행사가 없어요.</p>';
+    if (selected.length>visible) {
+      list.insertAdjacentHTML("beforeend",'<button type="button" class="secondary wide" id="events-more">행사 더 보기</button>');
+      k("#events-more").onclick=()=>{
+        const first = visible;
+        visible+=30;
+        showList();
+        list.querySelectorAll('[data-act="eventDetail"]')[first]?.focus({preventScroll:true});
+      };
+    }
   }
   for (const field of ["period","district","kind","free"]) {
     k("#events-"+field).addEventListener("change", ({target})=>{
       eventFilters[field] = field==="free" ? target.checked : target.value;
+      visible=30;
       showList();
     });
   }
@@ -862,7 +879,7 @@ window.danduriImportResult = async (id, raw) => {
       beta_access_required: "로그인하고 커플을 연결하면 분석을 쓸 수 있어요.",
       image_place_not_read: "스크린샷에서 장소 이름을 읽지 못했어요. 간판이나 위치 태그가 보이는 화면으로 다시 찍거나 캡션을 넣어 주세요.",
       image_place_not_indexed: "장소 이름은 읽었지만 지도에서 일치하는 곳을 찾지 못했어요. 아래 이름으로 직접 검색할 수 있어요.",
-      no_catalog_match: "확인할 수 있는 서울 장소가 없어요. 주소를 더 입력하거나 직접 검색해 주세요."
+      no_catalog_match: "일치하는 장소가 없어요. 지점명이나 주소로 다시 검색해 주세요."
     };
     view.textContent = reasons[result.reason] || "장소 단서를 읽지 못했어요. 캡션이나 장소 이름을 추가해 주세요.";
     showImportSearchHints(view,result.search_hints);
@@ -991,15 +1008,15 @@ async function openNearbyCourse(id) {
     }));
     content.innerHTML = '<p><strong>' + h(he(anchor)) + '</strong></p><p class="meta">' +
       h(anchor.address || "직접 선택한 위치") + '</p><p class="helperbox">선택한 장소에서 직선 1.5km 이내예요. 실제 이동 경로와 영업 여부는 방문 전에 확인해 주세요.</p>' +
-      (typeof analysisBridge()?.recommendCourse === "function" && /^osm-[nwr]\d+$/.test(id) && aiCandidates.length
+      (typeof analysisBridge()?.recommendCourse === "function" && (/^osm-[nwr]\d+$/.test(id) || isPublicPlace(id))
         ? '<form id="ai-course"><div class="date-grid"><label class="field">날짜<input name="day" type="date" required value="'+O(fe())+'"></label>'+
           '<label class="field">출발<input name="start" type="time" required value="14:00"></label>'+
           '<label class="field">시간(분)<input name="minutes" type="number" required min="45" max="720" value="180"></label>'+
           '<label class="field">2인 예산(원)<input name="budget" type="number" required min="0" max="10000000" value="50000"></label></div>'+
-          '<button type="submit" class="primary wide">AI로 코스 추천</button><p role="status"></p></form>' : "")+
-      '<details class="personal-options" open><summary>직접 고르기</summary>'+sections +
+          '<button type="submit" class="primary wide">코스 추천받기</button><p role="status"></p></form>' : "")+
+      (hasOptions ? '<details class="personal-options"><summary>직접 고르기</summary>'+sections +
       (hasOptions ? Me + u("previewNearby", "코스 미리보기", "secondary wide", "route", id) : '')+'</details>'+
-      '<p class="meta">' + T("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors") + '</p>';
+      '<p class="meta">' + T("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors") + '</p>' : "");
     const form=content.querySelector("#ai-course");
     if(form) form.onsubmit=event=>{
       event.preventDefault();
@@ -1013,16 +1030,20 @@ async function openNearbyCourse(id) {
         let result;
         try {result=JSON.parse(raw);} catch {result={};}
         const ids=result.ids||[];
-        if(result.status!=="ok"||ids[0]!==anchor.id||ids.length<2||ids.slice(1).some(key=>!aiCandidates.some(place=>place.id===key))){
-          status.textContent=result.reason==="ai_quota_reached"?"무료 분석 한도에 도달했어요. 직접 고를 수 있어요.":"지금은 AI 코스를 만들 수 없어요. 아래에서 직접 골라 주세요.";
+        const publicOptions = Array.isArray(result.places) ? result.places.filter(place=>place.source==="SEMAS" && isPublicPlace(place.id)) : [];
+        const choices = [...new Map([...aiCandidates,...publicOptions].map(place=>[place.id,place])).values()];
+        if(result.status!=="ok"||ids[0]!==anchor.id||ids.length<2||ids.slice(1).some(key=>!choices.some(place=>place.id===key))){
+          status.textContent="추천할 주변 장소를 찾지 못했어요.";
           return;
         }
-        showAIPlan(anchor,aiCandidates,fields,result);
+        publicOptions.forEach(ta);
+        showAIPlan(anchor,choices,fields,result);
       };
-      analysisBridge().recommendCourse(id,JSON.stringify({...fields,minutes:Number(fields.minutes),budget:Number(fields.budget),anchor:anchor.id,candidates:aiCandidates.map(place=>place.id)}));
+      analysisBridge().recommendCourse(id,JSON.stringify({...fields,minutes:Number(fields.minutes),budget:Number(fields.budget),anchor:anchor.id,include_public:true,candidates:aiCandidates.map(place=>place.id)}));
     };
     for (const group of ["food", "cafe"]) {
       const select = content.querySelector("#nearby-" + group);
+      if (!select) continue;
       const address = content.querySelector("#nearby-" + group + "-address");
       const showAddress = () => { address.textContent = select.value ? U(select.value)?.address || "" : ""; };
       select.addEventListener("change", showAddress);
@@ -1038,15 +1059,24 @@ async function openNearbyCourse(id) {
 function showAIPlan(anchor, places, fields, result) {
   const choices = result.ids.slice(1).map(id=>'<label class="field">방문 장소<select class="ai-stop"><option value="">제외</option>'+
     eventOptions(places.map(place=>[place.id,he(place)]),id)+'</select></label>').join("");
-  E("AI 코스 미리보기",'<p><strong>'+h(he(anchor))+'</strong>에서 출발</p><p>'+h(result.reason)+'</p>'+choices+
-    '<p class="meta">'+h(fields.day)+' · '+h(fields.start)+' 출발 · 직선거리 약 '+h(Vt(result.metres))+
-    ' · 체류 포함 약 '+h(result.estimated_minutes)+'분</p><p class="meta">예상 비용과 영업시간은 방문 전에 확인해 주세요. 장소를 바꾸면 위 시간과 거리가 달라질 수 있어요.</p>'+
+  E("코스 미리보기",'<p><strong>'+h(he(anchor))+'</strong>에서 출발</p><p>'+h(result.reason)+'</p>'+choices+
+    '<p class="meta" id="course-estimate" role="status"></p><p class="meta">거리와 시간은 직선거리 기준이에요. 영업시간과 요금은 방문 전에 확인해 주세요.</p>'+
     '<button type="button" id="ai-save" class="primary wide">공동 일정에 추가</button>',"aiPreview");
+  const selectedStops = () => [anchor,...[...F.querySelectorAll(".ai-stop")].map(field=>U(field.value)).filter(Boolean)];
+  const refreshEstimate = () => {
+    const stops=selectedStops();
+    const metres=stops.slice(1).reduce((sum,place,index)=>sum+Q(stops[index],place),0);
+    const minutes=Math.ceil(metres/65)+30*stops.length;
+    k("#course-estimate").textContent=fields.day+" · "+fields.start+" 출발 · 약 "+Vt(metres)+" · 체류 포함 "+minutes+"분";
+    k("#ai-save").disabled=stops.length<2 || new Set(stops.map(place=>place.id)).size!==stops.length;
+  };
+  F.querySelectorAll(".ai-stop").forEach(field=>field.addEventListener("change",refreshEstimate));
+  refreshEstimate();
   k("#ai-save").onclick=async()=>{
     if(!coupleState) await refreshCouple();
     if(!coupleState?.signed){openCoupleLogin();return;}
     if(coupleState.space?.people?.length!==2){openCouplePartner();return;}
-    const selected=[anchor,...[...document.querySelectorAll(".ai-stop")].map(field=>U(field.value)).filter(Boolean)];
+    const selected=selectedStops();
     if(selected.length<2||new Set(selected.map(place=>place.id)).size!==selected.length){N("서로 다른 방문 장소를 골라 주세요.");return;}
     editCouplePlan(null,{title:(he(anchor)+"에서 시작하는 데이트").slice(0,72),date:fields.day,
       stops:selected.map(place=>({...couplePlacePayload(place),minutes:30,cost:-1}))});

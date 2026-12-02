@@ -2,7 +2,7 @@ import json
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock
 
-from .course import CourseInput, candidates_for, recommend, validate_order
+from .course import CourseInput, candidates_for, local_course, recommend, validate_order
 
 
 class CourseTest(TestCase):
@@ -17,6 +17,16 @@ class CourseTest(TestCase):
         for order, minutes in ((["unknown"], 180), (["b", "b"], 180), (["b"], 45)):
             with self.assertRaises(ValueError):
                 validate_order({"ids": order}, anchor, allowed, minutes)
+
+    def test_longer_order_is_reversed_and_local_fallback_is_diverse(self):
+        anchor = {"id": "a", "name": "Anchor", "group": "food", "lat": 37.580, "lng": 126.98}
+        close = {"id": "b", "name": "Cafe", "group": "cafe", "lat": 37.581, "lng": 126.98}
+        farther = {"id": "c", "name": "Gallery", "group": "exhibition", "lat": 37.590, "lng": 126.98}
+        data = CourseInput(anchor="a", candidates=[], day="2026-12-05", start="14:00", minutes=180, budget=50000)
+        allowed = {"c": farther, "b": close}
+        result = validate_order({"ids": ["c", "b"]}, anchor, allowed, data.minutes)
+        self.assertEqual(result["ids"], ["a", "b", "c"])
+        self.assertEqual(local_course(data, anchor, allowed)["ids"], result["ids"])
 
 
 class CourseModelTest(IsolatedAsyncioTestCase):

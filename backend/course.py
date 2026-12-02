@@ -3,6 +3,7 @@
 import json
 import math
 from datetime import date, time
+from itertools import permutations
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,7 +13,8 @@ from .analysis import normalize
 class CourseInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     anchor: str = Field(max_length=40)
-    candidates: list[str] = Field(min_length=1, max_length=18)
+    candidates: list[str] = Field(max_length=18)
+    include_public: bool = False
     day: date
     start: time
     minutes: int = Field(ge=45, le=720)
@@ -37,9 +39,16 @@ def candidates_for(data, records, events):
     if anchor is None:
         raise ValueError("unknown_anchor")
     allowed = {}
-    for identifier in dict.fromkeys(data.candidates):
-        place = records.get(identifier)
+    nearby = records.nearby(anchor) if data.include_public and hasattr(records, "nearby") else []
+    pool = [*(records.get(identifier) for identifier in dict.fromkeys(data.candidates)), *nearby]
+    seen = {place_identity(anchor)}
+    for place in pool:
+        identifier = place["id"] if place else None
         if place and identifier != data.anchor and distance(anchor, place) <= 1500:
+            identity = place_identity(place)
+            if identity in seen:
+                continue
+            seen.add(identity)
             row = {**place, "from_anchor_m": distance(anchor, place)}
             for event in events:
                 if (event["start"] <= data.day.isoformat() <= event["end"] and
@@ -48,7 +57,17 @@ def candidates_for(data, records, events):
                     row["event"] = {"title": event["title"], "price": event["price"]}
                     break
             allowed[identifier] = row
-    return anchor, allowed
+    return anchor, dict(sorted(allowed.items(), key=lambda item: (item[1]["from_anchor_m"], item[0]))[:24])
+
+
+def place_identity(place):
+    address = normalize(place.get("address", ""))
+    return normalize(place["name"]), address or (round(place["lat"], 4), round(place["lng"], 4))
+
+
+def route_metres(anchor, order, allowed):
+    stops = [anchor, *(allowed[i] for i in order)]
+    return sum(distance(a, b) for a, b in zip(stops, stops[1:]))
 
 
 def validate_order(output, anchor, allowed, minutes):
@@ -56,9 +75,9 @@ def validate_order(output, anchor, allowed, minutes):
     if (not isinstance(order, list) or not 1 <= len(order) <= 3 or
             any(not isinstance(i, str) or i not in allowed for i in order) or len(set(order)) != len(order)):
         raise ValueError("invalid_place_ids")
-    stops = [anchor, *(allowed[i] for i in order)]
-    metres = sum(distance(a, b) for a, b in zip(stops, stops[1:]))
-    estimate = estimated_minutes(metres, len(stops))
+    order = min(permutations(order), key=lambda ids: route_metres(anchor, ids, allowed))
+    metres = route_metres(anchor, order, allowed)
+    estimate = estimated_minutes(metres, len(order) + 1)
     if metres > 3000 or estimate > minutes:
         raise ValueError("route_exceeds_limits")
     reason = output.get("reason")
@@ -66,6 +85,25 @@ def validate_order(output, anchor, allowed, minutes):
         reason = None
     return {"ids": [anchor["id"], *order], "metres": metres, "estimated_minutes": estimate,
             "reason": REASONS.get(reason, "확인된 주변 장소로 코스를 구성했어요.")}
+
+
+def local_course(data, anchor, allowed):
+    ranked = []
+    for length in range(1, min(3, len(allowed)) + 1):
+        for order in permutations(allowed, length):
+            metres = route_metres(anchor, order, allowed)
+            if metres > 3000 or estimated_minutes(metres, length + 1) > data.minutes:
+                continue
+            groups = {row.get("group") for row in (anchor, *(allowed[i] for i in order))}
+            if len(groups) <= length and length > 1:
+                continue
+            event = any("event" in allowed[i] for i in order)
+            ranked.append((-(len(groups) - (None in groups)), -event, -length, metres, order))
+    if not ranked:
+        return None
+    best = min(ranked)
+    return validate_order({"ids": list(best[-1]), "reason": "event" if best[1] else "short_route"},
+                          anchor, allowed, data.minutes)
 
 
 async def recommend(extractor, data, anchor, allowed):

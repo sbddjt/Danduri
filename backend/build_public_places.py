@@ -93,6 +93,7 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None):
             if not count:
                 raise ValueError("empty SEMAS place index")
             db.execute("CREATE INDEX place_road ON place(road)")
+            db.execute("CREATE INDEX place_coordinates ON place(lat, lng)")
             digest = hashlib.sha256(alias_data + (original + snapshot + VERSION + "|".join(sorted(regions))).encode()).hexdigest()
             db.executemany("INSERT INTO metadata VALUES (?,?)", {"schema": VERSION, "date": snapshot, "digest": digest,
                            "count": str(count), "regions": ",".join(sorted(regions))}.items())

@@ -57,6 +57,23 @@ class PublicPlaces:
     def get(self, identifier):
         return next(iter(self.query("SELECT * FROM place WHERE id = ?", (identifier,))), None)
 
+    def nearby(self, anchor, radius=1500):
+        lat, lng = anchor["lat"], anchor["lng"]
+        candidates = self.query("SELECT * FROM place WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ? AND id != ?",
+                                (lat-radius/111200, lat+radius/111200, lng-radius/88500, lng+radius/88500, anchor["id"]))
+        ranked = sorted((hypot((row["lat"]-lat)*111200, (row["lng"]-lng)*88500), row["id"], row)
+                        for row in candidates)
+        groups = {"food": [], "cafe": []}
+        for distance, _, row in ranked:
+            if distance > radius:
+                break
+            group = groups[row["group"]]
+            if len(group) < 6:
+                group.append(row)
+            if all(len(group) == 6 for group in groups.values()):
+                break
+        return groups["food"] + groups["cafe"]
+
     def match(self, hint):
         key = road_key(hint.address)
         labels = {normalize(label) for label in (hint.name, hint.alternative_name) if normalize(label)}
@@ -95,7 +112,7 @@ class PublicPlaces:
             seen.add(duplicate_key)
             score = 2 * bool(name_match) + 4 * bool(hint_floors) + bool(branch)
             rank.append((score, place))
-        rank.sort(key=lambda item: (-item[0], item[1]["name"], item[1]["id"]))
+        rank.sort(key=lambda item: (-item[0], item[1]["region"] != "서울특별시", item[1]["name"], item[1]["id"]))
         return [{**place, "match_kind": "exact" if labels else "address",
                  "ambiguous": not labels or len(rank) != 1} for _, place in rank[:5]]
 
@@ -109,6 +126,9 @@ class PlaceCatalog(Catalog):
 
     def get(self, identifier):
         return self.records.get(identifier) or (self.public.get(identifier) if self.public and identifier.startswith("semas-") else None)
+
+    def nearby(self, anchor):
+        return self.public.nearby(anchor) if self.public else []
 
     def match_evidence(self, hint):
         osm = super().match_evidence(hint)
@@ -142,6 +162,12 @@ class PlaceCatalog(Catalog):
         parts = text.strip().split()
         if len(parts) >= 2:
             root, qualifier = " ".join(parts[:-1]), parts[-1]
+            area = re.compile(r"(?:서울|경기|경기도|인천|서울특별시|인천광역시|[가-힣]{2,8}(?:시|군|구|동))$")
+            for location, name in ((parts[0], " ".join(parts[1:])), (qualifier, root)):
+                if area.fullmatch(location):
+                    matches = self.match_evidence(PlaceEvidence(name, locality=location))
+                    if matches:
+                        return matches
             contextual = self.match_evidence(PlaceEvidence(root, locality=qualifier) if qualifier.endswith("역")
                                              else PlaceEvidence(root, branch=qualifier))
             return self.match_evidence(PlaceEvidence(text)) or contextual or found

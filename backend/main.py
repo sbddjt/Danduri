@@ -7,7 +7,7 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -20,8 +20,8 @@ from .analysis import PlaceEvidence, configured_extractor, prepare_image
 from .apify_verification import verify_once
 from .budget import Quota
 from . import couple
-from .events import SOURCE as EVENTS_SOURCE, fetch_events
-from .course import CourseInput, candidates_for, recommend
+from .events import EVENT_CACHE_PREFIX, LAST_EVENT_CACHE, SOURCE as EVENTS_SOURCE, fetch_events
+from .course import CourseInput, candidates_for, local_course, recommend
 from .instagram import resolve_content
 from .providers import configured_provider, shortcode
 from .posts import canonical_instagram
@@ -33,6 +33,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @asynccontextmanager
 async def lifespan(app):
+    if CATALOG.public and hasattr(os, "uname") and os.uname().sysname == "Linux":
+        from resource import RUSAGE_SELF, getrusage
+
+        LOGGER.info("place_catalog records=%d index_mib=%.1f startup_peak_mib=%.1f",
+                    CATALOG.public.count, PUBLIC_INDEX.stat().st_size / 1024**2,
+                    getrusage(RUSAGE_SELF).ru_maxrss / 1024)
     task = asyncio.create_task(verify_once(DATABASE or CACHE))
     try:
         yield
@@ -243,21 +249,26 @@ async def list_events(request: Request):
         return {"status": "not_configured", "source": EVENTS_SOURCE, "events": []}
     async with EVENTS_LOCK:
         today = datetime.now(SEOUL_TIME).date()
-        cache_id = "seoul-events-v1:" + today.isoformat()
+        cache_id = EVENT_CACHE_PREFIX + today.isoformat()
+        fallback = None
         try:
             cached = await asyncio.to_thread(cache_read, cache_id)
             if cached is not None:
                 return cached
-            if time.monotonic() < EVENTS_RETRY_AT:
-                return {"status": "unavailable", "source": EVENTS_SOURCE, "events": []}
-            async with asyncio.timeout(55):
-                events = await fetch_events(key, today)
-            result = {"status": "ok", "source": EVENTS_SOURCE, "events": events[:500]}
-            await asyncio.to_thread(cache_write, cache_id, result, 86_400)
-            return result
+            fallback = await asyncio.to_thread(cache_read, LAST_EVENT_CACHE)
+            if time.monotonic() >= EVENTS_RETRY_AT:
+                async with asyncio.timeout(30):
+                    events = await fetch_events(key, today)
+                result = {"status": "ok", "source": EVENTS_SOURCE, "events": events[:500], "as_of": today.isoformat()}
+                await asyncio.to_thread(cache_write, cache_id, result, 86_400)
+                await asyncio.to_thread(cache_write, LAST_EVENT_CACHE, result, 259_200)
+                return result
         except (StorageUnavailable, sqlite3.Error, TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError):
             EVENTS_RETRY_AT = time.monotonic() + 300
-            return {"status": "unavailable", "source": EVENTS_SOURCE, "events": []}
+        if fallback is not None:
+            return {**fallback, "stale": True,
+                    "events": [event for event in fallback["events"] if event["end"] >= today.isoformat()]}
+        return {"status": "unavailable", "source": EVENTS_SOURCE, "events": []}
 
 
 @APP.post("/v1/imports/analyze")
@@ -313,7 +324,8 @@ async def analyze(request: Request):
     key_data = [10, cache_scope, CATALOG.version, "disabled", "", caption, sorted(unique), data.use_ai,
                 (EXTRACTOR.name, EXTRACTOR.model) if ai_enabled else None]
     key = hashlib.sha256(json.dumps(key_data).encode()).hexdigest()
-    async with SERIAL:
+    lock = SERIAL if ai_enabled else nullcontext()
+    async with lock:
         try:
             cached = await asyncio.to_thread(cache_read, key)
         except (sqlite3.Error, StorageUnavailable):
@@ -380,24 +392,38 @@ async def recommend_course(request: Request):
         data = CourseInput.model_validate_json(body)
     except ValidationError:
         raise HTTPException(422, "invalid_input") from None
+    today = datetime.now(SEOUL_TIME).date().isoformat()
+    try:
+        feed = await asyncio.to_thread(cache_read, EVENT_CACHE_PREFIX + today)
+        if feed is None:
+            feed = await asyncio.to_thread(cache_read, LAST_EVENT_CACHE)
+    except (StorageUnavailable, sqlite3.Error):
+        feed = None
+    try:
+        anchor, allowed = await asyncio.to_thread(candidates_for, data, CATALOG, (feed or {}).get("events", []))
+    except ValueError:
+        return {"status": "unavailable", "reason": "unknown_anchor"}
+    fallback = local_course(data, anchor, allowed)
+    if fallback is None:
+        return {"status": "unavailable", "reason": "no_candidates"}
+    places = [{k: row[k] for k in ("id", "name", "area", "group", "lat", "lng", "address", "source", "source_date") if k in row}
+              for row in allowed.values() if row["id"].startswith("semas-")]
+    baseline = {"status": "ok", **fallback, "places": places, "method": "nearby", "cached": False}
     if EXTRACTOR.name != "gemini" or not EXTRACTOR.key:
-        return {"status": "unavailable", "reason": "provider_disabled"}
+        return baseline if data.include_public else {"status": "unavailable", "reason": "provider_disabled"}
     quota = Quota(DATABASE or CACHE)
+    scope = account.rsplit(":", 1)[0] if account.startswith("couple:") else account
     async with SERIAL:
         try:
-            today = datetime.now(SEOUL_TIME).date().isoformat()
-            feed = await asyncio.to_thread(cache_read, "seoul-events-v1:" + today)
-            anchor, allowed = candidates_for(data, CATALOG, (feed or {}).get("events", []))
-            if not allowed:
-                return {"status": "unavailable", "reason": "no_candidates"}
-            key = hashlib.sha256(json.dumps(["course-v1", account, CATALOG.version, EXTRACTOR.model,
+            key = hashlib.sha256(json.dumps(["course-v2", scope, CATALOG.version, EXTRACTOR.model,
                                             data.model_dump(mode="json"), allowed], sort_keys=True).encode()).hexdigest()
             cached = await asyncio.to_thread(cache_read, key)
             if cached is not None:
                 return {**cached, "cached": True}
             if not await asyncio.to_thread(quota.reserve, "gemini"):
-                return {"status": "unavailable", "reason": "ai_quota_reached"}
-            result = {"status": "ok", **await recommend(EXTRACTOR, data, anchor, allowed)}
+                return baseline if data.include_public else {"status": "unavailable", "reason": "ai_quota_reached"}
+            result = {"status": "ok", **await recommend(EXTRACTOR, data, anchor, allowed), "places": places,
+                      "method": "gemini"}
             await asyncio.to_thread(cache_write, key, result, 86400)
             return {**result, "cached": False}
         except httpx.HTTPStatusError as error:
@@ -406,10 +432,11 @@ async def recommend_course(request: Request):
                     await asyncio.to_thread(quota.cool_down, "gemini", None)
                 except StorageUnavailable:
                     pass
-                return {"status": "unavailable", "reason": "ai_quota_reached"}
+                if not data.include_public:
+                    return {"status": "unavailable", "reason": "ai_quota_reached"}
         except (httpx.HTTPError, StorageUnavailable, sqlite3.Error, ValueError, KeyError, TypeError):
             pass
-        return {"status": "unavailable", "reason": "course_unavailable"}
+        return baseline if data.include_public else {"status": "unavailable", "reason": "course_unavailable"}
 
 
 APP.mount("/together", StaticFiles(directory=ROOT / "shared/together", html=True), name="web_app")

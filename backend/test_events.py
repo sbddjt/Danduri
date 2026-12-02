@@ -33,6 +33,18 @@ class EventNormalizationTest(TestCase):
         self.assertEqual(result[0]["price"], "요금 확인 필요")
         self.assertIsNone(result[0]["lat"])
 
+    def test_canceled_online_and_signup_notices_are_removed_and_conflicting_fees_are_unknown(self):
+        row = {"TITLE": "겨울 전시", "PLACE": "시립미술관", "GUNAME": "중구",
+               "STRTDATE": "2026-12-01", "END_DATE": "2026-12-10", "IS_FREE": "무료", "USE_FEE": "무료"}
+        events = normalize_events([row, {**row, "USE_FEE": "5,000원", "ORG_LINK": "https://sema.seoul.go.kr/"},
+                                   {**row, "TITLE": "[공연 취소] 겨울무대"},
+                                   {**row, "TITLE": "강연 참가자 모집"},
+                                   {**row, "PLACE": "온라인"}], date(2026, 12, 2))
+        self.assertEqual(len(events), 1)
+        self.assertFalse(events[0]["free"])
+        self.assertEqual(events[0]["price"], "공식 안내에서 확인")
+        self.assertEqual(events[0]["url"], "https://sema.seoul.go.kr/")
+
     def test_authenticated_device_requests_share_daily_cache(self):
         feed = AsyncMock(return_value=[{"title": "test fixture"}])
         with TemporaryDirectory() as directory, patch.object(main, "CACHE", Path(directory) / "events.sqlite"), \

@@ -7,6 +7,7 @@ services:
     buildCommand: >-
       pip install -r backend/requirements.txt &&
       python -m backend.build_public_places backend/.state/semas.zip backend/.state/semas.sqlite3 --date 2026-09-30 --fetch-official
+      --region 서울특별시 --region 경기도 --region 인천광역시
     startCommand: python -m uvicorn backend.main:APP --host 0.0.0.0 --port $PORT --no-proxy-headers --no-access-log
     healthCheckPath: /health
     autoDeployTrigger: "off"
