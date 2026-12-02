@@ -98,8 +98,12 @@ try {
   assert.equal(old.status,200);
   const invite = (await duo({action:"invite"}, old.cookie)).data.token;
   assert.ok(invite);
-  await migrate(new URL("./social.sql", import.meta.url));
-  await migrate(new URL("./social.sql", import.meta.url));
+  const candidate = process.argv.find(arg=>arg.startsWith("--migration="))?.slice(12);
+  const schema = candidate || new URL("./social.sql", import.meta.url);
+  assert.equal((await social({action:"ready"})).data.ready,false);
+  await migrate(schema);
+  if (!candidate) await migrate(schema);
+  assert.equal((await social({action:"ready"})).data.ready,true);
   const draft = {action:"signup",provider:"google",identity:digest("one"), nickname:"같은 닉네임",
     enrollment:digest("invite-one"), consent:"2026-12-social-v1", avatar:""};
   assert.equal((await social(draft,"",false)).status,401);

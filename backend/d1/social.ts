@@ -61,6 +61,12 @@ export async function serveSocial(request: Request, db: D1Database, key: string)
   try { v = JSON.parse(raw); } catch { return json({error:"invalid_input"}, 422); }
   if (!v || Object.values(v).some(value => typeof value !== "string" && typeof value !== "number"))
     return json({error:"invalid_input"}, 422);
+  if (v.action === "ready") {
+    const schema = await db.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE name IN (" +
+      "'duo_social_enrollment','duo_social_people','duo_social_identities','duo_social_flows'," +
+      "'duo_social_private_limit','duo_social_isolate_invites')").first<number>("count");
+    return json({ready: schema === 6});
+  }
   const now = Date.now();
   if (v.action === "redeem") {
     if (!token.test(v.code || "") || !token.test(v.verifier || "")) return json({error:"invalid_input"}, 422);

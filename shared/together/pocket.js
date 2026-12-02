@@ -190,7 +190,6 @@ async function initWelcome() {
     coupleInvite ||= sessionStorage.getItem("danduri:couple-invite") || "";
   } catch {}
   k("#welcome-login").onclick=()=>openCoupleLogin();
-  k("#welcome-guest").onclick=()=>{showWelcome(false);try{sessionStorage.setItem("danduri:guest","1");}catch{}};
   if(query.has("social")) {
     const state=query.get("social");
     history.replaceState(null,"",location.pathname+location.hash);
@@ -206,7 +205,7 @@ async function initWelcome() {
   if(coupleState?.signed) {
     showWelcome(false);
     if(coupleState.space?.people?.length!==2 && !F.open) openCouplePartner();
-  } else if(sessionStorage.getItem("danduri:guest")==="1") showWelcome(false);
+  } else if(window.DanduriNative && !navigator.onLine) showWelcome(false);
 }
 async function openAccountManagement() {
   E("계정과 로그인",'<p id="account-status" role="status">계정을 확인하고 있어요.</p>',"accountManagement");

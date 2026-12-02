@@ -21,6 +21,7 @@ class SocialFlow(unittest.TestCase):
         self.invite = secrets.token_urlsafe(32)
         self.env = patch.dict(os.environ, {
             "DANDURI_SOCIAL_SECRET": "c" * 64,
+            "DANDURI_SOCIAL_PROVIDERS": "google",
             "DANDURI_GOOGLE_CLIENT_ID": self.client_id,
             "DANDURI_GOOGLE_CLIENT_SECRET": "test-only",
             "DANDURI_SOCIAL_ENROLLMENT_DIGESTS": social.digest(self.invite),
@@ -52,6 +53,17 @@ class SocialFlow(unittest.TestCase):
             self.assertEqual(self.confirm(query["state"][0]).headers["location"], "/together/?social=error")
             identity.assert_not_called()
         self.assertIn("unavailable", self.client.get("/v1/social/naver/start").headers["location"])
+
+    def test_login_options_require_release_gate_and_ready_d1(self):
+        env = {"DANDURI_KAKAO_CLIENT_ID": "test-kakao", "DANDURI_KAKAO_CLIENT_SECRET": "test-only"}
+        with patch.dict(os.environ, env), patch.object(social,"bridge",AsyncMock(return_value=({"ready":False},""))) as bridge:
+            headers={"Origin":social.ORIGIN}
+            payload={"action":"socialOptions"}
+            self.assertEqual(self.client.post("/v1/couple",json=payload,headers=headers).json()["providers"],[])
+            bridge.return_value=({"ready":True},"")
+            self.assertEqual(self.client.post("/v1/couple",json=payload,headers=headers).json()["providers"],["google"])
+            with patch.dict(os.environ, {"DANDURI_SOCIAL_PROVIDERS":"kakao"}):
+                self.assertEqual(self.client.post("/v1/couple",json=payload,headers=headers).json()["providers"],["kakao"])
 
     def test_enrollment_requires_invite_and_consent_issues_existing_cookie(self):
         with patch.object(social, "identify", AsyncMock(return_value=self.identity)), patch.object(
@@ -99,6 +111,34 @@ class SocialFlow(unittest.TestCase):
 
 
 class SignedIdentity(unittest.IsolatedAsyncioTestCase):
+    async def test_kakao_signed_profile_keeps_optional_nickname_and_secure_photo(self):
+        public, key = rsa.newkeys(1024)
+        jwk = {"kty":"RSA","n":long_to_base64(public.n).decode(),
+               "e":long_to_base64(public.e).decode(),"kid":"kakao-test"}
+        claims = {"sub":"kakao-person","iss":"https://kauth.kakao.com","aud":"kakao-web",
+                  "exp":int(time())+300,"iat":int(time()),"nonce":"browser-kakao",
+                  "nickname":"두리","picture":"http://k.kakaocdn.net/profile.png",
+                  "email":"ignored@example.test"}
+        async_client = httpx.AsyncClient
+        def exchange(request):
+            self.assertEqual(request.url.host,"kauth.kakao.com")
+            if request.url.path=="/oauth/token":
+                self.assertIn(b"client_secret=test-only",request.content)
+                self.assertIn(b"code_verifier=verifier",request.content)
+                return httpx.Response(200,json={"id_token":jwt.encode(claims,key.save_pkcs1(),
+                                      algorithm="RS256",headers={"kid":"kakao-test"})})
+            return httpx.Response(200,json={"keys":[jwk]})
+        with patch.object(social,"credentials",return_value=("kakao-web","test-only")), patch.object(
+                social.httpx,"AsyncClient",side_effect=lambda **kw:async_client(transport=httpx.MockTransport(exchange),**kw)):
+            flow={"verifier":"verifier","nonce":"browser-kakao"}
+            profile=await social.identify("kakao","code",flow)
+            self.assertEqual(profile["nickname"],"두리")
+            self.assertEqual(profile["avatar"],"https://k.kakaocdn.net/profile.png")
+            self.assertNotIn("email",profile)
+            del claims["nickname"],claims["picture"]
+            profile=await social.identify("kakao","code",flow)
+            self.assertEqual((profile["nickname"],profile["avatar"]),("",""))
+
     async def test_rsa_signature_audience_and_nonce(self):
         public, key = rsa.newkeys(1024)
         jwk = {"kty": "RSA", "n": long_to_base64(public.n).decode(),

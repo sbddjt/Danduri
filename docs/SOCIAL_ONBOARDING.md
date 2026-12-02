@@ -12,17 +12,21 @@
 
 | 제공사 | 콘솔 설정 | Render 항목 | 승인된 리디렉션 URI |
 | --- | --- | --- | --- |
-| 카카오 | **내 애플리케이션 → 애플리케이션 추가**. **카카오 로그인**을 활성화하고 리디렉션 URI를 추가한다. **OpenID Connect**를 활성화한다. **동의항목**에는 닉네임과 선택 프로필 사진만 둔다. REST API 키와 **보안**의 Client Secret을 복사한다. | `DANDURI_KAKAO_CLIENT_ID`에 REST API 키, `DANDURI_KAKAO_CLIENT_SECRET`에 Client Secret | `https://danduri-analysis-beta.onrender.com/v1/social/kakao/callback` |
+| 카카오 | **내 애플리케이션 → 애플리케이션 추가**. **카카오 로그인 → 사용 설정**과 **OpenID Connect**를 활성화한다. **앱 → 플랫폼 키 → REST API 키**에서 리디렉션 URI를 추가하고 해당 키와 Client Secret을 확인한다. **동의항목**은 닉네임과 선택 프로필 사진만 설정한다. | `DANDURI_KAKAO_CLIENT_ID`에 REST API 키, `DANDURI_KAKAO_CLIENT_SECRET`에 Client Secret | `https://danduri-analysis-beta.onrender.com/v1/social/kakao/callback` |
 | Google | **Google Auth Platform → Branding**에서 앱 이름과 연락 이메일을 입력한다. **Audience**는 개인 계정 사용 시 External을 선택하고 테스트 상태라면 두 Google 계정을 테스트 사용자로 등록한다. **Clients → Create Client → Web application**에서 승인된 리디렉션 URI를 입력한다. 승인이 요구되는 경우 등록한 정책 페이지와 소셜 로그인 흐름을 제출한다. | `DANDURI_GOOGLE_CLIENT_ID`, `DANDURI_GOOGLE_CLIENT_SECRET` | `https://danduri-analysis-beta.onrender.com/v1/social/google/callback` |
 | 네이버 | **Application → 애플리케이션 등록 → 네이버 로그인 → PC 웹**에서 서비스 주소를 Render PWA 주소로 설정하고 Callback URL을 추가한다. 제공 정보는 별명과 프로필 사진만 요청한다. **내 애플리케이션 → 멤버관리**에서 두 사람 중 앱 소유자가 아닌 계정을 테스터로 추가한다. 모든 네이버 사용자에게 공개하는 경우 사전 검수가 필요하다. | `DANDURI_NAVER_CLIENT_ID`, `DANDURI_NAVER_CLIENT_SECRET` | `https://danduri-analysis-beta.onrender.com/v1/social/naver/callback` |
 
 [카카오 설정 가이드](https://developers.kakao.com/docs/ko/kakaologin/prerequisite) · [Google Cloud 콘솔](https://console.cloud.google.com/auth/clients) · [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect) · [네이버 로그인 개발 안내](https://developers.naver.com/docs/login/overview/overview.md) · [네이버 사전 검수](https://developers.naver.com/docs/login/verify/verify.md)
+
+카카오부터 배포하려면 Render의 `DANDURI_SOCIAL_PROVIDERS`에 `kakao`만 지정한다. 제공사 키·시크릿과 D1 연동 확인을 모두 통과한 경우에만 해당 로그인 버튼이 표시된다. Google과 네이버는 각 제공사의 실제 검증 차례에 등록한다. [내 애플리케이션](https://developers.kakao.com/console/app) · [Render 서비스 설정](https://dashboard.render.com/web/srv-dc7fff6k1f9s73dkic20)
 
 온보딩은 TimeTree의 메신저 초대 링크와 네이버의 간소한 가입 가이드처럼, 필요한 정보만 받은 뒤 사용자가 할 행동을 한 가지씩 제시한다. 기존 설계의 토스·당근·트리플 조사에서는 탐색 구조와 버튼 위계를 참고했다. 해당 앱들의 최신 비공개 가입 환경은 이번에 직접 조작해 확인하지 못했다. 버튼 자산은 개발자 사이트에서 받은 공식 자산을 사용한다. [기존 UI 조사](UX_BENCHMARK.md) · [TimeTree 초대 안내](https://support.timetreeapp.com/hc/ko/articles/203005579) · [카카오 디자인](https://developers.kakao.com/docs/ko/kakaologin/design-guide) · [Google 디자인](https://developers.google.com/identity/branding-guidelines) · [네이버 디자인](https://developers.naver.com/docs/login/bi/bi.md)
 
 첫 화면은 토스 디자인팀이 공개한 가입 사례의 주요 버튼 위치와 TimeTree의 시작 화면 → 로그인 방법 선택 흐름을 참고했다. 단둘이의 한 장면을 화면 전체에 배치하고 시작 버튼은 첫 프레임부터 누를 수 있게 했다. 서울의 골목에서 카페로 걸어가는 남녀를 따뜻한 저녁 빛과 자연스러운 자세로 그린 이미지다. 기본 이미지 생성 도구에서 만들었고, 175KiB WebP와 5초짜리 카메라 움직임을 사용한다. 시스템에서 동작 줄이기를 선택한 사용자는 정지 이미지를 본다. [토스 가입 개선 사례](https://toss.tech/article/signup) · [TimeTree 기존 계정 로그인](https://support.timetreeapp.com/hc/en-us/articles/205141919-How-to-log-in-to-your-account-and-use-existing-data) · [Apple 온보딩 가이드](https://developer.apple.com/design/human-interface-guidelines/onboarding)
 
 ## D1과 Render 활성화 순서
+
+2026-12-02에 Sites 버전 15를 운영에 반영했다. 기존 바인딩에 소셜 테이블 네 개와 두 격리 트리거를 추가했다. 운영에서 기존 세션 조회 200, 서명 없는 새 인증 경로 401, 서명한 스키마 준비 검사 200을 확인했다. Render에는 카카오 값과 서버 간 인증 키의 짝을 별도로 설정해야 한다.
 
 1. 운영 변경 전 기존 D1 백업 또는 Time Travel 복구 지점을 기록한다. recovered D1 체크아웃에 `backend/d1/social.ts`를 `lib/danduri-social.ts`로, `backend/d1/route.ts`를 `app/api/duo/social/route.ts`로 복사한다. 기존 `/api/duo` 주소는 유지한다.
 2. 테스트 D1에서 `backend/d1/social.sql`을 실행한다. 실사용 가입과 기존 데이터 접근을 확인한 후 운영 D1에 같은 SQL을 적용한다. 기존 계정·커플·장소·일정 테이블을 다시 만들거나 갱신하지 않는다. 추가 테이블이 소셜 연결, 사용한 가입 초대 및 동의를 관리하며, 트리거가 실사용 계정을 두 명으로 제한하고 다른 유형의 커플 초대를 거절한다.

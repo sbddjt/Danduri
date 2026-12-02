@@ -1662,7 +1662,6 @@ button:focus,a:focus { outline-offset: 2px; }
   border-width: 1.5px 1.5px 0 0;
   transform: rotate(45deg);
 }
-.welcome-actions .textlink { color: #f2e8e8; font-weight: 580; }
 .welcome-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 .welcome-actions .primary:active { background: #ece3df; }
 @keyframes welcome-date-walk {

@@ -42,7 +42,8 @@ def digest(value):
 def enabled():
     if not HEX.fullmatch(os.getenv("DANDURI_SOCIAL_SECRET", "")):
         return []
-    return [name for name in PROVIDERS if all(os.getenv(prefix + name.upper() + suffix)
+    released = {name.strip() for name in os.getenv("DANDURI_SOCIAL_PROVIDERS", "").split(",")}
+    return [name for name in PROVIDERS if name in released and all(os.getenv(prefix + name.upper() + suffix)
             for prefix, suffix in (("DANDURI_", "_CLIENT_ID"), ("DANDURI_", "_CLIENT_SECRET")))]
 
 
@@ -140,9 +141,11 @@ def avatar_url(value):
     try:
         url = urlsplit(value)
         host = url.hostname or ""
+        if url.scheme == "http" and host.endswith(".kakaocdn.net") and url.netloc == host:
+            url = url._replace(scheme="https")
         if (len(value) <= 400 and url.scheme == "https" and url.netloc == host and
                 any(host.endswith(domain) for domain in (".googleusercontent.com", ".kakaocdn.net", ".pstatic.net"))):
-            return value
+            return url.geturl()
     except (TypeError, ValueError):
         pass
     return ""
@@ -292,7 +295,14 @@ async def finish(request: Request):
 async def account_action(payload, token, response):
     action = payload["action"]
     if action == "socialOptions":
-        return {"providers": enabled()}
+        providers = enabled()
+        if not providers:
+            return {"providers": []}
+        try:
+            info, _ = await bridge("ready", {})
+            return {"providers": providers if info.get("ready") is True else []}
+        except HTTPException:
+            return {"providers": []}
     if not enabled():
         return {"error": "소셜 로그인을 준비 중이에요."}
     if action == "socialRedeem":
