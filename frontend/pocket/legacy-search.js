@@ -18,7 +18,9 @@ function gt(e = "", t = "") {
       Object.entries(Ut)
         .map(([s, o]) => '<option value="' + s + '">' + h(o) + "</option>")
         .join("") +
-      '</select></div><div id="search-results" aria-live="polite"></div>' +
+      '</select></div>' +
+      (!e && coupleState?.signed ? u("nearbyPlaces", "내 주변 식당·카페", "secondary wide", "pin") : "") +
+      '<div id="search-results" aria-live="polite"></div>' +
       (e !== "saved" && analysisBridge()?.remoteAnalysisAvailable?.()
         ? u("publicSearch", "공공 상가정보도 검색", "secondary wide", "search") +
           '<div id="public-search-results" role="status"></div>'

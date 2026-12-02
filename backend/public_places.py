@@ -57,16 +57,20 @@ class PublicPlaces:
     def get(self, identifier):
         return next(iter(self.query("SELECT * FROM place WHERE id = ?", (identifier,))), None)
 
-    def nearby(self, anchor, radius=1500):
+    def ranked_nearby(self, anchor, radius, group=""):
         lat, lng = anchor["lat"], anchor["lng"]
-        candidates = self.query("SELECT * FROM place WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ? AND id != ?",
-                                (lat-radius/111200, lat+radius/111200, lng-radius/88500, lng+radius/88500, anchor["id"]))
-        ranked = sorted((hypot((row["lat"]-lat)*111200, (row["lng"]-lng)*88500), row["id"], row)
-                        for row in candidates)
+        sql = "SELECT * FROM place WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ? AND id != ?"
+        values = (lat-radius/111200, lat+radius/111200, lng-radius/88500, lng+radius/88500, anchor.get("id", ""))
+        if group:
+            sql += " AND group_name = ?"
+            values += (group,)
+        ranked = ((hypot((row["lat"]-lat)*111200, (row["lng"]-lng)*88500), row["id"], row)
+                  for row in self.query(sql, values))
+        return sorted(result for result in ranked if result[0] <= radius)
+
+    def nearby(self, anchor, radius=1500):
         groups = {"food": [], "cafe": []}
-        for distance, _, row in ranked:
-            if distance > radius:
-                break
+        for _, _, row in self.ranked_nearby(anchor, radius):
             group = groups[row["group"]]
             if len(group) < 6:
                 group.append(row)
@@ -151,6 +155,10 @@ class PlaceCatalog(Catalog):
 
     def nearby(self, anchor):
         return self.public.nearby(anchor) if self.public else []
+
+    def nearby_search(self, lat, lng, group):
+        return [{**row, "distance_m": round(distance)}
+                for distance, _, row in self.public.ranked_nearby({"lat": lat, "lng": lng}, 1500, group)[:24]]
 
     def match_evidence(self, hint):
         osm = super().match_evidence(hint)

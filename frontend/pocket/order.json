@@ -18,6 +18,7 @@
   "home.js",
   "discovery.js",
   "profile-search-archive.js",
+  "nearby-places.js",
   "legacy-search.js",
   "saved-page.js",
   "legacy-import-view.js",

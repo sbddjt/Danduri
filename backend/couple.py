@@ -20,7 +20,8 @@ LOGGER = logging.getLogger("uvicorn.error")
 SOCIAL_ACTIONS = {"socialOptions", "socialRedeem", "socialManage", "socialUnlink", "socialInvitePreview"}
 WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan",
                  "relationship", "completePlan", "planMemory", "contribute", "memoryPhoto",
-                 "nickname", "leave", "deleteAccount", "personal", "searchCatalog", posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
+                 "nickname", "leave", "deleteAccount", "personal", "searchCatalog", "nearbyCatalog",
+                 posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
 router = APIRouter()
 
 
@@ -138,6 +139,19 @@ async def couple(request: Request):
         places = await asyncio.to_thread(search, " ".join(q.split()))
         return Response(json.dumps({"candidates": places}, ensure_ascii=False), media_type="application/json",
                         headers={"Cache-Control": "no-store"})
+    if payload and payload["action"] == "nearbyCatalog":
+        lat, lng, group = payload.get("lat"), payload.get("lng"), payload.get("group", "")
+        if (type(lat) not in (int, float) or not -90 <= lat <= 90
+                or type(lng) not in (int, float) or not -180 <= lng <= 180
+                or group not in ("", "food", "cafe")):
+            raise HTTPException(422, "invalid_location")
+        await signed_account(request)
+        catalog = request.app.state.post_catalog
+        if not catalog.public:
+            raise HTTPException(503, "nearby_unavailable")
+        places = await asyncio.to_thread(catalog.nearby_search, lat, lng, group)
+        return Response(json.dumps({"candidates": places}, ensure_ascii=False), media_type="application/json",
+                        headers={"Cache-Control": "private, no-store"})
     if payload and payload["action"] in {"personal", "heart"}:
         place = payload.get("place")
         place_id = place.get("id") if isinstance(place, dict) else None

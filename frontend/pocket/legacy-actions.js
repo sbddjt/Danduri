@@ -39,6 +39,9 @@ function mo(e, t, a) {
     case "dateDay":
       openDateDay(t);
       break;
+    case "nearbyPlaces":
+      openNearbyPlaces();
+      break;
     case "sharedPosts":
       openSharedPosts();
       break;

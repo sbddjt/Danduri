@@ -164,6 +164,11 @@ class Fixtures(SimpleHTTPRequestHandler):
         if payload.get("action") == "searchCatalog":
             records = {"연남동 카페": [SEARCH_CAFE], DISCOVERY["name"]: [DISCOVERY]}
             return self.respond({"candidates": records.get(payload["query"], [])})
+        if payload.get("action") == "nearbyCatalog":
+            assert (payload["lat"], payload["lng"]) == (37.565, 126.923)
+            places = [{**SEARCH_CAFE, "distance_m": 90}, {**DISCOVERY, "distance_m": 200}]
+            return self.respond({"candidates": [place for place in places
+                                                 if not payload["group"] or place["group"] == payload["group"]]})
         if payload.get("action") == "personal":
             assert payload["place"]["id"] == DISCOVERY["id"]
             if payload["remove"]:
@@ -508,6 +513,38 @@ def mobile_flow(browser, origin, server, options, shots=None):
     detail.get_by_role("button", name="일정에 추가").click()
     expect(page.get_by_role("dialog", name="일정에 추가")).to_be_visible()
     assert all(row["id"] != DISCOVERY["id"] for row in server.personal)
+    page.goto(home)
+    page.get_by_role("button", name="직접 장소 찾기").click()
+    page.evaluate("""() => {
+        window.locationRequests = 0;
+        navigator.geolocation.getCurrentPosition = (ok, fail) => {
+            window.locationRequests++;
+            if (window.locationRequests === 1) fail({ code: 1 });
+            else ok({ coords: { latitude: 37.56503, longitude: 126.92301 } });
+        };
+    }""")
+    page.locator('#sheet [data-act="nearbyPlaces"]').click()
+    assert page.evaluate("window.locationRequests") == 0
+    page.locator("#nearby-locate").click()
+    expect(page.locator("#nearby-status")).to_contain_text("위치 권한이 꺼져 있어요")
+    page.locator("#nearby-region").click()
+    expect(page.locator("#place-search")).to_be_visible()
+    page.locator('#sheet [data-act="nearbyPlaces"]').click()
+    page.locator("#nearby-locate").click()
+    items = page.locator("[data-nearby-index]")
+    expect(items).to_have_count(2)
+    expect(items.first).to_contain_text("90m")
+    page.locator("#nearby-group").select_option("food")
+    expect(items).to_have_count(1)
+    expect(items.first).to_contain_text(DISCOVERY["name"])
+    page.locator("#nearby-map summary").click()
+    expect(page.locator("#nearby-map-view")).to_be_visible()
+    shot("30-nearby")
+    items.first.click()
+    detail = page.get_by_role("dialog", name=DISCOVERY["name"])
+    expect(detail.get_by_role("button", name="내 장소에 저장")).to_be_visible()
+    expect(detail.get_by_role("button", name="함께 갈 곳에 담기")).to_be_visible()
+    expect(detail.get_by_role("button", name="일정에 추가")).to_be_visible()
     page.evaluate("window.danduriBack()")
     page.locator(".profile-button").click()
     expect(page.get_by_text("커플 연결됨", exact=False)).to_be_visible()
