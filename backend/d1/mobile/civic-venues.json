@@ -1,0 +1,2170 @@
+[
+  {
+    "id": "seoul-park-a5f98e6194f6",
+    "name": "궁산근린공원",
+    "area": "gangseo",
+    "district": "강서구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 강서구 가양동 산4-7",
+    "lat": 37.5735645,
+    "lng": 126.838952,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/park/detailView.do?pIdx=54&tabTarget=1&key=2604070019",
+    "sources": [
+      {
+        "providerId": "seoul-park-a5f98e6194f6",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-195d17eb803a",
+    "name": "길동생태공원",
+    "area": "gangdong",
+    "district": "강동구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 강동구 천호대로 1291(길동생태공원)",
+    "lat": 37.5403935,
+    "lng": 127.1547791,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300010",
+    "sources": [
+      {
+        "providerId": "seoul-park-195d17eb803a",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-2894711befd8",
+    "name": "낙산근린공원",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [
+      "낙산공원"
+    ],
+    "address": "서울특별시 종로구 낙산길 41 (우) 03085",
+    "lat": 37.580477,
+    "lng": 127.007587,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300011",
+    "sources": [
+      {
+        "providerId": "seoul-park-2894711befd8",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-81a2d8fe38e2",
+    "name": "독립근린공원",
+    "area": "seodaemun",
+    "district": "서대문구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 서대문구 통일로251(독립공원)",
+    "lat": 37.5738289,
+    "lng": 126.956771,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/park/detailView.do?pIdx=30&tabTarget=1&key=2604070019",
+    "sources": [
+      {
+        "providerId": "seoul-park-81a2d8fe38e2",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-80ecbf763810",
+    "name": "매헌시민의숲",
+    "area": "seocho",
+    "district": "서초구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [
+      "양재시민의숲"
+    ],
+    "address": "서울특별시 서초구 매헌로 99 (양재동)",
+    "lat": 37.471225,
+    "lng": 127.035042,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300013",
+    "sources": [
+      {
+        "providerId": "seoul-park-80ecbf763810",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-467517a65e56",
+    "name": "문화비축기지",
+    "area": "mapo",
+    "district": "마포구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "walk",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "walk",
+      "exhibition"
+    ],
+    "categoryLabel": "공원·문화공간",
+    "tags": [
+      "공원",
+      "문화시설",
+      "전시",
+      "산책"
+    ],
+    "aliases": [],
+    "address": "서울특별시 마포구 증산로 87",
+    "lat": 37.5717185,
+    "lng": 126.8932455,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300014",
+    "sources": [
+      {
+        "providerId": "seoul-park-467517a65e56",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      },
+      {
+        "providerId": "seoul-culture-467517a65e56",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-d1e7a9189009",
+    "name": "보라매공원",
+    "area": "dongjak",
+    "district": "동작구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 동작구 여의대방로20길 33(보라매공원)",
+    "lat": 37.492333,
+    "lng": 126.918289,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300015",
+    "sources": [
+      {
+        "providerId": "seoul-park-d1e7a9189009",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-a0cb5f9050f7",
+    "name": "북서울꿈의숲",
+    "area": "gangbuk",
+    "district": "강북구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [
+      "북서울 꿈의 숲"
+    ],
+    "address": "서울특별시 강북구 월계로 173",
+    "lat": 37.6233355,
+    "lng": 127.0407344,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300016",
+    "sources": [
+      {
+        "providerId": "seoul-park-a0cb5f9050f7",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-c8f67ddf47f3",
+    "name": "서서울호수공원",
+    "area": "yangcheon",
+    "district": "양천구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 양천구 남부순환로64길 20 (신월동)",
+    "lat": 37.5278392,
+    "lng": 126.8304789,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300017",
+    "sources": [
+      {
+        "providerId": "seoul-park-c8f67ddf47f3",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-5e402eac1739",
+    "name": "서울식물원",
+    "area": "gangseo",
+    "district": "강서구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "식물원·산책",
+    "tags": [
+      "산책",
+      "공원",
+      "식물원",
+      "온실"
+    ],
+    "aliases": [],
+    "address": "서울특별시 강서구 마곡동로 161 서울식물원",
+    "lat": 37.569781,
+    "lng": 126.83483,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://botanicpark.seoul.go.kr/front/main.do",
+    "visitorInfoUrl": "https://mediahub.seoul.go.kr/archives/2019755",
+    "photoFile": "gangseo-botanic-skywalk.webp",
+    "photoAlt": "서울식물원 온실 스카이워크",
+    "admissionNote": "온실·주제정원은 월요일에 쉬어요. 열린숲과 호수원은 따로 이용할 수 있어요.",
+    "checkedOn": "2026-11-19",
+    "sources": [
+      {
+        "providerId": "seoul-park-5e402eac1739",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-ba50d9d2586d",
+    "name": "서울창포원",
+    "area": "dobong",
+    "district": "도봉구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "식물원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 도봉구 마들로 916(서울창포원)",
+    "lat": 37.689585,
+    "lng": 127.047938,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300018",
+    "sources": [
+      {
+        "providerId": "seoul-park-ba50d9d2586d",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-cacb216cf4dc",
+    "name": "선유도근린공원",
+    "area": "yeongdeungpo",
+    "district": "영등포구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [
+      "선유도공원"
+    ],
+    "address": "서울특별시 영등포구 선유로 343 (당산동 1) 선유도공원관리사무소",
+    "lat": 37.543418,
+    "lng": 126.90014,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300018",
+    "sources": [
+      {
+        "providerId": "seoul-park-cacb216cf4dc",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-ca1ee65b250e",
+    "name": "어린이대공원",
+    "area": "gwangjin",
+    "district": "광진구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [
+      "서울어린이대공원"
+    ],
+    "address": "서울특별시 광진구 능동로 216(서울어린이대공원)",
+    "lat": 37.5498987,
+    "lng": 127.0809212,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://www.sisul.or.kr/open_content/childrenpark/",
+    "sources": [
+      {
+        "providerId": "seoul-park-ca1ee65b250e",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-370d66f5f602",
+    "name": "여의도근린공원",
+    "area": "yeongdeungpo",
+    "district": "영등포구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [
+      "여의도공원"
+    ],
+    "address": "서울특별시 영등포구 여의공원로 68 (여의도동)",
+    "lat": 37.526129,
+    "lng": 126.922377,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300020",
+    "sources": [
+      {
+        "providerId": "seoul-park-370d66f5f602",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-fefc892948ec",
+    "name": "와우근린공원",
+    "area": "mapo",
+    "district": "마포구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 마포구 창전동 3-193번지 일대(홍익대 뒷산)",
+    "lat": 37.5517298,
+    "lng": 126.9289936,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/park/detailView.do?pIdx=1009&tabTarget=1&key=2604070019",
+    "sources": [
+      {
+        "providerId": "seoul-park-fefc892948ec",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-71f7029e2587",
+    "name": "용산가족공원",
+    "area": "yongsan",
+    "district": "용산구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 용산구 서빙고로 185",
+    "lat": 37.522226,
+    "lng": 126.983335,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300021",
+    "sources": [
+      {
+        "providerId": "seoul-park-71f7029e2587",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-8cc74765090e",
+    "name": "월드컵공원",
+    "area": "mapo",
+    "district": "마포구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 마포구 하늘공원로 84(월드컵공원)",
+    "lat": 37.571805,
+    "lng": 126.878907,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300022",
+    "sources": [
+      {
+        "providerId": "seoul-park-8cc74765090e",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-b13968e8b4af",
+    "name": "천호공원",
+    "area": "gangdong",
+    "district": "강동구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 강동구 올림픽로 702(천호공원)",
+    "lat": 37.5444741,
+    "lng": 127.1263451,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/content.do?key=2604300024",
+    "sources": [
+      {
+        "providerId": "seoul-park-b13968e8b4af",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-park-aec04580ca56",
+    "name": "푸른수목원",
+    "area": "guro",
+    "district": "구로구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "식물원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 구로구 서해안로 2117(항동81-1) 푸른수목원관리사무소",
+    "lat": 37.483029,
+    "lng": 126.82407,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://botanicpark.seoul.go.kr/front/arboretum/arboretum.do",
+    "sources": [
+      {
+        "providerId": "seoul-park-aec04580ca56",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-a31c72edbc6a",
+    "name": "KT&G 상상마당 홍대 갤러리",
+    "area": "mapo",
+    "district": "마포구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "미술관/갤러리",
+    "tags": [
+      "미술관/갤러리",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [
+      "상상마당 홍대 갤러리"
+    ],
+    "address": "서울특별시 마포구 어울마당로 65",
+    "lat": 37.5509577,
+    "lng": 126.921063,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.sangsangmadang.com/main/HD",
+    "sources": [
+      {
+        "providerId": "seoul-culture-a31c72edbc6a",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-b3f88e83d1bb",
+    "name": "공평도시유적전시관",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 종로구 우정국로 26",
+    "lat": 37.5718908,
+    "lng": 126.9833882,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://museum.seoul.go.kr/www/intro/annexIntro/annex_gongpyeong/annex_gongpyeong_01.jsp?sso=ok",
+    "sources": [
+      {
+        "providerId": "seoul-culture-b3f88e83d1bb",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-42420ae1af2d",
+    "name": "구립은평뉴타운도서관",
+    "area": "eunpyeong",
+    "district": "은평구",
+    "group": "culture",
+    "facets": [
+      "culture"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "도서관",
+    "tags": [
+      "도서관",
+      "문화시설"
+    ],
+    "aliases": [],
+    "address": "서울특별시 은평구 진관2로 111-51",
+    "lat": 37.6372304,
+    "lng": 126.9331183,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.eplib.or.kr/enlib/",
+    "sources": [
+      {
+        "providerId": "seoul-culture-42420ae1af2d",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-9d8f26bb217a",
+    "name": "국립국악박물관",
+    "area": "seocho",
+    "district": "서초구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 서초구 남부순환로 2364",
+    "lat": 37.477408,
+    "lng": 127.0095786,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.gugak.go.kr/site/homepage/menu/viewMenu?menuid=001004001001&lang=ko",
+    "sources": [
+      {
+        "providerId": "seoul-culture-9d8f26bb217a",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-d54439c6cab9",
+    "name": "국립현대미술관 덕수궁",
+    "area": "jung",
+    "district": "중구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "미술관/갤러리",
+    "tags": [
+      "미술관/갤러리",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 중구 세종대로 99",
+    "lat": 37.5660868,
+    "lng": 126.9737258,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.mmca.go.kr/visitingInfo/deoksugungInfo.do",
+    "sources": [
+      {
+        "providerId": "seoul-culture-d54439c6cab9",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-5371232b12f2",
+    "name": "북촌전통공예체험관",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "experience"
+    ],
+    "secondaryGroups": [
+      "experience"
+    ],
+    "categoryLabel": "체험·문화",
+    "tags": [
+      "기타",
+      "문화시설",
+      "체험",
+      "공예"
+    ],
+    "aliases": [],
+    "address": "서울특별시 종로구 북촌로12길 24-5",
+    "lat": 37.582435,
+    "lng": 126.9859926,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://hanok.seoul.go.kr/front/kor/exp/expPlaceView.do?searchGubun=P300&spmSeq=128",
+    "reservationUrl": "https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S240122144020674558",
+    "admissionNote": "입장은 무료예요. 체험은 현장 접수와 사전 예약이 가능하고 재료비는 프로그램마다 달라요.",
+    "checkedOn": "2026-11-19",
+    "sources": [
+      {
+        "providerId": "seoul-culture-5371232b12f2",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-a355f0c2df77",
+    "name": "북촌한옥역사관",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "기타",
+    "tags": [
+      "기타",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 종로구 계동4길 3",
+    "lat": 37.5823065,
+    "lng": 126.987062,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://hanok.seoul.go.kr/front/kor/exp/expPlaceList.do?searchGubun=P300",
+    "sources": [
+      {
+        "providerId": "seoul-culture-a355f0c2df77",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-11165e1ed71e",
+    "name": "삼청공원 숲속도서관",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "culture",
+    "facets": [
+      "culture"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "도서관",
+    "tags": [
+      "도서관",
+      "문화시설"
+    ],
+    "aliases": [],
+    "address": "서울 종로구 북촌로 134-3 삼청공원 내",
+    "lat": 37.5879787,
+    "lng": 126.9840868,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.jfac.or.kr/site/main/content/samcheong01",
+    "sources": [
+      {
+        "providerId": "seoul-culture-11165e1ed71e",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-37adadc6b31a",
+    "name": "서대문자연사박물관",
+    "area": "seodaemun",
+    "district": "서대문구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 서대문구 연희로32길 51",
+    "lat": 37.576752,
+    "lng": 126.9378582,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://namu.sdm.go.kr/site/main/home",
+    "sources": [
+      {
+        "providerId": "seoul-culture-37adadc6b31a",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-e01b1829ac44",
+    "name": "서울기록원",
+    "area": "eunpyeong",
+    "district": "은평구",
+    "group": "culture",
+    "facets": [
+      "culture"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "기타",
+    "tags": [
+      "기타",
+      "문화시설"
+    ],
+    "aliases": [],
+    "address": "서울특별시 은평구 통일로62길 7",
+    "lat": 37.607551,
+    "lng": 126.9348233,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://archives.seoul.go.kr/",
+    "sources": [
+      {
+        "providerId": "seoul-culture-e01b1829ac44",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-091c2f58f856",
+    "name": "서울시립 남서울미술관",
+    "area": "gwanak",
+    "district": "관악구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "미술관/갤러리",
+    "tags": [
+      "미술관/갤러리",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 관악구 남부순환로 2076",
+    "lat": 37.4760535,
+    "lng": 126.9794659,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://sema.seoul.go.kr/kr/visit/namseoul",
+    "sources": [
+      {
+        "providerId": "seoul-culture-091c2f58f856",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-a237b26cf2e4",
+    "name": "서울시립미술관 서소문본관",
+    "area": "jung",
+    "district": "중구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "미술관/갤러리",
+    "tags": [
+      "미술관/갤러리",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 중구 덕수궁길 61",
+    "lat": 37.5641061,
+    "lng": 126.9736993,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://sema.seoul.go.kr/kr/visit/seosomun",
+    "sources": [
+      {
+        "providerId": "seoul-culture-a237b26cf2e4",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-65abc21fd035",
+    "name": "서울우리소리박물관",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 종로구 율곡로 96",
+    "lat": 37.5771579,
+    "lng": 126.989622,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://museum.seoul.go.kr/sekm",
+    "sources": [
+      {
+        "providerId": "seoul-culture-65abc21fd035",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-fecbaff8ed42",
+    "name": "서울풍물시장 전통문화체험관",
+    "area": "dongdaemun",
+    "district": "동대문구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "experience"
+    ],
+    "secondaryGroups": [
+      "experience"
+    ],
+    "categoryLabel": "체험·문화",
+    "tags": [
+      "기타",
+      "문화시설",
+      "체험"
+    ],
+    "aliases": [],
+    "address": "서울특별시 동대문구 천호대로4길 21",
+    "lat": 37.5727132,
+    "lng": 127.0255029,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "visitorInfoUrl": "https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=a149ff38-2078-445c-b2be-177f06ecf8b3",
+    "sources": [
+      {
+        "providerId": "seoul-culture-fecbaff8ed42",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-a831da4ae147",
+    "name": "성북구립 최만린미술관",
+    "area": "seongbuk",
+    "district": "성북구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "미술관/갤러리",
+    "tags": [
+      "미술관/갤러리",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 성북구 솔샘로7길 23",
+    "lat": 37.6106598,
+    "lng": 127.004288,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://sma.sbculture.or.kr/cml/index.do",
+    "sources": [
+      {
+        "providerId": "seoul-culture-a831da4ae147",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-f21f2147ab98",
+    "name": "성수아트홀",
+    "area": "seongdong",
+    "district": "성동구",
+    "group": "culture",
+    "facets": [
+      "culture"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "문화예술회관",
+    "tags": [
+      "문화예술회관",
+      "문화시설"
+    ],
+    "aliases": [],
+    "address": "서울특별시 성동구 뚝섬로1길 43",
+    "lat": 37.5454288,
+    "lng": 127.0469481,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.sdfac.or.kr/kor/sdfac/sub/contents.do?gotoMenuNo=01020100",
+    "sources": [
+      {
+        "providerId": "seoul-culture-f21f2147ab98",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-053e2b1777db",
+    "name": "수도박물관",
+    "area": "seongdong",
+    "district": "성동구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 성동구 왕십리로 27",
+    "lat": 37.539827,
+    "lng": 127.042263,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://arisu.seoul.go.kr/home/sub?menukey=7512",
+    "addressSourceUrl": "https://arisu.seoul.go.kr/home/sub?menukey=7510",
+    "closedWeekdays": [
+      1
+    ],
+    "admissionNote": "상설전시는 무료예요. 해설과 체험은 미리 예약하세요.",
+    "checkedOn": "2026-11-19",
+    "sources": [
+      {
+        "providerId": "seoul-culture-053e2b1777db",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-57a0f0a68c98",
+    "name": "연세대학교 김대중도서관",
+    "area": "mapo",
+    "district": "마포구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "도서관",
+    "tags": [
+      "도서관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [
+      "연세대 김대중도서관",
+      "김대중도서관"
+    ],
+    "address": "서울특별시 마포구 신촌로4길 5-26",
+    "lat": 37.5569824,
+    "lng": 126.92959,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.kdjlibrary.org/gallery/gallery",
+    "reservationUrl": "https://www.kdjlibrary.org/gallery/visitCalendar",
+    "closedWeekdays": [
+      0,
+      6
+    ],
+    "admissionNote": "전시관은 평일 예약제로 운영해요. 방문 1주 전까지 신청하세요.",
+    "checkedOn": "2026-11-19",
+    "sources": [
+      {
+        "providerId": "seoul-culture-57a0f0a68c98",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-aa4dc6b99524",
+    "name": "옹기테마공원 체험장",
+    "area": "jungnang",
+    "district": "중랑구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "experience"
+    ],
+    "secondaryGroups": [
+      "experience"
+    ],
+    "categoryLabel": "체험·문화",
+    "tags": [
+      "기타",
+      "문화시설",
+      "체험",
+      "공예"
+    ],
+    "aliases": [],
+    "address": "서울특별시 중랑구 신내로21길 116",
+    "lat": 37.6126537,
+    "lng": 127.0885194,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "sources": [
+      {
+        "providerId": "seoul-culture-aa4dc6b99524",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-16c965678ac7",
+    "name": "우란2경",
+    "area": "seongdong",
+    "district": "성동구",
+    "group": "culture",
+    "facets": [
+      "culture"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공연장",
+    "tags": [
+      "공연장",
+      "문화시설"
+    ],
+    "aliases": [],
+    "address": "서울특별시 성동구 연무장7길 11 2층",
+    "lat": 37.5437898,
+    "lng": 127.0544169,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.wooranfdn.org/about/space.jsp",
+    "sources": [
+      {
+        "providerId": "seoul-culture-16c965678ac7",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-65326e21583d",
+    "name": "유리지공예관",
+    "area": "seocho",
+    "district": "서초구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "미술관/갤러리",
+    "tags": [
+      "미술관/갤러리",
+      "문화시설",
+      "전시",
+      "공예"
+    ],
+    "aliases": [],
+    "address": "서울특별시 서초구 중앙로 555",
+    "lat": 37.4577578,
+    "lng": 127.0123542,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.yoolizzycraftmuseum.com",
+    "sources": [
+      {
+        "providerId": "seoul-culture-65326e21583d",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-467b7430f380",
+    "name": "인사도시유적전시관",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 종로구 종로11길 18 G1 서울 지하1층",
+    "lat": 37.5707849,
+    "lng": 126.9861987,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://museum.seoul.go.kr/www/intro/annexIntro/annex_insadosi/annex_insadosi_02.jsp?sso=ok",
+    "sources": [
+      {
+        "providerId": "seoul-culture-467b7430f380",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-culture-b83fb38e4908",
+    "name": "황학정 국궁전시관",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition",
+      "experience"
+    ],
+    "secondaryGroups": [
+      "exhibition",
+      "experience"
+    ],
+    "categoryLabel": "체험·문화",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시",
+      "체험"
+    ],
+    "aliases": [],
+    "address": "서울특별시 종로구 사직로9길 15-32",
+    "lat": 37.5779184,
+    "lng": 126.9639458,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.jfac.or.kr/site/main/content/kbow01",
+    "sources": [
+      {
+        "providerId": "seoul-culture-b83fb38e4908",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-forest",
+    "name": "서울숲",
+    "area": "seongdong",
+    "district": "성동구",
+    "group": "walk",
+    "facets": [
+      "walk"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "공원·산책",
+    "tags": [
+      "산책",
+      "공원"
+    ],
+    "aliases": [],
+    "address": "서울특별시 성동구 뚝섬로 273 (성수동1가)",
+    "lat": 37.5430717,
+    "lng": 127.0417982,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+    "asOf": "2026-09-23",
+    "providerKey": "OA-394",
+    "officialUrl": "https://parks.seoul.go.kr/mini/seoulforest/main.do",
+    "sources": [
+      {
+        "providerId": "seoul-park-a4eb56d3e820",
+        "dataset": "OA-394",
+        "label": "서울특별시 열린데이터광장 · 서울시 주요 공원현황",
+        "url": "https://data.seoul.go.kr/dataList/OA-394/A/1/datasetView.do",
+        "asOf": "2026-09-23"
+      }
+    ]
+  },
+  {
+    "id": "osm-w343346373",
+    "name": "겸재정선미술관",
+    "area": "gangseo",
+    "district": "강서구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "미술관/갤러리",
+    "tags": [
+      "미술관/갤러리",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 강서구 양천로47길 36",
+    "lat": 37.572223,
+    "lng": 126.838412,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://culture.gangseo.seoul.kr/gsfc/main/contents.do?menuNo=800056",
+    "closedWeekdays": [
+      1
+    ],
+    "admissionNote": "월요일과 설·추석 당일, 1월 1일에 쉬어요. 일반 성인 관람료는 1,000원이에요.",
+    "checkedOn": "2026-11-19",
+    "sources": [
+      {
+        "providerId": "seoul-culture-76d02ffcee08",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "osm-w168364800",
+    "name": "국립중앙박물관",
+    "area": "yongsan",
+    "district": "용산구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 용산구 서빙고로 137",
+    "lat": 37.5238558,
+    "lng": 126.980203,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.museum.go.kr/MUSEUM/contents/M0101000000.do?menuId=tour-guidance",
+    "sources": [
+      {
+        "providerId": "seoul-culture-a772b7e761e9",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "mmca-seoul",
+    "name": "국립현대미술관 서울",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "미술관/갤러리",
+    "tags": [
+      "미술관/갤러리",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 종로구 삼청로 30",
+    "lat": 37.578628,
+    "lng": 126.980088,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.mmca.go.kr/visitingInfo/seoulInfo.do",
+    "sources": [
+      {
+        "providerId": "seoul-culture-eba309afd063",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "bukchon-culture-center",
+    "name": "북촌문화센터",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "culture",
+    "facets": [
+      "culture"
+    ],
+    "secondaryGroups": [],
+    "categoryLabel": "기타",
+    "tags": [
+      "기타",
+      "문화시설"
+    ],
+    "aliases": [],
+    "address": "서울특별시 종로구 계동길 37",
+    "lat": 37.5790744,
+    "lng": 126.9864319,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://hanok.seoul.go.kr/front/kor/exp/expCenter.do?tab=1",
+    "sources": [
+      {
+        "providerId": "seoul-culture-7ae619e5b44b",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "osm-w414765804",
+    "name": "북촌한옥청",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 종로구 북촌로12길 29-1",
+    "lat": 37.5827367,
+    "lng": 126.9856453,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://hanok.seoul.go.kr/front/kor/life/lifeSarang.do?tab=7",
+    "sources": [
+      {
+        "providerId": "seoul-culture-7d4b794369a8",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "seoul-museum-of-craft-art",
+    "name": "서울공예박물관",
+    "area": "jongno",
+    "district": "종로구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 종로구 율곡로3길 4",
+    "lat": 37.5766482,
+    "lng": 126.9835334,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://craftmuseum.seoul.go.kr/preview/visit",
+    "admissionNote": "월요일은 원칙적으로 휴관하고 공휴일인 월요일은 개관해요.",
+    "checkedOn": "2026-11-19",
+    "sources": [
+      {
+        "providerId": "seoul-culture-f7c941a0d4e9",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "osm-w553495819",
+    "name": "서울도시건축전시관",
+    "area": "jung",
+    "district": "중구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 중구 세종대로 119",
+    "lat": 37.5668838,
+    "lng": 126.9767024,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://sca.seoul.go.kr/seoulhour/site/urbanArch/home",
+    "sources": [
+      {
+        "providerId": "seoul-culture-4c712ad5e307",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "osm-w474937198",
+    "name": "서울로봇인공지능과학관",
+    "area": "dobong",
+    "district": "도봉구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "experience"
+    ],
+    "secondaryGroups": [
+      "experience"
+    ],
+    "categoryLabel": "체험·문화",
+    "tags": [
+      "기타",
+      "문화시설",
+      "체험"
+    ],
+    "aliases": [],
+    "address": "서울특별시 도봉구 마들로13길 56",
+    "lat": 37.6555838,
+    "lng": 127.0495062,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://science.seoul.go.kr/RAIM/index.do",
+    "sources": [
+      {
+        "providerId": "seoul-culture-df8cedf7e74c",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "osm-w1126563219",
+    "name": "서울생활사박물관",
+    "area": "nowon",
+    "district": "노원구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 노원구 동일로174길 27",
+    "lat": 37.6201739,
+    "lng": 127.0769362,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://museum.seoul.go.kr/sulm/index.do",
+    "sources": [
+      {
+        "providerId": "seoul-culture-d663cc0ccf1b",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "osm-r7757855",
+    "name": "서울시립 북서울미술관",
+    "area": "nowon",
+    "district": "노원구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "미술관/갤러리",
+    "tags": [
+      "미술관/갤러리",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [
+      "북서울미술관"
+    ],
+    "address": "서울특별시 노원구 동일로 1238",
+    "lat": 37.6406605,
+    "lng": 127.0668656,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://sema.seoul.go.kr/kr/visit/bukseoul",
+    "sources": [
+      {
+        "providerId": "seoul-culture-fe8f2de01408",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "osm-w545592753",
+    "name": "서울시립과학관",
+    "area": "nowon",
+    "district": "노원구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "experience"
+    ],
+    "secondaryGroups": [
+      "experience"
+    ],
+    "categoryLabel": "체험·문화",
+    "tags": [
+      "기타",
+      "문화시설",
+      "체험"
+    ],
+    "aliases": [],
+    "address": "서울특별시 노원구 한글비석로 160",
+    "lat": 37.6419941,
+    "lng": 127.0774371,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://science.seoul.go.kr/tmpl/static/info/use",
+    "sources": [
+      {
+        "providerId": "seoul-culture-4be5d7df1f2c",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "osm-w690415744",
+    "name": "송파책박물관",
+    "area": "songpa",
+    "district": "송파구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 송파구 송파대로37길 77",
+    "lat": 37.4988842,
+    "lng": 127.1043834,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://www.bookmuseum.go.kr/",
+    "sources": [
+      {
+        "providerId": "seoul-culture-1784c06c731c",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "osm-w976970948",
+    "name": "은평역사한옥박물관",
+    "area": "eunpyeong",
+    "district": "은평구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울 은평구 연서로50길 8",
+    "lat": 37.640401,
+    "lng": 126.9380555,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "visitorInfoUrl": "https://korean.visitseoul.net/attractions/Eunpyeong-History-Hanok-Museum/KOP44b0tv",
+    "sources": [
+      {
+        "providerId": "seoul-culture-c7b3a86e13e0",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "osm-w487580779",
+    "name": "청계천박물관",
+    "area": "seongdong",
+    "district": "성동구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 성동구 청계천로 530",
+    "lat": 37.5712662,
+    "lng": 127.0350432,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://museum.seoul.go.kr/cgcm/index.do",
+    "sources": [
+      {
+        "providerId": "seoul-culture-562030a219f0",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  },
+  {
+    "id": "osm-w415026027",
+    "name": "한성백제박물관",
+    "area": "songpa",
+    "district": "송파구",
+    "group": "culture",
+    "facets": [
+      "culture",
+      "exhibition"
+    ],
+    "secondaryGroups": [
+      "exhibition"
+    ],
+    "categoryLabel": "박물관/기념관",
+    "tags": [
+      "박물관/기념관",
+      "문화시설",
+      "전시"
+    ],
+    "aliases": [],
+    "address": "서울특별시 송파구 위례성대로 71",
+    "lat": 37.5154388,
+    "lng": 127.1208894,
+    "sourceLabel": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+    "sourceUrl": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+    "asOf": "2026-11-19",
+    "providerKey": "OA-15487",
+    "officialUrl": "https://baekjemuseum.seoul.go.kr",
+    "sources": [
+      {
+        "providerId": "seoul-culture-5dc4b6d2d40d",
+        "dataset": "OA-15487",
+        "label": "서울특별시 열린데이터광장 · 서울시 문화공간 정보",
+        "url": "https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do",
+        "asOf": "2026-11-19"
+      }
+    ]
+  }
+]

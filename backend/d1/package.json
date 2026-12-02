@@ -1,0 +1,16 @@
+{
+  "name": "danduri-d1-integration",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.22.3"
+  },
+  "scripts": {
+    "test": "node test-social.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.0",
+    "miniflare": "4.20260515.0",
+    "prettier": "3.6.2"
+  }
+}

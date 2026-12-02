@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
-const checkout = resolve(process.argv[2]);
-const require = createRequire(resolve(checkout, "package.json"));
-const { build } = require("esbuild");
-const { Miniflare } = require("miniflare");
+import { build } from "esbuild";
+import { Miniflare } from "miniflare";
+
+const checkout = fileURLToPath(new URL(".", import.meta.url));
 const key = "9".repeat(64);
 const bridge = fileURLToPath(new URL("./social.ts", import.meta.url));
 const source = await build({
@@ -99,9 +98,11 @@ try {
   const invite = (await duo({action:"invite"}, old.cookie)).data.token;
   assert.ok(invite);
   const candidates = process.argv.filter(arg=>arg.startsWith("--migration=")).map(arg=>arg.slice(12));
-  const schema = new URL("./social.sql", import.meta.url);
   assert.equal((await social({action:"ready"})).data.ready,false);
-  for(const migration of candidates.length ? candidates : [schema,schema]) await migrate(migration);
+  for (const migration of candidates.length ? candidates : [
+    resolve(checkout, "drizzle/0006_social_onboarding.sql"),
+    resolve(checkout, "drizzle/0007_remove_signup_code_limit.sql")
+  ]) await migrate(migration);
   assert.equal((await social({action:"ready"})).data.ready,true);
   const draft = {action:"signup",provider:"google",identity:digest("one"), nickname:"같은 닉네임",
     enrollment:digest("invite-one"), consent:"2026-12-social-v1", avatar:""};
@@ -194,7 +195,8 @@ try {
   assert.equal((await duo(null,first.cookie)).data.space.items.find(item=>item.body.place?.id===pin.id).body.note,"수정한 메모");
 
   const trip={action:"plan",space:firstSpace.id,id:"qa-plan",revision:0,title:"첫 일정",date:"2024-12-05",start:"14:00",note:"검증 메모",
-    stops:[{...publicPlace,address:"fake address",minutes:30,cost:-1},{...pin,minutes:30,cost:-1}]};
+    stops:[{...publicPlace,address:"fake address",minutes:30,cost:-1},{...pin,minutes:30,cost:0},
+      {...pin,id:"pin-test-paid",name:"테스트 식당",minutes:30,cost:18000}]};
   const catalogPlan=(payload,session,places=[publicPlace])=>social({
     action:"catalogPlan",payload:JSON.stringify(payload),places:JSON.stringify(places)},session);
   assert.equal((await duo(trip,first.cookie)).status,400);
@@ -203,12 +205,15 @@ try {
   assert.equal((await catalogPlan(trip,first.cookie)).status,200);
   const storedPlan=(await duo(null,redeemed.cookie)).data.space.items.find(item=>item.kind==="plan");
   assert.equal(storedPlan.body.start,"14:00");
+  assert.deepEqual(storedPlan.body.stops.map(stop=>stop.cost),[-1,0,18000]);
   assert.equal(storedPlan.body.stops[0].address,publicPlace.address);
   const updated={...trip,revision:storedPlan.revision,title:"바뀐 일정",start:"16:00",stops:[...trip.stops].reverse()};
   assert.equal((await catalogPlan(updated,redeemed.cookie,[])).status,200);
   assert.equal((await catalogPlan({...updated,title:"낡은 편집"},first.cookie)).status,409);
   const latest=(await duo(null,first.cookie)).data.space.items.find(item=>item.kind==="plan");
-  assert.deepEqual(latest.body.stops.map(stop=>stop.id),[pin.id,publicPlace.id]);
+  assert.deepEqual(latest.body.stops.map(stop=>[stop.id,stop.cost]),
+    [["pin-test-paid",18000],[pin.id,0],[publicPlace.id,-1]]);
+  console.log("D1 date budgets: unknown, free and positive costs survived partner read and reorder.");
   assert.equal(latest.body.start,"16:00");
   assert.equal(latest.body.note,trip.note);
   assert.equal(latest.body.editedBy,2);

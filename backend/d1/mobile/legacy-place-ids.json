@@ -1,0 +1,16 @@
+[
+  {
+    "id": "osm-w237615585",
+    "canonicalId": "seoul-museum-of-craft-art",
+    "name": "서울공예박물관",
+    "addressKey": "종로구율곡로3길4",
+    "distanceMetres": 71
+  },
+  {
+    "id": "osm-n13673804401",
+    "canonicalId": "point-of-view-seoul",
+    "name": "Point Of View",
+    "addressKey": "성동구연무장길18",
+    "distanceMetres": 1
+  }
+]

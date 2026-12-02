@@ -1,0 +1,404 @@
+[
+  {
+    "id": "point-of-view-seoul",
+    "name": "포인트오브뷰 서울",
+    "cluster": "seongsu",
+    "neighborhood": "성수",
+    "group": "shop",
+    "address": "서울 성동구 연무장길 18",
+    "lat": 37.543561,
+    "lng": 127.051403,
+    "description": "종이와 필기구, 작업 도구와 오브제를 층별로 살펴보는 문구 편집숍이에요.",
+    "aliases": [
+      "포인트 오브 뷰 서울",
+      "포인트오브뷰 성수",
+      "POINT OF VIEW SEOUL"
+    ],
+    "sourceUrl": "https://korean.visitseoul.net/shopping-list/POINT-OF-VIEW-SEOUL/KOP01flpb",
+    "sourceLabel": "서울관광재단",
+    "checkedOn": "2026-11-19"
+  },
+  {
+    "id": "nagano-market-seoul",
+    "name": "나가노마켓 서울",
+    "cluster": "seongsu",
+    "neighborhood": "성수",
+    "group": "shop",
+    "address": "서울 성동구 연무장길 97",
+    "lat": 37.541217,
+    "lng": 127.059992,
+    "description": "치이카와와 농담곰 캐릭터의 인형, 문구와 생활소품을 판매하는 공식 매장이에요.",
+    "aliases": [
+      "나가노마켓 SEOUL",
+      "나가노마켓 성수",
+      "나가노마켓 서울점"
+    ],
+    "sourceUrl": "https://korean.visitseoul.net/area/NaganoMarketSEOUL/KOPk1tc0u",
+    "sourceLabel": "서울관광재단",
+    "checkedOn": "2026-11-19"
+  },
+  {
+    "id": "eql-grove-seongsu",
+    "name": "EQL GROVE 성수",
+    "cluster": "seongsu",
+    "neighborhood": "성수",
+    "group": "popup",
+    "address": "서울 성동구 연무장15길 11",
+    "lat": 37.542255,
+    "lng": 127.059466,
+    "description": "편집숍 EQL의 성수 매장으로, 브랜드별 팝업을 여는 공간이에요.",
+    "aliases": [
+      "이큐엘 성수",
+      "이큐엘 그로브",
+      "EQL 그로브 성수",
+      "이큐엘그로브 성수"
+    ],
+    "sourceUrl": "https://www.eqlstore.com/special/16043/view?prev=Y",
+    "sourceLabel": "한섬 EQL",
+    "checkedOn": "2026-11-19",
+    "secondaryGroups": [
+      "shop"
+    ],
+    "popupKind": "venue"
+  },
+  {
+    "id": "onion-seongsu",
+    "name": "어니언 성수",
+    "cluster": "seongsu",
+    "neighborhood": "성수",
+    "group": "cafe",
+    "address": "서울 성동구 아차산로9길 8",
+    "lat": 37.544786,
+    "lng": 127.058119,
+    "description": "오래된 공장 건물을 고쳐 만든 베이커리 카페예요.",
+    "aliases": [
+      "어니언 성수점",
+      "카페 어니언 성수",
+      "Onion Seongsu"
+    ],
+    "sourceUrl": "https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=4894c511-2c88-4c1a-8e5a-ca58288c07f1",
+    "sourceLabel": "한국관광공사",
+    "checkedOn": "2026-11-19"
+  },
+  {
+    "id": "seongsu-yeonbang",
+    "name": "성수연방",
+    "cluster": "seongsu",
+    "neighborhood": "성수",
+    "group": "culture",
+    "address": "서울 성동구 성수이로14길 14",
+    "lat": 37.541576,
+    "lng": 127.056778,
+    "description": "식음료 매장과 생활용품 상점을 함께 둘러볼 수 있는 복합문화공간이에요.",
+    "aliases": [
+      "성수 연방",
+      "Seongsu Yeonbang"
+    ],
+    "sourceUrl": "https://korean.visitseoul.net/area/%EC%84%B1%EC%88%98%EC%97%B0%EB%B0%A9/KOP028794",
+    "sourceLabel": "서울관광재단",
+    "checkedOn": "2026-11-19"
+  },
+  {
+    "id": "somunnan-seongsu-gamjatang",
+    "name": "소문난성수감자탕 본점",
+    "cluster": "seongsu",
+    "neighborhood": "성수",
+    "group": "food",
+    "address": "서울 성동구 연무장길 45",
+    "lat": 37.542787,
+    "lng": 127.0544,
+    "description": "연무장길에 있는 감자탕집으로, 이 주소는 본점이에요.",
+    "aliases": [
+      "소문난성수감자탕",
+      "소문난 성수 감자탕 본점"
+    ],
+    "sourceUrl": "https://korean.visitseoul.net/restaurants/SeongsuGamjatang/KOPlceoxk",
+    "sourceLabel": "서울관광재단",
+    "checkedOn": "2026-11-19"
+  },
+  {
+    "id": "object-seogyo",
+    "name": "오브젝트 서교본점",
+    "cluster": "hongdae",
+    "neighborhood": "홍대",
+    "group": "shop",
+    "address": "서울 마포구 와우산로35길 13",
+    "lat": 37.555754,
+    "lng": 126.929812,
+    "description": "국내 작가들의 디자인 소품과 문구를 둘러보는 오브젝트의 서교 매장이에요.",
+    "aliases": [
+      "오브젝트 서교점",
+      "오브젝트 홍대",
+      "object seogyo"
+    ],
+    "sourceUrl": "https://insideobject.shop/store.html",
+    "sourceLabel": "오브젝트",
+    "checkedOn": "2026-11-19"
+  },
+  {
+    "id": "sangsangmadang-design-square",
+    "name": "상상마당 홍대 디자인스퀘어",
+    "cluster": "hongdae",
+    "neighborhood": "홍대",
+    "group": "shop",
+    "address": "서울 마포구 어울마당로 65",
+    "lat": 37.55101,
+    "lng": 126.92114,
+    "description": "홍대 상상마당 1층에서 디자인 소품과 문구, 기획전을 함께 볼 수 있어요.",
+    "aliases": [
+      "상상마당 디자인스퀘어",
+      "KT&G 상상마당 홍대",
+      "KT&G 상상마당 디자인스퀘어",
+      "상상마당 홍대"
+    ],
+    "sourceUrl": "https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=60c2760a-cb76-4933-b121-c1f917fab4e4",
+    "sourceLabel": "한국관광공사",
+    "checkedOn": "2026-11-19",
+    "secondaryGroups": [
+      "popup"
+    ],
+    "instagram": "ssmadangdesign",
+    "event": {
+      "title": "매니어리틀에서 너의 최애를 찾아봐!",
+      "kind": "popup",
+      "start": "2026-11-10",
+      "end": "2026-12-20",
+      "sourceUrl": "https://www.sangsangmadang.com/display/detail/3207",
+      "admission": "무료",
+      "note": "상상마당 홍대 디자인스퀘어 1층의 캐릭터 인형·키링 팝업이에요."
+    }
+  },
+  {
+    "id": "gyeonguiseon-book-street",
+    "name": "경의선책거리",
+    "cluster": "hongdae",
+    "neighborhood": "홍대",
+    "group": "walk",
+    "address": "서울 마포구 와우산로37길 35",
+    "lat": 37.55647,
+    "lng": 126.929001,
+    "description": "홍대입구역 옛 철길에 만든 책 테마 산책로예요. 지도는 와우산로 쪽 안내 지점을 가리켜요.",
+    "aliases": [
+      "경의선 책거리",
+      "홍대 경의선책거리",
+      "경의선 책거리 홍대"
+    ],
+    "sourceUrl": "https://access.visitkorea.or.kr/ms/detail.do?cotId=c4bdb0e9-7c13-4e94-b445-0f83b6504e95",
+    "sourceLabel": "한국관광공사",
+    "checkedOn": "2026-11-19"
+  },
+  {
+    "id": "cafe-layered-yeonnam",
+    "name": "카페 레이어드 연남점",
+    "cluster": "hongdae",
+    "neighborhood": "연남",
+    "group": "cafe",
+    "address": "서울 마포구 성미산로 161-4",
+    "lat": 37.564995,
+    "lng": 126.924209,
+    "description": "여러 종류의 스콘과 케이크를 파는 연남동 베이커리 카페예요.",
+    "aliases": [
+      "카페 레이어드 연남",
+      "레이어드 연남",
+      "Cafe Layered Yeonnam"
+    ],
+    "sourceUrl": "https://korean.visitseoul.net/mapo-around/cafe-layered/KOP74gju2",
+    "sourceLabel": "서울관광재단",
+    "checkedOn": "2026-11-19"
+  },
+  {
+    "id": "tuktuk-noodle-thai",
+    "name": "툭툭누들타이 연남",
+    "cluster": "hongdae",
+    "neighborhood": "연남",
+    "group": "food",
+    "address": "서울 마포구 성미산로 161-8",
+    "lat": 37.56518,
+    "lng": 126.924029,
+    "description": "연남동 골목에서 쏨땀과 똠얌꿍 등 태국 요리를 맛볼 수 있어요.",
+    "aliases": [
+      "툭툭누들타이",
+      "툭툭 누들 타이 연남",
+      "Tuk Tuk Noodle Thai"
+    ],
+    "sourceUrl": "https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=73288351-84ed-4627-8b6d-29a9e81b523a",
+    "sourceLabel": "한국관광공사",
+    "checkedOn": "2026-11-19"
+  },
+  {
+    "id": "onion-anguk",
+    "name": "어니언 안국",
+    "cluster": "anguk",
+    "neighborhood": "안국",
+    "group": "cafe",
+    "address": "서울 종로구 계동길 5",
+    "lat": 37.57752,
+    "lng": 126.986678,
+    "description": "안국역 근처 한옥의 마루와 마당을 살린 베이커리 카페예요.",
+    "aliases": [
+      "어니언 안국점",
+      "카페 어니언 안국",
+      "Onion Anguk"
+    ],
+    "sourceUrl": "https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=a68306e2-d83f-461d-9d17-6a06298d4a9e",
+    "sourceLabel": "한국관광공사",
+    "checkedOn": "2026-11-19"
+  },
+  {
+    "id": "seoul-museum-of-craft-art",
+    "name": "서울공예박물관",
+    "cluster": "anguk",
+    "neighborhood": "안국",
+    "group": "culture",
+    "address": "서울 종로구 율곡로3길 4",
+    "lat": 37.575953,
+    "lng": 126.983166,
+    "description": "공예 전시를 개인 자유관람할 수 있고, 공예 체험은 프로그램별로 신청해요.",
+    "aliases": [
+      "서울 공예 박물관",
+      "SeMoCA",
+      "서울공예박물관 안국"
+    ],
+    "sourceUrl": "https://craftmuseum.seoul.go.kr/preview/visit",
+    "sourceLabel": "서울공예박물관",
+    "checkedOn": "2026-11-19",
+    "instagram": "seoulmuseumofcraftart",
+    "booking": {
+      "label": "공예 프로그램 신청",
+      "url": "https://craftmuseum.seoul.go.kr/progrm/list/1"
+    },
+    "event": {
+      "title": "공예동행@쇼윈도 #6. 실루엣",
+      "kind": "exhibition",
+      "start": "2026-10-21",
+      "end": "2026-12-06",
+      "sourceUrl": "https://craftmuseum.seoul.go.kr/exhibit/plan/view/197",
+      "note": "서울공예박물관 전시3동 1층 쇼윈도 갤러리에서 오세린과 백재원의 공예 작업을 볼 수 있어요.",
+      "checkedOn": "2026-11-20"
+    }
+  },
+  {
+    "id": "bukchon-culture-center",
+    "name": "북촌문화센터",
+    "cluster": "anguk",
+    "neighborhood": "북촌",
+    "group": "culture",
+    "address": "서울 종로구 계동길 37",
+    "lat": 37.578999,
+    "lng": 126.98669,
+    "description": "전통 한옥의 마당과 전시관을 둘러보고, 한옥 해설을 따로 신청할 수 있어요.",
+    "aliases": [
+      "북촌 문화센터",
+      "Bukchon Cultural Center",
+      "서울공공한옥 북촌문화센터"
+    ],
+    "sourceUrl": "https://hanok.seoul.go.kr/front/kor/exp/expCenter.do?tab=1",
+    "sourceLabel": "서울한옥포털",
+    "checkedOn": "2026-11-19",
+    "instagram": "bukchon_culture_center",
+    "booking": {
+      "label": "2026년 한국어 한옥 해설 예약",
+      "url": "https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S251205110536031129",
+      "end": "2026-12-31"
+    },
+    "closedWeekdays": [
+      1
+    ]
+  },
+  {
+    "id": "mmca-seoul",
+    "name": "국립현대미술관 서울",
+    "cluster": "anguk",
+    "neighborhood": "삼청·안국",
+    "group": "culture",
+    "address": "서울 종로구 삼청로 30",
+    "lat": 37.578541,
+    "lng": 126.979889,
+    "description": "삼청로의 서울관에서 기획전을 관람할 수 있어요. 관람료는 전시별로 확인하세요.",
+    "aliases": [
+      "국립현대미술관 서울관",
+      "MMCA 서울",
+      "MMCA Seoul"
+    ],
+    "sourceUrl": "https://www.mmca.go.kr/visitingInfo/seoulInfo.do",
+    "sourceLabel": "국립현대미술관",
+    "checkedOn": "2026-11-19",
+    "booking": {
+      "label": "미술관 공식 티켓",
+      "url": "https://booking.mmca.go.kr/"
+    },
+    "event": {
+      "title": "MMCA×LG OLED 시리즈 2026",
+      "kind": "exhibition",
+      "start": "2026-07-31",
+      "end": "2026-11-29",
+      "sourceUrl": "https://www.mmca.go.kr/exhibitions/exhibitionsDetail.do?exhFlag=2&exhId=202601060002028",
+      "admission": "무료",
+      "note": "국립현대미술관 서울 지하 1층 서울박스에서 김 크리스틴 선의 설치 작품을 만날 수 있어요.",
+      "checkedOn": "2026-11-20"
+    },
+    "photoFile": "anguk-mmca-exterior.webp"
+  },
+  {
+    "id": "seoul-forest",
+    "name": "서울숲",
+    "cluster": "seongsu",
+    "neighborhood": "성수",
+    "group": "walk",
+    "address": "서울 성동구 뚝섬로 273",
+    "lat": 37.544071,
+    "lng": 127.042145,
+    "description": "서울숲 안의 나무 그늘과 산책로를 따라 걸을 수 있어요. 지도는 만남 장소로 찾기 쉬운 군마상을 가리켜요.",
+    "aliases": [
+      "서울숲공원",
+      "서울숲 군마상",
+      "Seoul Forest"
+    ],
+    "sourceUrl": "https://parks.seoul.go.kr/park/detailView.do?pIdx=5",
+    "sourceLabel": "서울특별시 서울의 공원",
+    "checkedOn": "2026-11-19",
+    "pinLabel": "서울숲 군마상",
+    "photoFile": "seongsu-seoul-forest.webp"
+  },
+  {
+    "id": "gyeongui-line-forest-yeonnam",
+    "name": "경의선숲길 연남동 구간",
+    "cluster": "hongdae",
+    "neighborhood": "연남",
+    "group": "walk",
+    "address": "서울 마포구 연남동 경의선숲길 (홍대입구역 3번 출구 방면)",
+    "lat": 37.559397,
+    "lng": 126.92487,
+    "description": "홍대입구역에서 연남동으로 이어지는 옛 철길 산책로예요. 잔디밭을 지나 물길을 따라 걸을 수 있어요.",
+    "aliases": [
+      "연트럴파크",
+      "연남동 경의선숲길",
+      "경의선숲길 연남구간",
+      "Gyeongui Line Forest Park Yeonnam"
+    ],
+    "sourceUrl": "https://korean.visitseoul.net/area/%EA%B2%BD%EC%9D%98%EC%84%A0-%EC%88%B2%EA%B8%B8/KOP037160",
+    "sourceLabel": "서울관광재단",
+    "checkedOn": "2026-11-19",
+    "pinLabel": "연남동 구간 홍대입구역 방면",
+    "photoFile": "yeonnam-gyeongui-forest.webp"
+  },
+  {
+    "id": "parsnips-bukchon",
+    "name": "파스닙스",
+    "cluster": "anguk",
+    "neighborhood": "북촌",
+    "group": "shop",
+    "address": "서울 종로구 계동길 84-3",
+    "lat": 37.581117,
+    "lng": 126.987018,
+    "description": "계동길에서 식기와 생활소품, 가구를 함께 둘러볼 수 있는 편집숍이에요.",
+    "aliases": [
+      "파스닙스 북촌",
+      "파스닙스 계동",
+      "PARSNIPS"
+    ],
+    "sourceUrl": "https://parsnips.kr/66",
+    "sourceLabel": "파스닙스 공식 매장 안내",
+    "checkedOn": "2026-11-19"
+  }
+]

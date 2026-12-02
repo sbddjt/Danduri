@@ -17,3 +17,5 @@ local.properties
 *.keystore
 *.p12
 *.mobileprovision
+/backend/d1/node_modules/
+/.wrangler/
