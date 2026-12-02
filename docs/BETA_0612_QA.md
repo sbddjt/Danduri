@@ -18,6 +18,8 @@
 
 ## 운영 반영
 
+- 0.6.15에서는 `backend/d1/danduri-invitations.ts`를 Sites의 `lib/danduri-invitations.ts`로, `backend/d1/social.ts`를 `lib/danduri-social.ts`로 복사하고 준비된 `lib/duo.ts` 변경을 함께 배포한다. 재발급 전 초대 기록은 기존 D1 `duo_items`에 내부용으로만 저장하며 마이그레이션은 없다. 기존 버전에서 이미 덮어쓴 링크는 복원되지 않으므로 배포 후 새 링크를 발급한다.
+
 1. 사이트 소스의 현재 운영 버전과 Render의 직전 성공 배포를 기록한다. 기준 Sites 소스에 `backend/d1/catalog-places-duo.patch`가 적용되어 있는지 확인한다. 아직 기존 `catalog-plans-duo.patch`를 반영하지 않은 Sites에는 현재 브랜치의 누적 패치를 `git apply --unidiff-zero`로 적용한다. 이전 패치가 이미 적용되었다면 새 누적본과 겹치므로, 운영 소스를 보존한 상태에서 준비된 `lib/duo.ts`의 추가 변경을 검토해 병합한다. `backend/d1/social.ts`의 Sites 복사본을 확인한다.
 2. D1 Worker를 먼저 배포한다. 기존 0006·0007 이후 신규 스키마 변경은 없다. 시작일과 알림은 기존 `duo_items`에 필요한 행과 기존 일정의 선택 필드로 기록한다. 새 동작을 지원하는지 기존 세션에서 `space.dateExperience`를 확인한다.
 3. 그다음 Render 최신 커밋을 수동 배포한다. 새 환경변수나 유료 요금제가 필요 없다. 첫 빌드는 캐시를 채우며 다음 빌드에서 `SEMAS build cache hit`를 확인한다. 기존 Gemini 권한과 Apify 비활성 설정을 확인한 뒤 두 사람의 Android와 iPhone에서 동작을 점검한다.

@@ -478,8 +478,10 @@ function openCouplePartner(autoPreview=false) {
     if(!/^[a-f0-9]{48}$/.test(token||"")){N(result?.error || "초대를 만들 수 없어요.");return;}
     const link="https://danduri-analysis-beta.onrender.com/together/#invite="+token;
     const message=inviteMessage(link,token);
+    const deadline=Number.isFinite(result.deadline)?new Intl.DateTimeFormat("ko-KR",
+      {timeZone:"Asia/Seoul",month:"long",day:"numeric",hour:"numeric",minute:"2-digit"}).format(result.deadline):"";
     options.innerHTML='<label class="field">초대 코드<input id="couple-code" readonly></label>'+
-      '<p class="meta">48시간 동안 한 번 쓸 수 있어요.</p>'+
+      '<p class="meta">'+(deadline?h(deadline)+"까지 · 한국 시간":"48시간 동안 유효")+'<br>상대가 한 번 수락하면 연결이 완료돼요.</p>'+
       '<button type="button" class="primary wide" id="send-couple-invite">링크와 코드 보내기</button>'+
       '<button type="button" class="secondary wide" id="copy-couple-code">초대 코드만 복사</button>';
     const input=k("#couple-code");
@@ -516,14 +518,21 @@ async function previewCoupleInvite(code,status) {
   if(inviteNeedsLogin(preview)){resumeInviteLogin();return;}
   if(preview?.error==="invalid_invitation"){
     persistCoupleInvite("");
-    status.textContent="만료됐거나 사용할 수 없는 초대예요.";
+    status.textContent={
+      own_invite:"내 초대는 내가 수락할 수 없어요. 상대방에게 이 링크를 보내 주세요.",
+      expired:"48시간이 지나 초대가 만료됐어요. 상대방에게 새 초대를 받아 주세요.",
+      already_connected:"이미 연결된 공간이나 기록이 있는 공간이 있어요. 프로필에서 확인해 주세요.",
+      wrong_account:"이 초대를 수락할 수 있는 로그인 계정을 확인해 주세요.",
+      unavailable:"이미 사용했거나 더 이상 사용할 수 없는 초대예요."
+    }[preview.reason] || "이 초대를 사용할 수 없어요. 상대방에게 받은 가장 최근 링크를 확인해 주세요.";
     return;
   }
   if(!preview?.ok){status.textContent="초대를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.";return;}
   E("커플 연결 확인",partnerCard(preview)+
     '<p>'+(preview?.nickname?h(preview.nickname)+"님이 초대했어요.":"받은 초대로 커플 공간에 연결할까요?")+'</p>'+
-    '<form id="couple-form"><button type="submit" class="primary wide">연결하기</button><p role="status"></p></form>',"coupleJoinConfirm");
-  wireCoupleForm(()=>({action:"join",token:code}),()=>{
+    (preview.draft?'<p class="meta">내가 만든 빈 초대 공간을 닫고 이 초대로 연결해요. 개인 저장은 그대로예요.</p>':"")+
+    '<form id="couple-form"><button type="submit" class="primary wide">'+(preview.draft?"빈 초대를 닫고 연결하기":"연결하기")+'</button><p role="status"></p></form>',"coupleJoinConfirm");
+  wireCoupleForm(()=>({action:"join",token:code,replaceDraft:preview.draft===true}),()=>{
     persistCoupleInvite("");
     E("둘의 공간이 열렸어요",'<div id="couple-card"></div>'+
       '<button type="button" class="primary wide" id="couple-home">홈으로 가기</button>',"coupleJoined");

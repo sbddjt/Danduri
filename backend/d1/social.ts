@@ -1,3 +1,5 @@
+import { inspectInvite, receivingDraft } from "./danduri-invitations";
+
 type Input = Record<string, string>;
 const token = /^[a-f0-9]{48}$/;
 const hash = /^[a-f0-9]{64}$/;
@@ -147,17 +149,12 @@ export async function serveSocial(request: Request, db: D1Database, key: string,
     }),db,plan ? undefined : selected.place,stops);
   }
   if (v.action === "preview" && token.test(v.code || "")) {
-    const invitation = await db.prepare(`
-      SELECT p.nickname, COALESCE(profile.avatar,'') AS avatar FROM duo_spaces s JOIN duo_members m ON m.space=s.id AND m.seat=1
-      JOIN duo_people p ON p.id=m.person
-      LEFT JOIN duo_social_people profile ON profile.person=p.id
-      WHERE s.invite=?1 AND s.deadline>?2 AND s.closed IS NULL AND m.person<>?3
-      AND NOT EXISTS(SELECT 1 FROM duo_members WHERE active_person=?3)
-      AND ((EXISTS(SELECT 1 FROM duo_social_people WHERE person=?3)) =
-           (EXISTS(SELECT 1 FROM duo_social_people WHERE person=m.person)))
-      AND (SELECT count(*) FROM duo_members WHERE space=s.id)=1
-    `).bind(await digest(v.code), now, id).first<{nickname:string,avatar:string}>();
-    return invitation ? json({ok:true,...invitation}) : json({error:"invalid_invitation"}, 404);
+    const target=await inspectInvite(db,await digest(v.code),now,id);
+    if(!target.row)return json({error:"invalid_invitation",reason:target.reason},404);
+    const draft=await receivingDraft(db,id);
+    if(draft && !draft.empty)return json({error:"invalid_invitation",reason:"already_connected"},404);
+    const {nickname,avatar}=target.row;
+    return json({ok:true,nickname,avatar,draft:!!draft});
   }
   if (v.action === "manage") {
     const methods = await db.prepare("SELECT provider FROM duo_social_identities WHERE person=? ORDER BY provider")

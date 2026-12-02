@@ -132,11 +132,24 @@ try {
   assert.deepEqual((await duo(null,redeemed.cookie)).data.personal,[]);
   assert.equal((await social({action:"preview",code:invite},first.cookie)).status,404);
   assert.equal((await duo({action:"join",token:invite},first.cookie)).status,409);
-  const privateInvite = (await duo({action:"invite"}, first.cookie)).data.token;
+  const originalInvite = (await duo({action:"invite"}, first.cookie)).data;
+  const privateInvite = originalInvite.token;
+  assert.ok(originalInvite.deadline > Date.now()+47*3600000);
+  const renewed = (await duo({action:"invite"},first.cookie)).data.token;
+  assert.notEqual(renewed,privateInvite);
+  assert.ok(!(await duo(null,first.cookie)).data.space.items.some(item=>item.kind==="invite-history"));
+  assert.equal((await social({action:"preview",code:privateInvite},first.cookie)).data.reason,"own_invite");
   const third = (await duo({action:"signup",nickname:"예전 계정"})).cookie;
+  assert.equal((await social({action:"preview",code:privateInvite},third)).data.reason,"wrong_account");
   assert.equal((await duo({action:"join",token:privateInvite},third)).status,409);
-  assert.equal((await social({action:"preview",code:privateInvite},redeemed.cookie)).data.nickname,"같은 닉네임");
-  assert.equal((await duo({action:"join",token:privateInvite},redeemed.cookie)).status,200);
+  assert.equal((await duo({action:"invite"},redeemed.cookie)).status,200);
+  const draftSpace = (await duo(null,redeemed.cookie)).data.space.id;
+  const preview = (await social({action:"preview",code:privateInvite},redeemed.cookie)).data;
+  assert.equal(preview.nickname,"같은 닉네임");
+  assert.equal(preview.draft,true);
+  assert.equal((await duo({action:"join",token:privateInvite},redeemed.cookie)).status,409);
+  assert.equal((await duo(null,redeemed.cookie)).data.space.id,draftSpace);
+  assert.equal((await duo({action:"join",token:privateInvite,replaceDraft:true},redeemed.cookie)).status,200);
   const firstSpace = (await duo(null,first.cookie)).data.space;
   assert.equal(firstSpace.people.length,2);
   assert.deepEqual(firstSpace.items.map(item=>item.kind),["connection"]);
@@ -152,6 +165,7 @@ try {
   console.log("Invite A → B: preview, accept, same space and distinct seats passed.");
   assert.notEqual(firstSpace.id,(await duo(null,old.cookie)).data.space.id);
   assert.equal((await duo({action:"join",token:privateInvite},newcomer.cookie)).status,409);
+  assert.equal((await social({action:"preview",code:renewed},newcomer.cookie)).status,404);
   const expiring = (await duo({action:"invite"},newcomer.cookie)).data.token;
   const outsider = (await social({...draft,identity:digest("outsider"),enrollment:""})).cookie;
   const since = {action:"relationship",space:firstSpace.id,since:"2024-01-01",revision:0};
@@ -162,7 +176,9 @@ try {
   assert.equal((await duo(null,redeemed.cookie)).data.space.items.find(item=>item.kind==="relationship").body.since,since.since);
   assert.equal((await social({action:"preview",code:expiring},outsider)).status,200);
   await db.prepare("UPDATE duo_spaces SET deadline=0 WHERE invite=?").bind(digest(expiring)).run();
-  assert.equal((await social({action:"preview",code:expiring},outsider)).status,404);
+  const expiredPreview = await social({action:"preview",code:expiring},outsider);
+  assert.equal(expiredPreview.status,404);
+  assert.equal(expiredPreview.data.reason,"expired");
   assert.equal((await duo({action:"join",token:expiring},outsider)).status,409);
 
   const pin={id:"pin-test-cafe",name:"테스트 카페",area:"hongdae",group:"cafe",lat:37.55,lng:126.92};
