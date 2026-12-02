@@ -16,7 +16,9 @@ COOKIE = "__Host-danduri_couple"
 TOKEN = re.compile(r"[a-f0-9]{48}")
 SESSION_HEADER = re.compile(r"(?:^|,)\s*" + re.escape(UPSTREAM_COOKIE) + r"=([a-f0-9]{48})(?=\s*(?:;|,|$))")
 LOGGER = logging.getLogger("uvicorn.error")
-WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan", posts.LIST, posts.SAVE}
+SOCIAL_ACTIONS = {"socialOptions", "socialRedeem", "socialManage", "socialUnlink", "socialInvitePreview"}
+WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan",
+                 "nickname", "leave", "deleteAccount", posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
 router = APIRouter()
 
 
@@ -68,7 +70,17 @@ async def couple(request: Request):
             raise HTTPException(422, "invalid_input") from None
         if not isinstance(payload, dict) or not isinstance(payload.get("action"), str) or payload["action"] not in WRITE_ACTIONS:
             raise HTTPException(422, "invalid_action")
+        confirmation = {"deleteAccount": "계정 삭제", "leave": "연결 해제"}.get(payload["action"])
+        if confirmation and payload.get("confirm") != confirmation:
+            raise HTTPException(422, "confirmation_required")
     token = session_token(request)
+    if payload and payload["action"] in SOCIAL_ACTIONS:
+        from . import social
+        response = Response(media_type="application/json", headers={"Cache-Control": "no-store"})
+        data = await social.account_action(payload, token, response)
+        response.body = json.dumps(data, ensure_ascii=False).encode()
+        response.headers["Content-Length"] = str(len(response.body))
+        return response
     if payload and payload["action"] in {posts.LIST, posts.SAVE}:
         if not token:
             raise HTTPException(401, "unauthorized")
@@ -92,6 +104,6 @@ async def couple(request: Request):
                                len(result.headers.get_list("set-cookie")))
                 raise HTTPException(502, "missing_session")
             response.set_cookie(COOKIE, session, max_age=30 * 86400, secure=True, httponly=True, samesite="strict")
-        elif action == "logout":
+        elif action in {"logout", "deleteAccount"}:
             response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
     return response

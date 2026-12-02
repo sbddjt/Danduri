@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#fffcf7" />
+    <meta name="theme-color" content="#211820" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="단둘이" />
     <meta name="referrer" content="no-referrer" />
@@ -16,7 +16,7 @@
     />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://*.googleusercontent.com https://*.kakaocdn.net https://*.pstatic.net; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
     />
     <title>단둘이 · 함께 갈 곳, 함께한 하루</title>
     <link rel="icon" href="./mark.svg" type="image/svg+xml" />
@@ -28,6 +28,19 @@
     <script src="./pocket.js" defer></script>
   </head>
   <body>
+    <div id="welcome" class="welcome" role="region" aria-label="단둘이 시작">
+      <div class="welcome-scene" aria-hidden="true">
+        <img src="./welcome-date.webp" width="900" height="1350" alt="" decoding="async" fetchpriority="high" />
+      </div>
+      <img class="welcome-wordmark" src="./brand.svg" width="112" height="38" alt="단둘이" />
+      <div class="welcome-copy">
+        <h1>가고 싶은 곳부터,<br />함께하는 순간까지.</h1>
+        <div class="welcome-actions">
+          <button type="button" id="welcome-login" class="primary wide">시작하기</button>
+          <button type="button" id="welcome-guest" class="textlink wide">먼저 둘러보기</button>
+        </div>
+      </div>
+    </div>
     <div class="phone">
       <header class="top">
         <a id="brand" href="#home" aria-label="단둘이 홈"
@@ -42,6 +55,6 @@
       <div id="sheet-body"></div>
     </dialog>
     <div id="toast" role="status"></div>
-    <noscript>지도와 다이어리를 사용하려면 자바스크립트를 켜 주세요.</noscript>
+    <noscript><style>#welcome { display:none }</style>단둘이를 사용하려면 자바스크립트를 켜 주세요.</noscript>
   </body>
 </html>

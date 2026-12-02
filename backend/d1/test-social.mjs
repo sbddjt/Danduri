@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { createHash, createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+
+const checkout = resolve(process.argv[2]);
+const require = createRequire(resolve(checkout, "package.json"));
+const { build } = require("esbuild");
+const { Miniflare } = require("miniflare");
+const key = "9".repeat(64);
+const bridge = fileURLToPath(new URL("./social.ts", import.meta.url));
+const source = await build({
+  stdin: { contents: `import { serveDuo } from './lib/duo';
+    import { serveSocial } from ${JSON.stringify(bridge.replaceAll("\\", "/"))};
+    export default {fetch(r,e) {return new URL(r.url).pathname.endsWith('/social')
+      ? serveSocial(r,e.DB,'${key}') : serveDuo(r,e.DB);}};`, resolveDir: checkout },
+  bundle: true, write: false, format: "esm", platform: "browser", external: ["node:crypto"]
+});
+const sqlite = process.argv.includes("--sqlite");
+function localD1() {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys=ON");
+  const { default:worker } = globalThis.__danduriTestWorker;
+  function prepare(sql) {
+    const statement = db.prepare(sql);
+    function bind(...params) {
+      // Node's SQLite accepts numbered parameters as named bindings.
+      const numbered = [...new Set(sql.match(/\?\d+/g) || [])];
+      const args = numbered.length ? [Object.fromEntries(numbered.map(key => [key, params[Number(key.slice(1))-1]]))] : params;
+      return {
+        bind,
+        first: async column => {
+          const row = statement.get(...args);
+          return column ? row?.[column] ?? null : row ?? null;
+        },
+        all: async () => ({results:statement.all(...args)}),
+        run: async () => ({meta:{changes:Number(statement.run(...args).changes)}}),
+      };
+    }
+    return bind();
+  }
+  const adapter = {prepare, batch:async statements=>{
+    db.exec("BEGIN");
+    try {
+      const results=[];
+      for (const statement of statements) results.push(await statement.run());
+      db.exec("COMMIT");
+      return results;
+    } catch (error) {db.exec("ROLLBACK");throw error;}
+  }};
+  return {
+    dispatchFetch: (url, options) => worker.fetch(new Request(url,options),{DB:adapter}),
+    getD1Database: async () => adapter,
+    dispose: () => db.close(),
+  };
+}
+if (sqlite) globalThis.__danduriTestWorker = await import("data:text/javascript;base64," +
+  Buffer.from(source.outputFiles[0].text).toString("base64"));
+const instance = sqlite ? localD1() : new Miniflare({
+  modules:true, script:source.outputFiles[0].text, compatibilityDate:"2026-05-15",
+  compatibilityFlags:["nodejs_compat"], d1Databases:["DB"]
+});
+const digest = value => createHash("sha256").update(value).digest("hex");
+const origin = "https://danduri.test";
+const db = await instance.getD1Database("DB");
+
+async function migrate(file) {
+  for (const statement of (await readFile(file, "utf8")).split("--> statement-breakpoint"))
+    if (statement.trim()) await db.prepare(statement.trim()).run();
+}
+async function send(path, data, cookie = "", extra = {}) {
+  const response = await instance.dispatchFetch(origin + path, {
+    method: data ? "POST" : "GET",
+    headers: { ...(data ? {"Content-Type":"application/json"} : {}),
+      ...(cookie ? { Cookie: cookie } : {}), ...extra },
+    body: data ? JSON.stringify(data) : undefined,
+  });
+  return { status:response.status, data:await response.json(),
+    cookie:response.headers.get("set-cookie")?.split(";")[0] };
+}
+const duo = (data, session) => send("/api/duo", data, session);
+function social(data, cookie="", valid=true) {
+  const now = String(Math.floor(Date.now()/1000));
+  const mac = createHmac("sha256", Buffer.from(key,"hex"))
+    .update(now + "." + digest(cookie.split("=")[1] || "") + "." + JSON.stringify(data)).digest("hex");
+  return send("/api/duo/social", data, cookie,
+    {"X-Danduri-Bridge-Time":now,"X-Danduri-Bridge-Mac":valid?mac:"0".repeat(64)});
+}
+
+try {
+  await migrate(resolve(checkout, "drizzle/0004_duo_workspace.sql"));
+  await migrate(resolve(checkout, "drizzle/0005_account_signin.sql"));
+  const old = await duo({action:"signup", nickname:"같은 닉네임",
+    username:"testperson",password:"test-only-password"});
+  assert.equal(old.status,200);
+  const invite = (await duo({action:"invite"}, old.cookie)).data.token;
+  assert.ok(invite);
+  await migrate(new URL("./social.sql", import.meta.url));
+  await migrate(new URL("./social.sql", import.meta.url));
+  const draft = {action:"signup",provider:"google",identity:digest("one"), nickname:"같은 닉네임",
+    enrollment:digest("invite-one"), consent:"2026-12-social-v1", avatar:""};
+  assert.equal((await social(draft,"",false)).status,401);
+  const first = await social(draft);
+  assert.equal(first.status,200);
+  assert.ok(first.cookie);
+  assert.equal((await social({...draft,identity:digest("someone-else")})).status,409);
+  const verifier = "a".repeat(48);
+  const second = await social({...draft,provider:"kakao",identity:digest("two"),
+    enrollment:digest("invite-two"),native:digest(verifier)});
+  assert.equal(second.status,200); assert.ok(second.data.grant);
+  const proof = {action:"redeem",code:second.data.grant,verifier};
+  assert.equal((await social({...proof,verifier:"b".repeat(48)})).status,401);
+  const redeemed = await social(proof);
+  assert.ok(redeemed.cookie);
+  assert.equal((await social(proof)).status,401);
+  assert.equal((await social({...draft,identity:digest("third"),enrollment:digest("invite-three")})).data.error,
+    "enrollment_closed");
+  assert.equal((await social({action:"preview",code:invite},first.cookie)).status,404);
+  assert.equal((await duo({action:"join",token:invite},first.cookie)).status,409);
+  const privateInvite = (await duo({action:"invite"}, first.cookie)).data.token;
+  const third = (await duo({action:"signup",nickname:"예전 계정"})).cookie;
+  assert.equal((await duo({action:"join",token:privateInvite},third)).status,409);
+  assert.equal((await social({action:"preview",code:privateInvite},redeemed.cookie)).data.nickname,"같은 닉네임");
+  assert.equal((await duo({action:"join",token:privateInvite},redeemed.cookie)).status,200);
+  const firstSpace = (await duo(null,first.cookie)).data.space;
+  assert.equal(firstSpace.people.length,2);
+  assert.equal(firstSpace.id,(await duo(null,redeemed.cookie)).data.space.id);
+  assert.notEqual(firstSpace.id,(await duo(null,old.cookie)).data.space.id);
+  assert.equal((await social({action:"unlink",provider:"google"},first.cookie)).status,409);
+  const link = {action:"link",provider:"naver",identity:digest("old-person"),flow:digest("flow"),
+    consent:"2026-12-social-v1"};
+  assert.equal((await social(link)).status,401);
+  assert.equal((await social(link,old.cookie)).status,200);
+  assert.equal((await social(link,third)).status,409);
+  const logged = await social({...link,action:"login"});
+  assert.equal((await duo(null,logged.cookie)).data.space.id,(await duo(null,old.cookie)).data.space.id);
+  assert.equal((await social({action:"unlink",provider:"naver"},old.cookie)).status,200);
+  assert.equal((await social({...link,action:"login"})).data.missing,true);
+  console.log((sqlite?"SQLite D1 adapter":"Miniflare D1") +
+    ": social signup, migration, identity, native exchange, and space isolation passed.");
+} finally { await instance.dispose(); }

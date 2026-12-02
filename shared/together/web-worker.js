@@ -1,5 +1,6 @@
-const CACHE = "danduri-shell-v6";
-const SHELL = ["./", "./compat.js", "./pocket.js", "./web-app.js", "./pocket.css", "./brand.svg", "./mark.svg", "./app-icon.png", "./fonts/SUIT-Variable.woff2"];
+const CACHE = "danduri-shell-v8";
+const SHELL = ["./", "./compat.js", "./pocket.js", "./web-app.js", "./pocket.css", "./brand.svg", "./mark.svg", "./app-icon.png", "./fonts/SUIT-Variable.woff2",
+  "./welcome-date.webp", "./auth-kakao.svg", "./auth-google.png", "./auth-naver.png", "./social-policy.html"];
 const staticURLs = new Set(SHELL.map(path => new URL(path, self.registration.scope).href));
 
 self.addEventListener("install", event => {

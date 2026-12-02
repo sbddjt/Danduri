@@ -1580,3 +1580,117 @@ button:focus,a:focus { outline-offset: 2px; }
 #plan-delete-confirm { padding: .75rem; border: 1px solid var(--line); border-radius: .75rem; }
 #plan-delete-confirm p { margin: 0 0 .75rem; }
 #plan-delete-confirm [role="status"]:empty { display: none; }
+
+.welcome {
+  --welcome-ink: #211820;
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  isolation: isolate;
+  color: #fffcf7;
+  background: var(--welcome-ink);
+  display: grid;
+  grid-template-rows: auto minmax(180px, 1fr) auto;
+  justify-items: center;
+  overflow-y: auto;
+  padding: max(1.5rem, env(safe-area-inset-top)) clamp(24px, 7vw, 34px)
+    max(1rem, env(safe-area-inset-bottom));
+}
+.welcome[hidden] { display: none; }
+.welcome-scene {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: min(82dvh, 940px);
+  overflow: hidden;
+  pointer-events: none;
+}
+.welcome-scene img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 46%;
+  animation: welcome-date-walk 5s cubic-bezier(.22,.68,.25,1) both;
+}
+.welcome-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #2118209c, transparent 24%, transparent 49%, #21182030 63%,
+    #211820c7 84%, var(--welcome-ink) 100%);
+}
+.welcome-wordmark {
+  display: block;
+  grid-row: 1;
+  width: min(112px, 100%);
+  height: auto;
+  align-self: start;
+  justify-self: start;
+  margin-inline: max(0px, calc((100% - 440px) / 2));
+  filter: brightness(0) invert(1);
+  opacity: .97;
+}
+.welcome-copy { grid-row: 3; width: min(100%, 440px); }
+.welcome-copy h1 {
+  font-size: clamp(1.85rem, 9vw, 3.25rem);
+  line-height: 1.13;
+  font-weight: 760;
+  letter-spacing: -.055em;
+  margin: 0 0 clamp(24px, 4.2dvh, 40px);
+  text-shadow: 0 2px 18px #211820a0;
+}
+.welcome-actions { display: grid; gap: .35rem; }
+.welcome-actions button { min-height: 46px; margin: 0; }
+.welcome-actions .primary {
+  position: relative;
+  min-height: 56px;
+  border-color: #fffaf4;
+  border-radius: 18px;
+  background: #fffaf4;
+  color: var(--welcome-ink);
+  font-weight: 780;
+  box-shadow: 0 8px 25px #0003;
+}
+.welcome-actions .primary::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  inset: calc(50% - 4px) 22px auto auto;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.welcome-actions .textlink { color: #f2e8e8; font-weight: 580; }
+.welcome-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+.welcome-actions .primary:active { background: #ece3df; }
+@keyframes welcome-date-walk {
+  from { transform: translate3d(-.6%, .4%, 0) scale(1.025); }
+  to { transform: translate3d(0, -.4%, 0) scale(1.075); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-scene img { animation: none; transform: none; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .welcome { grid-template-rows: auto minmax(32px, 1fr) auto; }
+  .welcome-scene { height: 100%; }
+}
+.social-list { display: grid; gap: .65rem; }
+.social-button {
+  display: flex; align-items: center; justify-content: center; gap: .7rem;
+  min-height: 48px; width: 100%; padding: 0 14px;
+  font: inherit; font-weight: 680; border: 1px solid var(--line); border-radius: .65rem;
+  background: white; color: #202124; cursor: pointer;
+}
+.social-button img { width: 18px; height: 18px; }
+.social-button.google { border-color: #747775; color: #1f1f1f; font: 500 .875rem/1.25rem "Google Sans", system-ui, sans-serif; }
+.social-button.kakao { background: #fee500; border-color: #fee500; border-radius: 12px; }
+.social-button.naver { background: #03a94d; border-color: #03a94d; }
+.social-button.kakao img, .social-button.naver img { width: min(100%, 300px); height: 46px; object-fit: contain; }
+.social-button:active { filter: brightness(.93); }
+.social-login-alt { margin-top: 1rem; }
+.social-avatar { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; }
+.social-invite-code { overflow-wrap: anywhere; }
+.policy { padding: 32px 24px; }
+.policy section { margin-block: 1.75rem; }

@@ -47,6 +47,7 @@ public final class MapActivity extends Activity {
     private static final int PHOTO_PICKER = 2405;
     private static final Pattern COURSE = Pattern.compile(Pattern.quote(SITE) + "/c/[A-Za-z0-9-]{1,64}(?![A-Za-z0-9-])");
     private WebView web;
+    private FrameLayout safe;
     private final ExecutorService importRequests = Executors.newSingleThreadExecutor();
     private BetaAccess betaAccess;
     private RecordExport records;
@@ -59,15 +60,14 @@ public final class MapActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         betaAccess = new BetaAccess(this);
-        FrameLayout safe = new FrameLayout(this);
-        safe.setBackgroundColor(Color.rgb(255, 252, 247));
+        safe = new FrameLayout(this);
         safe.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                          insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         web = new WebView(this);
+        setEntranceChrome(true);
         records = new RecordExport(this, web, HOME);
         safe.addView(web, new FrameLayout.LayoutParams(-1,-1));
         setContentView(safe);
@@ -85,6 +85,7 @@ public final class MapActivity extends Activity {
                 // Public read-only feeds only. Never forward cookies, private account requests, or arbitrary URLs.
                 if("https".equals(url.getScheme()) && HOST.equals(url.getHost()) && url.getPort()==-1 && url.getEncodedQuery()==null && "GET".equals(request.getMethod())
                     && ("/api/courses".equals(path)||"/api/place-provider".equals(path)))return readPublic(path);
+                if ("GET".equals(request.getMethod()) && allowedAvatar(url)) return readAvatar(url);
                 if (!"https".equals(url.getScheme()) || !HOST.equals(url.getHost()) || url.getPort()!=-1 || path==null || !path.matches("/together/[a-zA-Z0-9._/-]+") || path.contains(".."))
                     return missing();
                 try {
@@ -148,9 +149,47 @@ public final class MapActivity extends Activity {
         }catch(Exception e){return missing();}finally{if(conn!=null)conn.disconnect();}
     }
     private WebResourceResponse missing(){return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
+    private void setEntranceChrome(boolean welcome) {
+        int color = welcome ? Color.rgb(33, 24, 32) : Color.rgb(255, 252, 247);
+        safe.setBackgroundColor(color);
+        web.setBackgroundColor(color);
+        getWindow().setStatusBarColor(color);
+        getWindow().setNavigationBarColor(color);
+        getWindow().getDecorView().setSystemUiVisibility(welcome ? 0 :
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    }
+    private boolean allowedAvatar(Uri uri) {
+        String host = uri.getHost();
+        return "https".equals(uri.getScheme()) && host != null && host.equals(uri.getAuthority()) &&
+            uri.toString().length() <= 400 && (host.endsWith(".googleusercontent.com") ||
+            host.endsWith(".kakaocdn.net") || host.endsWith(".pstatic.net"));
+    }
+    private WebResourceResponse readAvatar(Uri uri) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection)new URL(uri.toString()).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(2500);
+            conn.setReadTimeout(3000);
+            String type = conn.getContentType();
+            if (conn.getResponseCode() != 200 || type == null ||
+                !type.matches("image/(jpeg|png|webp|gif)(?:;.*)?")) return missing();
+            try (InputStream input = conn.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[4096];
+                for (int len; (len = input.read(buffer)) >= 0;) {
+                    if (out.size() + len > 512_000) return missing();
+                    out.write(buffer, 0, len);
+                }
+                return new WebResourceResponse(type.split(";", 2)[0], null,
+                    new ByteArrayInputStream(out.toByteArray()));
+            }
+        } catch (java.io.IOException e) { return missing(); }
+        finally { if (conn != null) conn.disconnect(); }
+    }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);receive(intent);}
     private void receive(Intent i) {
         if(i==null)return;
+        if (Intent.ACTION_VIEW.equals(i.getAction()) && acceptSocialReturn(i.getData())) return;
         if(Intent.ACTION_VIEW.equals(i.getAction()) && CoupleActivity.isHub(i.getData())){openCouple(i.getData(),false);return;}
         if(!Intent.ACTION_SEND.equals(i.getAction()))return;
         CharSequence extra = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
@@ -173,6 +212,40 @@ public final class MapActivity extends Activity {
         if (COURSE.matcher(t).find()) {
             startActivity(new Intent(this,MainActivity.class).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,t));
         } else {pending=t;deliver();}
+    }
+    private boolean acceptSocialReturn(Uri uri) {
+        if (uri == null || !"danduri-auth".equals(uri.getScheme()) || !"return".equals(uri.getAuthority())
+            || !"/session".equals(uri.getPath())) return false;
+        android.content.SharedPreferences pendingLogin = getSharedPreferences("social_pending", MODE_PRIVATE);
+        String verifier = pendingLogin.getString("verifier", "");
+        String code = uri.getQueryParameter("code");
+        if (code == null || !code.matches("[0-9a-f]{48}") || !verifier.matches("[0-9a-f]{48}")
+            || pendingLogin.getLong("expires", 0) < System.currentTimeMillis()
+            || BuildConfig.BETA_ANALYSIS_HOST.isEmpty()) return true;
+        importRequests.execute(() -> sendImportRequest(0, "{\"action\":\"socialRedeem\",\"code\":\""
+            + code + "\",\"verifier\":\"" + verifier + "\"}", "couple"));
+        return true;
+    }
+    private void launchSocial(String provider) {
+        byte[] random = new byte[24];
+        new java.security.SecureRandom().nextBytes(random);
+        String verifier = hex(random);
+        try {
+            String challenge = hex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(verifier.getBytes(StandardCharsets.US_ASCII)));
+            getSharedPreferences("social_pending", MODE_PRIVATE).edit().putString("verifier", verifier)
+                .putLong("expires", System.currentTimeMillis() + 600_000L).commit();
+            launchExternal("https://" + BuildConfig.BETA_ANALYSIS_HOST + "/v1/social/" + provider
+                + "/start?native=" + challenge);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            Toast.makeText(this, "로그인을 시작할 수 없어요.", Toast.LENGTH_SHORT).show();
+        }
+    }
+    private static String hex(byte[] bytes) {
+        StringBuilder value = new StringBuilder(bytes.length * 2);
+        for (byte item : bytes) value.append(Character.forDigit((item & 255) >> 4, 16))
+            .append(Character.forDigit(item & 15, 16));
+        return value.toString();
     }
     private static int length(CharSequence value) {
         return value == null ? 0 : value.length();
@@ -209,6 +282,13 @@ public final class MapActivity extends Activity {
                 || importRequests.isShutdown()) return;
             importRequests.execute(() -> sendImportRequest(requestId, payload, "couple"));
         }
+        @JavascriptInterface public void startSocial(String provider) {
+            if (remoteAnalysisAvailable() && provider != null && provider.matches("google|kakao|naver"))
+                runOnUiThread(() -> launchSocial(provider));
+        }
+        @JavascriptInterface public void setWelcomeChrome(boolean welcome) {
+            runOnUiThread(() -> { if (!isDestroyed()) setEntranceChrome(welcome); });
+        }
         @JavascriptInterface public void recommendCourse(int requestId, String payload) {
             if (!remoteAnalysisAvailable() || payload == null || payload.length() > 4096 || importRequests.isShutdown()) return;
             importRequests.execute(() -> sendImportRequest(requestId, payload, "course"));
@@ -226,7 +306,13 @@ public final class MapActivity extends Activity {
             });
         }
         @JavascriptInterface public void open(String u){if(u!=null&&u.length()<24000)runOnUiThread(()->launchExternal(u));}
-        @JavascriptInterface public void share(String u){if(u!=null&&u.length()<12000&&u.startsWith(SITE+"/together/"))runOnUiThread(()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,u),"코스 링크 공유")));}
+        @JavascriptInterface public void share(String u){
+            if (u == null || u.length() >= 12000) return;
+            boolean invite = u.matches(Pattern.quote("https://" + BuildConfig.BETA_ANALYSIS_HOST + "/together/#invite=") + "[a-f0-9]{48}");
+            if (invite || u.startsWith(SITE+"/together/"))
+                runOnUiThread(()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                    .setType("text/plain").putExtra(Intent.EXTRA_TEXT,u),invite?"커플 초대 공유":"코스 링크 공유")));
+        }
         @JavascriptInterface public void saveImage(String raw){
             if(raw==null||raw.length()>3500000)return;
             try{
@@ -320,6 +406,20 @@ public final class MapActivity extends Activity {
             // The UI keeps the local draft and offers other input methods on failure.
         } finally {
             if (connection != null) connection.disconnect();
+        }
+        if (couple && requestId == 0) {
+            boolean success;
+            try { success = new JSONObject(result).optBoolean("ok"); }
+            catch (org.json.JSONException ignored) { success = false; }
+            if (success) getSharedPreferences("social_pending", MODE_PRIVATE).edit().clear().apply();
+            final boolean redeemed = success;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (redeemed) {
+                    if (ready) web.evaluateJavascript("window.danduriSocialReturn?.()", null);
+                } else Toast.makeText(this, "로그인 연결을 완료하지 못했어요. 다시 시도해 주세요.", Toast.LENGTH_SHORT).show();
+            });
+            return;
         }
         returnAnalysisResult(requestId, result, kind);
     }

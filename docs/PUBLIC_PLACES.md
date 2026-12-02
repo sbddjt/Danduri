@@ -70,3 +70,6 @@ py -m backend.audit_public_places benchmark .handoff/out/semas-metro.sqlite3 .ha
 주소 DB만으로 인스타 게시물 식별자를 상호명으로 변환할 수 없다. 이전 검증에서 게시자의 공개 지도에 원본 인스타 링크를 직접 연결한 사례가 있었다. 게시자가 제공하거나 재사용을 허용한 매핑만 받아 URL을 정확히 대조하고, 주소가 둘 이상이면 후보를 나누는 방향을 검토한다. 동의한 프로 계정의 콘텐츠는 권한이 있는 미디어의 `permalink`로 연결하는 시험이 가능하다. 일반 타인 게시물 URL을 주면 무조건 분석할 수 있다는 보장은 없다. 기존에 확인한 oEmbed 시험은 반복하지 않았다. [Meta 공식 API 작업공간](https://www.postman.com/meta/instagram/overview) · [게시자가 공개한 지도 예시](https://neer.my/SEYdnS?smp=2RyJVwxGp6POQEjddbl)
 
 일반 공개 링크의 공급사별 권한 및 무료 한도, 실제 링크 대조 결과는 [인스타그램 링크만으로 장소 찾기](INSTAGRAM_LINK_RESEARCH.md)에 있다.
+# 수도권 검색 개선 검증
+
+공식 2026년 9월 CSV에서 서울·경기·인천 음식점과 카페 356,056곳을 구축했다. 좌표 검색 인덱스를 포함한 용량은 141.1 MiB, 로컬 빌드 시간은 21.3초였다. 같은 서울 검색 162건의 첫 결과가 서울 전용 인덱스와 전부 일치했다. 로컬 API의 캐시 없는 p95는 7.99ms, 캐시 응답 p95는 2.45ms, 프로세스 최대 메모리는 104.8 MiB였다. Render의 실측과 데이터 갱신 시 최신 영업 상태 확인은 남아 있다.

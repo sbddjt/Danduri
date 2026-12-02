@@ -2,7 +2,7 @@
 
 인스타그램에서 발견한 장소를 저장하고 두 사람이 함께 데이트를 계획하는 모바일 앱이다.
 
-각 기기에 배정한 연결 코드를 입력하고 커플 공간에는 각자 계정으로 로그인한다. 분석은 Render Free, Neon Free, Gemini Free를 사용하고 PC의 로컬 서버 없이 연결한다.
+커플 공간에는 두 사람이 각자의 계정으로 로그인한다. 신규 실사용 계정의 가입 초대, 카카오·Google·네이버 등록, 기존 테스트 계정 보호와 AI 권한 전환은 [소셜 온보딩](docs/SOCIAL_ONBOARDING.md)을 따른다. 분석은 Render Free, Neon Free, Gemini Free를 사용한다.
 
 Android에서는 APK를 설치하고, iPhone에서는 Safari의 홈 화면 추가로 웹앱을 설치한다. [운영 웹앱](https://danduri-analysis-beta.onrender.com/together/) · [iPhone 설치와 단축어](docs/IPHONE.md) · [공식 서비스 벤치마킹](docs/UX_BENCHMARK.md)
 
@@ -20,7 +20,7 @@ node tools/preview.mjs
 
 ## Android 빌드
 
-원격 UI 베타는 빌드 전에 `DANDURI_RENDER_HOST`에 기존 Render 호스트를 설정한다. **프로필 → 기록 및 앱 관리 → 분석 연결 코드**에서 기기별 코드를 등록한다. [원격 베타 설정](docs/REMOTE_BETA.md)
+원격 UI 베타는 빌드 전에 `DANDURI_RENDER_HOST`에 기존 Render 호스트를 설정한다. 공동 일정과 분석 권한은 기존 커플 로그인에 연결한다. [원격 베타 설정](docs/REMOTE_BETA.md)
 
 JDK 17, Android SDK Platform 36, Build-Tools 36.0.0이 필요하다. 프로젝트에 포함된 Gradle Wrapper가 Gradle 8.13을 사용한다. PowerShell에서 `ANDROID_HOME`을 SDK 위치로 지정하거나 `android/local.properties`에 `sdk.dir`을 설정한다.
 
