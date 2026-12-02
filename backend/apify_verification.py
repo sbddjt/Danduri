@@ -75,10 +75,10 @@ async def inspect(client, report, free_attested=False):
         report["expected_output"] = output.is_success and output.json() == {"message": "Hello world!"}
         dataset = await client.get(f"{API}/datasets/{resource_id(run['defaultDatasetId'])}/items", params={"limit": 1})
         report["dataset_http"] = dataset.status_code
-        report["empty_dataset"] = dataset.is_success and dataset.json() == []
+        report["dataset_readable"] = dataset.is_success
     final_usage = await client.get(API + USAGE_PATH)
     report["used_after_micro_usd"] = monthly_cost(final_usage) if final_usage.is_success else None
-    report["result"] = ("ok" if report.get("expected_output") and report.get("empty_dataset")
+    report["result"] = ("ok" if report.get("expected_output") and report.get("dataset_readable")
                         else "hello_output_unverified")
 
 

@@ -203,7 +203,7 @@ class ApifyTests(unittest.TestCase):
                 if path.endswith("/records/OUTPUT"):
                     return httpx.Response(200, json={"message": "Hello world!"})
                 if path.endswith("/items"):
-                    return httpx.Response(200, json=[])
+                    return httpx.Response(200, json=[{"fixture": True}])
                 return httpx.Response(200, json={"data": {"actorPermissionLevel": "LIMITED_PERMISSIONS"}})
 
             report = {}

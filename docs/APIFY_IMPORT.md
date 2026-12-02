@@ -48,11 +48,13 @@ py -m backend.verify_apify run .handoff/out/approved-instagram-cases.json --appr
 
 ## Render 토큰의 일회성 검증
 
-`APIFY_VERIFY_ONCE`에 새 진단 ID를 설정하고 수집을 끈 채 배포하면, 서버가 Apify 계정 인증 API와 월 사용량 API를 먼저 확인한다. 두 Instagram Actor에는 메타데이터 GET만 보낸다. Free와 남은 크레딧이 확인된 경우에만 Apify의 Hello World Actor를 한 번 시작한다. 해당 Actor에는 짧은 테스트 문구만 전달한다. 실행 상태, 키-값 저장소의 고정 결과, 비어 있는 기본 데이터셋을 같은 토큰으로 읽는다. 최대 실행 시간 15초, 메모리 128MB, 실행 비용 상한 $0.02를 요청한다. [Apify Hello World](https://apify.com/apify/hello-world) · [실행 상한](https://docs.apify.com/api/v2/actors-runs-post)
+`APIFY_VERIFY_ONCE`에 새 진단 ID를 설정하고 수집을 끈 채 배포하면, 서버가 Apify 계정 인증 API와 월 사용량 API를 먼저 확인한다. 두 Instagram Actor에는 메타데이터 GET만 보낸다. Free와 남은 크레딧이 확인된 경우에만 Apify의 Hello World Actor를 한 번 시작한다. 해당 Actor에는 짧은 테스트 문구만 전달한다. 실행 상태와 키-값 저장소의 고정 결과를 읽고 기본 데이터셋의 조회 권한을 확인한다. 최대 실행 시간 15초, 메모리 128MB, 실행 비용 상한 $0.02를 요청한다. [Apify Hello World](https://apify.com/apify/hello-world) · [실행 상한](https://docs.apify.com/api/v2/actors-runs-post)
 
-진단 ID는 Neon에서 한 번 선점하고, 동일 ID로 재시작되면 다시 실행하지 않는다. 완료 후 환경변수 값을 비우고 다음 배포에 반영한다. Render 로그에는 상태 코드, 정해진 검사값, 금액만 기록한다. 기존 인스타 캐시와 운영 쿼터는 변경되지 않는다. Hello World 성공은 인증과 공통 실행·읽기 권한을 검증한다. 실제 Instagram Actor의 입력별 성공률, 공급사 가용성과 콘텐츠 권리는 별도로 검증한다.
+진단 ID는 Neon에서 한 번 선점하고, 동일 ID로 재시작되면 다시 실행하지 않는다. 완료 후 환경변수 값을 `off`로 저장한다. Render 로그에는 상태 코드, 정해진 검사값, 금액만 기록한다. 기존 인스타 캐시와 운영 쿼터는 변경되지 않는다. Hello World 성공은 인증과 공통 실행·읽기 권한을 검증한다. 실제 Instagram Actor의 입력별 성공률, 공급사 가용성과 콘텐츠 권리는 별도로 검증한다.
 
 제한 토큰이 계정 정보나 월 사용량 조회에서 `403`을 반환할 수 있다. 이 경우 Apify Billing에서 무료 플랜과 $0.02 이상의 잔여 크레딧을 운영자가 확인한 후에만 `free-confirmed-`로 시작하는 새 진단 ID를 사용한다. `401`, 유료 플랜, 잔여 크레딧 부족에는 이 절차를 적용하지 않는다. Actor 계정 읽기 권한을 확대하지 않고도 Hello World의 실행과 결과 조회를 확인할 수 있다.
+
+2026-12-02 Render 커밋 `804177a`에서 등록 토큰으로 검사했다. 계정 정보와 월 사용량은 `403`, 두 Instagram Actor 메타데이터는 각각 `200`이고 Limited permissions였다. Hello World 실행 요청 `201`, 완료 조회 `200`, 기본 키-값 결과와 데이터셋 조회 모두 `200`이었다. 고정 결과를 검증했고, 실행 한도 $0.02와 Apify 보고 비용 $0.000062를 확인했다. 콘솔의 Free 월 $5.00 한도 내였으며 Instagram이나 Gemini는 호출하지 않았다.
 
 ## 게시물별 환경변수를 없애는 권한 관리안
 
