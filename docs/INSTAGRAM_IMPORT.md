@@ -123,3 +123,22 @@ Apify 사용권은 Meta 콘텐츠를 수집·처리할 권한과 별개다. 공�
 - Gemini에 최대 4장의 정규화 이미지를 한 번에 전달한다. 이미지 순서와 중복을 제거한 해시를 함께 사용해 같은 커플만 결과를 공유한다. AI 결과는 일치하는 후보가 없어도 24시간 재사용한다. 선택한 이미지 파일과 캡션 원문은 공동 게시물에 보관하지 않는다.
 - 지도 기반 입력 29개에서 현재 검색은 기대 장소 24/24와 오탐 방지 5/5를 통과했다. 기존 벤치마크 기준 코드(`b5f8314`)를 같은 고정 입력에 적용하면 각각 17/24와 2/5다. 실제 Instagram 신규 원문이나 새 Gemini OCR을 29회 실행한 결과는 아니다.
 - Bright Data도 공식 Instagram Scraper 페이지에서 월 5,000건 무료를 안내한다. 제공사의 무료 범위와 대상 플랫폼의 자동 수집·콘텐츠 전달 허용 범위를 각각 확인해야 하며 운영 제공자는 기존처럼 비활성화 상태다. [Bright Data 제품 안내](https://brightdata.com/products/web-scraper/instagram) · [Meta 자동 수집 안내](https://about.fb.com/news/2021/04/how-we-combat-scraping/) · [Apify 무료 요금](https://apify.com/pricing)
+
+## 운영 배포 후 링크만 재확인
+
+- 공개 릴스 4개와 게시물 4개를 공식 Graph API v27.0 oEmbed에 다시 요청했다. 모두 HTTP 200을 반환했으며 필드는 `version`, `provider_name`, `provider_url`, `type`, `width`, `html`이었다. 별도 캡션·위치·주소 필드는 0/8이다. Meta가 허용하는 사용 범위는 게시물 표시이므로 HTML을 장소 추출에 사용하지 않았다. [공식 oEmbed 제한](https://developers.facebook.com/documentation/instagram-platform/oembed)
+- Wander는 Apify로 공개 게시물을 받아 텍스트·이미지·영상 프레임·음성을 외부 서비스로 분석한다고 공개한다. 플린은 앱 소개에서 공유 링크에서 장소 추천을 가져오는 기능을 설명하며, 쏙핀은 약관에 공개 게시물 장소 정보 수집·요약을 명시한다. 플린과 쏙핀의 Meta 접근 방식이나 공급자는 확인하지 못했다. [Wander 개인정보 처리방침](https://www.wandermaps.com/privacy) · [플린 앱 소개](https://apps.apple.com/kr/app/id6748636707) · [쏙핀 서비스 약관](https://ssokpin.com/terms/service)
+- Meta API의 권한 있는 프로 계정 미디어와 DM `ig_post` Webhook을 구분한다. DM은 공유 시 미디어 ID·URL·제목을 제공하지만 전체 캡션·정확한 주소에 대한 접근을 보장하지 않는다. 미디어 조회 범위와 이용 권한을 먼저 확인하는 데 적합하며 일반 공유 URL을 처리하는 운영 경로로 연결하지 않았다. [프로 계정 API 권한](https://developers.facebook.com/docs/instagram/platform/instagram-api/changelog/) · [메시지 API 변경](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/changelog)
+- 국내 지도는 Instagram 링크에서 장소명을 읽는 단계와 별개다. 카카오는 도로명·좌표·지도 링크를 반환하므로 이미 읽은 상호와 지점 검증에 적합하다. 첫 활성화 앱의 무료 쿼터를 확인하고, Developers 로그인 → 앱 등록 → 카카오맵 사용 설정 ON → 앱의 플랫폼 키에서 REST API 키 확인 순서로 준비한다. 월 0원 조건에서는 비즈월렛 및 유료 설정을 활성화하지 않는다. 보관과 다른 지도 표시 조건은 결과를 연동하기 전에 각각 확인한다. [카카오맵 설정](https://developers.kakao.com/docs/ko/kakaomap/common) · [쿼터](https://developers.kakao.com/docs/ko/getting-started/quota) · [로컬 API](https://developers.kakao.com/docs/ko/local/dev-guide)
+- 네이버 지역 검색의 신규 신청은 NAVER API HUB를 이용한다. 네이버클라우드 로그인 → NAVER API HUB에서 지역 검색 API와 현재 무료 조건 확인 → 애플리케이션 등록 → 클라이언트 키 확인 순이다. 구 API의 무료 수치를 신규 HUB에 적용하지 않는다. 전국 음식점 보완에는 무료·자동 승인·이용 범위 제한 없음으로 안내된 공공 상가정보도 비교한다. 이는 행정동·반경 등 지역 단위 조회에 적합하다. [네이버 이관 공지](https://developers.naver.com/notice/article/32530) · [HUB 등록](https://guide.ncloud-docs.com/docs/apihub-migration) · [공공 상가정보 API](https://www.data.go.kr/data/15012005/openapi.do)
+- 실제 Android에 `DX04vVTzk3y`를 URL만 전달했을 때 운영 로그는 `source=provider`, `reason=provider_disabled`, Gemini 0회였다. 공동 보관함 링크 저장은 정상이다. 원본 URL을 검색한 예비 확인에서 `DZCudSrk-6x`는 게시자가 공개한 지도 노트에서 정확한 원본 링크와 여러 장소를 발견했다. 같은 방식으로 확인한 두 링크에는 신뢰할 수 있는 연결 자료를 찾지 못했다. 게시자가 제공·허용한 정확한 URL 대조를 추가 후보로 검토하며 자동 수집은 운영에 연결하지 않았다. [게시자 공개 지도 예](https://neer.my/SEYdnS?smp=2RyJVwxGp6POQEjddbl)
+
+| 실제 제공 캡처의 단서 | Gemini·지도 결과 |
+| --- | --- |
+| 동두천솥뚜껑삼겹살 강남점, 테헤란로1길 20 | 강남역점과 정확한 도로명으로 매칭 |
+| 쿠히치 연남, 동교로46길 42-22 | 연남점과 정확한 도로명으로 매칭 |
+| 대호손칼국수, 양천향교역 | 이름을 읽었으나 현재 장소 인덱스 미매칭 |
+| 우대포 마곡 | 마곡 단서를 읽었으나 현재 장소 인덱스 미매칭. 압구정점은 표시하지 않음 |
+| 합정 독막로3길 35 1층 | 상호를 확인하지 못해 후보 없음. 인덱스의 같은 건물 2층 가게는 표시하지 않음 |
+
+강남·연남은 같은 요청에서 두 장소를 분리했고, 강서 두 곳은 두 번째 요청에 함께 넣었다. 공개된 매장 정보와 사용자 사진의 주소를 대조했다. 사진 5장 중 4장의 상호를 읽었고 2장의 정확한 지도 지점까지 확인했다. [강남역점 공식 매장 리스트](https://www.xn--y89as3bn6gvna08gbxvtb56j150c.com/php/board.php?board=store&command=list&no=&page=2&page=5) · [쿠히치 연남 예약처](https://www.tabling.co.kr/place/677cd59c66de5f06988f86ea)
