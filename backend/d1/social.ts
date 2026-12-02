@@ -45,7 +45,8 @@ async function session(db: D1Database, id: string, native = "") {
   ]);
   return native ? json({ok:true, grant:secret}) : json({ok:true}, 200, secret);
 }
-export async function serveSocial(request: Request, db: D1Database, key: string) {
+type CatalogWriter = (request:Request, db:D1Database, verifiedPlace:Record<string,unknown>) => Promise<Response>;
+export async function serveSocial(request: Request, db: D1Database, key: string, catalogWriter?:CatalogWriter) {
   const stamp = request.headers.get("X-Danduri-Bridge-Time") || "";
   const mac = request.headers.get("X-Danduri-Bridge-Mac") || "";
   if (request.method !== "POST" || !hash.test(key || "") || !hash.test(mac) ||
@@ -64,8 +65,8 @@ export async function serveSocial(request: Request, db: D1Database, key: string)
   if (v.action === "ready") {
     const schema = await db.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE name IN (" +
       "'duo_social_enrollment','duo_social_people','duo_social_identities','duo_social_flows'," +
-      "'duo_social_private_limit','duo_social_isolate_invites')").first<number>("count");
-    return json({ready: schema === 6});
+      "'duo_social_isolate_invites')").first<number>("count");
+    return json({ready: schema === 5});
   }
   const now = Date.now();
   if (v.action === "redeem") {
@@ -91,14 +92,21 @@ export async function serveSocial(request: Request, db: D1Database, key: string)
     return id ? session(db, id, native) : json({missing:true});
   }
   if (v.action === "signup") {
-    if (!hash.test(v.enrollment) || !v.nickname?.trim() || v.nickname.length > 20)
-      return json({error:"invalid_enrollment"}, 422);
+    if ((v.enrollment && !hash.test(v.enrollment)) || !v.nickname?.trim() || v.nickname.length > 20)
+      return json({error:"invalid_signup"}, 422);
     const id = "d-" + crypto.randomUUID();
+    const window = Math.floor(now / 3600000) * 3600000;
+    const allowance = await db.prepare("INSERT INTO duo_rate(key,window,hits) VALUES('social-enrollment',?,1) " +
+      "ON CONFLICT(key) DO UPDATE SET hits=CASE WHEN duo_rate.window=excluded.window THEN duo_rate.hits+1 ELSE 1 END, " +
+      "window=excluded.window WHERE duo_rate.window<>excluded.window OR duo_rate.hits<20 RETURNING hits")
+      .bind(window).first();
+    if (!allowance) return json({error:"signup_limit"}, 429);
     const secret = random();
     const key = await digest(native ? "device-grant:" + native + ":" + secret : secret);
     try {
       await db.batch([
-        db.prepare("INSERT INTO duo_social_enrollment(code,used) VALUES(?,?)").bind(v.enrollment, now),
+        ...(v.enrollment ? [db.prepare("INSERT INTO duo_social_enrollment(code,used) VALUES(?,?)")
+          .bind(v.enrollment, now)] : []),
         db.prepare("INSERT INTO duo_people(id,nickname,created) VALUES(?,?,?)").bind(id, v.nickname, now),
         db.prepare("INSERT INTO duo_social_people(person,avatar,consent,created) VALUES(?,?,?,?)")
           .bind(id, safeAvatar(v.avatar), v.consent, now),
@@ -108,32 +116,50 @@ export async function serveSocial(request: Request, db: D1Database, key: string)
           .bind(key, id, now + (native ? 120000 : 30*day)),
       ]);
     } catch (error) {
-      if (String(error).includes("private enrollment full")) return json({error:"enrollment_closed"}, 409);
       if (!String(error).includes("UNIQUE constraint failed")) throw error;
-      return json({error:"already_used"}, 409);
+      return json({error:v.enrollment ? "already_used" : "already_linked"}, 409);
     }
     return native ? json({ok:true, grant:secret}) : json({ok:true}, 200, secret);
   }
   const id = await person(db, request);
   if (!id) return json({error:"unauthorized"}, 401);
+  if (v.action === "catalogPlace" && catalogWriter) {
+    let selected;
+    try { selected=JSON.parse(v.payload); } catch { return json({error:"invalid_place"},422); }
+    if (!selected || !["personal","heart"].includes(selected.action) ||
+        selected.place?.source !== "SEMAS" || !/^semas-[A-Za-z0-9]{1,30}$/.test(selected.place.id || ""))
+      return json({error:"invalid_place"},422);
+    const target = new URL("/api/duo",request.url);
+    return catalogWriter(new Request(target,{
+      method:"POST",headers:{"Content-Type":"application/json","Origin":target.origin,
+        "Cookie":request.headers.get("Cookie") || ""},
+      body:JSON.stringify(selected),
+    }),db,selected.place);
+  }
   if (v.action === "preview" && token.test(v.code || "")) {
     const invitation = await db.prepare(`
-      SELECT p.nickname FROM duo_spaces s JOIN duo_members m ON m.space=s.id AND m.seat=1
+      SELECT p.nickname, COALESCE(profile.avatar,'') AS avatar FROM duo_spaces s JOIN duo_members m ON m.space=s.id AND m.seat=1
       JOIN duo_people p ON p.id=m.person
+      LEFT JOIN duo_social_people profile ON profile.person=p.id
       WHERE s.invite=?1 AND s.deadline>?2 AND s.closed IS NULL AND m.person<>?3
       AND NOT EXISTS(SELECT 1 FROM duo_members WHERE active_person=?3)
       AND ((EXISTS(SELECT 1 FROM duo_social_people WHERE person=?3)) =
            (EXISTS(SELECT 1 FROM duo_social_people WHERE person=m.person)))
       AND (SELECT count(*) FROM duo_members WHERE space=s.id)=1
-    `).bind(await digest(v.code), now, id).first<{nickname:string}>();
-    return invitation ? json({ok:true,nickname:invitation.nickname}) : json({error:"invalid_invitation"}, 404);
+    `).bind(await digest(v.code), now, id).first<{nickname:string,avatar:string}>();
+    return invitation ? json({ok:true,...invitation}) : json({error:"invalid_invitation"}, 404);
   }
   if (v.action === "manage") {
     const methods = await db.prepare("SELECT provider FROM duo_social_identities WHERE person=? ORDER BY provider")
       .bind(id).all<{provider:string}>();
     const profile = await db.prepare("SELECT avatar FROM duo_social_people WHERE person=?").bind(id)
       .first<{avatar:string}>();
-    return json({ok:true, providers:methods.results.map(row => row.provider), avatar:profile?.avatar || "",
+    const partner = await db.prepare("SELECT p.nickname, COALESCE(sp.avatar,'') AS avatar FROM duo_members own " +
+      "JOIN duo_members other ON other.space=own.space AND other.seat<>own.seat " +
+      "JOIN duo_people p ON p.id=other.person LEFT JOIN duo_social_people sp ON sp.person=p.id " +
+      "JOIN duo_spaces s ON s.id=own.space WHERE own.active_person=? AND other.active_person IS NOT NULL AND s.closed IS NULL")
+      .bind(id).first<{nickname:string;avatar:string}>();
+    return json({ok:true, providers:methods.results.map(row => row.provider), avatar:profile?.avatar || "",partner,
       accountType: profile ? "private" : "legacy"});
   }
   if (v.action === "link" && hash.test(v.flow)) {

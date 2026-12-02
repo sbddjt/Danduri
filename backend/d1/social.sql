@@ -25,12 +25,7 @@ CREATE TABLE IF NOT EXISTS duo_social_flows (
   expires INTEGER NOT NULL
 );
 --> statement-breakpoint
-CREATE TRIGGER IF NOT EXISTS duo_social_private_limit
-BEFORE INSERT ON duo_social_people
-WHEN (SELECT count(*) FROM duo_social_people) >= 2
-BEGIN
-  SELECT RAISE(ABORT, 'private enrollment full');
-END;
+DROP TRIGGER IF EXISTS duo_social_private_limit;
 --> statement-breakpoint
 CREATE TRIGGER IF NOT EXISTS duo_social_isolate_invites
 BEFORE INSERT ON duo_members

@@ -246,7 +246,10 @@ async def check_access(request: Request):
 @APP.get("/v1/events")
 async def list_events(request: Request):
     global EVENTS_RETRY_AT
-    await analysis_account(request)
+    if HOSTED and COUPLE_ONLY:
+        await couple.signed_account(request)
+    else:
+        await analysis_account(request)
     key = os.getenv("DANDURI_SEOUL_EVENTS_KEY", "")
     if not key or key == "sample":
         return {"status": "not_configured", "source": EVENTS_SOURCE, "events": []}

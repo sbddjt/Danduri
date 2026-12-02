@@ -1,0 +1,21 @@
+diff --git a/lib/duo.ts b/lib/duo.ts
+index afd34f0..28cae51 100644
+--- a/lib/duo.ts
++++ b/lib/duo.ts
+@@ -195 +195 @@ async function readState(db: D1Database, u: Person, arch: string | null) {
+-function placeInfo(value: unknown) {
++function placeInfo(value: unknown, verified?: Record<string, unknown>) {
+@@ -198,0 +199,4 @@ function placeInfo(value: unknown) {
++  if (verified?.id === p.id && verified.source === "SEMAS")
++    return { id:p.id, name:str(verified.name,120), group:str(verified.group,24),
++      area:str(verified.area,24), lat:Number(verified.lat), lng:Number(verified.lng),
++      address:str(verified.address,240), source:"SEMAS" };
+@@ -382 +386 @@ function jpeg(s: unknown): Uint8Array | null {
+-export async function serveDuo(r: Request, db: D1Database) {
++export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Record<string, unknown>) {
+@@ -678 +682 @@ export async function serveDuo(r: Request, db: D1Database) {
+-      const p = placeInfo(v.place);
++      const p = placeInfo(v.place,verifiedPlace);
+@@ -796 +800 @@ export async function serveDuo(r: Request, db: D1Database) {
+-      const p = placeInfo(v.place);
++      const p = placeInfo(v.place,verifiedPlace);

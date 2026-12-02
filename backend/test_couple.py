@@ -8,6 +8,27 @@ from . import couple, main
 
 
 class CoupleSessionTest(TestCase):
+    def test_personal_catalog_does_not_grant_unpaired_ai_access(self):
+        origin = "https://danduri-test.onrender.com"
+        unpaired = AsyncMock(return_value=httpx.Response(200, json={"signed": True, "space": None}))
+        with (
+            patch.object(couple, "upstream", unpaired),
+            patch.object(main, "HOSTED", True),
+            patch.object(main, "COUPLE_ONLY", True),
+            patch.dict("os.environ", {"DANDURI_SEOUL_EVENTS_KEY": ""}),
+            TestClient(main.APP, base_url=origin) as client,
+        ):
+            payload = {"action": "searchCatalog", "query": "스타벅스"}
+            self.assertEqual(client.post("/v1/couple", json=payload, headers={"Origin": origin}).status_code, 401)
+            client.cookies.set(couple.COOKIE, "b" * 48)
+            result = client.post("/v1/couple", json=payload, headers={"Origin": origin})
+            self.assertEqual(result.status_code, 200)
+            self.assertIsInstance(result.json()["candidates"], list)
+            self.assertEqual(client.get("/v1/events").status_code, 200)
+            self.assertEqual(client.get("/v1/access").json()["detail"], "couple_not_enabled")
+            self.assertEqual([call.kwargs for call in unpaired.await_args_list],
+                             [{"summary": True}, {"summary": True}, {}])
+
     def test_login_accepts_coalesced_headers_and_rewraps_only_its_session(self):
         origin = "https://danduri-test.onrender.com"
         cookie = f"{couple.UPSTREAM_COOKIE}={'b' * 48}; Path=/; Secure; HttpOnly"

@@ -18,7 +18,7 @@ SESSION_HEADER = re.compile(r"(?:^|,)\s*" + re.escape(UPSTREAM_COOKIE) + r"=([a-
 LOGGER = logging.getLogger("uvicorn.error")
 SOCIAL_ACTIONS = {"socialOptions", "socialRedeem", "socialManage", "socialUnlink", "socialInvitePreview"}
 WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan",
-                 "nickname", "leave", "deleteAccount", posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
+                 "nickname", "leave", "deleteAccount", "personal", "searchCatalog", posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
 router = APIRouter()
 
 
@@ -54,6 +54,19 @@ async def upstream(token, payload=None, summary=False):
         raise HTTPException(503, "couple_unavailable") from None
 
 
+async def signed_account(request):
+    token = session_token(request)
+    if not token:
+        raise HTTPException(401, "unauthorized")
+    result = await upstream(token, summary=True)
+    try:
+        state = result.json()
+    except ValueError:
+        raise HTTPException(503, "couple_unavailable") from None
+    if not result.is_success or not isinstance(state, dict) or not state.get("signed"):
+        raise HTTPException(401, "unauthorized")
+
+
 @router.api_route("/v1/couple", methods=["GET", "POST"])
 async def couple(request: Request):
     payload = None
@@ -74,6 +87,32 @@ async def couple(request: Request):
         if confirmation and payload.get("confirm") != confirmation:
             raise HTTPException(422, "confirmation_required")
     token = session_token(request)
+    if payload and payload["action"] == "searchCatalog":
+        q = payload.get("query")
+        if not isinstance(q, str) or not 1 <= len(q.strip()) <= 100:
+            raise HTTPException(422, "invalid_input")
+        await signed_account(request)
+        places = await asyncio.to_thread(request.app.state.post_catalog.match, q.strip())
+        return Response(json.dumps({"candidates": places}, ensure_ascii=False), media_type="application/json",
+                        headers={"Cache-Control": "no-store"})
+    if payload and payload["action"] in {"personal", "heart"}:
+        place = payload.get("place")
+        place_id = place.get("id") if isinstance(place, dict) else None
+        if isinstance(place_id, str) and place_id.startswith("semas-"):
+            if not token:
+                raise HTTPException(401, "unauthorized")
+            actual = await asyncio.to_thread(request.app.state.post_catalog.get, place_id)
+            if not actual or actual.get("source") != "SEMAS":
+                raise HTTPException(422, "unknown_place")
+            from . import social
+            verified = {key: actual[key] for key in ("id", "name", "group", "area", "lat", "lng", "address", "source")}
+            if actual.get("branch") and actual["branch"] not in actual["name"]:
+                verified["name"] += " " + actual["branch"]
+            details, _ = await social.bridge("catalogPlace", {
+                "payload": json.dumps({**payload, "place": verified}, ensure_ascii=False, separators=(",", ":"))
+            }, token)
+            return Response(json.dumps(details, ensure_ascii=False), media_type="application/json",
+                            headers={"Cache-Control": "no-store"})
     if payload and payload["action"] in SOCIAL_ACTIONS:
         from . import social
         response = Response(media_type="application/json", headers={"Cache-Control": "no-store"})

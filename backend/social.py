@@ -23,6 +23,7 @@ router = APIRouter(prefix="/v1/social")
 ORIGIN = "https://danduri-analysis-beta.onrender.com"
 STATE = "__Host-danduri_oauth"
 PROFILE = "__Host-danduri_enrollment"
+INVITE = "__Host-danduri_couple_invite"
 PROVIDERS = {
     "google": ("https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token",
                "https://accounts.google.com", "https://www.googleapis.com/oauth2/v3/certs", "openid profile"),
@@ -33,7 +34,6 @@ PROVIDERS = {
 SAFE_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 CONSENT = "2026-12-social-v1"
 HEX = re.compile("[0-9a-f]{64}")
-KEY = re.compile(r"[A-Za-z0-9_-]{32,128}")
 LOGGER = logging.getLogger("uvicorn.error")
 
 
@@ -91,6 +91,21 @@ def set_flow(response, key, value):
 
 def clear_flow(response, key):
     response.delete_cookie(key, secure=True, httponly=True, samesite="lax")
+
+
+async def read_json(request):
+    raw = bytearray()
+    async for part in request.stream():
+        if len(raw) + len(part) > 4096:
+            raise HTTPException(413, "input_too_large")
+        raw.extend(part)
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise HTTPException(422, "invalid_input") from None
+    if not isinstance(data, dict):
+        raise HTTPException(422, "invalid_input")
+    return data
 
 
 def result(target):
@@ -262,6 +277,27 @@ async def profile(request: Request):
                         headers=SAFE_HEADERS)
 
 
+@router.api_route("/couple-invitation", methods=["GET", "POST", "DELETE"])
+async def couple_invitation(request: Request):
+    if not enabled():
+        return JSONResponse({}, headers=SAFE_HEADERS)
+    if request.method == "GET":
+        value = unseal(request.cookies.get(INVITE, "")).get("invite", "")
+        return JSONResponse({"invite": value}, headers=SAFE_HEADERS)
+    couple.same_origin(request)
+    response = JSONResponse({"ok": True}, headers=SAFE_HEADERS)
+    if request.method == "DELETE":
+        clear_flow(response, INVITE)
+    else:
+        value = (await read_json(request)).get("invite")
+        if not isinstance(value, str) or not couple.TOKEN.fullmatch(value):
+            raise HTTPException(422, "invalid_invitation")
+        lifetime = 3600
+        response.set_cookie(INVITE, seal({"invite": value, "until": int(time.time()) + lifetime}),
+                            max_age=lifetime, secure=True, httponly=True, samesite="lax")
+    return response
+
+
 @router.post("/finish")
 async def finish(request: Request):
     couple.same_origin(request)
@@ -270,16 +306,8 @@ async def finish(request: Request):
     value = unseal(request.cookies.get(PROFILE, ""))
     if value.get("provider") not in enabled():
         raise HTTPException(401, "social_expired")
-    raw = bytearray()
-    async for part in request.stream():
-        if len(raw) + len(part) > 4096:
-            raise HTTPException(413, "input_too_large")
-        raw.extend(part)
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        raise HTTPException(422, "invalid_input") from None
-    if not isinstance(data, dict) or data.get("consent") != CONSENT:
+    data = await read_json(request)
+    if data.get("consent") != CONSENT:
         raise HTTPException(422, "consent_required")
     token = couple.session_token(request)
     if value["existing"]:
@@ -288,15 +316,10 @@ async def finish(request: Request):
         data, _ = await bridge("link", {**value, "consent": CONSENT}, token)
         response = JSONResponse(data, headers=SAFE_HEADERS)
     else:
-        nickname, key = data.get("nickname"), data.get("key")
-        if (not isinstance(nickname, str) or not 1 <= len(nickname.strip()) <= 20 or
-                not isinstance(key, str) or not KEY.fullmatch(key)):
-            raise HTTPException(422, "invalid_enrollment")
-        grants = os.getenv("DANDURI_SOCIAL_ENROLLMENT_DIGESTS", "").split(",")
-        key_hash = digest(key)
-        if not any(hmac.compare_digest(key_hash, grant.strip()) for grant in grants):
-            raise HTTPException(403, "invalid_enrollment")
-        data, token = await bridge("signup", {**value, "nickname": nickname.strip(), "enrollment": key_hash, "consent": CONSENT,
+        nickname = data.get("nickname")
+        if not isinstance(nickname, str) or not 1 <= len(nickname.strip()) <= 20:
+            raise HTTPException(422, "invalid_nickname")
+        data, token = await bridge("signup", {**value, "nickname": nickname.strip(), "consent": CONSENT,
                                             "avatar": value["avatar"] if data.get("useAvatar") is True else ""})
         response = JSONResponse(data, headers=SAFE_HEADERS)
         if token:

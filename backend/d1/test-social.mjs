@@ -16,7 +16,7 @@ const source = await build({
   stdin: { contents: `import { serveDuo } from './lib/duo';
     import { serveSocial } from ${JSON.stringify(bridge.replaceAll("\\", "/"))};
     export default {fetch(r,e) {return new URL(r.url).pathname.endsWith('/social')
-      ? serveSocial(r,e.DB,'${key}') : serveDuo(r,e.DB);}};`, resolveDir: checkout },
+      ? serveSocial(r,e.DB,'${key}',serveDuo) : serveDuo(r,e.DB);}};`, resolveDir: checkout },
   bundle: true, write: false, format: "esm", platform: "browser", external: ["node:crypto"]
 });
 const sqlite = process.argv.includes("--sqlite");
@@ -98,11 +98,10 @@ try {
   assert.equal(old.status,200);
   const invite = (await duo({action:"invite"}, old.cookie)).data.token;
   assert.ok(invite);
-  const candidate = process.argv.find(arg=>arg.startsWith("--migration="))?.slice(12);
-  const schema = candidate || new URL("./social.sql", import.meta.url);
+  const candidates = process.argv.filter(arg=>arg.startsWith("--migration=")).map(arg=>arg.slice(12));
+  const schema = new URL("./social.sql", import.meta.url);
   assert.equal((await social({action:"ready"})).data.ready,false);
-  await migrate(schema);
-  if (!candidate) await migrate(schema);
+  for(const migration of candidates.length ? candidates : [schema,schema]) await migrate(migration);
   assert.equal((await social({action:"ready"})).data.ready,true);
   const draft = {action:"signup",provider:"google",identity:digest("one"), nickname:"같은 닉네임",
     enrollment:digest("invite-one"), consent:"2026-12-social-v1", avatar:""};
@@ -112,16 +111,25 @@ try {
   assert.ok(first.cookie);
   assert.equal((await social({...draft,identity:digest("someone-else")})).status,409);
   const verifier = "a".repeat(48);
-  const second = await social({...draft,provider:"kakao",identity:digest("two"),
-    enrollment:digest("invite-two"),native:digest(verifier)});
+  const second = await social({...draft,provider:"kakao",identity:digest("two"),enrollment:"",
+    avatar:"https://k.kakaocdn.net/test-profile.png",native:digest(verifier)});
   assert.equal(second.status,200); assert.ok(second.data.grant);
   const proof = {action:"redeem",code:second.data.grant,verifier};
   assert.equal((await social({...proof,verifier:"b".repeat(48)})).status,401);
   const redeemed = await social(proof);
   assert.ok(redeemed.cookie);
   assert.equal((await social(proof)).status,401);
-  assert.equal((await social({...draft,identity:digest("third"),enrollment:digest("invite-three")})).data.error,
-    "enrollment_closed");
+  const newcomer = await social({...draft,identity:digest("third"),enrollment:""});
+  assert.ok(newcomer.cookie);
+  assert.equal((await duo(null,newcomer.cookie)).data.space,null);
+  assert.equal((await social({...draft,identity:digest("third"),enrollment:""})).data.error,"already_linked");
+  const publicPlace={id:"semas-TestCafe",name:"검증한 장소",source:"SEMAS",address:"경기도 시험주소",
+    area:"outside",group:"cafe",lat:37.26,lng:127.03};
+  assert.equal((await duo({action:"personal",place:publicPlace},first.cookie)).status,400);
+  assert.ok((await social({action:"catalogPlace",payload:JSON.stringify({action:"personal",place:publicPlace})},
+    first.cookie)).data.ok);
+  assert.equal((await duo(null,first.cookie)).data.personal[0].place.address,"경기도 시험주소");
+  assert.deepEqual((await duo(null,redeemed.cookie)).data.personal,[]);
   assert.equal((await social({action:"preview",code:invite},first.cookie)).status,404);
   assert.equal((await duo({action:"join",token:invite},first.cookie)).status,409);
   const privateInvite = (await duo({action:"invite"}, first.cookie)).data.token;
@@ -131,8 +139,15 @@ try {
   assert.equal((await duo({action:"join",token:privateInvite},redeemed.cookie)).status,200);
   const firstSpace = (await duo(null,first.cookie)).data.space;
   assert.equal(firstSpace.people.length,2);
+  assert.deepEqual(firstSpace.items,[]);
+  assert.equal((await social({action:"manage"},first.cookie)).data.partner.avatar,"https://k.kakaocdn.net/test-profile.png");
+  assert.ok((await social({action:"catalogPlace",
+    payload:JSON.stringify({action:"heart",space:firstSpace.id,place:publicPlace})},first.cookie)).data.ok);
+  assert.equal((await duo(null,redeemed.cookie)).data.space.items[0].body.place.id,publicPlace.id);
+  assert.deepEqual((await duo(null,redeemed.cookie)).data.personal,[]);
   assert.equal(firstSpace.id,(await duo(null,redeemed.cookie)).data.space.id);
   assert.notEqual(firstSpace.id,(await duo(null,old.cookie)).data.space.id);
+  assert.equal((await duo({action:"join",token:privateInvite},newcomer.cookie)).status,409);
   assert.equal((await social({action:"unlink",provider:"google"},first.cookie)).status,409);
   const link = {action:"link",provider:"naver",identity:digest("old-person"),flow:digest("flow"),
     consent:"2026-12-social-v1"};

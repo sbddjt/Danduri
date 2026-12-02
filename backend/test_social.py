@@ -75,7 +75,7 @@ class SocialFlow(unittest.TestCase):
         self.assertNotIn("sample", log.output[0])
         self.assertNotIn("c" * 64, log.output[0])
 
-    def test_enrollment_requires_invite_and_consent_issues_existing_cookie(self):
+    def test_signup_requires_consent_without_enrollment_code(self):
         with patch.object(social, "identify", AsyncMock(return_value=self.identity)), patch.object(
                 social, "bridge", AsyncMock(side_effect=[({"missing": True}, ""), ({"ok": True}, "a" * 48)])) as bridge:
             query = self.authorize()
@@ -84,17 +84,36 @@ class SocialFlow(unittest.TestCase):
             self.assertFalse(profile["existing"])
             self.assertNotIn("identity", profile)
             path = "/v1/social/finish"
-            data = {"key": self.invite, "nickname": "우리"}
+            data = {"nickname": "우리"}
             self.assertEqual(self.client.post(path, json=data).status_code, 403)
             headers = {"Origin": social.ORIGIN}
             self.assertEqual(self.client.post(path, json=data, headers=headers).status_code, 422)
             data["consent"] = social.CONSENT
-            self.assertEqual(self.client.post(path, json={**data, "key": "x" * 44}, headers=headers).status_code, 403)
             response = self.client.post(path, json=data, headers=headers)
             self.assertTrue(response.json()["ok"])
             self.assertEqual(self.client.cookies.get(couple.COOKIE), "a" * 48)
             self.assertEqual(bridge.await_count, 2)
+            self.assertNotIn("enrollment", bridge.call_args.args[1])
             self.assertEqual(self.client.post(path, json=data, headers=headers).status_code, 401)
+
+    def test_couple_invitation_waits_through_oauth_without_joining(self):
+        code="b"*48
+        path="/v1/social/couple-invitation"
+        headers={"Origin":social.ORIGIN}
+        self.assertEqual(self.client.post(path,json={"invite":code}).status_code,403)
+        self.assertEqual(self.client.post(path,json={"invite":code},headers=headers).status_code,200)
+        self.assertIn("HttpOnly",self.client.post(path,json={"invite":code},headers=headers).headers["set-cookie"])
+        with patch.object(social,"identify",AsyncMock(return_value=self.identity)), patch.object(
+                social,"bridge",AsyncMock(side_effect=[({"missing":True},""),({"ok":True},"e"*48)])) as bridge:
+            flow=self.authorize()
+            self.assertIn("continue",self.confirm(flow["state"][0]).headers["location"])
+            self.assertEqual(self.client.get(path).json()["invite"],code)
+            self.assertEqual(self.client.post("/v1/social/finish",json={"nickname":"우리","consent":social.CONSENT},
+                                             headers=headers).status_code,200)
+            self.assertEqual(self.client.get(path).json()["invite"],code)
+            self.assertEqual([call.args[0] for call in bridge.await_args_list],["login","signup"])
+        self.assertEqual(self.client.delete(path,headers=headers).status_code,200)
+        self.assertEqual(self.client.get(path).json()["invite"],"")
 
     def test_link_rechecks_exact_existing_session(self):
         self.client.cookies.set(couple.COOKIE, "e" * 48)
