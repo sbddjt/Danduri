@@ -30,11 +30,19 @@ class PublicPlaceTests(unittest.TestCase):
                              "시군구명": address.split()[1], "법정동명": locality, "행정동명": locality,
                              "도로명주소": address, "층정보": floor, "위도": "37.5", "경도": "127.0"})
         archive = target / "public.zip"
+        gyeonggi = io.StringIO()
+        regional = csv.DictWriter(gyeonggi, sorted(REQUIRED))
+        regional.writeheader()
+        regional.writerow({"상가업소번호": "test6", "상호명": "수원 시험카페", "상권업종대분류코드": "I2",
+                           "상권업종소분류명": "카페", "시도명": "경기도", "시군구명": "수원시 팔달구",
+                           "도로명주소": "경기도 수원시 팔달구 권광로 132", "층정보": "1",
+                           "법정동명": "인계동", "행정동명": "인계동", "위도": "37.25", "경도": "127.03"})
         with ZipFile(archive, "w") as source:
             source.writestr("소상공인시장진흥공단_상가(상권)정보_서울_202609.csv", csv_output.getvalue())
+            source.writestr("소상공인시장진흥공단_상가(상권)정보_경기_202609.csv", gyeonggi.getvalue())
         index = target / "index.sqlite3"
-        count, _ = compile_index(archive, index, "2026-09-30", ["서울특별시"])
-        self.assertEqual(count, 5)
+        count, _ = compile_index(archive, index, "2026-09-30", ["서울특별시", "경기도"])
+        self.assertEqual(count, 6)
         self.catalog = PlaceCatalog(ROOT / "shared/together/search/index.json", index)
         self.posts = target / "posts.sqlite3"
 
@@ -53,6 +61,12 @@ class PublicPlaceTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in self.catalog.match("우대포 마곡")], ["semas-test5"])
         self.assertEqual(self.catalog.get("semas-test5")["source_date"], "2026-09-30")
         self.assertFalse(self.catalog.match_evidence(PlaceEvidence("우대포", branch="목동점")))
+
+    def test_gyeonggi_prefix_is_address_context(self):
+        address = "경기도 수원시 팔달구 권광로 132"
+        result, = self.catalog.match(address)
+        self.assertEqual((result["id"], result["address"], result["match_kind"]),
+                         ("semas-test6", address + " 1층", "address"))
 
     def test_address_only_image_evidence_cannot_invent_name(self):
         answer = '{"places":[{"name":"","address":"독막로3길 35 1층","evidence":"위치: 독막로3길 35 1층"}]}'

@@ -154,7 +154,7 @@ class PlaceCatalog(Catalog):
         if road := ROAD.search(text):
             prefix = text[:road.start()].split()
             loc = []
-            while prefix and (prefix[-1] in {"서울", "경기", "인천", "부산", "대구", "제주"} or
+            while prefix and (prefix[-1] in {"서울", "경기", "경기도", "인천", "부산", "대구", "제주"} or
                               prefix[-1].endswith(("특별시", "광역시", "자치도", "시", "구", "군"))):
                 loc.insert(0, prefix.pop())
             address = " ".join([*loc, text[road.start():]])
