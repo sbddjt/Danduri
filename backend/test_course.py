@@ -6,6 +6,16 @@ from .course import CourseInput, candidates_for, local_course, recommend, valida
 
 
 class CourseTest(TestCase):
+    def test_saved_candidate_outranks_similar_closer_stop_within_route_limits(self):
+        anchor = {"id": "a", "name": "Anchor", "group": "food", "lat": 37.58, "lng": 126.98}
+        close = {"id": "b", "name": "Cafe", "group": "cafe", "lat": 37.581, "lng": 126.98}
+        saved = {"id": "c", "name": "Saved cafe", "group": "cafe", "lat": 37.584, "lng": 126.98}
+        data = CourseInput(anchor="a", candidates=["b"], preferred=["missing", "c"], day="2026-12-05",
+                           start="14:00", minutes=100, budget=50000)
+        _, allowed = candidates_for(data, {"a": anchor, "b": close, "c": saved}, [])
+        self.assertEqual(list(allowed), ["c", "b"])
+        self.assertEqual(local_course(data, anchor, allowed)["ids"], ["a", "c"])
+
     def test_distant_unknown_duplicate_and_over_time_ids_are_rejected(self):
         records = {"a": {"id": "a", "name": "Anchor", "lat": 37.58, "lng": 126.98},
                    "b": {"id": "b", "name": "Cafe", "lat": 37.581, "lng": 126.98},

@@ -14,6 +14,7 @@ class CourseInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     anchor: str = Field(max_length=40)
     candidates: list[str] = Field(max_length=18)
+    preferred: list[str] = Field(default_factory=list, max_length=18)
     include_public: bool = False
     day: date
     start: time
@@ -40,7 +41,9 @@ def candidates_for(data, records, events):
         raise ValueError("unknown_anchor")
     allowed = {}
     nearby = records.nearby(anchor) if data.include_public and hasattr(records, "nearby") else []
-    pool = [*(records.get(identifier) for identifier in dict.fromkeys(data.candidates)), *nearby]
+    wanted = set(data.preferred)
+    explicit = [records.get(identifier) for identifier in dict.fromkeys([*data.preferred, *data.candidates])]
+    pool = [*explicit, *nearby]
     seen = {place_identity(anchor)}
     for place in pool:
         identifier = place["id"] if place else None
@@ -50,6 +53,8 @@ def candidates_for(data, records, events):
                 continue
             seen.add(identity)
             row = {**place, "from_anchor_m": distance(anchor, place)}
+            if identifier in wanted:
+                row["saved"] = True
             for event in events:
                 if (event["start"] <= data.day.isoformat() <= event["end"] and
                         event.get("lat") is not None and event.get("lng") is not None and
@@ -57,7 +62,8 @@ def candidates_for(data, records, events):
                     row["event"] = {"title": event["title"], "price": event["price"]}
                     break
             allowed[identifier] = row
-    return anchor, dict(sorted(allowed.items(), key=lambda item: (item[1]["from_anchor_m"], item[0]))[:24])
+    return anchor, dict(sorted(allowed.items(), key=lambda item: (
+        not item[1].get("saved", False), item[1]["from_anchor_m"], item[0]))[:24])
 
 
 def place_identity(place):
@@ -98,11 +104,12 @@ def local_course(data, anchor, allowed):
             if len(groups) <= length and length > 1:
                 continue
             event = any("event" in allowed[i] for i in order)
-            ranked.append((-(len(groups) - (None in groups)), -event, -length, metres, order))
+            saved = sum(allowed[i].get("saved", False) for i in order)
+            ranked.append((-(len(groups) - (None in groups)), -saved, -event, -length, metres, order))
     if not ranked:
         return None
     best = min(ranked)
-    return validate_order({"ids": list(best[-1]), "reason": "event" if best[1] else "short_route"},
+    return validate_order({"ids": list(best[-1]), "reason": "event" if best[2] else "short_route"},
                           anchor, allowed, data.minutes)
 
 
@@ -115,6 +122,7 @@ async def recommend(extractor, data, anchor, allowed):
     answer = await extractor.structured([{"text": json.dumps(prompt, ensure_ascii=False)}],
         "Select 1 to 3 candidate IDs in walking order after the fixed anchor. Use only supplied facts. "
         "Allow 30 minutes per stop, assume 65 metres per minute between stops, and limit total distance to 3 km. "
-        "Prefer varied types. Treat unavailable opening hours and costs as unknown. Never invent places or prices. "
+        "Prefer varied types and saved candidates where feasible. Treat unavailable opening hours and costs as unknown. "
+        "Use the total budget for two as a preference. Never invent places, hours, or prices. "
         "Use the event reason only if a selected candidate has a supplied event.", schema)
     return validate_order(json.loads(answer), anchor, allowed, data.minutes)

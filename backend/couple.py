@@ -39,6 +39,16 @@ def upstream_session_token(response):
     return next(iter(tokens)) if len(tokens) == 1 else ""
 
 
+def verified_catalog_place(catalog, place_id):
+    actual = catalog.get(place_id)
+    if not actual or actual.get("source") != "SEMAS":
+        return None
+    verified = {key: actual[key] for key in ("id", "name", "group", "area", "lat", "lng", "address", "source")}
+    if actual.get("branch") and actual["branch"] not in actual["name"]:
+        verified["name"] += " " + actual["branch"]
+    return verified
+
+
 async def upstream(token, payload=None, summary=False):
     headers = {"Accept": "application/json"}
     if token:
@@ -101,15 +111,30 @@ async def couple(request: Request):
         if isinstance(place_id, str) and place_id.startswith("semas-"):
             if not token:
                 raise HTTPException(401, "unauthorized")
-            actual = await asyncio.to_thread(request.app.state.post_catalog.get, place_id)
-            if not actual or actual.get("source") != "SEMAS":
+            verified = await asyncio.to_thread(verified_catalog_place, request.app.state.post_catalog, place_id)
+            if not verified:
                 raise HTTPException(422, "unknown_place")
             from . import social
-            verified = {key: actual[key] for key in ("id", "name", "group", "area", "lat", "lng", "address", "source")}
-            if actual.get("branch") and actual["branch"] not in actual["name"]:
-                verified["name"] += " " + actual["branch"]
             details, _ = await social.bridge("catalogPlace", {
                 "payload": json.dumps({**payload, "place": verified}, ensure_ascii=False, separators=(",", ":"))
+            }, token)
+            return Response(json.dumps(details, ensure_ascii=False), media_type="application/json",
+                            headers={"Cache-Control": "no-store"})
+    if payload and payload["action"] == "plan" and isinstance(payload.get("stops"), list):
+        stops = payload["stops"]
+        if not 1 <= len(stops) <= 10:
+            raise HTTPException(422, "invalid_stops")
+        ids = [stop["id"] for stop in stops if isinstance(stop, dict) and
+               isinstance(stop.get("id"), str) and re.fullmatch(r"semas-[A-Za-z0-9]{1,30}", stop["id"])]
+        if ids:
+            if not token:
+                raise HTTPException(401, "unauthorized")
+            catalog = request.app.state.post_catalog
+            resolved = await asyncio.to_thread(lambda: [verified_catalog_place(catalog, i) for i in dict.fromkeys(ids)])
+            from . import social
+            details, _ = await social.bridge("catalogPlan", {
+                "payload": json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                "places": json.dumps([place for place in resolved if place], ensure_ascii=False, separators=(",", ":")),
             }, token)
             return Response(json.dumps(details, ensure_ascii=False), media_type="application/json",
                             headers={"Cache-Control": "no-store"})

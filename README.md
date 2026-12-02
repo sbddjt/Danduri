@@ -2,7 +2,7 @@
 
 인스타그램에서 발견한 장소를 저장하고 두 사람이 함께 데이트를 계획하는 모바일 앱이다.
 
-커플 공간에는 두 사람이 각자의 계정으로 로그인한다. 신규 실사용 계정의 가입 초대, 카카오·Google·네이버 등록, 기존 테스트 계정 보호와 AI 권한 전환은 [소셜 온보딩](docs/SOCIAL_ONBOARDING.md)을 따른다. 분석은 Render Free, Neon Free, Gemini Free를 사용한다.
+커플 공간에는 두 사람이 각자의 계정으로 로그인한다. 카카오로 가입한 뒤 홈에서 상대에게 커플 초대 링크를 보내면 된다. 소셜 제공사 설정, 기존 테스트 계정 보호와 AI 권한 전환은 [소셜 온보딩](docs/SOCIAL_ONBOARDING.md)을 따른다. 분석은 Render Free, Neon Free, Gemini Free를 사용한다.
 
 Android에서는 APK를 설치하고, iPhone에서는 Safari의 홈 화면 추가로 웹앱을 설치한다. [운영 웹앱](https://danduri-analysis-beta.onrender.com/together/) · [iPhone 설치와 단축어](docs/IPHONE.md) · [공식 서비스 벤치마킹](docs/UX_BENCHMARK.md)
 
@@ -17,6 +17,8 @@ node tools/preview.mjs
 ```
 
 브라우저에서 [단둘이 미리보기](http://127.0.0.1:8000/together/)를 연다. APK에 들어가는 화면과 로컬 검색 데이터를 확인할 수 있다. Android 공유 메뉴와 WebView 브리지는 Android에서 검증한다. 미리보기 서버는 정적 파일만 제공하며 로그인·동기화 API를 대신하거나 요청을 운영 서버로 중계하지 않는다.
+
+격리된 로그인·커플 테스트 실행 방법과 운영 반영 순서는 [0.6.11 베타 점검](docs/BETA_0611_QA.md)을 참고한다.
 
 ## Android 빌드
 

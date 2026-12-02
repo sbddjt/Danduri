@@ -3,6 +3,7 @@
 import argparse
 import csv
 import hashlib
+import inspect
 import io
 import json
 import os
@@ -10,6 +11,7 @@ import re
 import shutil
 import sqlite3
 import sys
+import unicodedata
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,6 +19,7 @@ from time import monotonic
 from urllib.request import urlopen
 from zipfile import ZipFile
 
+from .analysis import ROAD, normalize
 from .public_places import VERSION, place_names, road_key
 
 REQUIRED = {"상가업소번호", "상호명", "지점명", "상권업종대분류코드", "상권업종소분류명", "시도명", "시군구명",
@@ -29,12 +32,16 @@ OFFICIAL_SHA256 = "c83b30e7a1d1144864a91d0e1818abf360f565972878d6e3c88d75ceafe22
 OFFICIAL_BYTES = 349_070_686
 
 
+def checksum(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
 def compile_index(archive, output, snapshot, regions, expected_digest=None, build_key=""):
     count = 0
     alias_data = Path(__file__).with_name("public_place_aliases.json").read_bytes()
     aliases = {(entry["registered_name"], entry["address"]): entry for entry in json.loads(alias_data)}
-    with archive.open("rb") as stream:
-        original = hashlib.file_digest(stream, "sha256").hexdigest()
+    original = checksum(archive)
     if expected_digest and original != expected_digest:
         raise ValueError("official SEMAS archive checksum mismatch")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -111,7 +118,8 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None, buil
 def render_build_key(snapshot, regions):
     source = Path(__file__)
     digest = hashlib.sha256()
-    digest.update(json.dumps([OFFICIAL_SHA256, snapshot, sorted(regions)]).encode())
+    digest.update(json.dumps([OFFICIAL_SHA256, snapshot, sorted(regions), ROAD.pattern, ROAD.flags,
+                              inspect.getsource(normalize), unicodedata.unidata_version]).encode())
     for path in (source, source.with_name("public_places.py"), source.with_name("public_place_aliases.json")):
         digest.update(path.read_bytes())
     return digest.hexdigest()
@@ -125,6 +133,8 @@ def restore_index(cached, output, key):
         with TemporaryDirectory(dir=output.parent) as directory:
             draft = Path(directory) / output.name
             shutil.copyfile(cached, draft)
+            if checksum(draft) != cached.with_suffix(".sha256").read_text(encoding="ascii").strip():
+                return None
             db = sqlite3.connect(draft.resolve().as_uri() + "?mode=ro", uri=True)
             try:
                 metadata = dict(db.execute("SELECT key, value FROM metadata"))
@@ -175,7 +185,10 @@ def build_official(archive, output, snapshot, regions, started):
             with TemporaryDirectory(dir=cached.parent) as directory:
                 draft = Path(directory) / cached.name
                 shutil.copyfile(output, draft)
+                stamp = draft.with_suffix(".sha256")
+                stamp.write_text(checksum(draft) + "\n", encoding="ascii")
                 draft.replace(cached)
+                stamp.replace(cached.with_suffix(".sha256"))
             print("SEMAS search index saved to build cache", flush=True)
         except OSError:
             print("SEMAS build cache unavailable; using newly built index", flush=True)

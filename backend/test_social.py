@@ -65,6 +65,16 @@ class SocialFlow(unittest.TestCase):
             with patch.dict(os.environ, {"DANDURI_SOCIAL_PROVIDERS":"kakao"}):
                 self.assertEqual(self.client.post("/v1/couple",json=payload,headers=headers).json()["providers"],["kakao"])
 
+    def test_cancel_is_distinguished_from_provider_error_and_bad_state(self):
+        for error, matching, result in (
+                ("access_denied", True, "canceled"), ("server_error", True, "error"),
+                ("access_denied", False, "error")):
+            with self.subTest(error=error, matching=matching):
+                flow = self.authorize()
+                reply = self.client.get("/v1/social/google/callback", params={
+                    "state": flow["state"][0] if matching else "mismatch", "error": error})
+                self.assertEqual(reply.headers["location"], f"/together/?social={result}")
+
     def test_pasted_settings_and_safe_startup_diagnostics(self):
         extras = {"DANDURI_KAKAO_CLIENT_ID": "  sample-client  ", "DANDURI_KAKAO_CLIENT_SECRET": "  sample-secret  ",
                   "DANDURI_SOCIAL_SECRET": " " + "c" * 64 + "\r\n", "DANDURI_SOCIAL_PROVIDERS": " kakao "}

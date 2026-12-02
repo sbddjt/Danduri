@@ -1,13 +1,32 @@
+import json
 from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 
 import httpx
 from fastapi.testclient import TestClient
 
-from . import couple, main
+from . import couple, main, social
 
 
 class CoupleSessionTest(TestCase):
+    def test_shared_plan_sends_only_server_resolved_catalog_as_trusted_data(self):
+        origin = "https://danduri-test.onrender.com"
+        headers = {"Origin": origin}
+        verified = {"id": "semas-test1", "name": "검증 카페", "branch": "마곡점", "group": "cafe",
+                    "area": "gangseo", "lat": 37.56, "lng": 126.83, "address": "공식 주소", "source": "SEMAS"}
+        plan = {"action": "plan", "stops": [{"id": "semas-test1", "address": "허위 주소", "minutes": 30, "cost": -1}]}
+        bridge = AsyncMock(return_value=({"ok": True}, ""))
+        with TestClient(main.APP, base_url=origin) as client, \
+                patch.object(main.APP.state.post_catalog, "get", return_value=verified), \
+                patch.object(social, "bridge", bridge):
+            self.assertEqual(client.post("/v1/couple", json=plan, headers=headers).status_code, 401)
+            client.cookies.set(couple.COOKIE, "b" * 48)
+            self.assertEqual(client.post("/v1/couple", json=plan, headers=headers).json(), {"ok": True})
+            action, forwarded, token = bridge.call_args.args
+            self.assertEqual((action, token), ("catalogPlan", "b" * 48))
+            self.assertEqual(json.loads(forwarded["places"])[0]["address"], verified["address"])
+            self.assertEqual(json.loads(forwarded["places"])[0]["name"], "검증 카페 마곡점")
+
     def test_personal_catalog_does_not_grant_unpaired_ai_access(self):
         origin = "https://danduri-test.onrender.com"
         unpaired = AsyncMock(return_value=httpx.Response(200, json={"signed": True, "space": None}))

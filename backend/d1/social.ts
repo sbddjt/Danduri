@@ -45,7 +45,8 @@ async function session(db: D1Database, id: string, native = "") {
   ]);
   return native ? json({ok:true, grant:secret}) : json({ok:true}, 200, secret);
 }
-type CatalogWriter = (request:Request, db:D1Database, verifiedPlace:Record<string,unknown>) => Promise<Response>;
+type CatalogWriter = (request:Request, db:D1Database, verifiedPlace?:Record<string,unknown>,
+  verifiedStops?:Map<string,Record<string,unknown>>) => Promise<Response>;
 export async function serveSocial(request: Request, db: D1Database, key: string, catalogWriter?:CatalogWriter) {
   const stamp = request.headers.get("X-Danduri-Bridge-Time") || "";
   const mac = request.headers.get("X-Danduri-Bridge-Mac") || "";
@@ -53,7 +54,7 @@ export async function serveSocial(request: Request, db: D1Database, key: string,
       !/^\d{10}$/.test(stamp) || Math.abs(Date.now() - Number(stamp) * 1000) > 60000)
     return json({error:"unauthorized"}, 401);
   const raw = await request.text();
-  if (raw.length > 4096) return json({error:"invalid_input"}, 422);
+  if (raw.length > 64_000) return json({error:"invalid_input"}, 422);
   const bytes = (s: string) => Uint8Array.from(s.match(/../g)!, n => parseInt(n, 16));
   const imported = await crypto.subtle.importKey("raw", bytes(key), {name:"HMAC", hash:"SHA-256"}, false, ["verify"]);
   if (!await crypto.subtle.verify("HMAC", imported, bytes(mac), encoder.encode(stamp + "." + await digest(cookie(request)) + "." + raw)))
@@ -62,6 +63,7 @@ export async function serveSocial(request: Request, db: D1Database, key: string,
   try { v = JSON.parse(raw); } catch { return json({error:"invalid_input"}, 422); }
   if (!v || Object.values(v).some(value => typeof value !== "string" && typeof value !== "number"))
     return json({error:"invalid_input"}, 422);
+  if (v.action !== "catalogPlan" && raw.length > 4096) return json({error:"invalid_input"}, 422);
   if (v.action === "ready") {
     const schema = await db.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE name IN (" +
       "'duo_social_enrollment','duo_social_people','duo_social_identities','duo_social_flows'," +
@@ -123,18 +125,26 @@ export async function serveSocial(request: Request, db: D1Database, key: string,
   }
   const id = await person(db, request);
   if (!id) return json({error:"unauthorized"}, 401);
-  if (v.action === "catalogPlace" && catalogWriter) {
-    let selected;
-    try { selected=JSON.parse(v.payload); } catch { return json({error:"invalid_place"},422); }
-    if (!selected || !["personal","heart"].includes(selected.action) ||
-        selected.place?.source !== "SEMAS" || !/^semas-[A-Za-z0-9]{1,30}$/.test(selected.place.id || ""))
+  if ((v.action === "catalogPlace" || v.action === "catalogPlan") && catalogWriter) {
+    const plan = v.action === "catalogPlan";
+    let selected, places;
+    try {
+      selected=JSON.parse(v.payload);
+      places=plan ? JSON.parse(v.places) : [];
+    } catch { return json({error:"invalid_place"},422); }
+    const isVerified = (p:Record<string,unknown>) => p?.source === "SEMAS" &&
+      typeof p.id === "string" && /^semas-[A-Za-z0-9]{1,30}$/.test(p.id);
+    if (!selected || (plan ? selected.action !== "plan" || !Array.isArray(places) || places.length > 10 ||
+        !places.every(isVerified) : !["personal","heart"].includes(selected.action) || !isVerified(selected.place)))
       return json({error:"invalid_place"},422);
+    const stops = plan ? new Map((places as Array<Record<string, unknown> & {id:string}>)
+      .map(place=>[place.id,place] as const)) : undefined;
     const target = new URL("/api/duo",request.url);
     return catalogWriter(new Request(target,{
       method:"POST",headers:{"Content-Type":"application/json","Origin":target.origin,
         "Cookie":request.headers.get("Cookie") || ""},
       body:JSON.stringify(selected),
-    }),db,selected.place);
+    }),db,plan ? undefined : selected.place,stops);
   }
   if (v.action === "preview" && token.test(v.code || "")) {
     const invitation = await db.prepare(`

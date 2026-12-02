@@ -263,7 +263,8 @@ async def callback(request: Request, provider: str):
                              "existing": flow["existing"], "native": flow["native"]})
             except (httpx.HTTPError, ValueError, TypeError, KeyError, HTTPException, JOSEError):
                 pass
-        elif flow.get("provider") == provider and state == flow.get("state") and request.query_params.get("error"):
+        elif (flow.get("provider") == provider and state == flow.get("state") and
+              request.query_params.get("error") == "access_denied"):
             response = result("canceled")
     clear_flow(response, STATE)
     return response

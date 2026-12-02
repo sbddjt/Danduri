@@ -39,12 +39,20 @@ function refreshCouple() {
   });
   return coupleRefreshPending;
 }
+async function refreshAfterChange() {
+  await coupleRefreshPending;
+  return refreshCouple();
+}
 async function refreshCoupleState() {
-  const state=await coupleRequest();
+  const state=await Promise.resolve().then(()=>coupleRequest()).catch(()=>null);
   coupleBusy=false;
   coupleLastRefresh=Date.now();
   coupleError=!state || typeof state.signed!=="boolean";
   if(!coupleError) {
+    if(coupleState?.signed && !state.signed) {
+      sharedPosts=null;sharedPostsSpace="";eventsData=null;
+      N("로그인이 만료됐어요. 다시 로그인해 주세요.");
+    }
     coupleState=state;
     for(const place of accountPlaces()) if(!U(place.id)) ta(place);
   }
@@ -94,6 +102,7 @@ async function restoreCoupleInvite() {
   if(/^[a-f0-9]{48}$/.test(saved.invite || "")) coupleInvite=saved.invite;
 }
 function showWelcome(visible) {
+  k("#session-startup").hidden = true;
   k("#welcome").hidden = !visible;
   k(".phone").inert = visible;
   k('meta[name="theme-color"]').content=visible ? "#211820" : "#fffcf7";
@@ -139,6 +148,11 @@ async function openCoupleLogin(note="") {
   const options=await coupleRequest({action:"socialOptions"});
   if(n.dialogKey!=="socialLogin" || !F.open) return;
   const list=k("#social-list");
+  if(options?.error || options?.status==="unavailable") {
+    list.innerHTML='<p role="status">로그인 방법을 불러오지 못했어요.</p><button type="button" class="secondary wide">다시 시도</button>';
+    list.querySelector("button").onclick=()=>openCoupleLogin(note);
+    return;
+  }
   list.innerHTML=socialButtons(options?.providers) ||
     '<p role="status">이전에 만든 아이디로 로그인할 수 있어요.</p>';
   list.querySelectorAll("[data-social]").forEach(button=>button.onclick=()=>startProvider(button.dataset.social,false));
@@ -166,8 +180,8 @@ async function finishSocial() {
       '<label class="field">닉네임<input name="nickname" required maxlength="20" autocomplete="nickname" value="'+O(profile.nickname)+'"></label>'+
       (profile.avatar?'<img class="social-avatar" alt="가져올 프로필 사진" src="'+O(profile.avatar)+'" referrerpolicy="no-referrer">':'')+
       photo)+
-    '<p>'+T(location.origin+"/together/social-policy.html#terms","이용약관")+' · '+
-    T(location.origin+"/together/social-policy.html#privacy","개인정보 처리방침")+'</p>'+
+    '<p><a class="textlink" href="./social-policy.html#terms" target="_blank" rel="noopener">이용약관</a> · '+
+    '<a class="textlink" href="./social-policy.html#privacy" target="_blank" rel="noopener">개인정보 처리방침</a></p>'+
     '<label class="choice"><input name="consent" required type="checkbox"> 이용약관과 개인정보 처리에 동의해요</label>'+
     '<button class="primary wide" type="submit">'+(linking?"연결하기":"가입하기")+'</button><p role="status"></p></form>'+
     (linking?"":'<button class="textlink wide" type="button" id="use-existing">기존 계정 사용하기</button>'),"socialProfile");
@@ -183,6 +197,7 @@ async function finishSocial() {
         body:JSON.stringify({consent:"2026-12-social-v1",nickname:form.elements.nickname?.value.trim(),
           useAvatar:Boolean(form.elements.avatar?.checked)})});
       const value=await response.json();
+      if(response.status===401) {await openCoupleLogin("로그인 시간이 지났어요. 다시 시도해 주세요.");return;}
       if(!value.ok) throw Error(value.error==="already_linked" ?
         "이미 가입한 계정이에요. 카카오 로그인을 다시 눌러 주세요." : "연결을 완료하지 못했어요. 다시 시도해 주세요.");
       if(value.grant && /^[0-9a-f]{48}$/.test(value.grant)) {
@@ -197,7 +212,7 @@ async function finishSocial() {
 async function afterSocialLogin(linking=false) {
   showWelcome(false);
   Se();
-  await refreshCouple();
+  await refreshAfterChange();
   if(linking) {openAccountManagement();return;}
   await restoreCoupleInvite();
   if(coupleState?.signed && coupleInvite) openCouplePartner();
@@ -207,6 +222,30 @@ async function afterSocialLogin(linking=false) {
   }
 }
 window.danduriSocialReturn=()=>afterSocialLogin();
+async function openInitialScreen() {
+  const startup=k("#session-startup"), retry=k(".session-retry");
+  const status=startup.querySelector("[role=status]");
+  startup.hidden=false;
+  retry.hidden=true;
+  k(".phone").inert=true;
+  status.textContent="단둘이를 열고 있어요.";
+  const slow=setTimeout(()=>{
+    status.textContent="연결에 시간이 걸리고 있어요.";
+    retry.hidden=false;
+  }, 4000);
+  k("#session-browse").onclick=()=>showWelcome(false);
+  k("#session-retry").onclick=()=>openInitialScreen();
+  await refreshCouple();
+  clearTimeout(slow);
+  if(startup.hidden)return;
+  if(coupleState?.signed) {
+    showWelcome(false);
+    if(coupleInvite && !F.open) openCouplePartner();
+  } else if(coupleError && navigator.onLine && (window.DanduriWeb || window.DanduriNative)) {
+    status.textContent="연결을 확인해 주세요.";
+    retry.hidden=false;
+  } else showWelcome(navigator.onLine);
+}
 async function initWelcome() {
   const query=new URL(location.href).searchParams;
   if(/^#enroll=[A-Za-z0-9_-]{32,128}$/.test(location.hash))
@@ -225,12 +264,7 @@ async function initWelcome() {
     return;
   }
   if(F.open) {showWelcome(false);return;}
-  showWelcome(true);
-  await refreshCouple();
-  if(coupleState?.signed) {
-    showWelcome(false);
-    if(coupleInvite && !F.open) openCouplePartner();
-  } else if(window.DanduriNative && !navigator.onLine) showWelcome(false);
+  await openInitialScreen();
 }
 async function openAccountManagement() {
   E("계정과 로그인",'<p id="account-status" role="status">계정을 확인하고 있어요.</p>',"accountManagement");
@@ -260,7 +294,7 @@ async function logOutCouple() {
   if(!reply?.ok) {N("로그아웃하지 못했어요.");return;}
   coupleState=null;sharedPosts=null;sharedPostsSpace="";eventsData=null;
   persistCoupleInvite("");
-  Se();showWelcome(true);await refreshCouple();
+  Se();showWelcome(true);await refreshAfterChange();
 }
 function accountConfirmation(remove) {
   const label=remove?"계정 삭제":"연결 해제";
@@ -283,7 +317,7 @@ function wireCoupleForm(payload, after, onConflict) {
       if(result?.error || result?.status==="unavailable" || !result?.ok) throw Error(result?.error || "연결을 확인해 주세요.");
       Se();
       eventsData=null;
-      await refreshCouple();
+      await refreshAfterChange();
       if(n.tab==="events") loadEvents();
       after?.();
     } catch(error) { status.textContent=error.message; }
@@ -581,7 +615,8 @@ function sharedPlansPage() {
   const today=fe();
   const upcoming=plans.filter(item=>item.body.date>=today);
   const past=plans.filter(item=>item.body.date<today).reverse();
-  const planRows=items=>items.map(item=>personalRow("coupleEditPlan",item.body.title,item.body.date,"route",item.id)).join("");
+  const planRows=items=>items.map(item=>personalRow("coupleEditPlan",item.body.title,
+    item.body.date+(item.body.start?" · "+item.body.start:""),"route",item.id)).join("");
   return staleCoupleNotice()+'<section class="shared-calendar"><div class="personal-section-head">'+
     u("coupleMonth","이전 달","textlink","",-1)+'<h2>'+h(month)+'</h2>'+u("coupleMonth","다음 달","textlink","",1)+
     '</div><div class="calendar-grid">'+["일","월","화","수","목","금","토"].map(day=>"<b>"+day+"</b>").join("")+
@@ -598,7 +633,8 @@ function editCouplePlan(item, draft) {
   const places=[...new Map([...sharedPlaces(),...savedPlaces(),...stops].map(place=>[place.id,place])).values()];
   E(item?"데이트 코스 편집":"새 데이트 일정",
     '<form id="couple-form"><label class="field">일정 이름<input name="title" required maxlength="72" value="'+O(body?.title||"")+'"></label>'+
-    '<label class="field">날짜<input name="date" type="date" required value="'+O(body?.date||fe())+'"></label>'+
+    '<div class="date-grid"><label class="field">날짜<input name="date" type="date" required value="'+O(body?.date||fe())+'"></label>'+
+    '<label class="field">출발 시간<input name="start" type="time" value="'+O(body?.start||"")+'"></label></div>'+
     '<label class="field">장소 추가<select id="couple-stop-select"><option value="">저장한 장소 선택</option>'+
     places.map(place=>'<option value="'+O(place.id)+'">'+h(place.name)+'</option>').join("")+'</select></label>'+
     '<ol id="couple-stops" aria-label="방문 순서"></ol><button class="primary wide" type="submit">일정 저장</button><p role="status"></p></form>'+
@@ -637,7 +673,8 @@ function editCouplePlan(item, draft) {
   const showConflict=()=>{if(reload)reload.hidden=false;};
   wireCoupleForm(form=>{
     if(!stops.length)throw Error("방문할 장소를 하나 이상 골라 주세요.");
-    return {action:"plan",space,id,revision:item?.revision||0,title:form.elements.title.value.trim(),date:form.elements.date.value,stops};
+    return {action:"plan",space,id,revision:item?.revision||0,title:form.elements.title.value.trim(),
+      date:form.elements.date.value,start:form.elements.start.value,stops};
   },undefined,showConflict);
   if(!item)return;
   reload.onclick=async()=>{
@@ -740,14 +777,14 @@ function us() {
   const connected=coupleState?.space?.people?.length===2;
   const places=(shared.length ? shared : coupleState?.signed ? accountPlaces() : savedPlaces()).slice(0,3);
   const next=sharedItems("plan").filter(item=>item.body.date>=fe())
-    .sort((a,b)=>a.body.date.localeCompare(b.body.date))[0];
+    .sort((a,b)=>(a.body.date+(a.body.start||"")).localeCompare(b.body.date+(b.body.start||"")))[0];
   personalPage("홈",
     u("import","인스타에서 장소 가져오기","primary wide personal-primary","ig")+
     u("search","직접 장소 찾기","textlink","search")+
     (coupleState?.signed && !connected ? personalSection("우리의 데이트",
       personalRow("couplePartner","상대방 초대","초대 링크 보내기","heart")) : "")+
     (connected?personalSection("다음 데이트",
-      (next ? personalRow("coupleEditPlan",next.body.title,next.body.date,"route",next.id) :
+      (next ? personalRow("coupleEditPlan",next.body.title,next.body.date+(next.body.start?" · "+next.body.start:""),"route",next.id) :
         personalRow("plans","둘의 일정 보기","","route"))):"")+
     personalSection("최근 저장한 장소",
       places.length ? places.map(place=>shared.length ?
@@ -793,6 +830,8 @@ function eventsInPeriod(events) {
   const first = eventFilters.period==="weekend" ? saturday.toISOString().slice(0,10) : today;
   const end = eventFilters.period==="weekend" ? sunday.toISOString().slice(0,10) : eventFilters.period==="month" ? last : eventFilters.period==="today" ? today : "9999-12-31";
   return events.filter(event => event.end>=today && event.end>=first && event.start<=end &&
+    (eventFilters.period!=="running" || event.start<=today) &&
+    (eventFilters.period!=="upcoming" || event.start>today) &&
     (!eventFilters.district || event.district===eventFilters.district) &&
     (!eventFilters.kind || event.kind===eventFilters.kind) && (!eventFilters.free || event.free));
 }
@@ -817,7 +856,7 @@ function renderEvents() {
     ? '<p class="meta" role="status">'+h(eventsData.as_of || "")+'에 확인한 행사예요. 방문 전 공식 안내를 확인해 주세요.</p>'
     : "";
   personalPage("둘러보기",
-    '<div class="events-filters"><label class="field">기간<select id="events-period">'+eventOptions([["all","진행 중·예정"],["today","오늘"],["weekend","이번 주말"],["month","이번 달"]],eventFilters.period)+'</select></label>'+
+    '<div class="events-filters"><label class="field">기간<select id="events-period">'+eventOptions([["all","진행 중·예정"],["running","진행 중"],["upcoming","예정"],["today","오늘"],["weekend","이번 주말"],["month","이번 달"]],eventFilters.period)+'</select></label>'+
     '<label class="field">지역<select id="events-district">'+eventOptions([["","서울 전체"],...districts.map(d=>[d,d])],eventFilters.district)+'</select></label>'+
     '<label class="field">종류<select id="events-kind">'+eventOptions([["","모든 행사"],...kinds.map(kind=>[kind,kind])],eventFilters.kind)+'</select></label>'+
     '<label class="event-free"><input type="checkbox" id="events-free" '+(eventFilters.free?"checked":"")+'> 무료만</label></div>'+
@@ -1309,6 +1348,8 @@ async function openNearbyCourse(id) {
       event.preventDefault();
       const id=++aiCourseRequest, submit=form.querySelector("button"), status=form.querySelector("[role=status]");
       const fields=Object.fromEntries(new FormData(form));
+      const preferred=[...new Set([...f.saved,...accountPlaces().map(place=>place.id),...sharedPlaces().map(place=>place.id)])]
+        .map(U).filter(place=>place&&place.id!==anchor.id&&Ke([anchor,place])<=1500).slice(0,18);
       submit.disabled=true;
       status.textContent="가까운 장소를 조합하고 있어요…";
       window.danduriCourseResult=(responseId,raw)=>{
@@ -1318,7 +1359,7 @@ async function openNearbyCourse(id) {
         try {result=JSON.parse(raw);} catch {result={};}
         const ids=result.ids||[];
         const publicOptions = Array.isArray(result.places) ? result.places.filter(place=>place.source==="SEMAS" && isPublicPlace(place.id)) : [];
-        const choices = [...new Map([...aiCandidates,...publicOptions].map(place=>[place.id,place])).values()];
+        const choices = [...new Map([...aiCandidates,...preferred,...publicOptions].map(place=>[place.id,place])).values()];
         if(result.status!=="ok"||ids[0]!==anchor.id||ids.length<2||ids.slice(1).some(key=>!choices.some(place=>place.id===key))){
           status.textContent="추천할 주변 장소를 찾지 못했어요.";
           return;
@@ -1326,7 +1367,8 @@ async function openNearbyCourse(id) {
         publicOptions.forEach(ta);
         showAIPlan(anchor,choices,fields,result);
       };
-      analysisBridge().recommendCourse(id,JSON.stringify({...fields,minutes:Number(fields.minutes),budget:Number(fields.budget),anchor:anchor.id,include_public:true,candidates:aiCandidates.map(place=>place.id)}));
+      analysisBridge().recommendCourse(id,JSON.stringify({...fields,minutes:Number(fields.minutes),budget:Number(fields.budget),
+        anchor:anchor.id,include_public:true,preferred:preferred.map(place=>place.id),candidates:aiCandidates.map(place=>place.id)}));
     };
     for (const group of ["food", "cafe"]) {
       const select = content.querySelector("#nearby-" + group);
@@ -1365,7 +1407,7 @@ function showAIPlan(anchor, places, fields, result) {
     if(coupleState.space?.people?.length!==2){openCouplePartner();return;}
     const selected=selectedStops();
     if(selected.length<2||new Set(selected.map(place=>place.id)).size!==selected.length){N("서로 다른 방문 장소를 골라 주세요.");return;}
-    editCouplePlan(null,{title:(he(anchor)+"에서 시작하는 데이트").slice(0,72),date:fields.day,
+    editCouplePlan(null,{title:(he(anchor)+"에서 시작하는 데이트").slice(0,72),date:fields.day,start:fields.start,
       stops:selected.map(place=>({...couplePlacePayload(place),minutes:30,cost:-1}))});
   };
 }

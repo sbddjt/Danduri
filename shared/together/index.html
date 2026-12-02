@@ -28,7 +28,15 @@
     <script src="./pocket.js" defer></script>
   </head>
   <body>
-    <div id="welcome" class="welcome" role="region" aria-label="단둘이 시작">
+    <div id="session-startup" class="session-startup">
+      <img src="./brand.svg" width="112" height="38" alt="단둘이" />
+      <p role="status">단둘이를 열고 있어요.</p>
+      <div class="session-retry" hidden>
+        <button type="button" id="session-retry" class="primary wide">다시 시도</button>
+        <button type="button" id="session-browse" class="textlink wide">일단 둘러보기</button>
+      </div>
+    </div>
+    <div id="welcome" class="welcome" role="region" aria-label="단둘이 시작" hidden>
       <div class="welcome-scene" aria-hidden="true">
         <img src="./welcome-date.webp" width="900" height="1350" alt="" decoding="async" fetchpriority="high" />
       </div>
@@ -40,7 +48,7 @@
         </div>
       </div>
     </div>
-    <div class="phone">
+    <div class="phone" inert>
       <header class="top">
         <a id="brand" href="#home" aria-label="단둘이 홈"
           ><img src="./brand.svg" width="84" height="28" alt="단둘이" /></a>
@@ -54,6 +62,6 @@
       <div id="sheet-body"></div>
     </dialog>
     <div id="toast" role="status"></div>
-    <noscript><style>#welcome { display:none }</style>단둘이를 사용하려면 자바스크립트를 켜 주세요.</noscript>
+    <noscript><style>#session-startup { display:none }</style>단둘이를 사용하려면 자바스크립트를 켜 주세요.</noscript>
   </body>
 </html>

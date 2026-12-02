@@ -148,6 +148,45 @@ try {
   assert.equal(firstSpace.id,(await duo(null,redeemed.cookie)).data.space.id);
   assert.notEqual(firstSpace.id,(await duo(null,old.cookie)).data.space.id);
   assert.equal((await duo({action:"join",token:privateInvite},newcomer.cookie)).status,409);
+  const expiring = (await duo({action:"invite"},newcomer.cookie)).data.token;
+  const outsider = (await social({...draft,identity:digest("outsider"),enrollment:""})).cookie;
+  assert.equal((await social({action:"preview",code:expiring},outsider)).status,200);
+  await db.prepare("UPDATE duo_spaces SET deadline=0 WHERE invite=?").bind(digest(expiring)).run();
+  assert.equal((await social({action:"preview",code:expiring},outsider)).status,404);
+  assert.equal((await duo({action:"join",token:expiring},outsider)).status,409);
+
+  const pin={id:"pin-test-cafe",name:"테스트 카페",area:"hongdae",group:"cafe",lat:37.55,lng:126.92};
+  const partnerSave={action:"heart",space:firstSpace.id,place:pin,note:"상대의 메모"};
+  assert.equal((await duo(partnerSave,redeemed.cookie)).status,200);
+  const saved=(await duo(null,first.cookie)).data.space.items.find(item=>item.body.place?.id===pin.id);
+  assert.equal(saved.body.note,"상대의 메모");
+  assert.equal((await duo({...partnerSave,note:"수정한 메모",revision:saved.revision},redeemed.cookie)).status,200);
+  assert.equal((await duo({...partnerSave,note:"내 저장"},first.cookie)).status,200);
+  const own=(await duo(null,first.cookie)).data.space.items.find(item=>item.body.note==="내 저장");
+  assert.equal((await duo({...partnerSave,remove:true,revision:own.revision},first.cookie)).status,200);
+  assert.equal((await duo(null,first.cookie)).data.space.items.find(item=>item.body.place?.id===pin.id).body.note,"수정한 메모");
+
+  const trip={action:"plan",space:firstSpace.id,id:"qa-plan",revision:0,title:"첫 일정",date:"2026-12-05",start:"14:00",
+    stops:[{...publicPlace,address:"fake address",minutes:30,cost:-1},{...pin,minutes:30,cost:-1}]};
+  const catalogPlan=(payload,session,places=[publicPlace])=>social({
+    action:"catalogPlan",payload:JSON.stringify(payload),places:JSON.stringify(places)},session);
+  assert.equal((await duo(trip,first.cookie)).status,400);
+  assert.equal((await catalogPlan(trip,outsider)).status,403);
+  assert.equal((await catalogPlan(trip,first.cookie,[])).status,400);
+  assert.equal((await catalogPlan(trip,first.cookie)).status,200);
+  const storedPlan=(await duo(null,redeemed.cookie)).data.space.items.find(item=>item.kind==="plan");
+  assert.equal(storedPlan.body.start,"14:00");
+  assert.equal(storedPlan.body.stops[0].address,publicPlace.address);
+  const updated={...trip,revision:storedPlan.revision,title:"바뀐 일정",start:"16:00",stops:[...trip.stops].reverse()};
+  assert.equal((await catalogPlan(updated,redeemed.cookie,[])).status,200);
+  assert.equal((await catalogPlan({...updated,title:"낡은 편집"},first.cookie)).status,409);
+  const latest=(await duo(null,first.cookie)).data.space.items.find(item=>item.kind==="plan");
+  assert.deepEqual(latest.body.stops.map(stop=>stop.id),[pin.id,publicPlace.id]);
+  assert.equal(latest.body.start,"16:00");
+  const deletion={action:"deletePlan",space:firstSpace.id,id:trip.id,revision:storedPlan.revision};
+  assert.equal((await duo(deletion,first.cookie)).status,409);
+  assert.equal((await duo({...deletion,revision:latest.revision},first.cookie)).status,200);
+  assert.ok(!(await duo(null,redeemed.cookie)).data.space.items.some(item=>item.kind==="plan"));
   assert.equal((await social({action:"unlink",provider:"google"},first.cookie)).status,409);
   const link = {action:"link",provider:"naver",identity:digest("old-person"),flow:digest("flow"),
     consent:"2026-12-social-v1"};
