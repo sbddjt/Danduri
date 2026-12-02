@@ -24,14 +24,16 @@ def claim(target, request_id):
                           (request_id, int(time.time()))).fetchone() is not None
 
 
-async def inspect(client, report):
+async def inspect(client, report, free_attested=False):
     account = await client.get(API + "/users/me")
     report["auth_http"] = account.status_code
-    account.raise_for_status()
-    profile = account.json()["data"]
+    if not account.is_success and not (free_attested and account.status_code == 403):
+        account.raise_for_status()
+    profile = account.json()["data"] if account.is_success else {}
     plan = profile.get("plan") or {}
-    report["free"] = (plan.get("tier") == "FREE" or str(plan.get("id", "")).casefold() == "free") and (
-        plan.get("monthlyBasePriceUsd") == 0 and profile.get("isPaying") is not True)
+    report["free"] = ((plan.get("tier") == "FREE" or str(plan.get("id", "")).casefold() == "free") and
+                      plan.get("monthlyBasePriceUsd") == 0 and profile.get("isPaying") is not True)
+    report["console_free_confirmed"] = free_attested
     report["credits_micro_usd"] = reported_cost({"usageTotalUsd": plan.get("monthlyUsageCreditsUsd")})
     for slug, label in (("instagram-scraper", "post"), ("instagram-reel-scraper", "reel")):
         metadata = await client.get(f"{API}/actors/apify~{slug}")
@@ -40,11 +42,16 @@ async def inspect(client, report):
             metadata.json()["data"].get("actorPermissionLevel") == "LIMITED_PERMISSIONS")
     usage = await client.get(API + USAGE_PATH)
     report["usage_http"] = usage.status_code
-    usage.raise_for_status()
-    report["used_before_micro_usd"] = monthly_cost(usage)
+    if not usage.is_success and not (free_attested and usage.status_code == 403):
+        usage.raise_for_status()
+    report["used_before_micro_usd"] = monthly_cost(usage) if usage.is_success else None
     remaining = report["credits_micro_usd"]
     used = report["used_before_micro_usd"]
-    if not report["free"] or remaining is None or used is None or remaining - used < MAX_TEST_MICROUSD:
+    free = report["free"] or (account.status_code == 403 and free_attested)
+    if remaining is None and free_attested:
+        remaining = 5_000_000
+    budget = used is not None and remaining is not None and remaining - used >= MAX_TEST_MICROUSD
+    if not free or not (budget or (usage.status_code == 403 and free_attested)):
         report["result"] = "free_budget_unconfirmed"
         return
     started = await client.post(f"{API}/actors/{TEST_ACTOR}/runs", json={"greeting": "Danduri QA"},
@@ -95,7 +102,7 @@ async def verify_once(target):
         async with asyncio.timeout(70), httpx.AsyncClient(
             timeout=27, follow_redirects=False, trust_env=False, headers={"Authorization": f"Bearer {token}"}
         ) as client:
-            await inspect(client, report)
+            await inspect(client, report, free_attested=request_id.startswith("free-confirmed-"))
     except Exception:
         # Responses and exceptions may contain account data. Only log sanitized stages and status codes.
         report["result"] = "check_failed"

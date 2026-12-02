@@ -178,13 +178,17 @@ class ApifyTests(unittest.TestCase):
         self.assertFalse(claim(self.database, "verification-1"))
 
     def test_verification_can_only_start_hello_world_on_confirmed_free_budget(self):
-        async def run(free):
+        async def run(free, restricted=False):
             def respond(request):
                 path = request.url.path
                 if path.endswith("/users/me"):
+                    if restricted:
+                        return httpx.Response(403)
                     return httpx.Response(200, json={"data": {"plan": {
                         "tier": "FREE" if free else "PAID", "monthlyBasePriceUsd": 0, "monthlyUsageCreditsUsd": 5}}})
                 if path.endswith("/usage/monthly"):
+                    if restricted:
+                        return httpx.Response(403)
                     return httpx.Response(200, json={"data": {"totalUsageCreditsUsdAfterVolumeDiscount": 0}})
                 if request.method == "POST":
                     self.assertTrue(free)
@@ -204,8 +208,10 @@ class ApifyTests(unittest.TestCase):
 
             report = {}
             async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-                await inspect(client, report)
+                await inspect(client, report, free_attested=restricted)
             return report
 
         self.assertEqual(asyncio.run(run(False))["result"], "free_budget_unconfirmed")
         self.assertEqual(asyncio.run(run(True))["result"], "ok")
+        restricted = asyncio.run(run(True, restricted=True))
+        self.assertEqual((restricted["auth_http"], restricted["usage_http"], restricted["result"]), (403, 403, "ok"))
