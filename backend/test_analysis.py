@@ -93,6 +93,27 @@ class AnalysisTests(unittest.TestCase):
         self.assertTrue(repeated["cached"])
         extract.assert_awaited_once()
 
+    def test_image_reports_unreadable_or_unmatched_names_without_inventing_a_place(self):
+        buffer = io.BytesIO()
+        Image.new("RGB", (24, 24)).save(buffer, format="PNG")
+        image = base64.b64encode(buffer.getvalue()).decode()
+        with patch.object(main.EXTRACTOR, "key", "test-only"), patch.object(main.EXTRACTOR, "extract", AsyncMock(return_value=[])):
+            unreadable = self.analyze(image_base64=image, use_ai=True).json()
+        self.assertEqual(unreadable["reason"], "image_place_not_read")
+        self.assertNotIn("search_hints", unreadable)
+        buffer = io.BytesIO()
+        Image.new("RGB", (24, 24), "red").save(buffer, format="PNG")
+        image = base64.b64encode(buffer.getvalue()).decode()
+        with patch.object(main.EXTRACTOR, "key", "test-only"), patch.object(main.EXTRACTOR, "extract", AsyncMock(return_value=["Danduri Unknown Cafe QA 987654"])):
+            unmatched = self.analyze(image_base64=image, use_ai=True).json()
+        self.assertEqual(unmatched["reason"], "image_place_not_indexed")
+        self.assertEqual(unmatched["search_hints"], ["Danduri Unknown Cafe QA 987654"])
+        self.assertEqual(unmatched["candidates"], [])
+
+    def test_image_hint_with_extra_location_words_matches_existing_osm_name(self):
+        candidates = main.CATALOG.match("", ["Blue Bottle Coffee 북촌 방문"])
+        self.assertIn("osm-w313919899", {candidate["id"] for candidate in candidates})
+
     def test_external_url_and_unauthorized_requests(self):
         self.assertEqual(self.analyze(url="https://www.instagram.com.example.net/p/test/").status_code, 422)
         with patch.object(main, "TOKEN", "test-token"):
