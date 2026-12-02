@@ -1,11 +1,14 @@
 """Same-origin access to the existing private couple service."""
 
 import json
+import asyncio
 import logging
 import re
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
+
+from . import posts
 
 ORIGIN = "https://ohu-collect-seoul.pithyemu2.chatgpt.site"
 UPSTREAM_COOKIE = "__Host-danduri-session"
@@ -13,7 +16,7 @@ COOKIE = "__Host-danduri_couple"
 TOKEN = re.compile(r"[a-f0-9]{48}")
 SESSION_HEADER = re.compile(r"(?:^|,)\s*" + re.escape(UPSTREAM_COOKIE) + r"=([a-f0-9]{48})(?=\s*(?:;|,|$))")
 LOGGER = logging.getLogger("uvicorn.error")
-WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan"}
+WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan", posts.LIST, posts.SAVE}
 router = APIRouter()
 
 
@@ -65,7 +68,17 @@ async def couple(request: Request):
             raise HTTPException(422, "invalid_input") from None
         if not isinstance(payload, dict) or not isinstance(payload.get("action"), str) or payload["action"] not in WRITE_ACTIONS:
             raise HTTPException(422, "invalid_action")
-    result = await upstream(session_token(request), payload)
+    token = session_token(request)
+    if payload and payload["action"] in {posts.LIST, posts.SAVE}:
+        if not token:
+            raise HTTPException(401, "unauthorized")
+        identity = await upstream(token)
+        space = posts.member_space(identity)
+        result = await asyncio.to_thread(posts.handle, request.app.state.post_target(),
+                                         request.app.state.post_catalog, space, payload)
+        return Response(json.dumps(result, ensure_ascii=False), media_type="application/json",
+                        headers={"Cache-Control": "no-store"})
+    result = await upstream(token, payload)
     if not result.headers.get("content-type", "").startswith("application/json"):
         raise HTTPException(503, "couple_unavailable")
     response = Response(result.content, status_code=result.status_code, media_type="application/json",
