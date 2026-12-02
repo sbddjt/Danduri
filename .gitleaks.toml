@@ -1,6 +1,13 @@
 [extend]
 useDefault = true
 
+[[allowlists]]
+description = "Generated SHA-256 checksums of public shell files"
+condition = "AND"
+paths = ['''(?:^|/)shared/together/shell-assets\.js$''']
+regexTarget = "line"
+regexes = ['''^\s*"auth-(?:kakao\.svg|google\.png|naver\.png)": "[0-9a-f]{64}",?\s*$''']
+
 [[rules]]
 id = "danduri-secret-assignment"
 description = "Literal Danduri credentials in dotenv or deployment configuration"
