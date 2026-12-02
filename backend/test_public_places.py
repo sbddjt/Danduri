@@ -1,12 +1,15 @@
 import csv
+import hashlib
 import io
 import tempfile
 import unittest
 from pathlib import Path
+from time import monotonic
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from .analysis import PlaceEvidence, grounded_hints
-from .build_public_places import REQUIRED, compile_index
+from .build_public_places import REQUIRED, build_official, compile_index
 from .main import ROOT
 from .posts import LIST, SAVE, handle
 from .public_places import PlaceCatalog
@@ -45,6 +48,25 @@ class PublicPlaceTests(unittest.TestCase):
         self.assertEqual(count, 6)
         self.catalog = PlaceCatalog(ROOT / "shared/together/search/index.json", index)
         self.posts = target / "posts.sqlite3"
+
+    def test_render_reuses_verified_index_and_rebuilds_when_cache_is_invalid(self):
+        target = self.posts.parent
+        archive = target / "public.zip"
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        cache = target / "cache"
+        regions = ["서울특별시", "경기도"]
+        with patch.dict("os.environ", {"RENDER": "true", "XDG_CACHE_HOME": str(cache)}), \
+                patch("backend.build_public_places.OFFICIAL_SHA256", digest), \
+                patch("backend.build_public_places.urlopen", side_effect=AssertionError("unexpected download")):
+            def build(source, filename, selected=regions):
+                return build_official(source, target / filename, "2026-09-30", selected, monotonic())
+
+            self.assertEqual(build(archive, "first.sqlite3"), (6, digest))
+            self.assertEqual(build(target / "absent.zip", "second.sqlite3"), (6, digest))
+            self.assertEqual((target / "first.sqlite3").read_bytes(), (target / "second.sqlite3").read_bytes())
+            self.assertEqual(build(archive, "seoul.sqlite3", ["서울특별시"]), (5, digest))
+            (cache / "danduri" / "semas.sqlite3").write_bytes(b"invalid sqlite")
+            self.assertEqual(build(archive, "repaired.sqlite3"), (6, digest))
 
     def test_address_only_requires_confirmation_and_keeps_floor_and_number(self):
         address = "서울시 마포구 독막로3길 35 1층"

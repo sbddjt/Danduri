@@ -26,6 +26,12 @@ Render Build Command는 Python 의존성 설치 후 공식 파일을 임시 디�
 
 운영 커밋 `838a014`는 기존 Render Free 웹 서비스에 배포됐다. Render에서 공식 파일 다운로드와 인덱스 생성에 197.2초를 썼으며, 생성 파일은 50.6 MiB, 빌드 프로세스 최대 메모리는 35.4 MiB였다. 이 메모리는 서비스 실행 중 사용량과 별도다. Free 웹 서비스의 실행 환경은 0.1 CPU·512 MB이고 Hobby Starter 빌드에는 월 500분이 포함된다. 새 인덱스가 빌드되는 동안 기존 서비스의 `/health`가 정상 응답했다. [Render Free 사양](https://render.com/docs/blueprint-spec) · [빌드 파이프라인](https://render.com/docs/build-pipeline)
 
+## Render 배포에서 인덱스 재사용
+
+Render의 빌드 캐시(`XDG_CACHE_HOME`)에 공식 체크섬으로 검증해 생성한 SQLite 인덱스 한 개를 보관한다. 공식 원본, 지역, 생성 코드, 별칭이 동일하고 SQLite 무결성 검사를 통과하면 다음 빌드에서 복원한다. 캐시가 비었거나 손상되면 공식 ZIP에서 다시 만든다. 빌드 명령과 Render 요금제는 그대로다.
+
+공식 수도권 356,056곳을 로컬 ZIP에서 다시 만드는 데 17.7초, 캐시에서 복원하는 데 0.2초가 걸렸고 두 SQLite 파일의 SHA-256이 같았다. 네트워크 다운로드와 Render의 캐시 전송·배포 시간은 이 수치에 포함되지 않는다. 운영에서는 캐시를 채우는 첫 빌드 이후 `SEMAS build cache hit` 로그와 전체 소요 시간을 확인한다. [Render 빌드 캐시 설명](https://render.com/docs/deploy-nextjs-app#caching-nextjs-builds-optional)
+
 ## 이전 실패 사례
 
 | 단서 | 이전 OSM 검색 | 새 후보 |

@@ -5,7 +5,9 @@ import csv
 import hashlib
 import io
 import json
+import os
 import re
+import shutil
 import sqlite3
 import sys
 from datetime import date
@@ -27,7 +29,7 @@ OFFICIAL_SHA256 = "c83b30e7a1d1144864a91d0e1818abf360f565972878d6e3c88d75ceafe22
 OFFICIAL_BYTES = 349_070_686
 
 
-def compile_index(archive, output, snapshot, regions, expected_digest=None):
+def compile_index(archive, output, snapshot, regions, expected_digest=None, build_key=""):
     count = 0
     alias_data = Path(__file__).with_name("public_place_aliases.json").read_bytes()
     aliases = {(entry["registered_name"], entry["address"]): entry for entry in json.loads(alias_data)}
@@ -96,7 +98,7 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None):
             db.execute("CREATE INDEX place_coordinates ON place(lat, lng)")
             digest = hashlib.sha256(alias_data + (original + snapshot + VERSION + "|".join(sorted(regions))).encode()).hexdigest()
             db.executemany("INSERT INTO metadata VALUES (?,?)", {"schema": VERSION, "date": snapshot, "digest": digest,
-                           "count": str(count), "regions": ",".join(sorted(regions))}.items())
+                           "count": str(count), "regions": ",".join(sorted(regions)), "build_key": build_key}.items())
             db.commit()
             if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
                 raise ValueError("corrupt SEMAS place index")
@@ -104,6 +106,80 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None):
             db.close()
         draft.replace(output)
     return count, original
+
+
+def render_build_key(snapshot, regions):
+    source = Path(__file__)
+    digest = hashlib.sha256()
+    digest.update(json.dumps([OFFICIAL_SHA256, snapshot, sorted(regions)]).encode())
+    for path in (source, source.with_name("public_places.py"), source.with_name("public_place_aliases.json")):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def restore_index(cached, output, key):
+    if not cached.is_file():
+        return None
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=output.parent) as directory:
+            draft = Path(directory) / output.name
+            shutil.copyfile(cached, draft)
+            db = sqlite3.connect(draft.resolve().as_uri() + "?mode=ro", uri=True)
+            try:
+                metadata = dict(db.execute("SELECT key, value FROM metadata"))
+                if metadata.get("build_key") != key or db.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                    return None
+                count = int(metadata["count"])
+                if count <= 0:
+                    return None
+            finally:
+                db.close()
+            draft.replace(output)
+        return count
+    except (KeyError, OSError, ValueError, sqlite3.Error):
+        return None
+
+
+def build_official(archive, output, snapshot, regions, started):
+    cache_home = os.environ.get("XDG_CACHE_HOME") if os.environ.get("RENDER") == "true" else None
+    cached = Path(cache_home) / "danduri" / "semas.sqlite3" if cache_home else None
+    key = render_build_key(snapshot, regions) if cached else ""
+    if cached:
+        count = restore_index(cached, output, key)
+        if count:
+            print("SEMAS build cache hit: reusing verified search index", flush=True)
+            return count, OFFICIAL_SHA256
+        print("SEMAS build cache miss: building search index", flush=True)
+
+    if archive.is_file():
+        result = compile_index(archive, output, snapshot, regions, OFFICIAL_SHA256, key)
+    else:
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Downloading official SEMAS snapshot {snapshot}", flush=True)
+        with TemporaryDirectory(dir=archive.parent) as directory:
+            download = Path(directory) / "official.zip"
+            with urlopen(OFFICIAL_URL, timeout=60) as response, download.open("wb") as target:
+                size = 0
+                while chunk := response.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > OFFICIAL_BYTES or monotonic() - started > 240:
+                        raise ValueError("official SEMAS download exceeded the release limit")
+                    target.write(chunk)
+            print("Official SEMAS snapshot downloaded; checking checksum and building index", flush=True)
+            result = compile_index(download, output, snapshot, regions, OFFICIAL_SHA256, key)
+
+    if cached:
+        try:
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=cached.parent) as directory:
+                draft = Path(directory) / cached.name
+                shutil.copyfile(output, draft)
+                draft.replace(cached)
+            print("SEMAS search index saved to build cache", flush=True)
+        except OSError:
+            print("SEMAS build cache unavailable; using newly built index", flush=True)
+    return result
 
 
 def main():
@@ -120,20 +196,7 @@ def main():
     if args.fetch_official:
         if snapshot != OFFICIAL_DATE:
             parser.error(f"pinned official snapshot is {OFFICIAL_DATE}")
-        if not args.archive.is_file():
-            args.archive.parent.mkdir(parents=True, exist_ok=True)
-            with TemporaryDirectory(dir=args.archive.parent) as directory:
-                download = Path(directory) / "official.zip"
-                with urlopen(OFFICIAL_URL, timeout=60) as response, download.open("wb") as target:
-                    size = 0
-                    while chunk := response.read(1024 * 1024):
-                        size += len(chunk)
-                        if size > OFFICIAL_BYTES or monotonic() - started > 240:
-                            raise ValueError("official SEMAS download exceeded the release limit")
-                        target.write(chunk)
-                count, digest = compile_index(download, args.output, snapshot, regions, OFFICIAL_SHA256)
-        else:
-            count, digest = compile_index(args.archive, args.output, snapshot, regions, OFFICIAL_SHA256)
+        count, digest = build_official(args.archive, args.output, snapshot, regions, started)
     else:
         count, digest = compile_index(args.archive, args.output, snapshot, regions)
     print(f"SEMAS {args.date}: {count:,} shops, archive SHA-256 {digest}, "
