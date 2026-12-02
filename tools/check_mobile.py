@@ -97,6 +97,8 @@ class Fixtures(SimpleHTTPRequestHandler):
             self.server.invite = payload["invite"]
         if payload.get("action") == "socialOptions":
             return self.respond({"providers": ["kakao"]})
+        if payload.get("action") == "invite":
+            return self.respond({"ok": True, "token": CODE})
         if payload.get("action") == "socialInvitePreview":
             return self.respond({"ok": payload["code"] == CODE, "nickname": "두리"})
         if payload.get("action") == "socialManage":
@@ -176,7 +178,39 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.get_by_role("button", name="가입하기", exact=True).click()
     expect(page.locator("#sheet").get_by_text("두리", exact=False).first).to_be_visible()
     shot("04-invite")
+    server.mode = "guest"
+    page.goto(home + "#invite=" + CODE)
+    expect(page.get_by_role("heading", name="단둘이 커플 초대")).to_be_visible()
+    expect(page.locator("#incoming-couple-code")).to_have_value(CODE)
+    server.mode = "solo"
     server.invite = ""
+    page.evaluate("sessionStorage.removeItem('danduri:couple-invite')")
+    page.goto(home)
+    page.get_by_role("button", name="상대방 초대", exact=False).click()
+    page.get_by_role("button", name="상대방 초대", exact=True).click()
+    expect(page.get_by_role("button", name="초대 코드만 복사")).to_be_visible()
+    expect(page.locator("#couple-code")).to_have_value(CODE)
+    page.evaluate("""Object.defineProperty(navigator,'share',{configurable:true,value:async value=>window.inviteTest=value.text});
+                     Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true})""")
+    page.get_by_role("button", name="링크와 코드 보내기").click()
+    message = page.evaluate("window.inviteTest")
+    assert "초대 코드: " + CODE in message and "#invite=" + CODE in message
+    shot("17-share-invite")
+    field = page.get_by_label("초대 코드 또는 링크")
+    for invalid, error in (("https://danduri-analysis-beta.onrender.com/together/", "이 주소에는 초대 코드가 없어요."),
+                           (message.replace("초대 코드: "+CODE,"초대 코드: "+"a"*48), "초대 코드 48자리")):
+        page.get_by_text("받은 초대 코드가 있어요").click()
+        field.fill(invalid)
+        page.get_by_role("button", name="초대 확인").click()
+        expect(page.get_by_text(error, exact=False)).to_be_visible()
+        page.get_by_text("받은 초대 코드가 있어요").click()
+    for accepted in (message, "=" + CODE[:24].upper() + " " + CODE[24:]):
+        page.evaluate("window.danduriBack()")
+        page.get_by_role("button", name="상대방 초대", exact=False).click()
+        page.get_by_text("받은 초대 코드가 있어요").click()
+        field.fill(accepted)
+        page.get_by_role("button", name="초대 확인").click()
+        expect(page.get_by_role("heading", name="커플 연결 확인")).to_be_visible()
     server.mode = "paired"
     page.goto(home)
     expect(page.get_by_role("heading", name="홈")).to_be_visible()
@@ -246,7 +280,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v11"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v12"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()

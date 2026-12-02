@@ -309,9 +309,18 @@ public final class MapActivity extends Activity {
         @JavascriptInterface public void share(String u){
             if (u == null || u.length() >= 12000) return;
             boolean invite = u.matches(Pattern.quote("https://" + BuildConfig.BETA_ANALYSIS_HOST + "/together/#invite=") + "[a-f0-9]{48}");
+            String body = invite ? "단둘이 커플 초대\n" + u + "\n\n초대 코드: " + u.substring(u.length() - 48)
+                + "\n링크에서 로그인이 다시 나오면, 홈 화면 단둘이의 프로필 → 커플 연결에 코드를 붙여넣어 주세요." : u;
             if (invite || u.startsWith(SITE+"/together/"))
                 runOnUiThread(()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
-                    .setType("text/plain").putExtra(Intent.EXTRA_TEXT,u),invite?"커플 초대 공유":"코스 링크 공유")));
+                    .setType("text/plain").putExtra(Intent.EXTRA_TEXT,body),invite?"커플 초대 공유":"코스 링크 공유")));
+        }
+        @JavascriptInterface public void copyCoupleInvite(String code) {
+            if (code == null || !code.matches("[a-f0-9]{48}")) return;
+            runOnUiThread(() -> {
+                ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+                if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("단둘이 초대 코드", code));
+            });
         }
         @JavascriptInterface public void saveImage(String raw){
             if(raw==null||raw.length()>3500000)return;

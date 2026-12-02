@@ -377,6 +377,35 @@ function renderPartner(target, fallback) {
     if(target.isConnected && value?.partner) target.innerHTML=partnerCard(value.partner);
   });
 }
+function inviteCode(value) {
+  const text=value.normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/g,"").trim();
+  const plain=text.replace(/^(?:#?invite\s*=|=)\s*/i,"").replace(/[\s-]+/g,"");
+  if(/^[a-f0-9]{48}$/i.test(plain))return plain.toLowerCase();
+  const matches=[...text.matchAll(/(?:초대\s*코드\s*:|#invite\s*=)\s*([a-f0-9]{48})(?![a-f0-9])/gi)];
+  const codes=new Set(matches.map(match=>match[1].toLowerCase()));
+  return codes.size===1?[...codes][0]:"";
+}
+function inviteMessage(link, code) {
+  return "단둘이 커플 초대\n"+link+"\n\n초대 코드: "+code+
+    "\n링크에서 로그인이 다시 나오면, 홈 화면 단둘이의 프로필 → 커플 연결에 코드를 붙여넣어 주세요.";
+}
+async function copyInviteCode(input, code) {
+  if(window.DanduriNative?.copyCoupleInvite){window.DanduriNative.copyCoupleInvite(code);N("초대 코드를 복사했어요.");return;}
+  try {await navigator.clipboard.writeText(code);N("초대 코드를 복사했어요.");}
+  catch {input.focus();input.select();N("선택한 코드를 복사해 주세요.");}
+}
+function openIncomingInvite() {
+  document.body.classList.add("auth-gate");
+  showWelcome(false);
+  E("단둘이 커플 초대",'<p>이미 로그인했다면 초대 코드를 복사해 홈 화면의 단둘이를 열어 주세요.</p>'+
+    '<label class="field">초대 코드<input id="incoming-couple-code" readonly></label>'+
+    '<button type="button" class="primary wide" id="incoming-copy-code">초대 코드 복사</button>'+
+    '<button type="button" class="textlink wide" id="incoming-login">이 창에서 로그인</button>',"incomingInvite");
+  const input=k("#incoming-couple-code");
+  input.value=coupleInvite;
+  k("#incoming-copy-code").onclick=()=>copyInviteCode(input,input.value);
+  k("#incoming-login").onclick=()=>openCoupleLogin();
+}
 function openCouplePartner() {
   if(!coupleState?.signed) return openCoupleLogin();
   const people=coupleState.space?.people || [];
@@ -384,12 +413,12 @@ function openCouplePartner() {
   const partner=people.find(user=>user.seat!==coupleState.space?.seat);
   E(connected?"우리 두 사람":"커플 연결",
     (connected ? '<div id="couple-card"></div>' :
-      '<p id="couple-invite-status" role="status"></p><details'+(coupleInvite?' open':'')+'><summary>받은 초대 링크가 있어요</summary>'+
-      '<form id="couple-form"><label class="field">초대 링크<input name="invite" required maxlength="600" value=""></label>'+
+      '<p id="couple-invite-status" role="status"></p><details'+(coupleInvite?' open':'')+'><summary>받은 초대 코드가 있어요</summary>'+
+      '<form id="couple-form"><label class="field">초대 코드 또는 링크<textarea name="invite" rows="2" required maxlength="1000" autocapitalize="none" spellcheck="false" placeholder="받은 메시지를 붙여넣어 주세요"></textarea></label>'+
       '<button type="submit" class="secondary wide">초대 확인</button><p role="status"></p></form></details>')+
     (connected?'<button type="button" class="textlink" id="couple-leave">연결 해제</button>':
       '<button type="button" id="couple-invite" class="primary wide">상대방 초대</button>')+
-    '<input id="couple-url" aria-label="초대 링크" readonly hidden>'+
+    '<div id="couple-share-options"></div>'+
     '<button type="button" id="couple-logout" class="textlink">로그아웃</button>',"couplePartner");
   if(connected) {
     renderPartner(k("#couple-card"),partner);
@@ -398,33 +427,50 @@ function openCouplePartner() {
     const form=k("#couple-form");
     form.onsubmit=async event=>{
       event.preventDefault();
-      const code=form.elements.invite.value.trim().match(/(?:^|invite=)([a-f0-9]{48})$/i)?.[1];
+      const code=inviteCode(form.elements.invite.value);
       const status=form.querySelector("[role=status]");
-      if(!code){status.textContent="초대 링크나 코드를 다시 확인해 주세요.";return;}
-      await previewCoupleInvite(code,status);
+      if(!code){
+        status.textContent = /^https?:\/\/danduri-analysis-beta\.onrender\.com(?:\/together)?\/?$/i.test(form.elements.invite.value.trim())
+          ? "이 주소에는 초대 코드가 없어요. 받은 메시지의 초대 코드를 복사해 붙여넣어 주세요."
+          : "초대 코드 48자리 또는 초대 메시지 전체를 붙여넣어 주세요.";
+        return;
+      }
+      const submit=form.querySelector("[type=submit]");
+      submit.disabled=true;
+      try {await previewCoupleInvite(code,status);} finally {submit.disabled=false;}
     };
     if(coupleInvite) previewCoupleInvite(coupleInvite,k("#couple-invite-status"));
   }
   if(connected) k("#couple-leave").onclick=()=>accountConfirmation(false);
   const inviteButton=k("#couple-invite");
   if(inviteButton) inviteButton.onclick=async()=>{
-    const result=await coupleRequest({action:"invite",space:coupleState.space?.id});
-    const input=k("#couple-url");
-    if(!input)return;
+    inviteButton.disabled=true;
+    const result=await coupleRequest({action:"invite",space:coupleState.space?.id}).catch(()=>null);
+    inviteButton.disabled=false;
+    const options=k("#couple-share-options");
+    if(!options || !inviteButton.isConnected)return;
     const token=result?.token || result?.invite;
-    if(!token){N(result?.error || "초대 링크를 만들 수 없어요.");return;}
-    input.hidden=false;
-    input.value="https://danduri-analysis-beta.onrender.com/together/#invite="+token;
-    inviteButton.textContent="새 초대 링크 만들기";
-    input.insertAdjacentHTML("afterend",'<p class="meta">48시간 동안 한 번 쓸 수 있어요.</p>'+
-      '<button type="button" class="primary wide" id="send-couple-invite">초대 링크 공유</button>');
+    if(!/^[a-f0-9]{48}$/.test(token||"")){N(result?.error || "초대를 만들 수 없어요.");return;}
+    const link="https://danduri-analysis-beta.onrender.com/together/#invite="+token;
+    const message=inviteMessage(link,token);
+    options.innerHTML='<label class="field">초대 코드<input id="couple-code" readonly></label>'+
+      '<p class="meta">48시간 동안 한 번 쓸 수 있어요.</p>'+
+      '<button type="button" class="primary wide" id="send-couple-invite">링크와 코드 보내기</button>'+
+      '<button type="button" class="secondary wide" id="copy-couple-code">초대 코드만 복사</button>';
+    const input=k("#couple-code");
+    input.value=token;
     inviteButton.hidden=true;
+    k("#copy-couple-code").onclick=()=>copyInviteCode(input,token);
     k("#send-couple-invite").onclick=async()=>{
-      if(window.DanduriNative?.share) {window.DanduriNative.share(input.value);return;}
+      if(window.DanduriNative?.share) {window.DanduriNative.share(link);return;}
       try {
-        if(navigator.share)await navigator.share({title:"단둘이 커플 초대",url:input.value});
-        else {await navigator.clipboard.writeText(input.value);N("초대 링크를 복사했어요.");}
-      }catch(error){if(error.name!=="AbortError")input.select();}
+        if(navigator.share && (!navigator.canShare || navigator.canShare({text:message}))) {
+          await navigator.share({text:message});
+          return;
+        }
+      } catch(error){if(error.name==="AbortError")return;}
+      try {await navigator.clipboard.writeText(message);N("링크와 코드를 복사했어요.");}
+      catch {input.focus();input.select();N("선택한 코드를 복사해 주세요.");}
     };
   };
   const logout=k("#couple-logout");
@@ -1722,7 +1768,10 @@ function bt(e="",t={}){var c;let a=U(e);a&&a.area!==n.area&&Ee(a.area);let s=t.a
 }case"match":n.autoPlace="",n.importing.place=t,qe(),document.querySelectorAll(".remote-choice").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.id===t)));break;case"keepLink":case"confirmImport":{let r=Ye();if(e==="confirmImport"&&!r.place){z("\uC5F0\uACB0\uD560 \uC7A5\uC18C\uB97C \uC120\uD0DD\uD574 \uC8FC\uC138\uC694.");break}let l=Yt(r,e==="keepLink"?"":r.place);l&&(H("saved"),$t(l.entry.place,l.duplicate,!l.entry.place))}break;case"previousImport":{let r=ra()[Number(t)];r&&me("",r);break}case"editImport":me("",Y(f.imports,t));break;case"customPin":ao();break;case"positionPin":{let r=k("#pin-name").value.trim(),l=k("#pin-area").value,c=k("#pin-group").value;if(!r){z("\uAC00\uAC8C \uC774\uB984\uC744 \uC785\uB825\uD574 \uC8FC\uC138\uC694.");break}Ee(l),H("map"),n.pin={name:r,area:l,group:c},q()}break;case"cancelPin":n.pin=null,q(),me("",n.importing);break;case"retryPin":Se();break;case"commitPin":{let r=n.pin;if(!r)break;let l=Ve().find(p=>p.name===r.name&&Q(p,r)<45),c=l||{...r,id:"pin-"+De(),custom:!0};l||f.pins.unshift(c),Yt(n.importing,c.id)&&(n.pin=null,H("saved"),N("\uC9C1\uC811 \uCC0D\uC740 \uD540\uC744 \uB2F4\uC558\uC5B4\uC694."))}break;case"write":es(t);break;case"editDiary":es("",Y(f.diaries,t));break;case"diaryDraft":io();break;case"saveDiary":no();break;case"entry":lo(Y(f.diaries,t));break;case"removePhoto":n.upload=null,n.clearPhoto=!0,k("#d-photo").value="",k("#d-preview").innerHTML="";break;case"dropPlan":case"deleteDiary":case"removeLink":ho(e,t);break;case"confirmDelete":{let[r,l]=t.split("|"),c=Y(f[r],l);f[r]=f[r].filter(p=>p.id!==l),Oe()&&(r==="diaries"&&(c!=null&&c.photo)&&ve("delete",c.photo).catch(()=>{}),Se(),q(),N("\uC0AD\uC81C\uD588\uC5B4\uC694."))}break;case"credits":ts();break;case"legacy":co(t);break}}document.addEventListener("click",e=>{let t=e.target.closest("a[data-ext]");if(t){e.preventDefault(),Je(t.getAttribute("href"));return}let a=e.target.closest("[data-place]");if(a){let o=U(a.dataset.place);o&&(F.open||(Jt(o),n.map.active=o.id,n.map.paint()),ze(o));return}let s=e.target.closest("[data-act]");s&&mo(s.dataset.act,s.dataset.id||"",s)});we.addEventListener("input",e=>{if(e.target.id==="ig-note"||e.target.id==="ig-url"){importRequestId++;n.importing.placeIds=[];if(e.target.id==="ig-url"&&instagramUrl(n.importing.url)!==instagramUrl(e.target.value))n.importing.sharedPost=false;const result=k("#import-analysis");if(result)result.textContent=""}e.target.id==="place-search"&&(k("#public-search-results")?.replaceChildren(),clearTimeout(n.searchTimer),n.searchTimer=setTimeout(()=>aa(e.target.value),130)),e.target.id==="ig-note"&&(n.importing.place="",Ye(),clearTimeout(n.matchTimer),n.matchTimer=setTimeout(()=>{k("#ig-note")&&qe()},180)),e.target.id==="ig-url"&&(n.importing.place="",qe())});we.addEventListener("change",e=>{var t;if(e.target.id==="import-screenshot"){analyzeImportImage(e.target);return}if(e.target.id==="restore-file"){let a=e.target.files[0];if(!a)return;if(a.size>32*1024*1024){z("32MB \uC774\uD558\uC758 \uBC31\uC5C5 \uD30C\uC77C\uC744 \uC120\uD0DD\uD574 \uC8FC\uC138\uC694.");return}(a.text?a.text():new Promise((s,o)=>{let i=new FileReader;i.onload=()=>s(i.result),i.onerror=()=>o(Error("\uD30C\uC77C \uC77D\uAE30 \uC2E4\uD328")),i.readAsText(a)})).then(s=>{n.restore=Ft(JSON.parse(s)),E("\uC774 \uAE30\uAE30\uC5D0 \uBCF5\uAD6C","<p>\uC9C0\uAE08 \uC788\uB294 \uC77C\uAE30\uC640 \uC0AC\uC9C4\uC740 \uC720\uC9C0\uD558\uACE0 \uC5C6\uB294 \uD56D\uBAA9\uB9CC \uCD94\uAC00\uD574\uC694. \uACC4\uC815\uC774\uB098 \uC5F0\uC778\uC5D0\uAC8C \uC804\uC1A1\uB418\uC9C0 \uC54A\uC544\uC694.</p>"+u("restorePocket","\uAE30\uC874 \uAE30\uB85D\uC5D0 \uD569\uCE58\uAE30","primary wide")+Me,"backup")}).catch(()=>z("\uB2E8\uB458\uC774 \uAC1C\uC778 \uBC31\uC5C5 JSON \uD30C\uC77C\uC778\uC9C0 \uD655\uC778\uD574 \uC8FC\uC138\uC694."))}if(e.target.id==="rec-area"&&bt("",{area:e.target.value,text:k("#rec-text").value,count:Number(k("#rec-count").value)}),e.target.id==="d-plan"&&ms(e.target.value,((t=Y(f.plans,e.target.value))==null?void 0:t.stops)||[]),e.target.id==="d-photo"&&e.target.files[0]){n.upload=e.target.files[0];let a=URL.createObjectURL(n.upload);We.push(a),k("#d-preview").innerHTML='<img class="record-image" alt="\uC120\uD0DD\uD55C \uC0AC\uC9C4 \uBBF8\uB9AC\uBCF4\uAE30" src="'+O(a)+'">'+u("removePhoto","\uC0AC\uC9C4 \uBE7C\uAE30","textlink","x")}});F.addEventListener("close",()=>{var e;F.open||((e=n.routeMap)==null||e.destroy(),n.routeMap=null)});F.addEventListener("click",e=>{if(e.target===F){let t=F.getBoundingClientRect();(e.clientY<t.top||e.clientX<t.left||e.clientX>t.right)&&Se()}});function consumeIncoming(hash) {
   if(/^#invite=[a-f0-9]{48}$/.test(hash)){
     persistCoupleInvite(hash.slice(8));history.replaceState(null,"",location.pathname);
-    refreshCouple().then(()=>coupleState?.signed?openCouplePartner():openCoupleLogin());return true;
+    refreshCouple().then(()=>{
+      if(coupleState?.signed){showWelcome(false);if(!F.open)openCouplePartner();}
+      else openIncomingInvite();
+    });return true;
   }
   if (!hash.startsWith("#incoming=")) return false;
   history.replaceState(null,"",location.pathname);
