@@ -72,13 +72,12 @@ class Fixtures(SimpleHTTPRequestHandler):
                               "people": [{"seat": 1, "nickname": "하나"}, {"seat": 2, "nickname": "두리"}],
                               "items": self.server.items}})
             self.respond({"signed": mode == "solo", "nickname": "하나", "space": None, "personal": []})
-        elif path in {"/v1/social/kakao/start", "/v1/social/google/start"}:
+        elif path == "/v1/social/kakao/start":
             self.send_response(302)
             self.send_header("Location", "/together/?social=continue")
-            self.send_header("Set-Cookie", f"test_provider={path.split('/')[3]}; Path=/; HttpOnly")
             self.end_headers()
         elif path == "/v1/social/profile":
-            self.respond({"nickname": "하나", "avatar": "", "provider": self.cookie("test_provider") or "kakao", "existing": False})
+            self.respond({"nickname": "하나", "avatar": "", "provider": "kakao", "existing": False})
         elif path == "/v1/social/couple-invitation":
             self.respond({"invite": self.cookie("test_invite") or self.server.invite})
         elif path == "/v1/events":
@@ -104,7 +103,7 @@ class Fixtures(SimpleHTTPRequestHandler):
         if self.path == "/v1/social/couple-invitation":
             return self.respond({"ok": True}, cookie=f"test_invite={payload['invite']}; Path=/; HttpOnly; SameSite=Lax")
         if payload.get("action") == "socialOptions":
-            return self.respond({"providers": ["kakao", "google"]})
+            return self.respond({"providers": ["kakao"]})
         if payload.get("action") == "invite":
             return self.respond({"ok": True, "token": CODE})
         if payload.get("action") == "socialInvitePreview":
@@ -306,7 +305,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v15"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v14"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
@@ -361,27 +360,6 @@ def invite_contexts(browser, origin, server):
         messenger.close()
 
 
-def google_invite_signup(browser, origin, server, options):
-    server.mode, server.invite = "guest", ""
-    context = browser.new_context(**options)
-    try:
-        page = context.new_page()
-        page.goto(origin + "/together/#invite=" + CODE)
-        expect(page.get_by_role("heading", name="단둘이 커플 초대")).to_be_visible()
-        page.get_by_role("button", name="이 창에서 로그인하고 연결").click()
-        expect(page.get_by_role("button", name="카카오 로그인")).to_be_visible()
-        page.get_by_role("button", name="Google로 계속하기").click()
-        expect(page.get_by_role("heading", name="내 프로필 만들기")).to_be_visible()
-        page.locator('#social-finish input[name="consent"]').check()
-        page.get_by_role("button", name="가입하기").click()
-        expect(page.get_by_role("heading", name="커플 연결 확인")).to_be_visible()
-        expect(page.get_by_text("두리님이 초대했어요.")).to_be_visible()
-        page.get_by_role("button", name="연결하기", exact=True).click()
-        expect(page.get_by_role("heading", name="둘의 공간이 열렸어요")).to_be_visible()
-    finally:
-        context.close()
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -418,8 +396,6 @@ def main():
             print("WebKit iPhone 13: signup, restore, invite, filters and navigation passed.")
             invite_contexts(webkit, origin, server)
             print("WebKit separate sessions: invite copy, expiry, existing login and cookie recovery passed.")
-            google_invite_signup(webkit, origin, server, playwright.devices["iPhone 13"])
-            print("WebKit Google signup returns to the invite and connects.")
             webkit.close()
     finally:
         server.shutdown()

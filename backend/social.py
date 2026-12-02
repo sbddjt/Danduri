@@ -54,12 +54,11 @@ def enabled():
 
 def log_configuration():
     bridge_key = setting("DANDURI_SOCIAL_SECRET")
-    released = {name.strip() for name in setting("DANDURI_SOCIAL_PROVIDERS").split(",")}
-    key_format = "valid_format" if HEX.fullmatch(bridge_key) else ("invalid_format" if bridge_key else "missing")
-    for provider in ("kakao", "google"):
-        client_id, secret = credentials(provider)
-        LOGGER.info("social_config %s_selected=%s %s_client_id_set=%s %s_client_secret_set=%s bridge_key=%s",
-                    provider, provider in released, provider, bool(client_id), provider, bool(secret), key_format)
+    selected = "kakao" in {name.strip() for name in setting("DANDURI_SOCIAL_PROVIDERS").split(",")}
+    client_id, secret = credentials("kakao")
+    LOGGER.info("social_config kakao_selected=%s kakao_client_id_set=%s kakao_client_secret_set=%s bridge_key=%s",
+                selected, bool(client_id), bool(secret),
+                "valid_format" if HEX.fullmatch(bridge_key) else ("invalid_format" if bridge_key else "missing"))
 
 
 def signed(value):
