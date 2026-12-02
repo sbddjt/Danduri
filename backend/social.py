@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -33,22 +34,35 @@ SAFE_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 CONSENT = "2026-12-social-v1"
 HEX = re.compile("[0-9a-f]{64}")
 KEY = re.compile(r"[A-Za-z0-9_-]{32,128}")
+LOGGER = logging.getLogger("uvicorn.error")
 
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def setting(name):
+    return os.getenv(name, "").strip()
+
+
 def enabled():
-    if not HEX.fullmatch(os.getenv("DANDURI_SOCIAL_SECRET", "")):
+    if not HEX.fullmatch(setting("DANDURI_SOCIAL_SECRET")):
         return []
-    released = {name.strip() for name in os.getenv("DANDURI_SOCIAL_PROVIDERS", "").split(",")}
-    return [name for name in PROVIDERS if name in released and all(os.getenv(prefix + name.upper() + suffix)
-            for prefix, suffix in (("DANDURI_", "_CLIENT_ID"), ("DANDURI_", "_CLIENT_SECRET")))]
+    released = {name.strip() for name in setting("DANDURI_SOCIAL_PROVIDERS").split(",")}
+    return [name for name in PROVIDERS if name in released and all(credentials(name))]
+
+
+def log_configuration():
+    bridge_key = setting("DANDURI_SOCIAL_SECRET")
+    selected = "kakao" in {name.strip() for name in setting("DANDURI_SOCIAL_PROVIDERS").split(",")}
+    client_id, secret = credentials("kakao")
+    LOGGER.info("social_config kakao_selected=%s kakao_client_id_set=%s kakao_client_secret_set=%s bridge_key=%s",
+                selected, bool(client_id), bool(secret),
+                "valid_format" if HEX.fullmatch(bridge_key) else ("invalid_format" if bridge_key else "missing"))
 
 
 def signed(value):
-    return hmac.new(bytes.fromhex(os.environ["DANDURI_SOCIAL_SECRET"]), value, "sha256").hexdigest()
+    return hmac.new(bytes.fromhex(setting("DANDURI_SOCIAL_SECRET")), value, "sha256").hexdigest()
 
 
 def seal(value):
@@ -103,7 +117,7 @@ async def bridge(action, data, token=""):
 
 def credentials(name):
     prefix = "DANDURI_" + name.upper()
-    return os.environ[prefix + "_CLIENT_ID"], os.environ[prefix + "_CLIENT_SECRET"]
+    return setting(prefix + "_CLIENT_ID"), setting(prefix + "_CLIENT_SECRET")
 
 
 def redirect_uri(name):

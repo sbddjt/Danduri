@@ -65,6 +65,16 @@ class SocialFlow(unittest.TestCase):
             with patch.dict(os.environ, {"DANDURI_SOCIAL_PROVIDERS":"kakao"}):
                 self.assertEqual(self.client.post("/v1/couple",json=payload,headers=headers).json()["providers"],["kakao"])
 
+    def test_pasted_settings_and_safe_startup_diagnostics(self):
+        extras = {"DANDURI_KAKAO_CLIENT_ID": "  sample-client  ", "DANDURI_KAKAO_CLIENT_SECRET": "  sample-secret  ",
+                  "DANDURI_SOCIAL_SECRET": " " + "c" * 64 + "\r\n", "DANDURI_SOCIAL_PROVIDERS": " kakao "}
+        with patch.dict(os.environ, extras), self.assertLogs("uvicorn.error", level="INFO") as log:
+            self.assertEqual(social.enabled(), ["kakao"])
+            social.log_configuration()
+        self.assertIn("bridge_key=valid_format", log.output[0])
+        self.assertNotIn("sample", log.output[0])
+        self.assertNotIn("c" * 64, log.output[0])
+
     def test_enrollment_requires_invite_and_consent_issues_existing_cookie(self):
         with patch.object(social, "identify", AsyncMock(return_value=self.identity)), patch.object(
                 social, "bridge", AsyncMock(side_effect=[({"missing": True}, ""), ({"ok": True}, "a" * 48)])) as bridge:

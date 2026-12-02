@@ -33,6 +33,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @asynccontextmanager
 async def lifespan(app):
+    if HOSTED:
+        social.log_configuration()
     if CATALOG.public and hasattr(os, "uname") and os.uname().sysname == "Linux":
         from resource import RUSAGE_SELF, getrusage
 
