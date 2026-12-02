@@ -56,11 +56,11 @@ class SocialFlow(unittest.TestCase):
 
     def test_login_options_require_release_gate_and_ready_d1(self):
         env = {"DANDURI_KAKAO_CLIENT_ID": "test-kakao", "DANDURI_KAKAO_CLIENT_SECRET": "test-only"}
-        with patch.dict(os.environ, env), patch.object(social,"bridge",AsyncMock(return_value=({"ready":False},""))) as bridge:
+        with patch.dict(os.environ, env), patch.object(social,"bridge",AsyncMock(return_value=social.BridgeReply({"ready":False}))) as bridge:
             headers={"Origin":social.ORIGIN}
             payload={"action":"socialOptions"}
             self.assertEqual(self.client.post("/v1/couple",json=payload,headers=headers).json()["providers"],[])
-            bridge.return_value=({"ready":True},"")
+            bridge.return_value=social.BridgeReply({"ready":True})
             self.assertEqual(self.client.post("/v1/couple",json=payload,headers=headers).json()["providers"],["google"])
             with patch.dict(os.environ, {"DANDURI_SOCIAL_PROVIDERS":"kakao"}):
                 self.assertEqual(self.client.post("/v1/couple",json=payload,headers=headers).json()["providers"],["kakao"])
@@ -87,7 +87,7 @@ class SocialFlow(unittest.TestCase):
 
     def test_signup_requires_consent_without_enrollment_code(self):
         with patch.object(social, "identify", AsyncMock(return_value=self.identity)), patch.object(
-                social, "bridge", AsyncMock(side_effect=[({"missing": True}, ""), ({"ok": True}, "a" * 48)])) as bridge:
+                social, "bridge", AsyncMock(side_effect=[social.BridgeReply({"missing": True}, ""), social.BridgeReply({"ok": True}, "a" * 48)])) as bridge:
             query = self.authorize()
             self.assertIn("continue", self.confirm(query["state"][0]).headers["location"])
             profile = self.client.get("/v1/social/profile").json()
@@ -116,7 +116,7 @@ class SocialFlow(unittest.TestCase):
         self.assertIn("HttpOnly",cookie)
         self.assertIn("Max-Age=172800",cookie)
         with patch.object(social,"identify",AsyncMock(return_value=self.identity)), patch.object(
-                social,"bridge",AsyncMock(side_effect=[({"missing":True},""),({"ok":True},"e"*48)])) as bridge:
+                social,"bridge",AsyncMock(side_effect=[social.BridgeReply({"missing":True}, ""),social.BridgeReply({"ok":True}, "e"*48)])) as bridge:
             flow=self.authorize()
             self.assertIn("continue",self.confirm(flow["state"][0]).headers["location"])
             self.assertEqual(self.client.get(path).json()["invite"],code)
@@ -135,8 +135,8 @@ class SocialFlow(unittest.TestCase):
                          json={"action": "socialInvitePreview", "code": code}).json()["error"], "unauthorized")
         self.client.post(path, headers=headers, json={"invite": code})
         with patch.object(social, "identify", AsyncMock(return_value=self.identity)), patch.object(
-                social, "bridge", AsyncMock(side_effect=[({"ok": True}, "e" * 48),
-                                                        ({"ok": True, "nickname": "초대한 사람"}, "")])) as bridge:
+                social, "bridge", AsyncMock(side_effect=[social.BridgeReply({"ok": True}, "e" * 48),
+                                                        social.BridgeReply({"ok": True, "nickname": "초대한 사람"}, "")])) as bridge:
             state = self.authorize()["state"][0]
             self.assertEqual(self.confirm(state).headers["location"], "/together/?social=done")
             self.assertEqual(self.client.get(path).json()["invite"], code)
@@ -149,7 +149,7 @@ class SocialFlow(unittest.TestCase):
         self.assertEqual(self.authorize("?mode=link"), {"social": ["error"]})
         query = self.authorize("?mode=link", {"Sec-Fetch-Site": "same-origin"})
         with patch.object(social, "identify", AsyncMock(return_value=self.identity)), patch.object(
-                social, "bridge", AsyncMock(return_value=({"ok": True}, ""))) as bridge:
+                social, "bridge", AsyncMock(return_value=social.BridgeReply({"ok": True}))) as bridge:
             self.assertIn("continue", self.confirm(query["state"][0]).headers["location"])
             self.client.cookies.set(couple.COOKIE, "f" * 48)
             headers = {"Origin": social.ORIGIN}
@@ -161,7 +161,7 @@ class SocialFlow(unittest.TestCase):
             self.assertEqual(bridge.call_args.args[-1], "e" * 48)
 
     def test_native_redeem_sets_app_cookie(self):
-        with patch.object(social, "bridge", AsyncMock(return_value=({"ok": True}, "d" * 48))):
+        with patch.object(social, "bridge", AsyncMock(return_value=social.BridgeReply({"ok": True}, "d" * 48))):
             response = self.client.post("/v1/couple", headers={"Origin": social.ORIGIN},
                                         json={"action": "socialRedeem", "code": "a" * 48, "verifier": "b" * 48})
             self.assertEqual(response.json(), {"ok": True})

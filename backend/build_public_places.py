@@ -104,8 +104,10 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None, buil
             db.execute("CREATE INDEX place_road ON place(road)")
             db.execute("CREATE INDEX place_coordinates ON place(lat, lng)")
             digest = hashlib.sha256(alias_data + (original + snapshot + VERSION + "|".join(sorted(regions))).encode()).hexdigest()
-            db.executemany("INSERT INTO metadata VALUES (?,?)", {"schema": VERSION, "date": snapshot, "digest": digest,
-                           "count": str(count), "regions": ",".join(sorted(regions)), "build_key": build_key}.items())
+            db.executemany("INSERT INTO metadata VALUES (?,?)", {
+                "schema": VERSION, "date": snapshot, "digest": digest, "archive_sha256": original,
+                "count": str(count), "regions": ",".join(sorted(regions)), "build_key": build_key,
+            }.items())
             db.commit()
             if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
                 raise ValueError("corrupt SEMAS place index")

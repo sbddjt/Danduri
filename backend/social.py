@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+from dataclasses import dataclass
 import hmac
 import json
 import logging
@@ -112,6 +113,20 @@ def result(target):
     return RedirectResponse("/together/?social=" + target, status_code=303, headers=SAFE_HEADERS)
 
 
+@dataclass(frozen=True)
+class BridgeReply:
+    data: dict
+    token: str = ""
+    status: int = 200
+    retry_after: str = ""
+
+    def apply(self, response):
+        response.status_code = self.status
+        if self.retry_after:
+            response.headers["Retry-After"] = self.retry_after
+        return self.data
+
+
 async def bridge(action, data, token=""):
     raw = json.dumps({"action": action, **data}, ensure_ascii=False, separators=(",", ":")).encode()
     stamp = str(int(time.time()))
@@ -123,8 +138,10 @@ async def bridge(action, data, token=""):
         async with httpx.AsyncClient(timeout=18) as client:
             response = await client.post(couple.ORIGIN + "/api/duo/social", content=raw, headers=headers)
         data = response.json()
-        if isinstance(data, dict) and response.status_code < 500:
-            return data, couple.upstream_session_token(response)
+        if isinstance(data, dict) and (response.is_success or 400 <= response.status_code < 500):
+            delay = response.headers.get("Retry-After", "") if response.status_code == 429 else ""
+            return BridgeReply(data, couple.upstream_session_token(response) if response.is_success else "",
+                               response.status_code, delay if delay.isascii() and delay.isdecimal() else "")
     except (httpx.HTTPError, ValueError):
         pass
     raise HTTPException(503, "social_unavailable")
@@ -251,8 +268,11 @@ async def callback(request: Request, provider: str):
                 hmac.compare_digest(flow["state"], state) and 0 < len(code) <= 2048):
             try:
                 identity = await identify(provider, code, flow)
-                info, token = ({"missing": True}, "") if flow["existing"] else await bridge(
+                reply = BridgeReply({"missing": True}) if flow["existing"] else await bridge(
                     "login", {**identity, "native": flow["native"]})
+                info, token = reply.data, reply.token
+                if reply.status >= 400:
+                    info = {}
                 if token:
                     response = result("done")
                     session_cookie(response, token)
@@ -314,17 +334,19 @@ async def finish(request: Request):
     if value["existing"]:
         if not token or not hmac.compare_digest(digest(token), value["existing"]):
             raise HTTPException(403, "existing_login_required")
-        data, _ = await bridge("link", {**value, "consent": CONSENT}, token)
-        response = JSONResponse(data, headers=SAFE_HEADERS)
+        reply = await bridge("link", {**value, "consent": CONSENT}, token)
+        response = JSONResponse(reply.data, headers=SAFE_HEADERS)
+        data = reply.apply(response)
     else:
         nickname = data.get("nickname")
         if not isinstance(nickname, str) or not 1 <= len(nickname.strip()) <= 20:
             raise HTTPException(422, "invalid_nickname")
-        data, token = await bridge("signup", {**value, "nickname": nickname.strip(), "consent": CONSENT,
-                                            "avatar": value["avatar"] if data.get("useAvatar") is True else ""})
-        response = JSONResponse(data, headers=SAFE_HEADERS)
-        if token:
-            session_cookie(response, token)
+        reply = await bridge("signup", {**value, "nickname": nickname.strip(), "consent": CONSENT,
+                                        "avatar": value["avatar"] if data.get("useAvatar") is True else ""})
+        response = JSONResponse(reply.data, headers=SAFE_HEADERS)
+        data = reply.apply(response)
+        if reply.token:
+            session_cookie(response, reply.token)
     if data.get("ok"):
         clear_flow(response, PROFILE)
     return response
@@ -337,35 +359,31 @@ async def account_action(payload, token, response):
         if not providers:
             return {"providers": []}
         try:
-            info, _ = await bridge("ready", {})
-            return {"providers": providers if info.get("ready") is True else []}
+            reply = await bridge("ready", {})
+            return {"providers": providers if reply.status == 200 and reply.data.get("ready") is True else []}
         except HTTPException:
             return {"providers": []}
     if not enabled():
-        return {"error": "소셜 로그인을 준비 중이에요."}
+        return BridgeReply({"error": "소셜 로그인을 준비 중이에요."}, status=503).apply(response)
     if action == "socialRedeem":
         code, verifier = payload.get("code"), payload.get("verifier")
         if not all(isinstance(x, str) and couple.TOKEN.fullmatch(x) for x in (code, verifier)):
-            return {"error": "로그인을 다시 시작해 주세요."}
-        data, session = await bridge("redeem", {"code": code, "verifier": verifier})
-        if session:
-            session_cookie(response, session)
-        return data
+            return BridgeReply({"error": "로그인을 다시 시작해 주세요."}, status=422).apply(response)
+        reply = await bridge("redeem", {"code": code, "verifier": verifier})
+        if reply.token:
+            session_cookie(response, reply.token)
+        return reply.apply(response)
     if not token:
-        if action == "socialInvitePreview":
-            return {"error": "unauthorized"}
-        return {"error": "먼저 로그인해 주세요."}
+        message = "unauthorized" if action == "socialInvitePreview" else "먼저 로그인해 주세요."
+        return BridgeReply({"error": message}, status=401).apply(response)
     if action == "socialManage":
-        data, _ = await bridge("manage", {}, token)
-        return data
+        return (await bridge("manage", {}, token)).apply(response)
     if action == "socialInvitePreview":
         code = payload.get("code")
         if not isinstance(code, str) or not couple.TOKEN.fullmatch(code):
-            return {"error": "invalid_invitation"}
-        data, _ = await bridge("preview", {"code": code}, token)
-        return data
+            return BridgeReply({"error": "invalid_invitation"}, status=422).apply(response)
+        return (await bridge("preview", {"code": code}, token)).apply(response)
     provider = payload.get("provider")
     if not isinstance(provider, str) or provider not in PROVIDERS:
-        return {"error": "로그인 방법을 확인해 주세요."}
-    data, _ = await bridge("unlink", {"provider": provider}, token)
-    return data
+        return BridgeReply({"error": "로그인 방법을 확인해 주세요."}, status=422).apply(response)
+    return (await bridge("unlink", {"provider": provider}, token)).apply(response)

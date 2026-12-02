@@ -9,6 +9,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from .analysis import PlaceEvidence, grounded_hints
+from .audit_public_places import quality
 from .build_public_places import REQUIRED, build_official, compile_index
 from .main import ROOT
 from .posts import LIST, SAVE, handle
@@ -72,6 +73,11 @@ class PublicPlaceTests(unittest.TestCase):
             self.assertEqual(build(archive, "first.sqlite3"), (6, digest))
             self.assertEqual(build(target / "absent.zip", "second.sqlite3"), (6, digest))
             self.assertEqual((target / "first.sqlite3").read_bytes(), (target / "second.sqlite3").read_bytes())
+            audit = quality(target / "second.sqlite3")
+            self.assertEqual(audit["archive_sha256"], digest)
+            self.assertEqual(audit["regions"], {"경기도": 1, "서울특별시": 5})
+            self.assertEqual(audit["missing_name_or_address"], 0)
+            self.assertEqual(audit["invalid_coordinates"], 0)
             self.assertEqual(build(archive, "seoul.sqlite3", ["서울특별시"]), (5, digest))
             (cache / "danduri" / "semas.sqlite3").write_bytes(b"invalid sqlite")
             self.assertEqual(build(archive, "repaired.sqlite3"), (6, digest))

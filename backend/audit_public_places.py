@@ -127,6 +127,42 @@ def compare(previous, current):
                     "FROM place GROUP BY registered_name, address HAVING min(length(branch))=0 AND max(length(branch))>0)")}
 
 
+def quality(index, build_log=None):
+    with closing(readonly(index)) as db:
+        metadata = dict(db.execute("SELECT key, value FROM metadata"))
+        rows, blanks, invalid = db.execute("""
+            SELECT COUNT(*),
+                   COUNT(*) FILTER (WHERE trim(coalesce(name, ''))='' OR trim(coalesce(address, ''))=''),
+                   COUNT(*) FILTER (WHERE lat IS NULL OR lng IS NULL OR lat NOT BETWEEN 33 AND 39
+                                        OR lng NOT BETWEEN 124 AND 132)
+            FROM place
+        """).fetchone()
+        duplicate_excess, = db.execute("""
+            SELECT COALESCE(SUM(rows - 1), 0) FROM (
+                SELECT count(*) AS rows FROM place
+                GROUP BY lower(replace(name, ' ', '')), lower(replace(address, ' ', ''))
+                HAVING count(*) > 1
+            )
+        """).fetchone()
+        regions = dict(db.execute("SELECT region, COUNT(*) FROM place GROUP BY region"))
+        categories = dict(db.execute("SELECT group_name, COUNT(*) FROM place GROUP BY group_name"))
+    report = {
+        "snapshot": metadata["date"], "archive_sha256": metadata.get("archive_sha256"),
+        "index_digest": metadata["digest"], "index_bytes": index.stat().st_size,
+        "indexed_rows": rows, "regions": regions, "categories": categories,
+        "missing_name_or_address": blanks, "invalid_coordinates": invalid,
+        "duplicate_excess_rows_by_name_address": duplicate_excess,
+    }
+    if build_log:
+        log = build_log.read_text(encoding="utf-8")
+        hits = log.count("SEMAS build cache hit:")
+        misses = log.count("SEMAS build cache miss:")
+        report["build_cache"] = {
+            "hits": hits, "misses": misses, "hit_rate": hits / (hits + misses) if hits + misses else None,
+        }
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -137,11 +173,18 @@ def main():
     diff = commands.add_parser("compare")
     diff.add_argument("previous", type=Path)
     diff.add_argument("current", type=Path)
+    snapshot = commands.add_parser("quality")
+    snapshot.add_argument("index", type=Path)
+    snapshot.add_argument("--build-log", type=Path, help="combined build logs for the reporting period")
     args = parser.parse_args()
-    if args.command == "benchmark" and args.count < 1:
-        parser.error("--count must be positive")
-    result = (benchmark(args.index, args.corpus, args.count) if args.command == "benchmark"
-              else compare(args.previous, args.current))
+    if args.command == "benchmark":
+        if args.count < 1:
+            parser.error("--count must be positive")
+        result = benchmark(args.index, args.corpus, args.count)
+    elif args.command == "compare":
+        result = compare(args.previous, args.current)
+    else:
+        result = quality(args.index, args.build_log)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

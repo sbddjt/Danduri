@@ -40,7 +40,7 @@ class CoupleSessionTest(TestCase):
         verified = {"id": "semas-test1", "name": "검증 카페", "branch": "마곡점", "group": "cafe",
                     "area": "gangseo", "lat": 37.56, "lng": 126.83, "address": "공식 주소", "source": "SEMAS"}
         plan = {"action": "plan", "stops": [{"id": "semas-test1", "address": "허위 주소", "minutes": 30, "cost": -1}]}
-        bridge = AsyncMock(return_value=({"ok": True}, ""))
+        bridge = AsyncMock(return_value=social.BridgeReply({"ok": True}))
         with TestClient(main.APP, base_url=origin) as client, \
                 patch.object(main.APP.state.post_catalog, "get", return_value=verified), \
                 patch.object(social, "bridge", bridge):
@@ -51,6 +51,38 @@ class CoupleSessionTest(TestCase):
             self.assertEqual((action, token), ("catalogPlan", "b" * 48))
             self.assertEqual(json.loads(forwarded["places"])[0]["address"], verified["address"])
             self.assertEqual(json.loads(forwarded["places"])[0]["name"], "검증 카페 마곡점")
+
+    def test_catalog_bridge_preserves_client_errors_and_hides_upstream_failure(self):
+        origin = "https://danduri-test.onrender.com"
+        status = 200
+        error = "conflict"
+        cookie = f"{couple.UPSTREAM_COOKIE}={'c' * 48}; Path=/"
+        original_client = httpx.AsyncClient
+
+        def serve(request):
+            return httpx.Response(status, json={"error": error},
+                                  headers={"Retry-After": "30", "set-cookie": cookie})
+
+        with TestClient(main.APP, base_url=origin) as client, patch.object(
+                social, "enabled", return_value=["kakao"]), patch.object(
+                social, "signed", return_value="test-signature"), patch.object(
+                social.httpx, "AsyncClient", side_effect=lambda **kw: original_client(
+                    transport=httpx.MockTransport(serve), **kw)):
+            client.cookies.set(couple.COOKIE, "b" * 48)
+            payload = {"action": "socialManage"}
+            headers = {"Origin": origin}
+            for status, error in ((401, "unauthorized"), (403, "forbidden"), (422, "invalid_input"),
+                                  (409, "conflict"), (429, "limited"), (502, "private-upstream-information")):
+                with self.subTest(status=status):
+                    result = client.post("/v1/couple", json=payload, headers=headers)
+                    self.assertEqual(result.status_code, status if status < 500 else 503)
+                    self.assertNotIn("set-cookie", result.headers)
+                    if status < 500:
+                        self.assertEqual(result.json(), {"error": error})
+                        self.assertIn("no-store", result.headers["Cache-Control"])
+                    else:
+                        self.assertEqual(result.json(), {"detail": "social_unavailable"})
+                    self.assertEqual(result.headers.get("retry-after"), "30" if status == 429 else None)
 
     def test_personal_catalog_does_not_grant_unpaired_ai_access(self):
         origin = "https://danduri-test.onrender.com"

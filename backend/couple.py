@@ -148,11 +148,13 @@ async def couple(request: Request):
             if not verified:
                 raise HTTPException(422, "unknown_place")
             from . import social
-            details, _ = await social.bridge("catalogPlace", {
+            reply = await social.bridge("catalogPlace", {
                 "payload": json.dumps({**payload, "place": verified}, ensure_ascii=False, separators=(",", ":"))
             }, token)
-            return Response(json.dumps(details, ensure_ascii=False), media_type="application/json",
-                            headers={"Cache-Control": "no-store"})
+            response = Response(json.dumps(reply.data, ensure_ascii=False), media_type="application/json",
+                                headers={"Cache-Control": "no-store"})
+            reply.apply(response)
+            return response
     if payload and payload["action"] == "plan" and isinstance(payload.get("stops"), list):
         stops = payload["stops"]
         if not 1 <= len(stops) <= 10:
@@ -165,12 +167,14 @@ async def couple(request: Request):
             catalog = request.app.state.post_catalog
             resolved = await asyncio.to_thread(lambda: [verified_catalog_place(catalog, i) for i in dict.fromkeys(ids)])
             from . import social
-            details, _ = await social.bridge("catalogPlan", {
+            reply = await social.bridge("catalogPlan", {
                 "payload": json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
                 "places": json.dumps([place for place in resolved if place], ensure_ascii=False, separators=(",", ":")),
             }, token)
-            return Response(json.dumps(details, ensure_ascii=False), media_type="application/json",
-                            headers={"Cache-Control": "no-store"})
+            response = Response(json.dumps(reply.data, ensure_ascii=False), media_type="application/json",
+                                headers={"Cache-Control": "no-store"})
+            reply.apply(response)
+            return response
     if payload and payload["action"] in SOCIAL_ACTIONS:
         from . import social
         response = Response(media_type="application/json", headers={"Cache-Control": "no-store"})
