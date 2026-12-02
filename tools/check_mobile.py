@@ -1,6 +1,7 @@
 """Run the shared mobile UI against isolated HTTP fixtures with Playwright."""
 
 import argparse
+import base64
 import json
 import mimetypes
 import subprocess
@@ -21,6 +22,10 @@ ROOT = Path(__file__).resolve().parents[1]
 PLACE = {"id": "pin-test-cafe", "name": "검증용 카페", "area": "hongdae", "group": "cafe",
          "lat": 37.55, "lng": 126.92, "address": "검증용 도로 10"}
 PRIVATE = {**PLACE, "id": "pin-private", "name": "내가 찾은 식당", "group": "food"}
+DISCOVERY = {**PLACE, "id": "semas-testRestaurant", "name": "새로 찾은 식당", "group": "food",
+             "source": "SEMAS", "address": "서울 마포구 검증로 18"}
+TEST_PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAsICAoIBwsKCQoNDAsNERwSEQ8PESIZGhQcKSQrKigkJyctMkA3LTA9MCcnOEw5PUNFSElIKzZPVU5GVEBHSEX/2wBDAQwNDREPESESEiFFLicuRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUX/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDJooopn0h//9k="
+
 SEARCH_CAFE = {"id": "semas-testCafe", "name": "검증용 연남 카페", "area": "hongdae", "group": "cafe",
                "lat": 37.565, "lng": 126.923, "address": "서울 마포구 검증로 7", "source": "SEMAS"}
 CODE = "f" * 48
@@ -72,7 +77,7 @@ class Fixtures(SimpleHTTPRequestHandler):
             if mode == "error":
                 return self.respond({"detail": "unavailable"}, 503)
             if mode in {"paired", "slow"}:
-                return self.respond({"signed": True, "nickname": "하나", "personal": [{"id": PRIVATE["id"], "place": PRIVATE}],
+                return self.respond({"signed": True, "nickname": "하나", "personal": self.server.personal,
                     "space": {"id": "test-space", "seat": 1, "planDeletion": True, "dateExperience": True,
                               "people": [{"seat": 1, "nickname": "하나"}, {"seat": 2, "nickname": "두리"}],
                               "items": self.server.items}})
@@ -131,12 +136,20 @@ class Fixtures(SimpleHTTPRequestHandler):
                 return self.respond({"ok": True}, cookie="test_session=paired; Path=/; HttpOnly")
         if payload.get("action") == "socialManage":
             return self.respond({"ok": True, "partner": {"nickname": "두리"}, "providers": ["kakao"]})
-        if payload.get("action") == "searchCatalog" and payload.get("scope") == "date":
-            return self.respond({"candidates": [SEARCH_CAFE] if payload["query"] == "연남동 카페" else []})
+        if payload.get("action") == "searchCatalog":
+            records = {"연남동 카페": [SEARCH_CAFE], DISCOVERY["name"]: [DISCOVERY]}
+            return self.respond({"candidates": records.get(payload["query"], [])})
+        if payload.get("action") == "personal":
+            assert payload["place"]["id"] == DISCOVERY["id"]
+            if payload["remove"]:
+                self.server.personal = [row for row in self.server.personal if row["id"] != DISCOVERY["id"]]
+            else:
+                self.server.personal.append({"id": DISCOVERY["id"], "place": DISCOVERY})
         if payload.get("action") == "heart":
-            assert payload["place"]["id"] == PRIVATE["id"] and payload["space"] == "test-space"
-            self.server.items.append({"kind": "heart", "id": PRIVATE["id"] + "~1", "revision": 1,
-                                      "body": {"place": PRIVATE, "seat": 1}})
+            assert payload["space"] == "test-space"
+            place = next(place for place in (PLACE, PRIVATE, DISCOVERY) if place["id"] == payload["place"]["id"])
+            self.server.items.append({"kind": "heart", "id": place["id"] + "~1", "revision": 1,
+                                      "body": {"place": place, "seat": 1}})
         if payload.get("action") == "plan":
             assert payload["space"] == "test-space"
             self.server.items.append({"kind": "plan", "id": payload["id"], "revision": 1,
@@ -152,6 +165,13 @@ class Fixtures(SimpleHTTPRequestHandler):
             return self.respond({"ok": True, "diary": "test-diary"})
         if payload.get("action") == "contribute":
             assert payload["diary"] == "test-diary" and payload["note"] == "정말 즐거웠어"
+            assert len(payload["album"]) == 1
+            self.server.items.append({"kind": "part", "id": "test-part", "revision": 1,
+                                      "body": {"diary": "test-diary", "seat": 1, "note": payload["note"],
+                                               "album": ["test-photo"]}})
+        if payload.get("action") == "memoryPhoto":
+            assert payload["space"] == "test-space" and payload["part"] == "test-photo"
+            return self.respond({"ok": True, "image": TEST_PHOTO})
         self.respond({"ok": True, "items": [], "posts": []})
 
     def do_DELETE(self):
@@ -168,6 +188,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     home = origin + "/together/"
     now = round(time() * 1000)
     day = str(today_seoul())
+    server.personal = [{"id": PRIVATE["id"], "place": PRIVATE}]
     server.items = [{"kind": "relationship", "id": "settings", "revision": 1, "body": {"since": day}},
                     {"kind": "heart", "id": "pin-test-cafe~2", "revision": 1, "updated": now,
                      "body": {"place": PLACE, "seat": 2, "savedAt": now, "note": "다음에 같이 가자"}},
@@ -272,7 +293,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_text("전시 안내문")).to_be_visible()
     expect(page.get_by_text("예약 페이지 열기", exact=True)).to_be_visible()
     shot("16-event-detail")
-    page.get_by_role("button", name="공동 일정에 추가").click()
+    page.get_by_role("button", name="일정에 추가").click()
     expect(page.locator('#couple-form input[name="title"]')).to_have_value("진행 중인 검증 행사")
     expect(page.locator('#couple-form input[name="date"]')).to_have_value(day)
     expect(page.get_by_text("공식 행사 장소 · 테스트 전시장", exact=False)).to_be_visible()
@@ -321,12 +342,12 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_role("heading", name="내 장소")).to_be_visible()
     expect(page.get_by_text(PLACE["name"], exact=True)).to_have_count(0)
     expect(page.locator("#personal-place-list").get_by_text(PRIVATE["name"], exact=True)).to_be_visible()
-    page.get_by_role("button", name="추천하기").click()
-    expect(page.get_by_role("dialog", name="둘만의 공간에 추천")).to_be_visible()
+    page.get_by_role("button", name="함께 담기").click()
+    expect(page.get_by_role("dialog", name="함께 갈 곳에 담기")).to_be_visible()
     assert not any(item["id"] == PRIVATE["id"] + "~1" for item in server.items)
     page.locator("#confirm-place-recommendation").click()
-    expect(page.get_by_role("dialog", name="둘만의 공간에 추천")).to_be_hidden()
-    expect(page.get_by_text("추천함", exact=True)).to_be_visible()
+    expect(page.get_by_role("dialog", name="함께 갈 곳에 담기")).to_be_hidden()
+    expect(page.get_by_text("함께 담음", exact=True)).to_be_visible()
     expect(page.locator("#personal-place-list").get_by_text(PRIVATE["name"], exact=True)).to_be_visible()
     shot("07-saved")
     page.locator("#tabs [data-act=home]").click()
@@ -336,7 +357,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(space.get_by_text("하나", exact=True)).to_be_visible()
     expect(space.get_by_text("두리", exact=True)).to_be_visible()
     shot("20-couple-space")
-    space.get_by_role("button", name="함께 갈 곳", exact=False).click()
+    page.evaluate("window.danduriBack()")
+    page.locator("#page").get_by_role("button", name="함께 갈 곳", exact=True).click()
     expect(page.locator("#shared-place-list").get_by_text(PRIVATE["name"])).to_be_visible()
     page.locator("[data-visit=planned]").click()
     expect(page.locator("#shared-place-list").get_by_text(PLACE["name"])).to_be_visible()
@@ -348,10 +370,19 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.get_by_role("button", name="함께 갈 곳으로").click()
     page.locator('#sheet [data-act="couplePlace"]').first.click()
     expect(page.locator("#sheet").get_by_text("검증용 도로 10", exact=False).first).to_be_visible()
+    page.get_by_role("button", name="나도 가고 싶어요").click()
+    expect(page.get_by_text("둘 다 가고 싶어요", exact=True)).to_be_visible()
     shot("12-place")
+    page.get_by_role("button", name="함께 갈 곳으로").click()
+    page.locator("[data-visit=both]").click()
+    expect(page.locator("#shared-place-list").get_by_text(PRIVATE["name"], exact=False)).to_have_count(0)
+    expect(page.locator("#shared-place-list").get_by_text(PLACE["name"], exact=True)).to_be_visible()
+    shot("24-mutual-places")
+    page.locator('[data-visit=""]').click()
+    page.locator('#sheet [data-act="couplePlace"]').filter(has_text=PRIVATE["name"]).click()
     page.locator("#place-to-plan").click()
     page.locator("[data-add-plan=test-plan]").click()
-    expect(page.locator("#couple-stops li")).to_have_count(1)
+    expect(page.locator("#couple-stops li")).to_have_count(2)
     page.get_by_role("button", name="우리 캘린더로").click()
     expect(page.get_by_role("dialog", name="우리 캘린더")).to_be_visible()
     shot("08-dates")
@@ -364,15 +395,20 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_role("heading", name="추억 기록")).to_be_visible()
     shot("16-memory")
     page.get_by_label("오늘의 기록").fill("정말 즐거웠어")
-    if shots:
-        photo=ROOT/".handoff/site-service/.sites-checkout/tests/duo-photo.jpg"
-        if photo.is_file():
-            page.locator('input[name="photo"]').set_input_files(photo)
+    page.locator('input[name="photo"]').set_input_files({"name": "test.jpg", "mimeType": "image/jpeg",
+                                                         "buffer": base64.b64decode(TEST_PHOTO.split(",", 1)[1])})
     page.get_by_role("button", name="추억 저장").click()
     expect(page.get_by_role("dialog", name="둘의 일기")).to_be_visible()
-    expect(page.get_by_text("함께한 날")).to_be_visible()
     shot("21-shared-diary")
-    page.get_by_role("button", name="둘만의 공간으로").click()
+    page.evaluate("window.danduriBack()")
+    page.locator("#page").get_by_role("button", name="우리 캘린더", exact=True).click()
+    page.get_by_role("button", name="추억 보기", exact=True).click()
+    expect(page.get_by_role("img", name="공동 추억 사진")).to_be_visible()
+    expect(page.locator(".shared-note").get_by_text("정말 즐거웠어", exact=True)).to_be_visible()
+    expect(page.get_by_text("내 기록 수정", exact=True)).to_be_visible()
+    shot("25-memory-from-calendar")
+    page.evaluate("window.danduriBack()")
+    page.get_by_role("button", name="둘만의 공간", exact=False).click()
     space.get_by_role("button", name="데이트 제안하기").click()
     proposal = page.get_by_role("dialog", name="데이트 제안하기")
     expect(proposal).to_be_visible()
@@ -411,6 +447,18 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert [place["id"] for place in created["stops"]] == [SEARCH_CAFE["id"], PRIVATE["id"]]
     assert created["start"] == "16:30" and created["note"] == "창가 자리"
     page.goto(home)
+    page.get_by_role("button", name="직접 장소 찾기").click()
+    page.locator("#place-search").fill(DISCOVERY["name"])
+    page.locator('#sheet [data-act="publicSearch"]').click()
+    page.get_by_role("button", name=DISCOVERY["name"], exact=False).click()
+    detail = page.get_by_role("dialog", name=DISCOVERY["name"])
+    expect(detail.get_by_role("button", name="내 장소에 저장")).to_be_visible()
+    expect(detail.get_by_role("button", name="함께 갈 곳에 담기")).to_be_visible()
+    shot("26-discovered-place")
+    detail.get_by_role("button", name="일정에 추가").click()
+    expect(page.get_by_role("dialog", name="일정에 추가")).to_be_visible()
+    assert all(row["id"] != DISCOVERY["id"] for row in server.personal)
+    page.evaluate("window.danduriBack()")
     page.locator(".profile-button").click()
     expect(page.get_by_text("커플 연결됨", exact=False)).to_be_visible()
     shot("10-profile")
@@ -428,7 +476,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v25"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v26"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
@@ -536,6 +584,20 @@ def main():
                 page.locator("#tabs [data-act=saved]").click()
                 expect(page.get_by_role("heading", name="저장", exact=True)).to_be_visible()
                 page.screenshot(path=args.output / "before-saved.png", animations="disabled")
+                if args.compare_ref == "613944d":
+                    page.locator("#personal-place-list").get_by_role("button", name=PRIVATE["name"], exact=False).click()
+                    expect(page.get_by_text("보관함 관리", exact=True)).to_be_visible()
+                    expect(page.get_by_role("button", name="일정에 추가", exact=True)).to_have_count(0)
+                    page.screenshot(path=args.output / "before-place.png", animations="disabled")
+                    page.evaluate("window.danduriBack()")
+                    page.locator('#tabs [data-act="home"]').click()
+                    page.get_by_role("button", name="둘만의 공간", exact=False).click()
+                    page.get_by_role("button", name="우리 캘린더", exact=False).click()
+                    page.get_by_text("우리 일정", exact=True).click()
+                    page.locator("#plan-memory").click()
+                    expect(page.get_by_role("img", name="공동 추억 사진")).to_have_count(0)
+                    page.get_by_role("button", name="사진 1 보기").click()
+                    expect(page.get_by_role("img", name="공동 추억 사진")).to_be_visible()
                 page.context.close()
                 server.baseline = {}
             chromium.close()

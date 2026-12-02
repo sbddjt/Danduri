@@ -1764,6 +1764,12 @@ body.auth-gate .phone { visibility: hidden; }
 .home-actions { display: grid; margin: .75rem 0 .35rem; }
 .home-room { padding-inline: .75rem; border-radius: 14px; background: var(--date-soft); }
 .home-room .personal-row { border: 0; }
+.home-quick-actions,.place-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; }
+.home-quick-actions { margin-block: .55rem; }
+.home-quick-actions button,.place-actions button { min-height: var(--control); overflow-wrap: anywhere; }
+.place-actions .primary,.place-actions > :only-child { grid-column: 1 / -1; }
+.shared-interest { padding: .5rem; color: var(--date-accent); font-size: var(--type-caption); font-weight: 740; }
+#import-plan-action:not(:empty) { margin-top: .4rem; }
 #sheet:is([data-view="sharedSpace"],[data-view="sharedShelf"],[data-view="sharedCalendar"],[data-view="sharedMemories"],[data-view="sharedPosts"]) {
   inset: 0 auto auto 50%;
   height: 100%;
