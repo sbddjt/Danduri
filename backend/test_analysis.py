@@ -126,8 +126,8 @@ class AnalysisTests(unittest.TestCase):
 
     def test_yeonnam_restaurant_matches_visible_name_in_reversed_osm_order(self):
         for hint in (PlaceEvidence("육미안 연남"), PlaceEvidence("육미안", locality="연남동"),
-                     PlaceEvidence("육미안 연남점")):
-            self.assertEqual(main.CATALOG.match("", [hint])[0]["id"], "osm-n12074618582")
+                     PlaceEvidence("육미안 연남점"), PlaceEvidence("육미안", branch="연남")):
+            self.assertEqual([row["id"] for row in main.CATALOG.match("", [hint])], ["osm-n12074618582"])
 
     def test_external_url_and_unauthorized_requests(self):
         self.assertEqual(self.analyze(url="https://www.instagram.com.example.net/p/test/").status_code, 422)

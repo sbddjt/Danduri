@@ -246,7 +246,7 @@ async def analyze(request: Request):
                     len(image or b""), len(result.get("search_hints", [])))
         return {**result, "cached": cached}
 
-    key_data = [7, account, CATALOG.version, PROVIDER.version, url, caption,
+    key_data = [8, account, CATALOG.version, PROVIDER.version, url, caption,
                 hashlib.sha256(image).hexdigest() if image else "", data.use_ai,
                 (EXTRACTOR.name, EXTRACTOR.model) if ai_enabled else None]
     key = hashlib.sha256(json.dumps(key_data).encode()).hexdigest()

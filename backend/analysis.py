@@ -120,6 +120,9 @@ class Catalog:
         labels = {normalize(value) for value in (hint.name, hint.alternative_name, hint.name + hint.branch) if value}
         exact_ids = set().union(*(self.names.get(label, set()) for label in labels))
         branch, locality, address = map(normalize, (hint.branch, hint.locality, hint.address))
+        branch_ids = self.names.get(normalize(hint.name + hint.branch), set()) if branch else set()
+        if branch_ids:
+            exact_ids = branch_ids
 
         def context_score(place_id):
             known_branch, neighborhood, known_address = self.context[place_id]
@@ -136,6 +139,9 @@ class Catalog:
             )
 
         ranked = {place_id: (1.0, context_score(place_id)) for place_id in exact_ids}
+        best_context = max((score[1] for score in ranked.values()), default=0)
+        if best_context:
+            ranked = {key: score for key, score in ranked.items() if score[1] == best_context}
         if not ranked and (branch or locality or address):
             for label in labels:
                 if len(label) < 5:
