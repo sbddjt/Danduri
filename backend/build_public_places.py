@@ -1,0 +1,146 @@
+"""Build the searchable food and cafe index from an official SEMAS CSV ZIP."""
+
+import argparse
+import csv
+import hashlib
+import io
+import json
+import re
+import sqlite3
+import sys
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic
+from urllib.request import urlopen
+from zipfile import ZipFile
+
+from .public_places import VERSION, place_names, road_key
+
+REQUIRED = {"상가업소번호", "상호명", "지점명", "상권업종대분류코드", "상권업종소분류명", "시도명", "시군구명",
+            "행정동명", "법정동명", "도로명주소", "층정보", "위도", "경도"}
+SEOUL = dict(zip("종로 중 용산 성동 광진 동대문 중랑 성북 강북 도봉 노원 은평 서대문 마포 양천 강서 구로 금천 영등포 동작 관악 서초 강남 송파 강동".split(),
+                 "jongno jung yongsan seongdong gwangjin dongdaemun jungnang seongbuk gangbuk dobong nowon eunpyeong seodaemun mapo yangcheon gangseo guro geumcheon yeongdeungpo dongjak gwanak seocho gangnam songpa gangdong".split(), strict=True))
+OFFICIAL_DATE = "2026-09-30"
+OFFICIAL_URL = "https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId=FILE_000000007751774&fileDetailSn=1"
+OFFICIAL_SHA256 = "c83b30e7a1d1144864a91d0e1818abf360f565972878d6e3c88d75ceafe2286a"
+OFFICIAL_BYTES = 349_070_686
+
+
+def compile_index(archive, output, snapshot, regions, expected_digest=None):
+    count = 0
+    alias_data = Path(__file__).with_name("public_place_aliases.json").read_bytes()
+    aliases = {(entry["registered_name"], entry["address"]): entry for entry in json.loads(alias_data)}
+    with archive.open("rb") as stream:
+        original = hashlib.file_digest(stream, "sha256").hexdigest()
+    if expected_digest and original != expected_digest:
+        raise ValueError("official SEMAS archive checksum mismatch")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as temp, ZipFile(archive) as source:
+        draft = Path(temp) / "places.sqlite3"
+        db = sqlite3.connect(draft)
+        try:
+            db.executescript("""
+                CREATE TABLE place(id TEXT PRIMARY KEY, name TEXT, area TEXT, group_name TEXT,
+                    lat REAL, lng REAL, address TEXT, branch TEXT, locality TEXT, district TEXT, region TEXT,
+                    category TEXT, registered_name TEXT, road TEXT);
+                CREATE TABLE name(label TEXT, id TEXT, PRIMARY KEY (label, id)) WITHOUT ROWID;
+                CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT);
+            """)
+            csv_files = [info for info in source.infolist() if info.filename.lower().endswith(".csv")]
+            selected = []
+            for region in regions:
+                prefix = region[:2]
+                candidates = [info for info in csv_files if f"_{prefix}_" in info.filename]
+                if len(candidates) != 1:
+                    raise ValueError(f"expected one official CSV for {region}")
+                selected.extend(candidates)
+            for info in selected:
+                with source.open(info) as binary, io.TextIOWrapper(binary, encoding="utf-8-sig", newline="") as stream:
+                    rows = csv.DictReader(stream)
+                    if not REQUIRED.issubset(rows.fieldnames or ()):
+                        raise ValueError("unexpected SEMAS CSV columns")
+                    for row in rows:
+                        if row["시도명"] not in regions or row["상권업종대분류코드"] != "I2":
+                            continue
+                        identifier, name, branch = (row[key].strip() for key in ("상가업소번호", "상호명", "지점명"))
+                        address = row["도로명주소"].strip()
+                        alias = aliases.get((name, address), {})
+                        key = road_key(address)
+                        if not (re.fullmatch(r"[A-Za-z0-9]{1,30}", identifier) and name and key):
+                            continue
+                        try:
+                            lat, lng = float(row["위도"]), float(row["경도"])
+                        except (TypeError, ValueError):
+                            continue
+                        if not (33 <= lat <= 39 and 124 <= lng <= 132):
+                            continue
+                        floor = row["층정보"].strip()
+                        if re.fullmatch(r"-?\d{1,2}", floor):
+                            address += " 지하" + floor[1:] + "층" if floor.startswith("-") else " " + floor + "층"
+                        category = row["상권업종소분류명"]
+                        region, district = row["시도명"], row["시군구명"]
+                        area = SEOUL.get(district.removesuffix("구"), "outside") if region == "서울특별시" else "outside"
+                        locality = " ".join(dict.fromkeys((row["법정동명"], row["행정동명"], alias.get("locality", "")))).strip()
+                        display_name = alias.get("name", name)
+                        identifier = "semas-" + identifier
+                        db.execute("INSERT INTO place VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (identifier, display_name, area,
+                                   "cafe" if "커피" in category or "카페" in category else "food", lat, lng,
+                                   address, branch, locality, district, region, category, name, key))
+                        labels = place_names({"name": display_name, "registered_name": name, "branch": branch})
+                        db.executemany("INSERT INTO name VALUES (?,?)", ((label, identifier) for label in labels))
+                        count += 1
+            if not count:
+                raise ValueError("empty SEMAS place index")
+            db.execute("CREATE INDEX place_road ON place(road)")
+            digest = hashlib.sha256(alias_data + (original + snapshot + VERSION + "|".join(sorted(regions))).encode()).hexdigest()
+            db.executemany("INSERT INTO metadata VALUES (?,?)", {"schema": VERSION, "date": snapshot, "digest": digest,
+                           "count": str(count), "regions": ",".join(sorted(regions))}.items())
+            db.commit()
+            if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                raise ValueError("corrupt SEMAS place index")
+        finally:
+            db.close()
+        draft.replace(output)
+    return count, original
+
+
+def main():
+    started = monotonic()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--date", required=True, type=date.fromisoformat)
+    parser.add_argument("--region", action="append", help="CSV region, defaults to 서울특별시")
+    parser.add_argument("--fetch-official", action="store_true", help="download the pinned official snapshot if missing")
+    args = parser.parse_args()
+    snapshot = args.date.isoformat()
+    regions = args.region or ["서울특별시"]
+    if args.fetch_official:
+        if snapshot != OFFICIAL_DATE:
+            parser.error(f"pinned official snapshot is {OFFICIAL_DATE}")
+        if not args.archive.is_file():
+            args.archive.parent.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=args.archive.parent) as directory:
+                download = Path(directory) / "official.zip"
+                with urlopen(OFFICIAL_URL, timeout=60) as response, download.open("wb") as target:
+                    size = 0
+                    while chunk := response.read(1024 * 1024):
+                        size += len(chunk)
+                        if size > OFFICIAL_BYTES or monotonic() - started > 240:
+                            raise ValueError("official SEMAS download exceeded the release limit")
+                        target.write(chunk)
+                count, digest = compile_index(download, args.output, snapshot, regions, OFFICIAL_SHA256)
+        else:
+            count, digest = compile_index(args.archive, args.output, snapshot, regions, OFFICIAL_SHA256)
+    else:
+        count, digest = compile_index(args.archive, args.output, snapshot, regions)
+    print(f"SEMAS {args.date}: {count:,} shops, archive SHA-256 {digest}, "
+          f"index {args.output.stat().st_size / 1024**2:.1f} MiB in {monotonic()-started:.1f}s")
+    if sys.platform.startswith("linux"):
+        from resource import RUSAGE_SELF, getrusage
+        print(f"SEMAS build peak memory: {getrusage(RUSAGE_SELF).ru_maxrss / 1024:.1f} MiB")
+
+
+if __name__ == "__main__":
+    main()

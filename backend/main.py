@@ -15,19 +15,21 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .analysis import Catalog, PlaceEvidence, configured_extractor, prepare_image
+from .analysis import PlaceEvidence, configured_extractor, prepare_image
 from .budget import Quota
 from . import couple
 from .events import SOURCE as EVENTS_SOURCE, fetch_events
 from .course import CourseInput, candidates_for, recommend
 from .providers import configured_provider
 from .posts import canonical_instagram
+from .public_places import PlaceCatalog
 from .state import StorageUnavailable, transaction
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = FastAPI(title="Danduri place analysis", docs_url=None, redoc_url=None, openapi_url=None)
 APP.include_router(couple.router)
-CATALOG = Catalog(ROOT / "shared/together/search/index.json")
+PUBLIC_INDEX = Path(os.getenv("DANDURI_PUBLIC_PLACES_PATH", ROOT / "backend/.state/semas.sqlite3"))
+CATALOG = PlaceCatalog(ROOT / "shared/together/search/index.json", PUBLIC_INDEX)
 PROVIDER = configured_provider()
 EXTRACTOR = configured_extractor()
 CACHE = Path(os.getenv("DANDURI_CACHE_PATH", ROOT / "backend/.state/analysis.sqlite3"))
@@ -93,6 +95,13 @@ def result_for(candidates, source, reason):
 @APP.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@APP.get("/health/places")
+def place_index_health():
+    public = CATALOG.public
+    return {"status": "ok", "osm": len(CATALOG.records), "public_places": (None if not public else
+            {"source": "SEMAS", "date": public.date, "regions": public.regions, "records": public.count})}
 
 
 async def analysis_account(request: Request) -> str:
@@ -234,15 +243,17 @@ async def analyze(request: Request):
     attempt = 0
 
     def finish(result, *, cached=False):
+        method = result.get("model_provider") or ("semas" if any(row.get("source") == "SEMAS" for row in result["candidates"])
+                                                   else "osm" if result.get("evidence_source") else "none")
         LOGGER.info("analysis source=%s method=%s cached=%s api_attempts=%d elapsed_ms=%d candidates=%d reason=%s url=%s caption_chars=%d image_bytes=%d search_hints=%d",
-                    source, result.get("model_provider") or ("osm" if result.get("evidence_source") else "none"),
+                    source, method,
                     cached, attempt, round((time.monotonic() - started) * 1000),
                     len(result["candidates"]), result["reason"] or "ok", bool(url), len(caption),
                     sum(map(len, image or ())), len(result.get("search_hints", [])))
         return {**result, "cached": cached}
 
     cache_scope = account.rsplit(":", 1)[0] if account.startswith("couple:") else account
-    key_data = [9, cache_scope, CATALOG.version, PROVIDER.version, url if not image and not caption else "", caption,
+    key_data = [10, cache_scope, CATALOG.version, PROVIDER.version, url if not image and not caption else "", caption,
                 sorted(unique), data.use_ai,
                 (EXTRACTOR.name, EXTRACTOR.model) if ai_enabled else None]
     key = hashlib.sha256(json.dumps(key_data).encode()).hexdigest()
@@ -331,7 +342,7 @@ async def recommend_course(request: Request):
         try:
             today = datetime.now(SEOUL_TIME).date().isoformat()
             feed = await asyncio.to_thread(cache_read, "seoul-events-v1:" + today)
-            anchor, allowed = candidates_for(data, CATALOG.records, (feed or {}).get("events", []))
+            anchor, allowed = candidates_for(data, CATALOG, (feed or {}).get("events", []))
             if not allowed:
                 return {"status": "unavailable", "reason": "no_candidates"}
             key = hashlib.sha256(json.dumps(["course-v1", account, CATALOG.version, EXTRACTOR.model,

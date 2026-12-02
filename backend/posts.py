@@ -45,10 +45,12 @@ def handle(target, catalog, space, payload):
     if save:
         raw, ids, manual = payload.get("url"), payload.get("placeIds", []), payload.get("manual")
         if (not isinstance(raw, str) or len(raw) > 1800 or not isinstance(ids, list) or len(ids) > 12
-                or any(not isinstance(pid, str) or pid not in catalog.records for pid in ids)):
+                or any(not isinstance(pid, str) or len(pid) > 40 for pid in ids)):
             raise HTTPException(422, "invalid_input")
         url = canonical_instagram(raw.strip())
-        records = {pid: catalog.records[pid] for pid in ids}
+        records = {pid: catalog.get(pid) for pid in ids}
+        if any(record is None for record in records.values()):
+            raise HTTPException(422, "invalid_input")
         if manual is not None:
             if not isinstance(manual, dict) or any(not isinstance(manual.get(key), str) for key in ("name", "address")):
                 raise HTTPException(422, "invalid_input")
@@ -75,7 +77,9 @@ def handle(target, catalog, space, payload):
                                                "ORDER BY saved_at DESC, url, place", (space,)):
                 entry = posts.setdefault(url, {"url": url, "places": []})
                 if pid:
-                    entry["places"].append(catalog.records.get(pid) or json.loads(record))
+                    place = catalog.get(pid)
+                    previous = json.loads(record)
+                    entry["places"].append(place or ({**previous, "source_status": "historic"} if previous.get("source") == "SEMAS" else previous))
             return {"ok": True, "posts": list(posts.values())}
     except (sqlite3.Error, StorageUnavailable):
         raise HTTPException(503, "posts_unavailable") from None
