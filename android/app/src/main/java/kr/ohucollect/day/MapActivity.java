@@ -85,7 +85,7 @@ public final class MapActivity extends Activity {
                 // Public read-only feeds only. Never forward cookies, private account requests, or arbitrary URLs.
                 if("https".equals(url.getScheme()) && HOST.equals(url.getHost()) && url.getPort()==-1 && url.getEncodedQuery()==null && "GET".equals(request.getMethod())
                     && ("/api/courses".equals(path)||"/api/place-provider".equals(path)))return readPublic(path);
-                if ("GET".equals(request.getMethod()) && (allowedAvatar(url) || allowedEventPoster(url)))
+                if ("GET".equals(request.getMethod()) && (allowedAvatar(url) || allowedEventPoster(url) || allowedMoviePoster(url)))
                     return readPublicImage(url);
                 if (!"https".equals(url.getScheme()) || !HOST.equals(url.getHost()) || url.getPort()!=-1 || path==null || !path.matches("/together/[a-zA-Z0-9._/-]+") || path.contains(".."))
                     return missing();
@@ -170,6 +170,11 @@ public final class MapActivity extends Activity {
         return "https".equals(uri.getScheme()) && "culture.seoul.go.kr".equals(uri.getAuthority())
             && "/cmmn/file/getImage.do".equals(uri.getEncodedPath()) && query != null
             && query.matches("atchFileId=[0-9a-fA-F]{32}&thumb=Y");
+    }
+    private boolean allowedMoviePoster(Uri uri) {
+        String path = uri.getEncodedPath();
+        return "https".equals(uri.getScheme()) && "image.tmdb.org".equals(uri.getAuthority())
+            && uri.getEncodedQuery() == null && path != null && path.matches("/t/p/w342/[A-Za-z0-9_-]{1,100}\\.jpg");
     }
     private WebResourceResponse readPublicImage(Uri uri) {
         HttpURLConnection conn = null;

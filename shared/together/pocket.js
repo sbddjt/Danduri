@@ -1189,6 +1189,7 @@ const eventsSource = "https://data.seoul.go.kr/dataList/OA-15486/A/1/datasetView
 let eventsData = null;
 let eventsDay = "";
 let eventsRequest = 0;
+let discoveryFeed = "events";
 const eventFilters = {period:"all",district:"",kind:"",free:false};
 
 function loadEvents() {
@@ -1230,25 +1231,44 @@ function eventsInPeriod(events) {
 function renderEvents() {
   if (n.tab!=="events") return;
   const events = eventsData.events || [];
+  const movies = Array.isArray(eventsData.movies) ? eventsData.movies : [];
   const source = '<p class="personal-empty">'+T(eventsSource,"출처 · 서울 열린데이터광장")+'</p>';
-  const explore = '<div class="shelf-tabs" aria-label="탐색 종류"><span class="chip" aria-current="true">행사</span>'+
-    '<button type="button" class="chip" id="discover-experiences">놀거리</button></div>';
-  function wireExplore() {
-    k("#discover-experiences").onclick=()=>{
-      gt();
-      const category=k("#search-category");
-      category.value="experience";
-      category.dispatchEvent(new Event("change",{bubbles:true}));
-    };
+  const showMovies = movies.length && (discoveryFeed==="movies" || !events.length);
+  const explore = movies.length && events.length ? '<div class="shelf-tabs" aria-label="탐색 종류">'+
+    [["events","행사"],["movies","영화"]].map(([feed,label])=>'<button type="button" class="chip" data-feed="'+feed+
+      '" aria-pressed="'+((feed==="movies")===Boolean(showMovies))+'">'+label+'</button>').join("")+'</div>' : "";
+  function wireFeeds() {
+    Ue.querySelectorAll("[data-feed]").forEach(button=>button.onclick=()=>{
+      discoveryFeed=button.dataset.feed; renderEvents();
+      Ue.querySelector('[aria-pressed="true"][data-feed]')?.focus();
+    });
+  }
+  if (showMovies) {
+    personalPage("둘러보기",explore+'<h2>국내 상영작</h2><div class="event-cards">'+movies.map(movie=>
+      '<button type="button" class="event-card" data-movie="'+O(movie.id)+'">'+
+      (movie.image?'<img class="event-card-image movie-card-image" src="'+O(movie.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':"")+
+      '<span class="event-card-copy"><strong>'+h(movie.title)+'</strong></span></button>').join("")+'</div>'+
+      '<aside class="movie-credit" aria-label="영화 데이터 출처">'+
+      '<img src="./tmdb-credit.svg" alt="TMDB" width="56">'+T("https://www.themoviedb.org","영화 데이터 출처")+
+      '<p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p></aside>');
+    wireEventImages(Ue);
+    wireFeeds();
+    Ue.querySelectorAll("[data-movie]").forEach(button=>button.onclick=()=>{
+      const movie=movies.find(item=>String(item.id)===button.dataset.movie);
+      E(movie.title,(movie.image?'<img class="event-poster" src="'+O(movie.image)+'" alt="'+O(movie.title)+' 포스터" referrerpolicy="no-referrer">':"")+
+        (movie.summary?'<p>'+h(movie.summary)+'</p>':"")+
+        T(movie.url,"영화 정보 보기")+'<p class="meta">상영 시간과 예매는 극장에서 확인해 주세요.</p>',"movie");
+      wireEventImages(F);
+    });
+    return;
   }
   if (eventsData.status!=="ok") {
     const loading = eventsData.status==="loading";
     const message = loading ? "서울 행사 일정을 불러오는 중이에요…" : eventsData.status==="not_configured"
       ? "서울 행사 목록을 앱에서 아직 볼 수 없어요." : "지금은 행사 일정을 불러올 수 없어요.";
-    personalPage("둘러보기",explore+'<p class="personal-empty" role="status">'+message+'</p>'+
+    personalPage("둘러보기",'<p class="personal-empty" role="status">'+message+'</p>'+
       (loading ? "" : u("retryEvents","다시 불러오기","textlink",""))+
       (eventsData.reason==="beta_access_required" ? u("openCoupleLogin","로그인","textlink","lock") : "")+source);
-    wireExplore();
     return;
   }
   const districts = [...new Set(events.map(event=>event.district))].sort((a,b)=>a.localeCompare(b,"ko"));
@@ -1290,7 +1310,7 @@ function renderEvents() {
     });
   }
   showList();
-  wireExplore();
+  wireFeeds();
 }
 async function openEvent(id) {
   const event = eventsData?.events?.find(item=>item.id===id);

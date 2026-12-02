@@ -86,7 +86,10 @@ class Fixtures(SimpleHTTPRequestHandler):
             today = today_seoul()
             sample = {"venue": "테스트 전시장", "district": "종로구", "kind": "전시", "price": "무료", "free": True,
                       "url": "https://culture.seoul.go.kr/"}
-            self.respond({"status": "ok", "events": [
+            self.respond({"status": "ok", "movies": [
+                {"id": 1, "title": "검증용 상영작", "summary": "공식 영화 소개", "image": EVENT_POSTER,
+                 "url": "https://www.themoviedb.org/movie/1?language=ko-KR"}
+            ] if self.cookie("test_movies") else [], "events": [
                 {**sample, "id": "upcoming", "title": "예정된 검증 행사", "start": str(today + timedelta(days=2)),
                  "end": str(today + timedelta(days=3)), "kind": "공연·기타"},
                 {**sample, "id": "running", "title": "진행 중인 검증 행사", "start": str(today), "end": str(today),
@@ -262,13 +265,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator("#tabs [data-act=events]").click()
     expect(page.get_by_role("button", name="맛집", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="카페", exact=True)).to_have_count(0)
-    page.get_by_role("button", name="놀거리", exact=True).click()
-    expect(page.locator("#search-category")).to_have_value("experience")
-    page.locator("#search-category").select_option("cafe")
-    expect(page.locator("#search-category")).to_have_value("cafe")
-    page.locator("#search-category").select_option("food")
-    expect(page.locator("#search-category")).to_have_value("food")
-    page.evaluate("window.danduriBack()")
+    expect(page.get_by_role("button", name="놀거리", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name="영화", exact=True)).to_have_count(0)
     expect(page.get_by_text("진행 중인 검증 행사")).to_be_visible()
     expect(page.locator("#event-list .event-card").first).to_contain_text("오늘 종료")
     expect(page.get_by_text("종료된 검증 행사")).to_have_count(0)
@@ -281,6 +279,14 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_text("진행 중인 검증 행사")).to_have_count(0)
     page.locator("#events-period").select_option("all")
     shot("06-events")
+    context.add_cookies([{"name": "test_movies", "value": "1", "url": origin}])
+    page.reload()
+    page.get_by_role("button", name="영화", exact=True).click()
+    expect(page.get_by_role("heading", name="국내 상영작")).to_be_visible()
+    page.get_by_role("button", name="검증용 상영작", exact=True).click()
+    expect(page.get_by_role("dialog", name="검증용 상영작").get_by_text("공식 영화 소개")).to_be_visible()
+    page.evaluate("window.danduriBack()")
+    page.get_by_role("button", name="행사", exact=True).click()
     page.locator("#tabs [data-act=saved]").click()
     expect(page.get_by_text("내 장소", exact=True)).to_be_visible()
     shot("07-saved")
@@ -342,7 +348,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v19"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v20"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()

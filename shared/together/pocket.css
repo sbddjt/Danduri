@@ -1556,6 +1556,9 @@ button:focus,a:focus { outline-offset: 2px; }
 .event-card { display: flex; flex-direction: column; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: .875rem; overflow: hidden; background: var(--surface, white); color: inherit; text-align: start; }
 .event-card:active { background: var(--pink); }
 .event-card-image { display: block; width: 100%; aspect-ratio: 4/3; object-fit: contain; background: var(--pink); }
+.movie-card-image { aspect-ratio: 2/3; }
+.movie-credit { margin-top: 1rem; font-size: .8125rem; color: var(--muted); }
+.movie-credit img { display: block; height: auto; margin-bottom: .25rem; }
 .event-card-copy { display: flex; flex-direction: column; flex: 1; gap: .35rem; padding: .65rem; overflow-wrap: anywhere; }
 .event-card-copy strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .event-ending { color: var(--muted); margin-top: auto; padding-top: .25rem; font-size: .8125rem; }

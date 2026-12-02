@@ -75,3 +75,19 @@ class EventNormalizationTest(TestCase):
             self.assertEqual(client.get("/v1/events", headers=headers).json()["status"], "ok")
             self.assertEqual(client.get("/v1/events", headers=headers).json()["events"], [{"title": "test fixture"}])
             feed.assert_awaited_once()
+
+    def test_movies_are_optional_and_share_daily_cache(self):
+        feed = AsyncMock(return_value=[{"id": 1, "title": "검증용 상영작"}])
+        with TemporaryDirectory() as directory, patch.object(main, "CACHE", Path(directory) / "movies.sqlite"), \
+                patch.object(main, "DATABASE", ""), patch.object(main, "TOKEN", "test-token"), \
+                patch.object(main, "BETA_TOKENS", {}), patch.object(main, "HOSTED", False), \
+                patch.object(main, "MOVIES_RETRY_AT", 0), patch.object(main, "fetch_now_playing", feed), \
+                patch.dict("os.environ", {"DANDURI_SEOUL_EVENTS_KEY": "", "DANDURI_TMDB_READ_TOKEN": ""}), \
+                TestClient(main.APP) as client:
+            headers = {"Authorization": "Bearer test-token"}
+            self.assertNotIn("movies", client.get("/v1/events", headers=headers).json())
+            feed.assert_not_awaited()
+            with patch.dict("os.environ", {"DANDURI_TMDB_READ_TOKEN": "test-only"}):
+                self.assertEqual(client.get("/v1/events", headers=headers).json()["movies"], feed.return_value)
+                self.assertEqual(client.get("/v1/events", headers=headers).json()["movies"], feed.return_value)
+                feed.assert_awaited_once()

@@ -2,6 +2,8 @@
 
 ## 현재 기준
 
+- 둘러보기는 서울 행사 카드와 데이터가 있는 경우의 국내 상영작 카드로 구성한다. 영화는 [TMDB API 설정](https://www.themoviedb.org/settings/api)에서 받은 API Read Access Token을 Render의 `DANDURI_TMDB_READ_TOKEN`에 등록해야 표시된다. 한국 지역 목록은 하루 단위로 캐시하며, 영화관별 실시간 상영표와 예매 가능 여부는 제공하지 않는다.
+
 - 승인한 화면 개편을 Android·iPhone 공용 코드에 반영했다. D1 → Render 운영 배포와 두 사람 실기기는 [0.6.12 베타 기록](BETA_0612_QA.md)을 따른다.
 
 - 카카오 가입 전용 코드를 제거하고, 가입 후 홈과 커플 초대를 분리한다. 운영 카카오 로그인 뒤 실제 양쪽 계정의 초대·공유와 새 공간의 AI 권한 전환을 검증한다.

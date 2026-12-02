@@ -21,6 +21,7 @@ from .apify_verification import verify_once
 from .budget import Quota
 from . import couple, social
 from .events import EVENT_CACHE_PREFIX, LAST_EVENT_CACHE, SOURCE as EVENTS_SOURCE, fetch_events
+from .movies import fetch_now_playing
 from .course import CourseInput, candidates_for, local_course, recommend
 from .instagram import resolve_content
 from .providers import configured_provider, shortcode
@@ -76,8 +77,10 @@ if HOSTED and not COUPLE_ONLY and len(set(BETA_TOKENS.values())) < 2:
     raise RuntimeError("Legacy hosted access requires two distinct beta access codes")
 SERIAL = asyncio.Lock()
 EVENTS_LOCK = asyncio.Lock()
+MOVIES_LOCK = asyncio.Lock()
 SEOUL_TIME = timezone(timedelta(hours=9))
 EVENTS_RETRY_AT = 0.0
+MOVIES_RETRY_AT = 0.0
 LOGGER = logging.getLogger("uvicorn.error")
 WEB_COOKIE = "__Host-danduri_beta"
 
@@ -245,16 +248,41 @@ async def check_access(request: Request):
 
 @APP.get("/v1/events")
 async def list_events(request: Request):
-    global EVENTS_RETRY_AT
     if HOSTED and COUPLE_ONLY:
         await couple.signed_account(request)
     else:
         await analysis_account(request)
+    today = datetime.now(SEOUL_TIME).date()
+    token = os.getenv("DANDURI_TMDB_READ_TOKEN", "").strip()
+    if not token:
+        return await seoul_events(today)
+    result, movies = await asyncio.gather(seoul_events(today), cinema_movies(token, today))
+    return {**result, "movies": movies} if movies else result
+
+
+async def cinema_movies(token, today):
+    global MOVIES_RETRY_AT
+    async with MOVIES_LOCK:
+        try:
+            key = "tmdb-now-playing-kr-v1:" + today.isoformat()
+            cached = await asyncio.to_thread(cache_read, key)
+            if cached is not None:
+                return cached["movies"]
+            if time.monotonic() >= MOVIES_RETRY_AT:
+                movies = await fetch_now_playing(token, today)
+                await asyncio.to_thread(cache_write, key, {"movies": movies}, 86_400)
+                return movies
+        except (StorageUnavailable, sqlite3.Error, httpx.HTTPError, ValueError, KeyError, TypeError):
+            MOVIES_RETRY_AT = time.monotonic() + 300
+        return []
+
+
+async def seoul_events(today):
+    global EVENTS_RETRY_AT
     key = os.getenv("DANDURI_SEOUL_EVENTS_KEY", "")
     if not key or key == "sample":
         return {"status": "not_configured", "source": EVENTS_SOURCE, "events": []}
     async with EVENTS_LOCK:
-        today = datetime.now(SEOUL_TIME).date()
         cache_id = EVENT_CACHE_PREFIX + today.isoformat()
         fallback = None
         try:
