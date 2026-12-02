@@ -206,7 +206,7 @@ class Fixtures(SimpleHTTPRequestHandler):
 
 
 def mobile_flow(browser, origin, server, options, shots=None):
-    context = browser.new_context(**options, reduced_motion="reduce")
+    context = browser.new_context(**options, reduced_motion="reduce", timezone_id="Asia/Seoul")
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
