@@ -101,6 +101,9 @@ class Fixtures(SimpleHTTPRequestHandler):
             return self.respond({"ok": True, "token": CODE})
         if payload.get("action") == "socialInvitePreview":
             return self.respond({"ok": payload["code"] == CODE, "nickname": "두리"})
+        if payload.get("action") == "join":
+            assert payload["token"] == CODE
+            self.server.mode = "paired"
         if payload.get("action") == "socialManage":
             return self.respond({"ok": True, "partner": {"nickname": "두리"}, "providers": ["kakao"]})
         if payload.get("action") == "completePlan":
@@ -211,6 +214,10 @@ def mobile_flow(browser, origin, server, options, shots=None):
         field.fill(accepted)
         page.get_by_role("button", name="초대 확인").click()
         expect(page.get_by_role("heading", name="커플 연결 확인")).to_be_visible()
+    page.get_by_role("button", name="연결하기", exact=True).click()
+    expect(page.get_by_role("heading", name="둘의 공간이 열렸어요")).to_be_visible()
+    page.get_by_role("button", name="홈으로 가기").click()
+    expect(page.get_by_text("하나 · 두리")).to_be_visible()
     server.mode = "paired"
     page.goto(home)
     expect(page.get_by_role("heading", name="홈")).to_be_visible()

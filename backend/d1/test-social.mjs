@@ -146,7 +146,10 @@ try {
     payload:JSON.stringify({action:"heart",space:firstSpace.id,place:publicPlace})},first.cookie)).data.ok);
   assert.ok((await duo(null,redeemed.cookie)).data.space.items.some(item=>item.body.place?.id===publicPlace.id));
   assert.deepEqual((await duo(null,redeemed.cookie)).data.personal,[]);
-  assert.equal(firstSpace.id,(await duo(null,redeemed.cookie)).data.space.id);
+  const secondSeat = (await duo(null,redeemed.cookie)).data.space;
+  assert.equal(firstSpace.id,secondSeat.id);
+  assert.deepEqual([firstSpace.seat,secondSeat.seat],[1,2]);
+  console.log("Invite A → B: preview, accept, same space and distinct seats passed.");
   assert.notEqual(firstSpace.id,(await duo(null,old.cookie)).data.space.id);
   assert.equal((await duo({action:"join",token:privateInvite},newcomer.cookie)).status,409);
   const expiring = (await duo({action:"invite"},newcomer.cookie)).data.token;
@@ -227,6 +230,22 @@ try {
   assert.equal((await duo(null,logged.cookie)).data.space.id,(await duo(null,old.cookie)).data.space.id);
   assert.equal((await social({action:"unlink",provider:"naver"},old.cookie)).status,200);
   assert.equal((await social({...link,action:"login"})).data.missing,true);
+  assert.equal((await duo({action:"leave",space:firstSpace.id,confirm:"연결 해제"},first.cookie)).status,200);
+  assert.equal((await duo(null,first.cookie)).data.space,null);
+  assert.equal((await duo(null,redeemed.cookie)).data.space,null);
+  const reverse = (await duo({action:"invite"},redeemed.cookie)).data.token;
+  assert.ok(reverse && reverse !== privateInvite);
+  assert.equal((await social({action:"preview",code:privateInvite},first.cookie)).status,404);
+  assert.equal((await social({action:"preview",code:reverse},first.cookie)).status,200);
+  assert.equal((await duo({action:"join",token:reverse},first.cookie)).status,200);
+  const afterReverseA=(await duo(null,first.cookie)).data;
+  const afterReverseB=(await duo(null,redeemed.cookie)).data;
+  assert.notEqual(afterReverseA.space.id,firstSpace.id);
+  assert.equal(afterReverseA.space.id,afterReverseB.space.id);
+  assert.deepEqual([afterReverseA.space.seat,afterReverseB.space.seat],[2,1]);
+  assert.ok([afterReverseA,afterReverseB].every(state=>state.archives.some(record=>record.id===firstSpace.id)));
+  assert.equal((await social({action:"preview",code:reverse},outsider)).status,404);
+  console.log("Invite B → A: preview, accept, same new space, old archive retained and reuse rejected.");
   console.log((sqlite?"SQLite D1 adapter":"Miniflare D1") +
     ": social signup, migration, identity, native exchange, and space isolation passed.");
 } finally { await instance.dispose(); }
