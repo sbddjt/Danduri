@@ -311,6 +311,18 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator(".profile-button").click()
     expect(page.get_by_text("커플 연결됨")).to_be_visible()
     shot("10-profile")
+    page.get_by_role("button", name="둘만의 공간", exact=False).click()
+    space = page.get_by_role("dialog", name="둘만의 공간")
+    expect(space.get_by_text("하나", exact=True)).to_be_visible()
+    expect(space.get_by_text("두리", exact=True)).to_be_visible()
+    space.get_by_role("button", name="우리 일정", exact=False).click()
+    expect(page.get_by_role("heading", name="추억 기록")).to_be_visible()
+    assert page.url.startswith(home)
+    page.evaluate("window.danduriBack()")
+    page.get_by_role("button", name="추억과 일기", exact=False).click()
+    page.get_by_role("button", name="둘만의 공간", exact=True).click()
+    expect(page.get_by_role("dialog", name="둘만의 공간").get_by_text("두리", exact=True)).to_be_visible()
+    assert page.url.startswith(home)
     page.goto(home)
     page.locator('#page [data-act="import"]').click()
     expect(page.get_by_role("heading", name="인스타에서 담기")).to_be_visible()
@@ -321,7 +333,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v16"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v17"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
