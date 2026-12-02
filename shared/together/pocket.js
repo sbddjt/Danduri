@@ -44,6 +44,8 @@ async function refreshAfterChange() {
   return refreshCouple();
 }
 async function refreshCoupleState() {
+  const previous=coupleState;
+  const awaitingPartner=F.open && n.dialogKey==="couplePartner" && Boolean(k("#couple-invite"));
   const state=await Promise.resolve().then(()=>coupleRequest()).catch(()=>null);
   coupleBusy=false;
   coupleLastRefresh=Date.now();
@@ -57,17 +59,28 @@ async function refreshCoupleState() {
     coupleState=state;
     for(const place of accountPlaces()) if(!U(place.id)) ta(place);
   }
-  if(n.tab==="saved") $s();
+  if(n.tab==="saved") refreshSavedView();
   if(n.tab==="plans") Qs();
   if(n.tab==="us") Js();
   if(n.tab==="home") us();
   updateNotifications();
-  if(n.dialogKey==="import" && F.open)qe();
+  if(awaitingPartner && !coupleError && state.space?.people?.length===2 &&
+     F.open && n.dialogKey==="couplePartner" && k("#couple-invite")) {
+    openCouplePartner();
+    N("두 사람이 연결됐어요.");
+  }
+  if(n.dialogKey==="import" && F.open && (previous?.signed!==coupleState?.signed ||
+     previous?.space?.id!==coupleState?.space?.id))qe();
   if(n.tab==="saved") refreshSharedPosts();
 }
-document.addEventListener("visibilitychange",()=>{
-  if(!document.hidden && Date.now()-coupleLastRefresh>10_000 && ["home","saved","plans","us"].includes(n.tab)) refreshCouple();
-});
+function refreshVisibleCouple() {
+  if(!document.hidden && navigator.onLine && coupleState?.signed &&
+      (coupleError || Date.now()-coupleLastRefresh>2500)) refreshCouple();
+}
+window.danduriResume=refreshVisibleCouple;
+document.addEventListener("visibilitychange",refreshVisibleCouple);
+window.addEventListener("online",refreshVisibleCouple);
+window.addEventListener("pageshow",event=>{if(event.persisted)refreshVisibleCouple();});
 function coupleGate(label) {
   if(coupleState?.space?.people?.length===2) return "";
   if (coupleError) return '<p role="status" class="personal-empty">공동 정보를 불러오지 못했어요.</p>'+u("coupleRefresh","다시 시도","textlink");
@@ -363,7 +376,7 @@ function wireCoupleForm(payload, after, onConflict) {
       if(request.action==="join" && inviteNeedsLogin(result)) {resumeInviteLogin();return;}
       if(result?.conflict)onConflict?.();
       if(result?.error || result?.status==="unavailable" || !result?.ok) throw Error(result?.error || "연결을 확인해 주세요.");
-      eventsData=null;
+      if(request.action==="passwordLogin")eventsData=null;
       if(request.action!=="passwordLogin")Se();
       await refreshAfterChange();
       if(request.action==="passwordLogin") {
@@ -372,7 +385,7 @@ function wireCoupleForm(payload, after, onConflict) {
         showWelcome(false);
         Se();
       }
-      if(n.tab==="events") loadEvents();
+      if(n.tab==="events" && !eventsData)loadEvents();
       after?.();
     } catch(error) { status.textContent=error.message; }
     finally {button.disabled=false;}
@@ -427,13 +440,13 @@ function openCouplePartner(autoPreview=false) {
   const partner=people.find(user=>user.seat!==coupleState.space?.seat);
   E(connected?"우리 두 사람":"커플 연결",
     (connected ? '<div id="couple-card"></div>' :
-      '<p id="couple-invite-status" role="status"></p><details'+(autoPreview && coupleInvite?' open':'')+'><summary>받은 초대 코드가 있어요</summary>'+
+      '<button type="button" id="couple-invite" class="primary wide">상대방 초대</button>'+
+      '<div id="couple-share-options"></div><p id="couple-invite-status" role="status"></p>'+
+      '<details'+(autoPreview && coupleInvite?' open':'')+'><summary>받은 초대 코드가 있어요</summary>'+
       '<form id="couple-form"><label class="field">초대 코드 또는 링크<textarea name="invite" rows="2" required maxlength="1000" autocapitalize="none" spellcheck="false" placeholder="받은 메시지를 붙여넣어 주세요"></textarea></label>'+
       '<button type="button" id="paste-couple-invite" class="textlink wide">복사한 초대 붙여넣기</button>'+
       '<button type="submit" class="secondary wide">초대 확인</button><p role="status"></p></form></details>')+
-    (connected?'<button type="button" class="textlink" id="couple-leave">연결 해제</button>':
-      '<button type="button" id="couple-invite" class="primary wide">상대방 초대</button>')+
-    '<div id="couple-share-options"></div>'+
+    (connected?'<button type="button" class="textlink" id="couple-leave">연결 해제</button>':"")+
     '<button type="button" id="couple-logout" class="textlink">로그아웃</button>',"couplePartner");
   if(connected) {
     renderPartner(k("#couple-card"),partner);
@@ -483,11 +496,21 @@ function openCouplePartner(autoPreview=false) {
     options.innerHTML='<label class="field">초대 코드<input id="couple-code" readonly></label>'+
       '<p class="meta">'+(deadline?h(deadline)+"까지 · 한국 시간":"48시간 동안 유효")+'<br>상대가 한 번 수락하면 연결이 완료돼요.</p>'+
       '<button type="button" class="primary wide" id="send-couple-invite">링크와 코드 보내기</button>'+
-      '<button type="button" class="secondary wide" id="copy-couple-code">초대 코드만 복사</button>';
+      '<button type="button" class="secondary wide" id="copy-couple-code">초대 코드만 복사</button>'+
+      '<button type="button" class="textlink" id="check-couple-connection">연결 상태 확인</button>';
     const input=k("#couple-code");
     input.value=token;
     inviteButton.hidden=true;
     k("#copy-couple-code").onclick=()=>copyInviteCode(input,token);
+    k("#check-couple-connection").onclick=async({currentTarget})=>{
+      currentTarget.disabled=true;
+      const status=k("#couple-invite-status");
+      status.textContent="연결 상태를 확인하고 있어요.";
+      await refreshCouple();
+      if(!status.isConnected)return;
+      currentTarget.disabled=false;
+      status.textContent=coupleError?"연결 상태를 확인하지 못했어요. 다시 시도해 주세요.":"상대방의 수락을 기다리고 있어요.";
+    };
     k("#send-couple-invite").onclick=async()=>{
       if(window.DanduriNative?.share) {window.DanduriNative.share(link);return;}
       try {
@@ -557,7 +580,7 @@ async function refreshSharedPosts() {
   sharedPostsSpace = space.id;
   sharedPostsError = !result?.ok;
   if (result?.ok) sharedPosts = result.posts;
-  if (n.tab === "saved" && !k("#shared-search")?.matches(":focus")) $s();
+  if (n.tab === "saved") refreshSavedView();
 }
 function sharedPostsPage() {
   if (coupleState?.space?.people?.length !== 2) return "";
@@ -644,6 +667,14 @@ function sharedPlaceRows(places) {
     personalRow("couplePlace",place.name,[place.address || _(place.area),{planned:"방문 예정",visited:"다녀옴"}[visitState(place.id)]].filter(Boolean).join(" · "),place.group,place.id)).join("")
     : '<p class="personal-empty">검색 조건과 일치하는 장소가 없어요.</p>';
 }
+function refreshSavedView() {
+  const search=k("#shared-search"), list=k("#shared-place-list");
+  if(search && list && search===document.activeElement && coupleState?.space?.people?.length===2) {
+    list.innerHTML=sharedPlaceRows(sharedPlaces());
+    return;
+  }
+  $s();
+}
 function sharedPlacesPage() {
   const gate=coupleGate("공동 장소");
   if(gate)return gate;
@@ -656,7 +687,8 @@ function sharedPlacesPage() {
     '<label class="field">종류<select id="shared-category">'+eventOptions([["","전체"],...groups.map(group=>[group,labels[group]||"기타"])],sharedCategory)+'</select></label></div>'+
     '<div class="shelf-tabs" aria-label="방문 상태">'+[["","전체"],["planned","방문 예정"],["visited","다녀옴"]].map(([value,label])=>'<button type="button" data-visit="'+value+'" class="chip" aria-pressed="'+(visitFilter===value)+'">'+label+'</button>').join("")+'</div>'+
     '<div id="shared-place-list" aria-live="polite">'+sharedPlaceRows(places)+'</div>'
-    : '<p class="personal-empty">함께 저장한 장소가 없어요.</p>');
+    : '<p class="personal-empty">함께 가고 싶은 장소를 하나 담아 보세요.</p>'+
+      u("search","장소 찾기","secondary wide","search"));
 }
 Ue.addEventListener("input",event=>{
   if(event.target.id!=="shared-search")return;
@@ -877,6 +909,7 @@ function editCouplePlan(item, draft) {
     '<form id="couple-form"><label class="field">일정 이름<input name="title" required maxlength="72" value="'+O(body?.title||"")+'"></label>'+
     '<div class="date-grid"><label class="field">날짜<input name="date" type="date" required value="'+O(body?.date||fe())+'"></label>'+
     '<label class="field">출발 시간<input name="start" type="time" value="'+O(body?.start||"")+'"></label></div>'+
+    (draft?.suggestedVenue?'<p class="meta">공식 행사 장소 · '+h(draft.suggestedVenue)+'<br>일정에 넣을 장소를 골라 주세요.</p>':"")+
     '<label class="field">장소 추가<select id="couple-stop-select"><option value="">저장한 장소 선택</option>'+
     places.map(place=>'<option value="'+O(place.id)+'">'+h(place.name)+'</option>').join("")+'</select></label>'+
     '<ol id="couple-stops" aria-label="방문 순서"></ol>'+
@@ -922,7 +955,13 @@ function editCouplePlan(item, draft) {
     if(!stops.length)throw Error("방문할 장소를 하나 이상 골라 주세요.");
     return {action:"plan",space,id,revision:item?.revision||0,title:form.elements.title.value.trim(),
       date:form.elements.date.value,start:form.elements.start.value,note:form.elements.note.value.trim(),stops};
-  },()=>N("일정을 저장했어요."),showConflict);
+  },()=>{
+    if(draft?.fromEvent) {
+      coupleMonth=form.elements.date.value.slice(0,7);
+      H("plans");
+    }
+    N("일정을 저장했어요.");
+  },showConflict);
   if(!item)return;
   if(k("#plan-memory"))k("#plan-memory").onclick=()=>openMemory(item);
   if(k("#plan-complete"))k("#plan-complete").onclick=async event=>{
@@ -1144,11 +1183,16 @@ function wireEventImages(container) {
     else image.addEventListener("error",()=>image.remove(),{once:true});
   }
 }
+function eventLoading(label) {
+  return '<div role="status"><p class="meta">'+h(label)+'</p>'+
+    '<div class="event-cards" aria-hidden="true"><div class="event-placeholder"></div>'+
+    '<div class="event-placeholder"></div></div></div>';
+}
 function homeWeek() {
   const today=seoulDay(), now=new Date(dayValue(today));
   const sunday=new Date(now.getTime()+((7-now.getUTCDay())%7)*86400_000).toISOString().slice(0,10);
   if(!eventsData || eventsDay!==fe() || eventsData.status==="loading")
-    return '<p class="meta" role="status">이번 주 행사를 불러오는 중이에요.</p>';
+    return eventLoading("이번 주 행사를 불러오는 중이에요.");
   if(eventsData.status!=="ok")return '<p class="meta">행사 정보를 불러오지 못했어요.</p><button type="button" class="textlink" id="home-events-retry">다시 시도</button>';
   const rows=orderEvents((eventsData.events||[]).filter(event=>event.end>=today && event.start<=sunday)).slice(0,2);
   return rows.length?eventCards(rows,today):
@@ -1247,30 +1291,28 @@ function renderEvents() {
     });
   }
   if (showMovies) {
-    const score=movie=>Number.isFinite(movie.rating) && movie.votes>0
-      ? "★ "+movie.rating.toFixed(1)+"/10 · "+movie.votes.toLocaleString("ko-KR")+"명 평가" : "";
-    const recent=recentMovies.length ? personalSection("일별 박스오피스",
-      '<p class="meta">'+h(boxOffice.day)+' 국내 극장 관객 집계</p>'+recentMovies.map(movie=>
-        '<article class="personal-link"><strong>'+h(movie.title)+'</strong><p class="meta">'+
-        h(movie.audience.toLocaleString("ko-KR")+"명 관람")+'</p>'+T(movie.url,"영화 정보 보기")+'</article>').join("")+
-        '<p class="meta">'+T("https://www.kobis.or.kr","출처 · 영화진흥위원회 KOBIS")+'</p>') : "";
-    const posters=movies.length ? '<h2>국내 상영작</h2><div class="event-cards">'+movies.map(movie=>
+    const entries=recentMovies.length ? recentMovies : movies;
+    const credit=entries.some(movie=>movie.image) ?
+      '<aside class="movie-credit" aria-label="영화 데이터 출처"><img src="./tmdb-credit.svg" alt="TMDB" width="56">'+
+      '<p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p></aside>' : "";
+    const count=value=>Number.isSafeInteger(value)?value.toLocaleString("ko-KR")+"명":"";
+    personalPage("둘러보기",explore+'<h2>'+(recentMovies.length?"일별 박스오피스":"국내 상영작")+'</h2>'+
+      (recentMovies.length?'<p class="meta">'+h(boxOffice.day)+' 국내 극장 관객 집계 · 영화진흥위원회 KOBIS</p>':"")+
+      '<div class="event-cards">'+entries.map(movie=>
       '<button type="button" class="event-card" data-movie="'+O(movie.id)+'">'+
       (movie.image?'<img class="event-card-image movie-card-image" src="'+O(movie.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':"")+
       '<span class="event-card-copy"><strong>'+h(movie.title)+'</strong>'+
-      (score(movie)?'<small class="meta">'+h(score(movie))+'</small>':"")+'</span></button>').join("")+'</div>'+
-      '<aside class="movie-credit" aria-label="영화 데이터 출처">'+
-      '<img src="./tmdb-credit.svg" alt="TMDB" width="56">'+T("https://www.themoviedb.org","영화 데이터 출처")+
-      '<p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p></aside>' : "";
-    personalPage("둘러보기",explore+posters+recent);
+      (movie.audience?'<small class="meta">'+h([movie.rank?movie.rank+"위":"",count(movie.audience)+" 관람"]
+        .filter(Boolean).join(" · "))+'</small>':"")+'</span></button>').join("")+'</div>'+credit);
     wireEventImages(Ue);
     wireFeeds();
     Ue.querySelectorAll("[data-movie]").forEach(button=>button.onclick=()=>{
-      const movie=movies.find(item=>String(item.id)===button.dataset.movie);
+      const movie=entries.find(item=>String(item.id)===button.dataset.movie);
+      const details=[["개봉일",movie.release],["장르",movie.genres],["상영 시간",movie.runtime?movie.runtime+"분":""],
+        ["관람 등급",movie.classification],["감독",movie.directors],["일일 관객",count(movie.audience)],["누적 관객",count(movie.total)],
+        ["상영 횟수",movie.showings?movie.showings.toLocaleString("ko-KR")+"회":""]].filter(([,value])=>value);
       E(movie.title,(movie.image?'<img class="event-poster" src="'+O(movie.image)+'" alt="'+O(movie.title)+' 포스터" referrerpolicy="no-referrer">':"")+
-        (score(movie)?'<p class="meta">TMDB '+h(score(movie))+'</p>':"")+
-        (movie.summary?'<p>'+h(movie.summary)+'</p>':"")+
-        T(movie.url,"영화 정보 보기")+T("https://www.themoviedb.org/movie/"+movie.id+"/reviews","TMDB 후기 보기")+
+        (details.length?'<dl class="event-details">'+details.map(([label,value])=>'<dt>'+h(label)+'</dt><dd>'+h(value)+'</dd>').join("")+'</dl>':"")+
         '<p class="meta">상영 시간과 예매는 극장에서 확인해 주세요.</p>',"movie");
       wireEventImages(F);
     });
@@ -1278,10 +1320,11 @@ function renderEvents() {
   }
   if (eventsData.status!=="ok") {
     const loading = eventsData.status==="loading";
-    const message = loading ? "서울 행사 일정을 불러오는 중이에요…" : eventsData.status==="not_configured"
+    if(loading){personalPage("둘러보기",eventLoading("서울 행사 일정을 불러오는 중이에요."));return;}
+    const message = eventsData.status==="not_configured"
       ? "서울 행사 목록을 앱에서 아직 볼 수 없어요." : "지금은 행사 일정을 불러올 수 없어요.";
     personalPage("둘러보기",'<p class="personal-empty" role="status">'+message+'</p>'+
-      (loading ? "" : u("retryEvents","다시 불러오기","textlink",""))+
+      u("retryEvents","다시 불러오기","textlink","")+
       (eventsData.reason==="beta_access_required" ? u("openCoupleLogin","로그인","textlink","lock") : "")+source);
     return;
   }
@@ -1336,15 +1379,24 @@ async function openEvent(id) {
     '<dl class="event-details"><dt>기간</dt><dd>'+h(event.start+(event.start===event.end?"":" ~ "+event.end))+
     '</dd>'+(event.hours ? '<dt>시간</dt><dd>'+h(event.hours)+'</dd>' : "")+
     '<dt>장소</dt><dd>'+h(event.venue+" · "+event.district)+'</dd><dt>요금</dt><dd>'+h(event.price)+'</dd></dl>'+
+    '<div id="event-place" class="event-actions"><button type="button" id="event-plan" class="primary wide">공동 일정에 추가</button><div id="event-nearby"></div></div>'+
     (event.summary ? '<p>'+h(event.summary)+'</p>' : "")+
     (event.booking_url ? T(event.booking_url,"예약 페이지 열기") : "")+
     (official && official!==event.booking_url ? T(official,"공식 행사 안내") : "")+
     (event.url && event.url!==official && !event.booking_url ? T(event.url,"주최 측 페이지") : "")+
-    '<div id="event-place" role="status"></div>'+
     '<p class="personal-empty">'+T(eventsSource,"출처 · 서울 열린데이터광장")+'</p>',sheet);
   wireEventImages(F);
-  const target = k("#event-place");
+  const target = k("#event-nearby");
   let place;
+  k("#event-plan").onclick=()=>{
+    if(!coupleState?.signed){openCoupleLogin();return;}
+    if(coupleState.space?.people?.length!==2){openCouplePartner();return;}
+    const today=fe();
+    if(event.end<today){N("종료된 행사예요.");return;}
+    editCouplePlan(null,{title:event.title,date:event.start>today?event.start:today,fromEvent:true,
+      suggestedVenue:place?"":event.venue,
+      stops:place?[{...couplePlacePayload(place),minutes:60,cost:-1}]:[]});
+  };
   if (Number.isFinite(event.lat) && Number.isFinite(event.lng)) {
     try {
       const directory = await ke();
@@ -1355,17 +1407,8 @@ async function openEvent(id) {
   if (!target.isConnected || n.dialogKey!==sheet) return;
   if (place) {
     ta(place);
-    target.innerHTML = u("nearbyCourse","주변 데이트 코스 만들기","primary wide","route",place.id)+
-      '<button type="button" id="event-plan" class="secondary wide">공동 일정에 추가</button>'+
+    target.innerHTML = u("nearbyCourse","주변 데이트 코스 만들기","secondary wide","route",place.id)+
       u("coupleSavePlace","행사 장소를 공동 보관함에 담기","textlink","heart",place.id);
-    k("#event-plan").onclick=()=>{
-      if(!coupleState?.signed){openCoupleLogin();return;}
-      if(coupleState.space?.people?.length!==2){openCouplePartner();return;}
-      editCouplePlan(null,{title:event.title,date:event.start>fe()?event.start:fe(),
-        stops:[{...couplePlacePayload(place),minutes:60,cost:-1}]});
-    };
-  } else {
-    target.textContent = "지도에서 확인된 장소가 없어요. 방문 전 공식 안내를 확인해 주세요.";
   }
 }
 function qs(e){X("course_view");let t=e.stops.map(U).filter(Boolean);E(e.title,'<img class="record-image" src="./photos/'+O(e.photo)+'" alt="'+O(e.subject)+'"><span class="tag">\uD3B8\uC9D1\uC2E4 \uCD94\uCC9C \xB7 '+h(_(e.area))+"</span><p>"+h(e.summary)+'</p><p class="meta">\uC57D '+e.time+"\uBD84 \xB7 2\uC778 \uACC4\uD68D \uC608\uC0B0 "+e.cost.toLocaleString("ko-KR")+"\uC6D0. "+h(e.costNote||"\uCCB4\uB958\xB7\uC9C0\uCD9C \uACC4\uD68D \uC608\uC2DC\uC774\uBA70 \uC1FC\uD551 \uAE08\uC561\uC740 \uBCC4\uB3C4\uC608\uC694.")+"</p>"+t.map(wt).join("")+u("keepFeatured","\uB0B4 \uCF54\uC2A4\uC5D0 \uAC00\uC838\uC624\uAE30","primary","route",e.id)+u("shareFeatured","\uC5F0\uC778\uC5D0\uAC8C \uB9C1\uD06C \uACF5\uC720","secondary","share",e.id),"featured")}

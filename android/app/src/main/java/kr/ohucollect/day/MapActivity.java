@@ -200,6 +200,10 @@ public final class MapActivity extends Activity {
         } catch (java.io.IOException e) { return missing(); }
         finally { if (conn != null) conn.disconnect(); }
     }
+    @Override protected void onResume() {
+        super.onResume();
+        if (ready && web != null) web.evaluateJavascript("window.danduriResume?.()", null);
+    }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);receive(intent);}
     private void receive(Intent i) {
         if(i==null)return;

@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PLACE = {"id": "pin-test-cafe", "name": "검증용 카페", "area": "hongdae", "group": "cafe",
          "lat": 37.55, "lng": 126.92, "address": "검증용 도로 10"}
 CODE = "f" * 48
-EVENT_POSTER = "./auth-google.png"
+EVENT_POSTER = "./photos/anguk-craft-museum.webp"
 EVENT_BOOKING = "https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S261020143521956865"
 
 
@@ -87,7 +87,8 @@ class Fixtures(SimpleHTTPRequestHandler):
             sample = {"venue": "테스트 전시장", "district": "종로구", "kind": "전시", "price": "무료", "free": True,
                       "url": "https://culture.seoul.go.kr/"}
             self.respond({"status": "ok", "box_office": {"day": str(today - timedelta(days=1)), "movies": [
-                {"id": "20261807", "title": "검증용 장기 상영작", "audience": 2800, "url": "https://www.kobis.or.kr/"}
+                {"id": "20261807", "title": "검증용 장기 상영작", "audience": 2800, "total": 31000,
+                 "image": EVENT_POSTER, "genres": "애니메이션", "runtime": "92", "rank": 4}
             ]} if self.cookie("test_movies") else None, "movies": [
                 {"id": 1, "title": "검증용 상영작", "summary": "공식 영화 소개", "image": EVENT_POSTER, "rating": 8.4, "votes": 355,
                  "url": "https://www.themoviedb.org/movie/1?language=ko-KR"}
@@ -257,6 +258,12 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_text("전시 안내문")).to_be_visible()
     expect(page.get_by_text("예약 페이지 열기", exact=True)).to_be_visible()
     shot("16-event-detail")
+    page.get_by_role("button", name="공동 일정에 추가").click()
+    expect(page.locator('#couple-form input[name="title"]')).to_have_value("진행 중인 검증 행사")
+    expect(page.locator('#couple-form input[name="date"]')).to_have_value(day)
+    expect(page.get_by_text("공식 행사 장소 · 테스트 전시장", exact=False)).to_be_visible()
+    expect(page.locator("#couple-stops li")).to_have_count(0)
+    shot("19-event-plan")
     page.evaluate("window.danduriBack()")
     page.locator("#notification-toggle").click()
     expect(page.get_by_text("상대가 장소를 저장했어요")).to_be_visible()
@@ -284,14 +291,14 @@ def mobile_flow(browser, origin, server, options, shots=None):
     context.add_cookies([{"name": "test_movies", "value": "1", "url": origin}])
     page.reload()
     page.get_by_role("button", name="영화", exact=True).click()
-    expect(page.get_by_role("heading", name="국내 상영작")).to_be_visible()
-    expect(page.get_by_text("★ 8.4/10 · 355명 평가", exact=True)).to_be_visible()
-    expect(page.get_by_text("검증용 장기 상영작")).to_be_visible()
-    page.get_by_role("button", name="검증용 상영작", exact=False).click()
-    movie_detail = page.get_by_role("dialog", name="검증용 상영작")
-    expect(movie_detail.get_by_text("공식 영화 소개")).to_be_visible()
-    expect(movie_detail.get_by_role("link", name="TMDB 후기 보기")).to_have_attribute(
-        "href", "https://www.themoviedb.org/movie/1/reviews")
+    expect(page.get_by_role("heading", name="일별 박스오피스")).to_be_visible()
+    expect(page.get_by_text("4위 · 2,800명 관람", exact=True)).to_be_visible()
+    page.get_by_role("button", name="검증용 장기 상영작", exact=False).click()
+    movie_detail = page.get_by_role("dialog", name="검증용 장기 상영작")
+    expect(movie_detail.get_by_text("애니메이션")).to_be_visible()
+    expect(movie_detail.get_by_text("31,000명", exact=True)).to_be_visible()
+    expect(movie_detail.get_by_role("link")).to_have_count(0)
+    shot("18-movie-detail")
     page.evaluate("window.danduriBack()")
     page.get_by_role("button", name="행사", exact=True).click()
     page.locator("#tabs [data-act=saved]").click()
@@ -355,7 +362,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v21"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v22"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
@@ -369,14 +376,25 @@ def mobile_flow(browser, origin, server, options, shots=None):
     context.close()
 
 
-def invite_contexts(browser, origin, server):
+def invite_contexts(browser, origin, server, shots):
     """Use separate cookie jars to model a messenger tab and installed PWA."""
     server.mode, server.invite = "guest", ""
     home = origin + "/together/"
-    messenger, app = browser.new_context(), browser.new_context()
+    messenger, app, sender = browser.new_context(), browser.new_context(), browser.new_context()
     try:
         outside = messenger.new_page()
         inside = app.new_page()
+        waiting = sender.new_page()
+        server.mode = "solo"
+        waiting.goto(home)
+        waiting.get_by_role("button", name="상대방 초대", exact=False).click()
+        waiting.locator("#couple-invite").click()
+        waiting.get_by_role("button", name="연결 상태 확인", exact=True).click()
+        expect(waiting.get_by_text("상대방의 수락을 기다리고 있어요.")).to_be_visible()
+        waiting.set_viewport_size({"width": 390, "height": 844})
+        waiting.screenshot(path=shots / "20-sent-invite.png", animations="disabled")
+        waiting.clock.install()
+        server.mode = "guest"
         outside.goto(home + "#invite=" + CODE + "&source=messenger")
         expect(outside.get_by_role("heading", name="단둘이 커플 초대")).to_be_visible()
         copied = outside.locator("#incoming-couple-code").input_value()
@@ -402,10 +420,16 @@ def invite_contexts(browser, origin, server):
         expect(inside.get_by_role("heading", name="커플 연결 확인")).to_be_visible()
         inside.get_by_role("button", name="연결하기", exact=True).click()
         expect(inside.get_by_role("heading", name="둘의 공간이 열렸어요")).to_be_visible()
+        waiting.clock.fast_forward(3000)
+        waiting.evaluate("window.dispatchEvent(new Event('online'))")
+        expect(waiting.get_by_role("heading", name="우리 두 사람")).to_be_visible()
+        expect(waiting.get_by_text("두리", exact=True)).to_be_visible()
+        waiting.screenshot(path=shots / "21-invite-confirmed.png", animations="disabled")
         inside.get_by_role("button", name="홈으로 가기").click()
         expect(inside.get_by_text("하나 · 두리")).to_be_visible()
         assert outside.locator("#incoming-couple-code").input_value() == CODE
     finally:
+        sender.close()
         app.close()
         messenger.close()
 
@@ -444,7 +468,7 @@ def main():
             webkit = playwright.webkit.launch()
             mobile_flow(webkit, origin, server, playwright.devices["iPhone 13"])
             print("WebKit iPhone 13: signup, restore, invite, filters and navigation passed.")
-            invite_contexts(webkit, origin, server)
+            invite_contexts(webkit, origin, server, args.output)
             print("WebKit separate sessions: invite copy, expiry, existing login and cookie recovery passed.")
             webkit.close()
     finally:
