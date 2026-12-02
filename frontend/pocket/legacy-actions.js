@@ -36,6 +36,9 @@ function mo(e, t, a) {
     case "sharedPlans":
       openSharedCalendar();
       break;
+    case "dateDay":
+      openDateDay(t);
+      break;
     case "sharedPosts":
       openSharedPosts();
       break;

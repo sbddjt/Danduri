@@ -105,48 +105,7 @@ function drawVisitDetails(stops) {
     costs = k("#date-budget-items");
   visit.closest("details").hidden = !stops.length;
   costs.closest("details").hidden = !stops.length;
-  const point = (place) => [encodeURIComponent(place.name), place.lat, place.lng].join(",");
-  const mapped = (place) =>
-    place &&
-    Number.isFinite(place.lat) &&
-    Number.isFinite(place.lng) &&
-    Math.abs(place.lat) <= 90 &&
-    Math.abs(place.lng) <= 180;
-  const maps = "https://map.kakao.com/link/";
-  visit.innerHTML = stops
-    .map((place, index) => {
-      const previous = stops[index - 1];
-      const hasSegment = mapped(previous) && mapped(place);
-      const metres = hasSegment ? Q(previous, place) : null;
-      const distance =
-        metres === null
-          ? ""
-          : metres < 50
-            ? "50m 미만"
-            : metres < 950
-              ? Math.round(metres / 10) * 10 + "m"
-              : (metres / 1000).toFixed(1) + "km";
-      const route = hasSegment
-        ? maps + "from/" + point(previous) + "/to/" + point(place)
-        : mapped(place)
-          ? maps + "to/" + point(place)
-          : "";
-      const address = place.address || U(place.id)?.address || "";
-      const naver =
-        "https://map.naver.com/p/search/" +
-        encodeURIComponent([place.name, address || _(place.area)].filter(Boolean).join(" "));
-      return (
-        "<li><strong>" +
-        h(place.name) +
-        "</strong>" +
-        (distance ? "<small>이전 장소에서 직선 " + h(distance) + "</small>" : "") +
-        '<div class="rowactions">' +
-        (route ? T(route, hasSegment ? "이 구간 길찾기" : "이 장소 길찾기") : "") +
-        T(naver, "영업시간·휴무 확인") +
-        "</div></li>"
-      );
-    })
-    .join("");
+  visit.innerHTML = visitRows(stops);
   costs.innerHTML = stops
     .map(
       (place, index) =>
@@ -162,16 +121,9 @@ function drawVisitDetails(stops) {
   updateDateBudget(stops);
 }
 function updateDateBudget(stops) {
-  const known = stops.filter((place) => Number.isInteger(place.cost) && place.cost >= 0);
-  const subtotal = known.reduce((sum, place) => sum + place.cost, 0);
-  const missing = stops.length - known.length;
-  k("#date-budget-total").textContent = known.length
-    ? (missing ? "입력한 금액 합계 " : "두 사람 예상 합계 ") +
-      subtotal.toLocaleString("ko-KR") +
-      "원" +
-      (missing ? " · 미정 " + missing + "곳" : "")
-    : "비용 미정";
+  k("#date-budget-total").textContent = dateBudgetLabel(stops);
 }
+
 function editCouplePlan(item, draft) {
   const body = item?.body || draft;
   const memory = memoryForPlan(item);
@@ -362,30 +314,15 @@ function editCouplePlan(item, draft) {
   );
   if (!item) return;
   if (k("#plan-memory")) k("#plan-memory").onclick = () => openMemory(item);
-  if (k("#plan-complete"))
-    k("#plan-complete").onclick = async (event) => {
-      if (form.elements.namedItem("savePlan").disabled) return;
-      const button = event.currentTarget;
-      button.disabled = true;
-      const response = await coupleRequest({
-        action: "completePlan",
-        space,
-        id,
-        revision: item.revision,
-        completed: !body.completed,
-      });
-      if (!button.isConnected) return;
-      button.disabled = false;
-      if (!response?.ok) {
-        if (response?.conflict) showConflict();
-        N(response?.error || "방문 상태를 바꾸지 못했어요.");
-        return;
-      }
-      await refreshAfterChange();
-      const updated = sharedItems("plan").find((row) => row.id === id);
-      if (updated && button.isConnected) editCouplePlan(updated);
-      N(body.completed ? "방문 완료를 취소했어요." : "방문 완료로 표시했어요.");
-    };
+  const complete = k("#plan-complete");
+  if (complete) wirePlanCompletion(complete, item, {
+    blocked: () => form.elements.namedItem("savePlan").disabled,
+    conflict: () => {
+      showConflict();
+      N("상대방이 일정을 수정했어요. 최신 내용을 확인해 주세요.");
+    },
+    render: editCouplePlan,
+  });
   reload.onclick = async () => {
     if (!window.confirm("이 화면의 편집 내용을 지우고 최신 일정을 열까요?")) return;
     const status = F.querySelector(".plan-footer [role=status]");

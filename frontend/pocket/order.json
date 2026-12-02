@@ -9,6 +9,7 @@
   "saved-places.js",
   "calendar.js",
   "memories.js",
+  "date-day.js",
   "date-editor.js",
   "couple-space.js",
   "ui-components.js",

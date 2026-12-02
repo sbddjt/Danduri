@@ -137,6 +137,7 @@ function us() {
   personalPage(
     "홈",
     intro +
+      (connected ? todayDateSection() : "") +
       (connected
         ? '<div class="home-room">' +
           personalRow(

@@ -80,6 +80,7 @@ async function refreshCoupleState() {
         "savedMap",
         "couplePlace",
         "couplePlan",
+        "dateDay",
         "memory",
         "pickPlan",
         "recommendSavedPlace",
