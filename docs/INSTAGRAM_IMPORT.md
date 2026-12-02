@@ -2,6 +2,8 @@
 
 2026-12-02 기준. 공개 응답을 직접 확인한 항목, 업체가 문서에 공개한 항목, 가입이나 권한이 필요한 항목을 아래에 기록했다.
 
+Wander·플린·쏙핀 등 서비스의 공개 자료, Apify·Bright Data의 무료 한도와 적용 조건, 새 URL 네 건의 대조 결과는 [인스타그램 링크만으로 장소 찾기](INSTAGRAM_LINK_RESEARCH.md)에 정리했다.
+
 ## 직접 확인한 범위
 
 Meta Graph `v27.0/instagram_oembed`에 토큰 없이 HTTPS GET을 보냈다. 사용자 제공 주소는 추적 쿼리를 제거했다. HTML 원문, 계정 정보, 캡션은 저장하지 않았다. [Meta Instagram oEmbed](https://developers.facebook.com/docs/graph-api/reference/instagram-oembed/) · [무토큰 정책](https://developers.facebook.com/docs/graph-api/reference/oembed-post)

@@ -38,6 +38,35 @@ Render Build Command는 Python 의존성 설치 후 공식 파일을 임시 디�
 
 공공데이터 API가 필요한 경우 공공데이터포털에 로그인한 뒤 [상가정보 API](https://www.data.go.kr/data/15012005/openapi.do)에서 `활용신청`을 누른다. 활용 목적을 입력해 신청하고 `마이페이지 → 오픈API 개발계정`에서 승인과 일반 인증키를 확인한다. 연동을 시작할 때는 서버 비밀 변수에만 넣는다. ZIP을 사용하는 현재 기능은 키 없이 동작한다.
 
+## 수도권 확장과 분기별 검증
+
+9월 공식 ZIP으로 서울판과 서울·경기·인천판을 만들었다. 같은 서울 표본 162개에는 상호와 지점·주소 조합, 주소만 있는 입력, 기존 실패 사례와 검색 결과가 없어야 하는 입력을 포함했다. Windows 로컬에서 별도 프로세스로 실행했다.
+
+| 측정 | 서울 | 수도권 |
+| --- | ---: | ---: |
+| 음식점·카페 | 137,173 | 356,056 |
+| SQLite 크기 | 50.57 MiB | 132.23 MiB |
+| 시험 프로세스 피크 메모리 | 103.4 MiB | 105.0 MiB |
+| 장소 매처 p95 | 2.70 ms | 2.74 ms |
+| 로컬 API 첫 요청 p95 | 8.38 ms | 7.77 ms |
+| 로컬 API 캐시 응답 p95 | 2.80 ms | 2.71 ms |
+
+첫 후보 ID 또는 빈 결과가 162개 모두 일치했다. 이 수치는 서울 검색에 대한 비교다. Render Free에서의 동시 요청, 초기 기동, 인터넷 지연, Gemini 처리 시간을 포함하지 않는다.
+
+6월 30일과 9월 30일의 동일 지역 공식 인덱스를 대조했다. 23,597개 ID가 추가됐고 35,444개가 다음 파일에서 빠졌다. 같은 ID 332,459개 중 상호·지점 표기 변경은 9개, 도로명주소·층 변경은 16개, 좌표가 약 250m 넘게 바뀐 기록은 130개였다. 9월에는 동일 상호·지점·주소로 서로 다른 ID가 등록된 그룹이 1,722개, 같은 상호·주소에 지점 유무가 섞인 그룹이 102개였다. 분기 파일에서 빠진 기록은 원인 확인 전까지 폐업으로 표시하지 않는다. 추가된 ID 역시 개업일이 확인되기 전에는 새로 수록된 기록으로 취급한다. [공식 파일과 이전 버전](https://www.data.go.kr/data/15083033/fileData.do)
+
+분기마다 새 ZIP을 기존과 따로 빌드한다. `compare`로 지역 범위, 분기 순서, 출입·주소·좌표·중복 통계를 확인한다. 좌표 이동과 지점명 충돌을 표본 확인하고 새 장소의 검색 노출, 빠진 장소의 기존 저장 보존, 기존 검색의 첫 후보 순서를 확인한다. 서울 인허가 자료는 점검에 활용할 수 있으며 상호나 주소가 모호할 때는 영업 상태를 확정하지 않는다. 소스·빌드 날짜 변경은 QA 후 반영하며 새 인덱스 생성에 실패하면 직전 정상 배포를 유지한다.
+
+```powershell
+py -m backend.audit_public_places compare .handoff/out/semas-metro-202606.sqlite3 .handoff/out/semas-metro.sqlite3
+py -m backend.audit_public_places benchmark .handoff/out/semas-seoul.sqlite3 .handoff/out/semas-seoul.sqlite3
+py -m backend.audit_public_places benchmark .handoff/out/semas-metro.sqlite3 .handoff/out/semas-seoul.sqlite3
+```
+
+각 명령은 같은 Python 의존성에서 실행한다. `benchmark`에는 두 번째 인수로 같은 비교 표본 인덱스를 전달한다. 임시 분석 캐시를 만들며 운영 API, Neon, Gemini를 호출하지 않는다.
+
 ## 링크만 공유하는 경우
 
 주소 DB만으로 인스타 게시물 식별자를 상호명으로 변환할 수 없다. 이전 검증에서 게시자의 공개 지도에 원본 인스타 링크를 직접 연결한 사례가 있었다. 게시자가 제공하거나 재사용을 허용한 매핑만 받아 URL을 정확히 대조하고, 주소가 둘 이상이면 후보를 나누는 방향을 검토한다. 동의한 프로 계정의 콘텐츠는 권한이 있는 미디어의 `permalink`로 연결하는 시험이 가능하다. 일반 타인 게시물 URL을 주면 무조건 분석할 수 있다는 보장은 없다. 기존에 확인한 oEmbed 시험은 반복하지 않았다. [Meta 공식 API 작업공간](https://www.postman.com/meta/instagram/overview) · [게시자가 공개한 지도 예시](https://neer.my/SEYdnS?smp=2RyJVwxGp6POQEjddbl)
+
+일반 공개 링크의 공급사별 권한 및 무료 한도, 실제 링크 대조 결과는 [인스타그램 링크만으로 장소 찾기](INSTAGRAM_LINK_RESEARCH.md)에 있다.
