@@ -1,6 +1,7 @@
 // Keep the offline start page usable with stock Android 8/9 WebView.
 (function () {
   "use strict";
+  if (window.DanduriNative) document.documentElement.dataset.nativeInsets = "true";
   if (!Object.hasOwn)
     Object.hasOwn = function (o, key) {
       return Object.prototype.hasOwnProperty.call(o, key);
