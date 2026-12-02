@@ -143,7 +143,7 @@ function us() {
           personalRow(
             "sharedSpace",
             "둘만의 공간",
-            next ? "다음 데이트 · " + next.body.title : "함께 갈 곳, 일정, 일기",
+            next && next.body.date > seoulDay() ? "다음 데이트 · " + next.body.title : "함께 갈 곳, 일정, 일기",
             "heart",
           ) +
           "</div>"

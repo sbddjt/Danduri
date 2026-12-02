@@ -1603,6 +1603,9 @@ button:focus,a:focus { outline-offset: 2px; }
 #date-visit-info .rowactions, .date-visit-list .rowactions { flex-wrap: wrap; }
 .date-day-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .date-budget-summary { color: var(--date-accent); font-weight: 720; }
+#nearby-map { margin-top: 0; }
+#map-import-form { display: grid; gap: .6rem; }
+#map-import-source:empty { display: none; }
 #date-budget-items { display: grid; gap: .4rem; }
 #date-budget-total { color: var(--date-accent); font-weight: 720; }
 #couple-stops li { padding-block: .5rem; border-bottom: 1px solid var(--line); }

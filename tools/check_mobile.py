@@ -421,6 +421,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.locator('input[name="start"]')).to_have_value("14:00")
     shot("09-edit-date")
     page.locator('#sheet [data-act="close"]').click()
+    expect(page.locator("#page")).not_to_contain_text("다음 데이트 · 우리 일정")
     page.locator("#page [data-act=dateDay]").click()
     expect(page.get_by_role("dialog", name="우리 일정")).to_be_visible()
     expect(page.locator(".date-visit-list li").first).to_contain_text(PLACE["name"])
