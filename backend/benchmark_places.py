@@ -34,6 +34,14 @@ FIXTURES = [
     ("사진에 장소 없음", [], set()),
     ("지도 미등재 이름", [PlaceEvidence("단둘이 테스트용 미등록 점포")], set()),
     ("사용자 캡처 상호·어순", [PlaceEvidence("육미안 연남", locality="연남동")], {"osm-n12074618582"}),
+    ("공백과 영문 대소문자", [PlaceEvidence("BLUEBOTTLE coffee")], {"osm-w313919899"}),
+    ("동일 상호 도로명으로 연남점", [PlaceEvidence("육미안", address="서울 마포구 동교로38길 5")], {"osm-n12074618582"}),
+    ("도로명 숫자가 다른 주소", [PlaceEvidence("육미안", address="동교로38길 50")], set()),
+    ("등록되지 않은 체인 지점", [PlaceEvidence("육미안", branch="신규상암점")], set()),
+    ("연남 식당과 북촌 카페", [PlaceEvidence("육미안 연남점"), PlaceEvidence("Blue Bottle Coffee")],
+     {"osm-n12074618582", "osm-w313919899"}),
+    ("한글 음식점과 영문 체인", [PlaceEvidence("황생가 칼국수"), PlaceEvidence("Starbucks", address="도산대로 458")],
+     {"osm-w313919898", "osm-n7808592485"}),
 ]
 
 

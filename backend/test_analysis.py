@@ -93,6 +93,33 @@ class AnalysisTests(unittest.TestCase):
         self.assertTrue(repeated["cached"])
         extract.assert_awaited_once()
 
+    def test_multiple_images_share_cache_across_order_seats_and_legacy_single_input(self):
+        def frame(color):
+            buffer = io.BytesIO()
+            Image.new("RGB", (24, 24), color).save(buffer, format="PNG")
+            return base64.b64encode(buffer.getvalue()).decode()
+
+        a, b = frame("white"), frame("navy")
+        identity = AsyncMock(side_effect=["couple:test:1", "couple:test:2", "couple:test:1", "couple:test:2", "couple:other:1"])
+        extract = AsyncMock(return_value=[PlaceEvidence("Blue Bottle Coffee"), PlaceEvidence("황생가칼국수")])
+        with patch.object(main, "analysis_account", identity), patch.object(main.EXTRACTOR, "key", "test"), \
+                patch.object(main.EXTRACTOR, "extract", extract), patch.object(main.Quota, "reserve", return_value=True):
+            first = self.analyze(images_base64=[a, b], use_ai=True).json()
+            self.assertEqual({row["name"] for row in first["candidates"]}, {"Blue Bottle Coffee", "황생가칼국수"})
+            self.assertEqual(len(extract.await_args.args[1]), 2)
+            self.assertTrue(self.analyze(images_base64=[b, a, a], use_ai=True).json()["cached"])
+            self.assertFalse(self.analyze(image_base64=a, use_ai=True).json()["cached"])
+            self.assertTrue(self.analyze(images_base64=[a, a], use_ai=True).json()["cached"])
+            self.assertFalse(self.analyze(images_base64=[a, b], use_ai=True).json()["cached"])
+        self.assertEqual(extract.await_count, 3)
+
+    def test_matching_preserves_exact_road_number_and_rejects_unindexed_branch(self):
+        catalog = main.CATALOG
+        self.assertEqual([p["id"] for p in catalog.match_evidence(PlaceEvidence("육미안", address="동교로38길 5"))],
+                         ["osm-n12074618582"])
+        self.assertFalse(catalog.match_evidence(PlaceEvidence("육미안", address="동교로38길 50")))
+        self.assertFalse(catalog.match_evidence(PlaceEvidence("육미안", branch="신규상암점")))
+
     def test_image_reports_unreadable_or_unmatched_names_without_inventing_a_place(self):
         buffer = io.BytesIO()
         Image.new("RGB", (24, 24)).save(buffer, format="PNG")
@@ -192,12 +219,15 @@ class GeminiContractTest(unittest.IsolatedAsyncioTestCase):
             "candidates": [{"content": {"parts": [{"text": '{"places":[{"name":"Blue Bottle Coffee","evidence":"Blue Bottle Coffee"}]}' }]}}]
         })
         with patch("backend.analysis.httpx.AsyncClient", return_value=client):
-            self.assertEqual(await extractor.extract("", b"test image"), [PlaceEvidence("Blue Bottle Coffee")])
+            self.assertEqual(await extractor.extract("", (b"first frame", b"second frame")), [PlaceEvidence("Blue Bottle Coffee")])
+        client.post.assert_awaited_once()
         call = client.post.await_args
         self.assertTrue(call.args[0].endswith("gemini-3.5-flash-lite:generateContent"))
         self.assertNotIn("test-only", call.args[0])
         self.assertEqual(call.kwargs["headers"]["x-goog-api-key"], "test-only")
-        self.assertEqual(call.kwargs["json"]["contents"][0]["parts"][1]["inlineData"]["mimeType"], "image/jpeg")
+        parts = call.kwargs["json"]["contents"][0]["parts"]
+        self.assertEqual([base64.b64decode(part["inlineData"]["data"]) for part in parts[1:]],
+                         [b"first frame", b"second frame"])
 
 
 class QuotaTest(unittest.TestCase):

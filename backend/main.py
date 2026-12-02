@@ -9,7 +9,6 @@ import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -22,6 +21,7 @@ from . import couple
 from .events import SOURCE as EVENTS_SOURCE, fetch_events
 from .course import CourseInput, candidates_for, recommend
 from .providers import configured_provider
+from .posts import canonical_instagram
 from .state import StorageUnavailable, transaction
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +32,8 @@ PROVIDER = configured_provider()
 EXTRACTOR = configured_extractor()
 CACHE = Path(os.getenv("DANDURI_CACHE_PATH", ROOT / "backend/.state/analysis.sqlite3"))
 DATABASE = os.getenv("DANDURI_DATABASE_URL", "")
+APP.state.post_target = lambda: DATABASE or CACHE
+APP.state.post_catalog = CATALOG
 TOKEN = os.getenv("DANDURI_ANALYSIS_TOKEN", "")
 HOSTED = os.getenv("DANDURI_HOSTED") == "1"
 COUPLE_ONLY = os.getenv("DANDURI_REQUIRE_COUPLE") == "1"
@@ -59,19 +61,8 @@ class Input(BaseModel):
     url: str = Field(default="", max_length=1800)
     caption: str = Field(default="", max_length=4000)
     image_base64: str = Field(default="", max_length=4_000_000)
+    images_base64: list[str] = Field(default_factory=list, max_length=4)
     use_ai: bool = False
-
-
-def canonical_instagram(raw: str) -> str:
-    try:
-        url = urlsplit(raw)
-        path = re.fullmatch(r"/(p|reels?)/([A-Za-z0-9_-]{5,32})/?", url.path)
-    except ValueError:
-        path = None
-    if not path or url.scheme != "https" or url.netloc.lower() not in {"instagram.com", "www.instagram.com"}:
-        raise HTTPException(422, "invalid_instagram_url")
-    kind = "p" if path[1] == "p" else "reel"
-    return f"https://www.instagram.com/{kind}/{path[2]}/"
 
 
 def cache_read(key: str):
@@ -225,8 +216,12 @@ async def analyze(request: Request):
         raise HTTPException(422, "invalid_input") from None
     url = canonical_instagram(data.url.strip()) if data.url.strip() else ""
     caption = data.caption.strip()
+    if data.image_base64 and data.images_base64:
+        raise HTTPException(422, "invalid_input")
     try:
-        image = prepare_image(data.image_base64) if data.image_base64 else None
+        prepared = [prepare_image(encoded) for encoded in (data.images_base64 or ([data.image_base64] if data.image_base64 else []))]
+        unique = {hashlib.sha256(image).hexdigest(): image for image in prepared}
+        image = tuple(unique[digest] for digest in sorted(unique)) or None
     except (ValueError, OSError):
         raise HTTPException(422, "invalid_image") from None
     if not (url or caption or image):
@@ -243,11 +238,12 @@ async def analyze(request: Request):
                     source, result.get("model_provider") or ("osm" if result.get("evidence_source") else "none"),
                     cached, attempt, round((time.monotonic() - started) * 1000),
                     len(result["candidates"]), result["reason"] or "ok", bool(url), len(caption),
-                    len(image or b""), len(result.get("search_hints", [])))
+                    sum(map(len, image or ())), len(result.get("search_hints", [])))
         return {**result, "cached": cached}
 
-    key_data = [8, account, CATALOG.version, PROVIDER.version, url, caption,
-                hashlib.sha256(image).hexdigest() if image else "", data.use_ai,
+    cache_scope = account.rsplit(":", 1)[0] if account.startswith("couple:") else account
+    key_data = [9, cache_scope, CATALOG.version, PROVIDER.version, url if not image and not caption else "", caption,
+                sorted(unique), data.use_ai,
                 (EXTRACTOR.name, EXTRACTOR.model) if ai_enabled else None]
     key = hashlib.sha256(json.dumps(key_data).encode()).hexdigest()
     async with SERIAL:
@@ -265,7 +261,7 @@ async def analyze(request: Request):
             caption = content.text
             if not caption:
                 result = result_for([], "", content.status)
-                if content.status == "content_unavailable":
+                if content.status in {"content_unavailable", "provider_disabled", "url_not_authorized"}:
                     await asyncio.to_thread(cache_write, key, result, 600)
                 return finish(result)
         candidates = CATALOG.match(caption)
@@ -312,7 +308,7 @@ async def analyze(request: Request):
                 if unmatched:
                     result["search_hints"] = list(dict.fromkeys(unmatched))
         if reason != "image_analysis_not_configured":
-            await asyncio.to_thread(cache_write, key, result, 86_400 if candidates else 600)
+            await asyncio.to_thread(cache_write, key, result, 86_400 if model_provider or candidates else 600)
         return finish(result)
 
 

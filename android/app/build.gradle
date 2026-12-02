@@ -12,8 +12,8 @@ android {
         applicationId 'kr.ohucollect.day'
         minSdk 26
         targetSdk 36
-        versionCode 10
-        versionName '0.6.4-beta'
+        versionCode 11
+        versionName '0.6.5-beta'
         buildConfigField 'String', 'BETA_ANALYSIS_HOST', '"' + betaHost + '"'
     }
     buildFeatures { buildConfig true }

@@ -121,6 +121,9 @@ public final class MapActivity extends Activity {
                 files=result;
                 boolean json=java.util.Arrays.asList(params.getAcceptTypes()).contains("application/json");
                 Intent photo=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(json?"application/json":"image/*");
+                if (!json && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                    photo.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                }
                 try { startActivityForResult(photo,PHOTO_PICKER); } catch(ActivityNotFoundException e){files.onReceiveValue(null);files=null;}
                 return true;
             }
@@ -238,7 +241,27 @@ public final class MapActivity extends Activity {
         if(result==RESULT_OK&&data!=null){String tab=data.getStringExtra("section");
             if(tab!=null&&tab.length()<16000)web.evaluateJavascript("window.danduriNavigate && window.danduriNavigate("+JSONObject.quote(tab)+")",null);}
         return;
-    }if(request==SAVE_CARD){byte[] bytes=card;card=null;if(bytes!=null&&result==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme())){try(java.io.OutputStream os=getContentResolver().openOutputStream(data.getData())){if(os!=null)os.write(bytes);Toast.makeText(this,"이미지 카드를 저장했어요.",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"파일을 저장할 수 없어요.",Toast.LENGTH_SHORT).show();}}return;}if(request==PHOTO_PICKER&&files!=null){Uri u=result==RESULT_OK&&data!=null?data.getData():null;files.onReceiveValue(u!=null&&"content".equals(u.getScheme())?new Uri[]{u}:null);files=null;}}
+    }if(request==SAVE_CARD){byte[] bytes=card;card=null;if(bytes!=null&&result==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme())){try(java.io.OutputStream os=getContentResolver().openOutputStream(data.getData())){if(os!=null)os.write(bytes);Toast.makeText(this,"이미지 카드를 저장했어요.",Toast.LENGTH_SHORT).show();}catch(Exception e){Toast.makeText(this,"파일을 저장할 수 없어요.",Toast.LENGTH_SHORT).show();}}return;}
+        if (request == PHOTO_PICKER && files != null) {
+            ValueCallback<Uri[]> callback = files;
+            files = null;
+            java.util.LinkedHashSet<Uri> selected = new java.util.LinkedHashSet<>();
+            if (result == RESULT_OK && data != null) {
+                addDocument(selected, data.getData());
+                ClipData clip = data.getClipData();
+                if (clip != null) {
+                    for (int i = 0; i < clip.getItemCount() && selected.size() <= 4; i++) {
+                        addDocument(selected, clip.getItemAt(i).getUri());
+                    }
+                }
+            }
+            if (selected.size() > 4) Toast.makeText(this, "스크린샷을 최대 4장 골라 주세요.", Toast.LENGTH_SHORT).show();
+            callback.onReceiveValue(selected.isEmpty() || selected.size() > 4 ? null : selected.toArray(new Uri[0]));
+        }
+    }
+    private static void addDocument(java.util.Set<Uri> selected, Uri uri) {
+        if (uri != null && "content".equals(uri.getScheme())) selected.add(uri);
+    }
     private void back(){if(!ready){finish();return;}web.evaluateJavascript("Boolean(window.danduriBack && window.danduriBack())",value->{if(!"true".equals(value))finish();});}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);web.saveState(out);if(pending!=null)out.putString("pending-share",pending);}
     @Override public void onBackPressed(){back();}
