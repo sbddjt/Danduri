@@ -86,8 +86,10 @@ class Fixtures(SimpleHTTPRequestHandler):
             today = today_seoul()
             sample = {"venue": "테스트 전시장", "district": "종로구", "kind": "전시", "price": "무료", "free": True,
                       "url": "https://culture.seoul.go.kr/"}
-            self.respond({"status": "ok", "movies": [
-                {"id": 1, "title": "검증용 상영작", "summary": "공식 영화 소개", "image": EVENT_POSTER,
+            self.respond({"status": "ok", "box_office": {"day": str(today - timedelta(days=1)), "movies": [
+                {"id": "20261807", "title": "검증용 장기 상영작", "audience": 2800, "url": "https://www.kobis.or.kr/"}
+            ]} if self.cookie("test_movies") else None, "movies": [
+                {"id": 1, "title": "검증용 상영작", "summary": "공식 영화 소개", "image": EVENT_POSTER, "rating": 8.4, "votes": 355,
                  "url": "https://www.themoviedb.org/movie/1?language=ko-KR"}
             ] if self.cookie("test_movies") else [], "events": [
                 {**sample, "id": "upcoming", "title": "예정된 검증 행사", "start": str(today + timedelta(days=2)),
@@ -283,8 +285,13 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.reload()
     page.get_by_role("button", name="영화", exact=True).click()
     expect(page.get_by_role("heading", name="국내 상영작")).to_be_visible()
-    page.get_by_role("button", name="검증용 상영작", exact=True).click()
-    expect(page.get_by_role("dialog", name="검증용 상영작").get_by_text("공식 영화 소개")).to_be_visible()
+    expect(page.get_by_text("★ 8.4/10 · 355명 평가", exact=True)).to_be_visible()
+    expect(page.get_by_text("검증용 장기 상영작")).to_be_visible()
+    page.get_by_role("button", name="검증용 상영작", exact=False).click()
+    movie_detail = page.get_by_role("dialog", name="검증용 상영작")
+    expect(movie_detail.get_by_text("공식 영화 소개")).to_be_visible()
+    expect(movie_detail.get_by_role("link", name="TMDB 후기 보기")).to_have_attribute(
+        "href", "https://www.themoviedb.org/movie/1/reviews")
     page.evaluate("window.danduriBack()")
     page.get_by_role("button", name="행사", exact=True).click()
     page.locator("#tabs [data-act=saved]").click()
@@ -348,7 +355,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v20"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v21"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()

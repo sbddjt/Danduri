@@ -21,7 +21,7 @@ from .apify_verification import verify_once
 from .budget import Quota
 from . import couple, social
 from .events import EVENT_CACHE_PREFIX, LAST_EVENT_CACHE, SOURCE as EVENTS_SOURCE, fetch_events
-from .movies import fetch_now_playing
+from .movies import fetch_box_office, fetch_now_playing
 from .course import CourseInput, candidates_for, local_course, recommend
 from .instagram import resolve_content
 from .providers import configured_provider, shortcode
@@ -78,9 +78,11 @@ if HOSTED and not COUPLE_ONLY and len(set(BETA_TOKENS.values())) < 2:
 SERIAL = asyncio.Lock()
 EVENTS_LOCK = asyncio.Lock()
 MOVIES_LOCK = asyncio.Lock()
+BOX_OFFICE_LOCK = asyncio.Lock()
 SEOUL_TIME = timezone(timedelta(hours=9))
 EVENTS_RETRY_AT = 0.0
 MOVIES_RETRY_AT = 0.0
+BOX_OFFICE_RETRY_AT = 0.0
 LOGGER = logging.getLogger("uvicorn.error")
 WEB_COOKIE = "__Host-danduri_beta"
 
@@ -254,17 +256,25 @@ async def list_events(request: Request):
         await analysis_account(request)
     today = datetime.now(SEOUL_TIME).date()
     token = os.getenv("DANDURI_TMDB_READ_TOKEN", "").strip()
-    if not token:
+    kobis_key = os.getenv("DANDURI_KOBIS_API_KEY", "").strip()
+    if not (token or kobis_key):
         return await seoul_events(today)
-    result, movies = await asyncio.gather(seoul_events(today), cinema_movies(token, today))
-    return {**result, "movies": movies} if movies else result
+    result, movies, box_office = await asyncio.gather(seoul_events(today), cinema_movies(token, today),
+                                                      cinema_box_office(kobis_key, today))
+    if movies:
+        result = {**result, "movies": movies}
+    if box_office and box_office["movies"]:
+        result = {**result, "box_office": box_office}
+    return result
 
 
 async def cinema_movies(token, today):
     global MOVIES_RETRY_AT
+    if not token:
+        return []
     async with MOVIES_LOCK:
         try:
-            key = "tmdb-now-playing-kr-v1:" + today.isoformat()
+            key = "tmdb-now-playing-kr-v2:" + today.isoformat()
             cached = await asyncio.to_thread(cache_read, key)
             if cached is not None:
                 return cached["movies"]
@@ -275,6 +285,28 @@ async def cinema_movies(token, today):
         except (StorageUnavailable, sqlite3.Error, httpx.HTTPError, ValueError, KeyError, TypeError):
             MOVIES_RETRY_AT = time.monotonic() + 300
         return []
+
+
+async def cinema_box_office(key, today):
+    global BOX_OFFICE_RETRY_AT
+    if not key:
+        return None
+    day = today - timedelta(days=1)
+    async with BOX_OFFICE_LOCK:
+        try:
+            cache_key = "kobis-daily-box-office-v1:" + day.isoformat()
+            cached = await asyncio.to_thread(cache_read, cache_key)
+            if cached is not None:
+                return cached
+            if time.monotonic() >= BOX_OFFICE_RETRY_AT:
+                results = await fetch_box_office(key, day)
+                if results["movies"]:
+                    await asyncio.to_thread(cache_write, cache_key, results, 86_400)
+                    return results
+                BOX_OFFICE_RETRY_AT = time.monotonic() + 300
+        except (StorageUnavailable, sqlite3.Error, httpx.HTTPError, ValueError, KeyError, TypeError):
+            BOX_OFFICE_RETRY_AT = time.monotonic() + 300
+        return None
 
 
 async def seoul_events(today):

@@ -1232,9 +1232,12 @@ function renderEvents() {
   if (n.tab!=="events") return;
   const events = eventsData.events || [];
   const movies = Array.isArray(eventsData.movies) ? eventsData.movies : [];
+  const boxOffice = eventsData.box_office;
+  const recentMovies = Array.isArray(boxOffice?.movies) ? boxOffice.movies : [];
+  const hasMovies = Boolean(movies.length || recentMovies.length);
   const source = '<p class="personal-empty">'+T(eventsSource,"출처 · 서울 열린데이터광장")+'</p>';
-  const showMovies = movies.length && (discoveryFeed==="movies" || !events.length);
-  const explore = movies.length && events.length ? '<div class="shelf-tabs" aria-label="탐색 종류">'+
+  const showMovies = hasMovies && (discoveryFeed==="movies" || !events.length);
+  const explore = hasMovies && events.length ? '<div class="shelf-tabs" aria-label="탐색 종류">'+
     [["events","행사"],["movies","영화"]].map(([feed,label])=>'<button type="button" class="chip" data-feed="'+feed+
       '" aria-pressed="'+((feed==="movies")===Boolean(showMovies))+'">'+label+'</button>').join("")+'</div>' : "";
   function wireFeeds() {
@@ -1244,20 +1247,31 @@ function renderEvents() {
     });
   }
   if (showMovies) {
-    personalPage("둘러보기",explore+'<h2>국내 상영작</h2><div class="event-cards">'+movies.map(movie=>
+    const score=movie=>Number.isFinite(movie.rating) && movie.votes>0
+      ? "★ "+movie.rating.toFixed(1)+"/10 · "+movie.votes.toLocaleString("ko-KR")+"명 평가" : "";
+    const recent=recentMovies.length ? personalSection("일별 박스오피스",
+      '<p class="meta">'+h(boxOffice.day)+' 국내 극장 관객 집계</p>'+recentMovies.map(movie=>
+        '<article class="personal-link"><strong>'+h(movie.title)+'</strong><p class="meta">'+
+        h(movie.audience.toLocaleString("ko-KR")+"명 관람")+'</p>'+T(movie.url,"영화 정보 보기")+'</article>').join("")+
+        '<p class="meta">'+T("https://www.kobis.or.kr","출처 · 영화진흥위원회 KOBIS")+'</p>') : "";
+    const posters=movies.length ? '<h2>국내 상영작</h2><div class="event-cards">'+movies.map(movie=>
       '<button type="button" class="event-card" data-movie="'+O(movie.id)+'">'+
       (movie.image?'<img class="event-card-image movie-card-image" src="'+O(movie.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':"")+
-      '<span class="event-card-copy"><strong>'+h(movie.title)+'</strong></span></button>').join("")+'</div>'+
+      '<span class="event-card-copy"><strong>'+h(movie.title)+'</strong>'+
+      (score(movie)?'<small class="meta">'+h(score(movie))+'</small>':"")+'</span></button>').join("")+'</div>'+
       '<aside class="movie-credit" aria-label="영화 데이터 출처">'+
       '<img src="./tmdb-credit.svg" alt="TMDB" width="56">'+T("https://www.themoviedb.org","영화 데이터 출처")+
-      '<p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p></aside>');
+      '<p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p></aside>' : "";
+    personalPage("둘러보기",explore+posters+recent);
     wireEventImages(Ue);
     wireFeeds();
     Ue.querySelectorAll("[data-movie]").forEach(button=>button.onclick=()=>{
       const movie=movies.find(item=>String(item.id)===button.dataset.movie);
       E(movie.title,(movie.image?'<img class="event-poster" src="'+O(movie.image)+'" alt="'+O(movie.title)+' 포스터" referrerpolicy="no-referrer">':"")+
+        (score(movie)?'<p class="meta">TMDB '+h(score(movie))+'</p>':"")+
         (movie.summary?'<p>'+h(movie.summary)+'</p>':"")+
-        T(movie.url,"영화 정보 보기")+'<p class="meta">상영 시간과 예매는 극장에서 확인해 주세요.</p>',"movie");
+        T(movie.url,"영화 정보 보기")+T("https://www.themoviedb.org/movie/"+movie.id+"/reviews","TMDB 후기 보기")+
+        '<p class="meta">상영 시간과 예매는 극장에서 확인해 주세요.</p>',"movie");
       wireEventImages(F);
     });
     return;

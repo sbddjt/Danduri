@@ -9,7 +9,7 @@ from . import movies
 
 class MovieFeedTest(IsolatedAsyncioTestCase):
     async def test_uses_korean_release_feed_and_filters_invalid_rows(self):
-        row = {"id": 42, "title": "극장 영화", "poster_path": "/valid.jpg",
+        row = {"id": 42, "title": "극장 영화", "poster_path": "/valid.jpg", "vote_average": 8.25, "vote_count": 93,
                "release_date": "2026-12-02", "overview": "<p>영화 소개</p>", "adult": False}
 
         def respond(request):
@@ -21,7 +21,7 @@ class MovieFeedTest(IsolatedAsyncioTestCase):
             return httpx.Response(200, json={"results": [row, row,
                 {**row, "id": 43, "release_date": "2026-12-04"},
                 {**row, "id": 44, "adult": True},
-                {**row, "id": 45, "poster_path": "//other.test/example.jpg"}]})
+                {**row, "id": 45, "poster_path": "//other.test/example.jpg", "vote_count": 0}]})
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
         with patch.object(movies.httpx, "AsyncClient", return_value=client):
@@ -29,4 +29,21 @@ class MovieFeedTest(IsolatedAsyncioTestCase):
         self.assertEqual([movie["id"] for movie in result], [42, 45])
         self.assertEqual(result[0]["image"], "https://image.tmdb.org/t/p/w342/valid.jpg")
         self.assertEqual(result[0]["summary"], "영화 소개")
+        self.assertEqual((result[0]["rating"], result[0]["votes"]), (8.25, 93))
         self.assertEqual(result[1]["image"], "")
+        self.assertIsNone(result[1]["rating"])
+
+    async def test_box_office_reports_real_audience_for_requested_day(self):
+        entry = {"movieCd": "20261807", "movieNm": "극장판 치이카와: 인어 섬의 비밀", "audiCnt": "2800"}
+
+        def respond(request):
+            self.assertEqual(request.url.host, "www.kobis.or.kr")
+            self.assertEqual(request.url.params["targetDt"], "20261202")
+            return httpx.Response(200, json={"boxOfficeResult": {"showRange": "20261202~20261202",
+                "dailyBoxOfficeList": [entry, {**entry, "movieCd": "20261234", "audiCnt": "0"}]}})
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        with patch.object(movies.httpx, "AsyncClient", return_value=client):
+            result = await movies.fetch_box_office("test-only", date(2026, 12, 2))
+        self.assertEqual(result["day"], "2026-12-02")
+        self.assertEqual([(item["id"], item["audience"]) for item in result["movies"]], [("20261807", 2800)])
