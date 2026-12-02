@@ -1,0 +1,70 @@
+import csv
+import io
+import tempfile
+import unittest
+from pathlib import Path
+from zipfile import ZipFile
+
+from .analysis import PlaceEvidence, grounded_hints
+from .build_public_places import REQUIRED, compile_index
+from .main import ROOT
+from .posts import LIST, SAVE, handle
+from .public_places import PlaceCatalog
+
+
+class PublicPlaceTests(unittest.TestCase):
+    def setUp(self):
+        target = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        csv_output = io.StringIO()
+        writer = csv.DictWriter(csv_output, sorted(REQUIRED))
+        writer.writeheader()
+        for key, name, branch, address, floor, locality in [
+            ("test1", "대호칼국수", "", "서울특별시 강서구 양천로49길 4", "1", "가양동"),
+            ("test2", "시험식당", "", "서울특별시 마포구 독막로3길 35", "1", "서교동"),
+            ("test3", "시험식당2", "", "서울특별시 마포구 독막로3길 35", "2", "서교동"),
+            ("test4", "시험식당3", "", "서울특별시 마포구 독막로3길 350", "1", "서교동"),
+            ("test5", "우대포", "마곡점", "서울특별시 강서구 마곡중앙6로 11", "1", "마곡동"),
+        ]:
+            writer.writerow({"상가업소번호": key, "상호명": name, "지점명": branch,
+                             "상권업종대분류코드": "I2", "상권업종소분류명": "한식", "시도명": "서울특별시",
+                             "시군구명": address.split()[1], "법정동명": locality, "행정동명": locality,
+                             "도로명주소": address, "층정보": floor, "위도": "37.5", "경도": "127.0"})
+        archive = target / "public.zip"
+        with ZipFile(archive, "w") as source:
+            source.writestr("소상공인시장진흥공단_상가(상권)정보_서울_202609.csv", csv_output.getvalue())
+        index = target / "index.sqlite3"
+        count, _ = compile_index(archive, index, "2026-09-30", ["서울특별시"])
+        self.assertEqual(count, 5)
+        self.catalog = PlaceCatalog(ROOT / "shared/together/search/index.json", index)
+        self.posts = target / "posts.sqlite3"
+
+    def test_address_only_requires_confirmation_and_keeps_floor_and_number(self):
+        address = "서울시 마포구 독막로3길 35 1층"
+        plans = self.catalog.match(address)
+        self.assertEqual([row["id"] for row in plans], ["semas-test2"])
+        self.assertEqual(plans[0]["match_kind"], "address")
+        self.assertTrue(plans[0]["ambiguous"])
+        self.assertEqual(self.catalog.match("서울 강남구 독막로3길 35 1층"), [])
+        self.assertEqual(self.catalog.match("서울 마포구 독막로3길 35 지하1층"), [])
+
+    def test_verified_alias_and_chain_branch(self):
+        result = self.catalog.match_evidence(PlaceEvidence("대호손칼국수", locality="양천향교역"))
+        self.assertEqual([row["registered_name"] for row in result], ["대호칼국수"])
+        self.assertEqual([row["id"] for row in self.catalog.match("우대포 마곡")], ["semas-test5"])
+        self.assertEqual(self.catalog.get("semas-test5")["source_date"], "2026-09-30")
+        self.assertFalse(self.catalog.match_evidence(PlaceEvidence("우대포", branch="목동점")))
+
+    def test_address_only_image_evidence_cannot_invent_name(self):
+        answer = '{"places":[{"name":"","address":"독막로3길 35 1층","evidence":"위치: 독막로3길 35 1층"}]}'
+        hints = grounded_hints(answer, "", (b"image",))
+        self.assertEqual(hints, [PlaceEvidence("", address="독막로3길 35 1층")])
+        self.assertEqual(grounded_hints(answer, "프레임에 주소 없음", None), [])
+
+    def test_shared_places_keep_verified_snapshot_when_record_disappears(self):
+        url = "https://www.instagram.com/p/PublicTest/"
+        result = handle(self.posts, self.catalog, "test-pair", {"action": SAVE, "url": url, "placeIds": ["semas-test5"]})
+        self.assertTrue(result["ok"])
+        no_public = PlaceCatalog(ROOT / "shared/together/search/index.json")
+        result = handle(self.posts, no_public, "test-pair", {"action": LIST})
+        place, = result["posts"][0]["places"]
+        self.assertEqual((place["id"], place["source_status"], place["source_date"]), ("semas-test5", "historic", "2026-09-30"))
