@@ -13,6 +13,7 @@ from PIL import Image
 
 from . import main
 from .analysis import GeminiExtractor, PlaceEvidence
+from .apify_verification import claim, inspect
 from .providers import ApifyProvider, ApifyUsage, RUN_LIMIT, configured_provider
 
 POST = "https://www.instagram.com/p/Fixture01/"
@@ -171,3 +172,40 @@ class ApifyTests(unittest.TestCase):
         self.assertEqual(hints, [PlaceEvidence(KNOWN)])
         self.assertEqual(structured.await_args.args[0][1], {"inlineData": {
             "mimeType": "video/mp4", "data": "ZmFrZSBjbGlw"}})
+
+    def test_verification_claim_is_durable(self):
+        self.assertTrue(claim(self.database, "verification-1"))
+        self.assertFalse(claim(self.database, "verification-1"))
+
+    def test_verification_can_only_start_hello_world_on_confirmed_free_budget(self):
+        async def run(free):
+            def respond(request):
+                path = request.url.path
+                if path.endswith("/users/me"):
+                    return httpx.Response(200, json={"data": {"plan": {
+                        "tier": "FREE" if free else "PAID", "monthlyBasePriceUsd": 0, "monthlyUsageCreditsUsd": 5}}})
+                if path.endswith("/usage/monthly"):
+                    return httpx.Response(200, json={"data": {"totalUsageCreditsUsdAfterVolumeDiscount": 0}})
+                if request.method == "POST":
+                    self.assertTrue(free)
+                    self.assertTrue(path.endswith("/actors/apify~hello-world/runs"))
+                    self.assertEqual(request.url.params["maxTotalChargeUsd"], "0.02")
+                    self.assertNotIn("instagram", request.content.decode())
+                    return httpx.Response(201, json={"data": {"id": "run"}})
+                if path.endswith("/actor-runs/run"):
+                    return httpx.Response(200, json={"data": {"status": "SUCCEEDED", "usageTotalUsd": 0.0001,
+                        "defaultKeyValueStoreId": "store", "defaultDatasetId": "dataset",
+                        "options": {"maxTotalChargeUsd": 0.02}}})
+                if path.endswith("/records/OUTPUT"):
+                    return httpx.Response(200, json={"message": "Hello world!"})
+                if path.endswith("/items"):
+                    return httpx.Response(200, json=[])
+                return httpx.Response(200, json={"data": {"actorPermissionLevel": "LIMITED_PERMISSIONS"}})
+
+            report = {}
+            async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+                await inspect(client, report)
+            return report
+
+        self.assertEqual(asyncio.run(run(False))["result"], "free_budget_unconfirmed")
+        self.assertEqual(asyncio.run(run(True))["result"], "ok")

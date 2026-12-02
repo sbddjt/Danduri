@@ -7,6 +7,7 @@ import re
 import secrets
 import sqlite3
 import time
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .analysis import PlaceEvidence, configured_extractor, prepare_image
+from .apify_verification import verify_once
 from .budget import Quota
 from . import couple
 from .events import SOURCE as EVENTS_SOURCE, fetch_events
@@ -27,7 +29,19 @@ from .public_places import PlaceCatalog
 from .state import StorageUnavailable, transaction
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = FastAPI(title="Danduri place analysis", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    task = asyncio.create_task(verify_once(DATABASE or CACHE))
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+APP = FastAPI(title="Danduri place analysis", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 APP.include_router(couple.router)
 PUBLIC_INDEX = Path(os.getenv("DANDURI_PUBLIC_PLACES_PATH", ROOT / "backend/.state/semas.sqlite3"))
 CATALOG = PlaceCatalog(ROOT / "shared/together/search/index.json", PUBLIC_INDEX)
