@@ -139,17 +139,24 @@ try {
   assert.equal((await duo({action:"join",token:privateInvite},redeemed.cookie)).status,200);
   const firstSpace = (await duo(null,first.cookie)).data.space;
   assert.equal(firstSpace.people.length,2);
-  assert.deepEqual(firstSpace.items,[]);
+  assert.deepEqual(firstSpace.items.map(item=>item.kind),["connection"]);
+  assert.equal(firstSpace.people[1].avatar,"https://k.kakaocdn.net/test-profile.png");
   assert.equal((await social({action:"manage"},first.cookie)).data.partner.avatar,"https://k.kakaocdn.net/test-profile.png");
   assert.ok((await social({action:"catalogPlace",
     payload:JSON.stringify({action:"heart",space:firstSpace.id,place:publicPlace})},first.cookie)).data.ok);
-  assert.equal((await duo(null,redeemed.cookie)).data.space.items[0].body.place.id,publicPlace.id);
+  assert.ok((await duo(null,redeemed.cookie)).data.space.items.some(item=>item.body.place?.id===publicPlace.id));
   assert.deepEqual((await duo(null,redeemed.cookie)).data.personal,[]);
   assert.equal(firstSpace.id,(await duo(null,redeemed.cookie)).data.space.id);
   assert.notEqual(firstSpace.id,(await duo(null,old.cookie)).data.space.id);
   assert.equal((await duo({action:"join",token:privateInvite},newcomer.cookie)).status,409);
   const expiring = (await duo({action:"invite"},newcomer.cookie)).data.token;
   const outsider = (await social({...draft,identity:digest("outsider"),enrollment:""})).cookie;
+  const since = {action:"relationship",space:firstSpace.id,since:"2024-01-01",revision:0};
+  assert.equal((await duo(since,outsider)).status,403);
+  assert.equal((await duo({...since,since:"2099-01-01"},first.cookie)).status,400);
+  assert.equal((await duo(since,first.cookie)).status,200);
+  assert.equal((await duo(since,redeemed.cookie)).status,409);
+  assert.equal((await duo(null,redeemed.cookie)).data.space.items.find(item=>item.kind==="relationship").body.since,since.since);
   assert.equal((await social({action:"preview",code:expiring},outsider)).status,200);
   await db.prepare("UPDATE duo_spaces SET deadline=0 WHERE invite=?").bind(digest(expiring)).run();
   assert.equal((await social({action:"preview",code:expiring},outsider)).status,404);
@@ -161,12 +168,13 @@ try {
   const saved=(await duo(null,first.cookie)).data.space.items.find(item=>item.body.place?.id===pin.id);
   assert.equal(saved.body.note,"상대의 메모");
   assert.equal((await duo({...partnerSave,note:"수정한 메모",revision:saved.revision},redeemed.cookie)).status,200);
+  assert.equal((await duo(null,first.cookie)).data.space.items.find(item=>item.id===saved.id).body.savedAt,saved.body.savedAt);
   assert.equal((await duo({...partnerSave,note:"내 저장"},first.cookie)).status,200);
   const own=(await duo(null,first.cookie)).data.space.items.find(item=>item.body.note==="내 저장");
   assert.equal((await duo({...partnerSave,remove:true,revision:own.revision},first.cookie)).status,200);
   assert.equal((await duo(null,first.cookie)).data.space.items.find(item=>item.body.place?.id===pin.id).body.note,"수정한 메모");
 
-  const trip={action:"plan",space:firstSpace.id,id:"qa-plan",revision:0,title:"첫 일정",date:"2026-12-05",start:"14:00",
+  const trip={action:"plan",space:firstSpace.id,id:"qa-plan",revision:0,title:"첫 일정",date:"2024-12-05",start:"14:00",note:"검증 메모",
     stops:[{...publicPlace,address:"fake address",minutes:30,cost:-1},{...pin,minutes:30,cost:-1}]};
   const catalogPlan=(payload,session,places=[publicPlace])=>social({
     action:"catalogPlan",payload:JSON.stringify(payload),places:JSON.stringify(places)},session);
@@ -183,9 +191,31 @@ try {
   const latest=(await duo(null,first.cookie)).data.space.items.find(item=>item.kind==="plan");
   assert.deepEqual(latest.body.stops.map(stop=>stop.id),[pin.id,publicPlace.id]);
   assert.equal(latest.body.start,"16:00");
+  assert.equal(latest.body.note,trip.note);
+  assert.equal(latest.body.editedBy,2);
+  const finish={action:"completePlan",space:firstSpace.id,id:trip.id,revision:latest.revision,completed:true};
+  assert.equal((await duo(finish,outsider)).status,403);
+  assert.equal((await duo(finish,first.cookie)).status,200);
+  assert.equal((await duo(finish,redeemed.cookie)).status,409);
+  const completed=(await duo(null,redeemed.cookie)).data.space.items.find(item=>item.kind==="plan");
+  assert.equal(completed.body.completed,true);
+  assert.ok(!(await duo(null,redeemed.cookie)).data.space.items.some(item=>item.kind==="diary"));
+  const makeMemory={...finish,action:"planMemory",revision:completed.revision};
+  const diary=(await duo(makeMemory,first.cookie)).data.diary;
+  assert.ok(diary);
+  assert.equal((await duo(makeMemory,redeemed.cookie)).data.diary,diary);
+  const photo="data:image/jpeg;base64,"+(await readFile(resolve(checkout,"tests/duo-photo.jpg"))).toString("base64");
+  const contribution={action:"contribute",space:firstSpace.id,diary,note:"데이트 추억",album:[photo],revision:0};
+  assert.equal((await duo(contribution,outsider)).status,403);
+  assert.equal((await duo(contribution,first.cookie)).status,200);
+  const part=(await duo(null,redeemed.cookie)).data.space.items.find(item=>item.kind==="part");
+  assert.equal(part.body.note,"데이트 추억");
+  const photoPath="/api/duo?slot=1&space="+firstSpace.id+"&photo="+encodeURIComponent(part.body.album[0]);
+  assert.equal((await instance.dispatchFetch(origin+photoPath,{headers:{Cookie:outsider}})).status,404);
+  assert.equal((await instance.dispatchFetch(origin+photoPath,{headers:{Cookie:redeemed.cookie}})).headers.get("content-type"),"image/jpeg");
   const deletion={action:"deletePlan",space:firstSpace.id,id:trip.id,revision:storedPlan.revision};
   assert.equal((await duo(deletion,first.cookie)).status,409);
-  assert.equal((await duo({...deletion,revision:latest.revision},first.cookie)).status,200);
+  assert.equal((await duo({...deletion,revision:completed.revision},first.cookie)).status,200);
   assert.ok(!(await duo(null,redeemed.cookie)).data.space.items.some(item=>item.kind==="plan"));
   assert.equal((await social({action:"unlink",provider:"google"},first.cookie)).status,409);
   const link = {action:"link",provider:"naver",identity:digest("old-person"),flow:digest("flow"),

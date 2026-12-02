@@ -9,6 +9,31 @@ from . import couple, main, social
 
 
 class CoupleSessionTest(TestCase):
+    def test_memory_photo_only_reads_a_valid_image_with_the_current_session(self):
+        origin = "https://danduri-test.onrender.com"
+        calls = []
+        payload = {"action": "memoryPhoto", "space": "test-space", "part": "trip-x~1~photo-x"}
+        original_client = httpx.AsyncClient
+
+        def serve(request):
+            calls.append(request)
+            self.assertEqual(str(request.url.copy_with(query=None)), couple.ORIGIN + "/api/duo")
+            self.assertEqual(request.url.params["space"], "test-space")
+            self.assertEqual(request.headers["cookie"], f"{couple.UPSTREAM_COOKIE}={'a' * 48}")
+            return httpx.Response(200, content=b"test photo", headers={"Content-Type": "image/jpeg"})
+
+        with TestClient(main.APP, base_url=origin) as client, patch.object(
+                couple.httpx, "AsyncClient", side_effect=lambda **kw: original_client(
+                    transport=httpx.MockTransport(serve), **kw)):
+            headers = {"Origin": origin}
+            self.assertEqual(client.post("/v1/couple", json=payload, headers=headers).status_code, 401)
+            client.cookies.set(couple.COOKIE, "a" * 48)
+            self.assertEqual(client.post("/v1/couple", json={**payload, "part": "../x"}, headers=headers).status_code, 422)
+            result = client.post("/v1/couple", json=payload, headers=headers)
+            self.assertEqual(result.json()["image"], "data:image/jpeg;base64,dGVzdCBwaG90bw==")
+            self.assertIn("no-store", result.headers["Cache-Control"])
+            self.assertEqual(len(calls), 1)
+
     def test_shared_plan_sends_only_server_resolved_catalog_as_trusted_data(self):
         origin = "https://danduri-test.onrender.com"
         headers = {"Origin": origin}

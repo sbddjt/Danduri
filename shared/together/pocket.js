@@ -51,6 +51,7 @@ async function refreshCoupleState() {
   if(!coupleError) {
     if(coupleState?.signed && !state.signed) {
       sharedPosts=null;sharedPostsSpace="";eventsData=null;
+      Se();showWelcome(true);
       N("로그인이 만료됐어요. 다시 로그인해 주세요.");
     }
     coupleState=state;
@@ -60,11 +61,12 @@ async function refreshCoupleState() {
   if(n.tab==="plans") Qs();
   if(n.tab==="us") Js();
   if(n.tab==="home") us();
+  updateNotifications();
   if(n.dialogKey==="import" && F.open)qe();
   if(n.tab==="saved") refreshSharedPosts();
 }
 document.addEventListener("visibilitychange",()=>{
-  if(!document.hidden && Date.now()-coupleLastRefresh>10_000 && ["saved","plans","us"].includes(n.tab)) refreshCouple();
+  if(!document.hidden && Date.now()-coupleLastRefresh>10_000 && ["home","saved","plans","us"].includes(n.tab)) refreshCouple();
 });
 function coupleGate(label) {
   if(coupleState?.space?.people?.length===2) return "";
@@ -105,8 +107,12 @@ function showWelcome(visible) {
   k("#session-startup").hidden = true;
   k("#welcome").hidden = !visible;
   k(".phone").inert = visible;
-  k('meta[name="theme-color"]').content=visible ? "#211820" : "#fffcf7";
-  window.DanduriNative?.setWelcomeChrome?.(visible);
+  k('meta[name="theme-color"]').content="#fcfafb";
+  window.DanduriNative?.setWelcomeChrome?.(false);
+  if(visible) {
+    document.body.classList.remove("auth-gate");
+    loadWelcomeProviders();
+  }
 }
 function saveLoginDraft() {
   if(n.dialogKey==="import") {
@@ -131,6 +137,21 @@ function socialButtons(providers) {
     return '<button type="button" class="social-button '+p+'" aria-label="'+label+'" data-social="'+p+'">'+content+'</button>';
   }).join("");
 }
+let welcomeProviders;
+async function loadWelcomeProviders() {
+  const list=k("#welcome-providers");
+  if(welcomeProviders) return;
+  list.innerHTML='<p class="meta" role="status">로그인 방법을 불러오고 있어요.</p>';
+  welcomeProviders=coupleRequest({action:"socialOptions"});
+  const result=await welcomeProviders.catch(()=>null);
+  const ready=Array.isArray(result?.providers) && result.providers.length>0;
+  list.innerHTML=ready ? socialButtons(result.providers) :
+    '<button type="button" class="secondary wide">로그인 방법 다시 불러오기</button>';
+  if(!ready) {
+    welcomeProviders=null;
+    list.querySelector("button").onclick=loadWelcomeProviders;
+  } else list.querySelectorAll("[data-social]").forEach(button=>button.onclick=()=>startProvider(button.dataset.social,false));
+}
 async function startProvider(provider, link) {
   if(coupleInviteSync) await coupleInviteSync;
   if(window.DanduriNative) {
@@ -139,6 +160,7 @@ async function startProvider(provider, link) {
   } else location.assign("/v1/social/"+provider+"/start"+(link?"?mode=link":""));
 }
 async function openCoupleLogin(note="") {
+  if(!coupleState?.signed) document.body.classList.add("auth-gate");
   showWelcome(false);
   saveLoginDraft();
   E("단둘이 시작하기",'<div class="social-list" id="social-list"><p role="status">로그인 방법을 불러오고 있어요.</p></div>'+
@@ -158,6 +180,8 @@ async function openCoupleLogin(note="") {
   list.querySelectorAll("[data-social]").forEach(button=>button.onclick=()=>startProvider(button.dataset.social,false));
 }
 function openPasswordLogin(afterLogin) {
+  if(!coupleState?.signed) document.body.classList.add("auth-gate");
+  showWelcome(false);
   E("단둘이 로그인",'<form id="couple-form"><label class="field">아이디<input name="username" required autocomplete="username" maxlength="32" autocapitalize="none"></label>'+
     '<label class="field">비밀번호<input name="password" type="password" required autocomplete="current-password" maxlength="128"></label>'+
     '<button type="submit" class="primary wide">로그인</button><p role="status"></p></form>'+
@@ -170,6 +194,7 @@ function openPasswordLogin(afterLogin) {
   });
 }
 async function finishSocial() {
+  if(!coupleState?.signed) document.body.classList.add("auth-gate");
   showWelcome(false);
   const profile=await fetch("/v1/social/profile",{cache:"no-store"}).then(r=>r.json()).catch(()=>({}));
   if(!socialNames[profile.provider]) return openCoupleLogin("로그인 시간이 지났어요. 다시 시도해 주세요.");
@@ -210,9 +235,12 @@ async function finishSocial() {
   };
 }
 async function afterSocialLogin(linking=false) {
+  await refreshAfterChange();
+  if(!coupleState?.signed || coupleError)
+    return openCoupleLogin("로그인 연결을 확인하지 못했어요. 다시 시도해 주세요.");
+  document.body.classList.remove("auth-gate");
   showWelcome(false);
   Se();
-  await refreshAfterChange();
   if(linking) {openAccountManagement();return;}
   await restoreCoupleInvite();
   if(coupleState?.signed && coupleInvite) openCouplePartner();
@@ -253,7 +281,7 @@ async function initWelcome() {
   try {
     coupleInvite ||= sessionStorage.getItem("danduri:couple-invite") || "";
   } catch {}
-  k("#welcome-login").onclick=()=>openCoupleLogin();
+  k("#welcome-login").onclick=()=>openPasswordLogin();
   if(query.has("social")) {
     const state=query.get("social");
     history.replaceState(null,"",location.pathname+location.hash);
@@ -266,6 +294,11 @@ async function initWelcome() {
   if(F.open) {showWelcome(false);return;}
   await openInitialScreen();
 }
+F.addEventListener("close",()=>{
+  if(F.open || !document.body.classList.contains("auth-gate"))return;
+  document.body.classList.remove("auth-gate");
+  if(!coupleState?.signed) showWelcome(true);
+});
 async function openAccountManagement() {
   E("계정과 로그인",'<p id="account-status" role="status">계정을 확인하고 있어요.</p>',"accountManagement");
   const [account,options]=await Promise.all([coupleRequest({action:"socialManage"}),coupleRequest({action:"socialOptions"})]);
@@ -312,12 +345,19 @@ function wireCoupleForm(payload, after, onConflict) {
     button.disabled=true;
     status.textContent="처리 중이에요…";
     try {
-      const result=await coupleRequest(await payload(form));
+      const request=await payload(form);
+      const result=await coupleRequest(request);
       if(result?.conflict)onConflict?.();
       if(result?.error || result?.status==="unavailable" || !result?.ok) throw Error(result?.error || "연결을 확인해 주세요.");
-      Se();
       eventsData=null;
+      if(request.action!=="passwordLogin")Se();
       await refreshAfterChange();
+      if(request.action==="passwordLogin") {
+        if(!coupleState?.signed || coupleError)throw Error("로그인 연결을 확인하지 못했어요.");
+        document.body.classList.remove("auth-gate");
+        showWelcome(false);
+        Se();
+      }
       if(n.tab==="events") loadEvents();
       after?.();
     } catch(error) { status.textContent=error.message; }
@@ -399,6 +439,7 @@ async function previewCoupleInvite(code,status) {
     status.textContent="만료됐거나 사용할 수 없는 초대예요.";
     return;
   }
+  if(!preview?.ok){status.textContent="초대를 확인할 수 없어요. 잠시 후 다시 시도해 주세요.";return;}
   E("커플 연결 확인",partnerCard(preview)+
     '<p>'+(preview?.nickname?h(preview.nickname)+"님이 초대했어요.":"받은 초대로 커플 공간에 연결할까요?")+'</p>'+
     '<form id="couple-form"><button type="submit" class="primary wide">연결하기</button><p role="status"></p></form>',"coupleJoinConfirm");
@@ -494,14 +535,24 @@ function openManualPostPlace(hint) {
     } finally {button.disabled=false;}
   };
 }
-let sharedQuery="", sharedCategory="";
-function sharedPlaceRows(places) {
+let sharedQuery="", sharedCategory="", visitFilter="";
+function visitState(id) {
+  const matching=sharedItems("plan").filter(item=>item.body.stops?.some(place=>place.id===id));
+  if(matching.some(item=>item.body.completed) || sharedItems("heart").some(item=>item.body.place.id===id && item.body.visited))
+    return "visited";
+  return matching.some(item=>item.body.date>=seoulDay())?"planned":"";
+}
+function filteredSharedPlaces(places) {
   const query=ye(sharedQuery);
-  const results=places.filter(place=>
+  return places.filter(place=>
     (!sharedCategory || place.group===sharedCategory) &&
+    (!visitFilter || visitState(place.id)===visitFilter) &&
     (!query || ye([place.name,place.address,_(place.area)].filter(Boolean).join(" ")).includes(query)));
+}
+function sharedPlaceRows(places) {
+  const results=filteredSharedPlaces(places);
   return results.length ? results.map(place=>
-    personalRow("couplePlace",place.name,[place.address || _(place.area),publicPlaceLabel(place)].filter(Boolean).join(" · "),place.group,place.id)).join("")
+    personalRow("couplePlace",place.name,[place.address || _(place.area),{planned:"방문 예정",visited:"다녀옴"}[visitState(place.id)]].filter(Boolean).join(" · "),place.group,place.id)).join("")
     : '<p class="personal-empty">검색 조건과 일치하는 장소가 없어요.</p>';
 }
 function sharedPlacesPage() {
@@ -511,8 +562,10 @@ function sharedPlacesPage() {
   const groups=[...new Set(places.map(place=>place.group))].sort();
   const labels={cafe:"카페",food:"음식점",shop:"쇼핑",walk:"산책",culture:"문화",experience:"체험",exhibition:"전시",other:"기타"};
   return staleCoupleNotice()+personalSection("공동 저장",places.length?
+    '<button type="button" id="saved-map" class="secondary wide">지도에서 보기</button>'+
     '<div class="shared-filters"><label class="field">저장한 장소 검색<input id="shared-search" type="search" maxlength="80" value="'+O(sharedQuery)+'" placeholder="이름, 동네, 주소"></label>'+
     '<label class="field">종류<select id="shared-category">'+eventOptions([["","전체"],...groups.map(group=>[group,labels[group]||"기타"])],sharedCategory)+'</select></label></div>'+
+    '<div class="shelf-tabs" aria-label="방문 상태">'+[["","전체"],["planned","방문 예정"],["visited","다녀옴"]].map(([value,label])=>'<button type="button" data-visit="'+value+'" class="chip" aria-pressed="'+(visitFilter===value)+'">'+label+'</button>').join("")+'</div>'+
     '<div id="shared-place-list" aria-live="polite">'+sharedPlaceRows(places)+'</div>'
     : '<p class="personal-empty">함께 저장한 장소가 없어요.</p>');
 }
@@ -521,6 +574,46 @@ Ue.addEventListener("input",event=>{
   sharedQuery=event.target.value;
   k("#shared-place-list").innerHTML=sharedPlaceRows(sharedPlaces());
 });
+async function openSavedMap(places, shared=true) {
+  const points=places.filter(place=>Number.isFinite(place.lat)&&Number.isFinite(place.lng));
+  if(!points.length)return N("지도에 표시할 장소가 없어요.");
+  E("저장한 장소 지도",'<p id="saved-map-status" class="meta" role="status">지도를 불러오는 중이에요.</p>'+
+    '<div id="saved-map-view" class="mapbox" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div></div>'+
+    '<div class="rowactions"><a class="textlink" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>'+
+    points.map(place=>personalRow(shared?"couplePlace":"detail",place.name,place.address||_(place.area),place.group,place.id)).join(""),"savedMap");
+  const target=k("#saved-map-view"), status=k("#saved-map-status");
+  try {
+    await ls(true);
+    if(!F.open || !target.isConnected)return;
+    const lats=points.map(place=>place.lat), lngs=points.map(place=>place.lng);
+    const lat=(Math.min(...lats)+Math.max(...lats))/2, lng=(Math.min(...lngs)+Math.max(...lngs))/2;
+    const scale=Math.max(7,(Math.max(...lats)-Math.min(...lats))*111200/190,(Math.max(...lngs)-Math.min(...lngs))*88500/230);
+    points.forEach(place=>{if(!U(place.id))ta(place);});
+    target.hidden=false;
+    status.textContent=points.some(place=>place.area==="outside")?"서울 밖 장소는 위치 핀 중심으로 표시돼요.":"";
+    n.routeMap?.destroy();
+    n.routeMap=new _e(target,{area:"seoul",places:points.slice(0,65),pose:{lat,lng,scale},start:[lng,lat]});
+    target.addEventListener("click",event=>{
+      const id=event.target.closest("[data-id]")?.dataset.id;
+      if(points.some(place=>place.id===id)){
+        event.stopPropagation();
+        if(shared)openSharedPlace(id);else ze(U(id));
+      }
+    });
+  } catch { if(status.isConnected)status.textContent="지도 배경을 불러오지 못했어요. 아래 목록에서 장소를 열 수 있어요."; }
+}
+function pickPlanForPlace(place) {
+  const choices=plansByDate().filter(item=>!item.body.completed && item.body.date>=seoulDay());
+  const placeStop={...couplePlacePayload(place),minutes:45,cost:-1};
+  E("데이트 일정에 추가",'<p class="meta">'+h(place.name)+'</p>'+
+    choices.map(item=>'<button type="button" class="secondary wide" data-add-plan="'+O(item.id)+'">'+h(item.body.title+" · "+item.body.date)+'</button>').join("")+
+    '<button type="button" id="add-new-plan" class="primary wide">새 일정 만들기</button>',"pickPlan");
+  we.querySelectorAll("[data-add-plan]").forEach(button=>button.onclick=()=>{
+    const item=choices.find(row=>row.id===button.dataset.addPlan);
+    if(item)editCouplePlan(item,{add:placeStop});
+  });
+  k("#add-new-plan").onclick=()=>editCouplePlan(null,{title:place.name+" 데이트",stops:[placeStop]});
+}
 Ue.addEventListener("change",event=>{
   if(event.target.id!=="shared-category")return;
   sharedCategory=event.target.value;
@@ -540,15 +633,18 @@ function openSharedPlace(id) {
   const postSources = sharedPostsSpace === space.id ? (sharedPosts || []).filter(post=>post.places.some(linked=>linked.id===id)).map(post=>post.url) : [];
   const sources=[...new Set([...entries.map(item=>item.body.url).map(instagramUrl).filter(Boolean), ...postSources])];
   E(saved.name,
-    '<p>'+h(saved.address || _(saved.area))+'</p>'+publicPlaceCredit(place)+sources.map((url,index)=>
+    '<p>'+h(saved.address || _(saved.area))+'</p><p class="meta">'+h(entries.map(entry=>space.people.find(p=>p.seat===entry.body.seat)?.nickname).filter(Boolean).join(" · "))+
+    (entries.length?" 저장":"")+'</p>'+T("https://map.naver.com/p/search/"+encodeURIComponent(place.name+" "+(place.address||"")),"지도에서 보기")+publicPlaceCredit(place)+sources.map((url,index)=>
       T(url,sources.length===1?"원본 게시물 열기":"원본 게시물 "+(index+1)+" 열기")).join("")+partnerNotes+
     '<form id="couple-form"><label class="field">내 메모<textarea name="note" maxlength="180" rows="3">'+h(own?.body.note||"")+'</textarea></label>'+
     '<button type="submit" class="primary wide">메모 저장</button><p role="status"></p></form>'+
     '<button type="button" id="couple-place-detail" class="textlink">장소 상세 보기</button>'+
+    '<button type="button" id="place-to-plan" class="secondary wide">데이트 일정에 추가</button>'+
     (own ? '<button type="button" id="couple-place-remove" class="textlink">내 저장 취소</button>' : ""),"couplePlace");
   const base={action:"heart",space:space.id,place:couplePlacePayload(place),revision:own?.revision||0};
   wireCoupleForm(form=>({...base,note:form.elements.note.value.trim(),url:own?.body.url||"",visited:own?.body.visited===true}),()=>N("메모를 저장했어요."));
   k("#couple-place-detail").onclick=()=>{ta(saved);ze(saved);};
+  k("#place-to-plan").onclick=()=>pickPlanForPlace(place);
   const remove=k("#couple-place-remove");
   if(remove)remove.onclick=async()=>{
     if(!window.confirm("내 저장과 메모를 지울까요?"))return;
@@ -613,10 +709,10 @@ function sharedPlansPage() {
     return '<span'+(plans.some(plan=>plan.body.date===date)?' class="has-plan"':'')+'>'+day+'</span>';
   }).join("");
   const today=fe();
-  const upcoming=plans.filter(item=>item.body.date>=today);
-  const past=plans.filter(item=>item.body.date<today).reverse();
+  const upcoming=plans.filter(item=>item.body.date>=today && !item.body.completed);
+  const past=plans.filter(item=>item.body.date<today || item.body.completed).reverse();
   const planRows=items=>items.map(item=>personalRow("coupleEditPlan",item.body.title,
-    item.body.date+(item.body.start?" · "+item.body.start:""),"route",item.id)).join("");
+    item.body.date+(item.body.start?" · "+item.body.start:"")+(item.body.completed?" · 다녀옴":""),"route",item.id)).join("");
   return staleCoupleNotice()+'<section class="shared-calendar"><div class="personal-section-head">'+
     u("coupleMonth","이전 달","textlink","",-1)+'<h2>'+h(month)+'</h2>'+u("coupleMonth","다음 달","textlink","",1)+
     '</div><div class="calendar-grid">'+["일","월","화","수","목","금","토"].map(day=>"<b>"+day+"</b>").join("")+
@@ -626,10 +722,67 @@ function sharedPlansPage() {
     '<p class="personal-empty">이달에 예정된 일정이 없어요.</p>') : "")+
     (past.length ? personalSection("지난 일정",planRows(past)) : "");
 }
+async function memoryPhoto(file) {
+  const url=URL.createObjectURL(file), image=new Image();
+  try {
+    image.src=url;
+    await image.decode();
+    const canvas=document.createElement("canvas");
+    const scale=Math.min(1,960/Math.max(image.width,image.height));
+    canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+    const context=canvas.getContext("2d",{alpha:false});
+    context.fillStyle="#fff";context.fillRect(0,0,canvas.width,canvas.height);
+    context.drawImage(image,0,0,canvas.width,canvas.height);
+    for(const quality of [.78,.62,.44]) {
+      const jpeg=canvas.toDataURL("image/jpeg",quality);
+      if(jpeg.length<=420000)return jpeg;
+    }
+    throw Error("더 작은 사진을 선택해 주세요.");
+  } finally {URL.revokeObjectURL(url);}
+}
+function openMemory(plan, selectedDiary) {
+  const space=coupleState.space;
+  const diary=selectedDiary || sharedItems("diary").find(item=>item.body.from===plan?.id);
+  const body=diary?.body || plan?.body;
+  if(!body)return;
+  const parts=sharedItems("part").filter(item=>item.body.diary===diary?.id);
+  const own=parts.find(item=>item.body.seat===space.seat);
+  const other=parts.filter(item=>item!==own);
+  E("추억 기록",'<h3>'+h(body.title)+'</h3><p class="meta">'+h(body.date)+'</p>'+Qe(body.stops||[])+
+    other.map(item=>'<p class="shared-note"><strong>'+h(space.people.find(p=>p.seat===item.body.seat)?.nickname||"상대방")+'</strong><br>'+h(item.body.note||"")+'</p>').join("")+
+    '<div id="memory-album">'+parts.flatMap(item=>item.body.album||(item.body.photo?[item.id]:[])).map((id,i)=>'<button type="button" class="textlink" data-memory-photo="'+O(id)+'">사진 '+(i+1)+' 보기</button>').join("")+'</div>'+
+    '<form id="couple-form"><label class="field">오늘의 기록<textarea name="note" maxlength="1500" rows="3">'+h(own?.body.note||"")+'</textarea></label>'+
+    '<label class="field">사진 한 장 추가<input name="photo" type="file" accept="image/*"></label>'+
+    '<button type="submit" class="primary wide">추억 저장</button><p role="status"></p></form>',"memory");
+  we.querySelectorAll("[data-memory-photo]").forEach(button=>button.onclick=async()=>{
+    button.disabled=true;
+    const result=await coupleRequest({action:"memoryPhoto",space:space.id,part:button.dataset.memoryPhoto});
+    if(!button.isConnected || coupleState?.space?.id!==space.id)return;
+    if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(result?.image||"")){button.disabled=false;N("사진을 불러오지 못했어요.");return;}
+    const photo=document.createElement("img");
+    photo.src=result.image;photo.alt="공동 추억 사진";photo.className="record-image";
+    button.replaceWith(photo);
+  });
+  wireCoupleForm(async form=>{
+    const note=form.elements.note.value.trim(), file=form.elements.photo.files[0];
+    if(!note && !file && !own?.body.photo)throw Error("짧은 기록이나 사진을 남겨 주세요.");
+    if(file && own?.body.album?.length>=3)throw Error("사진은 한 사람당 3장까지 보관할 수 있어요.");
+    const photo=file?await memoryPhoto(file):undefined;
+    let id=diary?.id;
+    if(!id){
+      const response=await coupleRequest({action:"planMemory",space:space.id,id:plan.id,revision:plan.revision});
+      if(!response?.ok)throw Error(response?.error||"일정을 확인하고 다시 시도해 주세요.");
+      id=response.diary;
+    }
+    return {action:"contribute",diary:id,space:space.id,revision:own?.revision||0,note,
+      next:own?.body.next||"",mood:own?.body.mood||"",album:photo?[...(own?.body.album||[]),photo]:undefined};
+  },()=>{N("추억을 저장했어요.");if(n.tab!=="plans")H("plans");});
+}
 function editCouplePlan(item, draft) {
   const body = item?.body || draft;
   const canDelete=item && coupleState.space.planDeletion===true;
   const stops=[...(body?.stops||[])];
+  if(draft?.add && stops.length<10 && !stops.some(place=>place.id===draft.add.id))stops.push(draft.add);
   const places=[...new Map([...sharedPlaces(),...savedPlaces(),...stops].map(place=>[place.id,place])).values()];
   E(item?"데이트 코스 편집":"새 데이트 일정",
     '<form id="couple-form"><label class="field">일정 이름<input name="title" required maxlength="72" value="'+O(body?.title||"")+'"></label>'+
@@ -637,7 +790,12 @@ function editCouplePlan(item, draft) {
     '<label class="field">출발 시간<input name="start" type="time" value="'+O(body?.start||"")+'"></label></div>'+
     '<label class="field">장소 추가<select id="couple-stop-select"><option value="">저장한 장소 선택</option>'+
     places.map(place=>'<option value="'+O(place.id)+'">'+h(place.name)+'</option>').join("")+'</select></label>'+
-    '<ol id="couple-stops" aria-label="방문 순서"></ol><button class="primary wide" type="submit">일정 저장</button><p role="status"></p></form>'+
+    '<ol id="couple-stops" aria-label="방문 순서"></ol>'+
+    '<label class="field">일정 메모<textarea name="note" maxlength="500" rows="2">'+h(body?.note||"")+'</textarea></label>'+
+    '<button class="primary wide" type="submit">일정 저장</button><p role="status"></p></form>'+
+    (item && coupleState.space.dateExperience && body.date<=seoulDay() ?
+      (body.completed?'<button type="button" id="plan-memory" class="secondary wide">추억 남기기</button>':"")+
+      '<button type="button" id="plan-complete" class="textlink">'+(body.completed?"방문 완료 취소":"방문 완료로 표시")+'</button>':"")+
     (item ? '<div class="plan-management"><button type="button" id="plan-reload" class="secondary wide" hidden>최신 일정 열기</button>'+
       (canDelete ? '<button type="button" id="plan-delete" class="textlink" aria-expanded="false" aria-controls="plan-delete-confirm">일정 삭제</button>'+
       '<section id="plan-delete-confirm" hidden><p>이 일정을 두 사람의 캘린더에서 지울까요?</p>'+
@@ -674,9 +832,22 @@ function editCouplePlan(item, draft) {
   wireCoupleForm(form=>{
     if(!stops.length)throw Error("방문할 장소를 하나 이상 골라 주세요.");
     return {action:"plan",space,id,revision:item?.revision||0,title:form.elements.title.value.trim(),
-      date:form.elements.date.value,start:form.elements.start.value,stops};
-  },undefined,showConflict);
+      date:form.elements.date.value,start:form.elements.start.value,note:form.elements.note.value.trim(),stops};
+  },()=>N("일정을 저장했어요."),showConflict);
   if(!item)return;
+  if(k("#plan-memory"))k("#plan-memory").onclick=()=>openMemory(item);
+  if(k("#plan-complete"))k("#plan-complete").onclick=async event=>{
+    if(form.querySelector("[type=submit]").disabled)return;
+    const button=event.currentTarget;button.disabled=true;
+    const response=await coupleRequest({action:"completePlan",space,id,revision:item.revision,completed:!body.completed});
+    if(!button.isConnected)return;
+    button.disabled=false;
+    if(!response?.ok){if(response?.conflict)showConflict();N(response?.error||"방문 상태를 바꾸지 못했어요.");return;}
+    await refreshAfterChange();
+    const updated=sharedItems("plan").find(row=>row.id===id);
+    if(updated && button.isConnected)editCouplePlan(updated);
+    N(body.completed?"방문 완료를 취소했어요.":"방문 완료로 표시했어요.");
+  };
   reload.onclick=async()=>{
     if(!window.confirm("이 화면의 편집 내용을 지우고 최신 일정을 열까요?"))return;
     const status=form.querySelector("[role=status]");
@@ -770,27 +941,106 @@ function savedPlaceRow(place, sharing=false) {
   return '<div class="personal-saved-row">'+row+(sent?'<small class="meta">공유됨</small>':
     u("sharePersonal","공유","textlink","share",place.id))+'</div>';
 }
+const seoulDay=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).format();
+const dayValue=day=>Date.parse(day+"T00:00:00Z");
+function plansByDate() {
+  return sharedItems("plan").sort((a,b)=>(a.body.date+(a.body.start||"")).localeCompare(b.body.date+(b.body.start||"")));
+}
+function coupleStart() {
+  return sharedItems("relationship").find(item=>item.id==="settings");
+}
+function editRelationship() {
+  const space=coupleState?.space;
+  if(space?.people?.length!==2)return openCouplePartner();
+  E("연애 시작일",'<form id="couple-form"><label class="field">함께하기 시작한 날<input type="date" name="since" max="'+O(seoulDay())+'" value="'+O(coupleStart()?.body.since||"")+'"></label>'+
+    '<button type="submit" class="primary wide">시작일 저장</button><p role="status"></p></form>',"relationship");
+  const revision=coupleStart()?.revision||0;
+  wireCoupleForm(form=>({action:"relationship",space:space.id,revision,since:form.elements.since.value}),()=>N("시작일을 저장했어요."));
+}
+function upcomingPlan() {
+  return plansByDate().find(item=>!item.body.completed && item.body.date>=seoulDay());
+}
+function noticesForAccount() {
+  const space=coupleState?.space, notices=[];
+  if(coupleState?.signed && coupleInvite && space?.people?.length!==2)
+    notices.push({id:"pending-invite",title:"받은 커플 초대가 있어요",act:"couplePartner",time:Date.now()});
+  if(space?.people?.length!==2)return notices;
+  const cutoff=Date.now()-30*86400_000;
+  for(const {kind,id,body,updated,revision} of space.items||[]) {
+    if(kind==="connection" && body.seat!==space.seat && updated>=cutoff)
+      notices.push({id:"connected",title:"상대가 커플 초대를 수락했어요",act:"couplePartner",time:updated});
+    if(kind==="heart" && body.seat!==space.seat && body.savedAt>=cutoff)
+      notices.push({id:"place:"+id+":"+body.savedAt,title:"상대가 장소를 저장했어요",detail:body.place.name,act:"couplePlace",key:body.place.id,time:body.savedAt});
+    if(kind==="plan" && body.editedBy && body.editedBy!==space.seat && updated>=cutoff)
+      notices.push({id:"plan:"+id+":"+revision,title:body.completed?"상대가 방문 완료로 표시했어요":revision===1?"상대가 데이트 일정을 만들었어요":"상대가 데이트 일정을 바꿨어요",
+        detail:body.title,act:"coupleEditPlan",key:id,time:updated});
+  }
+  const next=upcomingPlan(), today=seoulDay();
+  if(next && dayValue(next.body.date)-dayValue(today)<=86400_000)
+    notices.push({id:"soon:"+next.id+":"+next.body.date,title:next.body.date===today?"오늘 데이트가 있어요":"내일 데이트가 있어요",
+      detail:next.body.title,act:"coupleEditPlan",key:next.id,time:Date.now()});
+  return notices.sort((a,b)=>b.time-a.time).slice(0,20);
+}
+function noticeKey() {
+  const space=coupleState?.space;
+  return space?.id && space?.seat ? "danduri:read:"+space.id+":"+space.seat : "";
+}
+function updateNotifications() {
+  const button=k("#notification-toggle");
+  let read=[];
+  try {read=JSON.parse(localStorage.getItem(noticeKey()) || "[]");} catch {}
+  if(!Array.isArray(read))read=[];
+  button.hidden=!coupleState?.signed;
+  button.querySelector(".notice-dot").hidden=!noticesForAccount().some(item=>!read.includes(item.id));
+}
+async function openNotifications() {
+  if(Date.now()-coupleLastRefresh>10_000)await refreshCouple();
+  if(!coupleState?.signed)return;
+  const items=noticesForAccount(), key=noticeKey();
+  if(key) try {localStorage.setItem(key,JSON.stringify(items.map(item=>item.id)));} catch {}
+  updateNotifications();
+  E("알림",staleCoupleNotice()+(items.length?items.map(item=>personalRow(item.act,item.title,item.detail||"","calendar",item.key)).join(""):
+    '<p class="personal-empty">새로운 소식이 없어요.</p>'),"notifications");
+}
+k("#notification-toggle").onclick=openNotifications;
+function homeWeek() {
+  const today=seoulDay(), now=new Date(dayValue(today));
+  const sunday=new Date(now.getTime()+((7-now.getUTCDay())%7)*86400_000).toISOString().slice(0,10);
+  if(!eventsData || eventsDay!==fe() || eventsData.status==="loading")
+    return '<p class="meta" role="status">이번 주 행사를 불러오는 중이에요.</p>';
+  if(eventsData.status!=="ok")return '<p class="meta">행사 정보를 불러오지 못했어요.</p><button type="button" class="textlink" id="home-events-retry">다시 시도</button>';
+  const rows=(eventsData.events||[]).filter(event=>event.end>=today && event.start<=sunday).slice(0,2);
+  return rows.length?rows.map(event=>personalRow("eventDetail",event.title,
+    [event.district,event.start.slice(5)+"–"+event.end.slice(5)].join(" · "),"calendar",event.id)).join(""):
+    '<p class="meta">이번 주에 표시할 행사가 없어요.</p>';
+}
 function us() {
   if (!coupleBusy && Date.now()-coupleLastRefresh>60_000 &&
       (window.DanduriWeb || window.DanduriNative?.remoteAnalysisAvailable())) refreshCouple();
-  const shared=sharedPlaces();
-  const connected=coupleState?.space?.people?.length===2;
-  const places=(shared.length ? shared : coupleState?.signed ? accountPlaces() : savedPlaces()).slice(0,3);
-  const next=sharedItems("plan").filter(item=>item.body.date>=fe())
-    .sort((a,b)=>(a.body.date+(a.body.start||"")).localeCompare(b.body.date+(b.body.start||"")))[0];
+  const people=coupleState?.space?.people||[], connected=people.length===2, next=upcomingPlan();
+  const since=coupleStart()?.body.since;
+  const together= since ? Math.round((dayValue(seoulDay())-dayValue(since))/86400_000)+1 : 0;
+  const intro=connected ? '<section class="relationship-line"><div class="partner-line">'+people.map(person=>
+    person.avatar?'<img src="'+O(person.avatar)+'" alt="" referrerpolicy="no-referrer">':'').join("")+
+    '<div><span class="meta">우리가 함께한 지</span><strong>'+h(people.map(person=>person.nickname).join(" · "))+'</strong></div></div>'+
+    (together>0?'<b>D+'+together.toLocaleString("ko-KR")+'</b>':coupleState.space.dateExperience?
+      '<button type="button" id="edit-home-since" class="textlink">시작일 설정</button>':"")+'</section>':
+    (coupleState?.signed?personalSection("우리 둘의 공간",personalRow("couplePartner","상대방 초대","링크로 함께 시작하기","heart")):"");
   personalPage("홈",
-    u("import","인스타에서 장소 가져오기","primary wide personal-primary","ig")+
+    intro+(connected?personalSection("다가오는 데이트",'<div class="next-date-card">'+
+      (next?personalRow("coupleEditPlan",next.body.title,[next.body.date,next.body.start,next.body.stops?.[0]?.name].filter(Boolean).join(" · "),"calendar",next.id):
+        personalRow("plans","예정된 데이트가 없어요","공동 일정 만들기","calendar"))+'</div>',u("plans","전체 일정","textlink")):"")+
+    '<div class="home-actions">'+u("import","인스타에서 장소 가져오기","home-action","ig")+
+      '<button type="button" id="home-ai" class="home-action">'+S("sparkle",21)+'<span>AI 데이트 코스</span></button></div>'+
     u("search","직접 장소 찾기","textlink","search")+
-    (coupleState?.signed && !connected ? personalSection("우리의 데이트",
-      personalRow("couplePartner","상대방 초대","초대 링크 보내기","heart")) : "")+
-    (connected?personalSection("다음 데이트",
-      (next ? personalRow("coupleEditPlan",next.body.title,next.body.date+(next.body.start?" · "+next.body.start:""),"route",next.id) :
-        personalRow("plans","둘의 일정 보기","","route"))):"")+
-    personalSection("최근 저장한 장소",
-      places.length ? places.map(place=>shared.length ?
-        personalRow("couplePlace",place.name,place.address || _(place.area),place.group,place.id) : savedPlaceRow(place)).join("") :
-        '<p class="personal-empty">저장한 장소가 없어요.</p>',
-      places.length ? u("saved","전체 보기","textlink personal-section-action") : ""));
+    (coupleState?.signed?personalSection("이번 주 가볼 만한 곳",homeWeek(),u("events","더 보기","textlink")):""));
+  k("#home-ai").onclick=()=>{
+    const anchor=[...sharedPlaces(),...accountPlaces(),...savedPlaces()].find(place=>/^(osm-[nwr]\d+|semas-[A-Za-z0-9]+)$/.test(place.id));
+    if(anchor){if(!U(anchor.id))ta(anchor);openNearbyCourse(anchor.id);}else bt();
+  };
+  if(k("#edit-home-since"))k("#edit-home-since").onclick=editRelationship;
+  if(k("#home-events-retry"))k("#home-events-retry").onclick=()=>{loadEvents();us();};
+  if(coupleState?.signed && (!eventsData || eventsDay!==fe())) loadEvents();
 }
 
 
@@ -811,6 +1061,7 @@ window.danduriEventsResult = (id, raw) => {
   if (id !== eventsRequest) return;
   try { eventsData = JSON.parse(raw); } catch { eventsData = {status:"unavailable",events:[]}; }
   if (n.tab === "events") renderEvents();
+  if (n.tab === "home") us();
 };
 function eventsPage() {
   if (!eventsData || eventsDay !== fe()) loadEvents();
@@ -839,13 +1090,25 @@ function renderEvents() {
   if (n.tab!=="events") return;
   const events = eventsData.events || [];
   const source = '<p class="personal-empty">'+T(eventsSource,"출처 · 서울 열린데이터광장")+'</p>';
+  const explore = '<div class="shelf-tabs" aria-label="탐색 종류"><span class="chip" aria-current="true">행사</span>'+
+    [["food","맛집"],["cafe","카페"],["experience","놀거리"]].map(([group,label])=>
+      '<button type="button" class="chip" data-discover="'+group+'">'+label+'</button>').join("")+'</div>';
+  function wireExplore() {
+    Ue.querySelectorAll("[data-discover]").forEach(button=>button.onclick=()=>{
+      gt();
+      const category=k("#search-category");
+      category.value=button.dataset.discover;
+      category.dispatchEvent(new Event("change",{bubbles:true}));
+    });
+  }
   if (eventsData.status!=="ok") {
     const loading = eventsData.status==="loading";
     const message = loading ? "서울 행사 일정을 불러오는 중이에요…" : eventsData.status==="not_configured"
       ? "서울 행사 목록을 앱에서 아직 볼 수 없어요." : "지금은 행사 일정을 불러올 수 없어요.";
-    personalPage("둘러보기",'<p class="personal-empty" role="status">'+message+'</p>'+
+    personalPage("둘러보기",explore+'<p class="personal-empty" role="status">'+message+'</p>'+
       (loading ? "" : u("retryEvents","다시 불러오기","textlink",""))+
       (eventsData.reason==="beta_access_required" ? u("openCoupleLogin","로그인","textlink","lock") : "")+source);
+    wireExplore();
     return;
   }
   const districts = [...new Set(events.map(event=>event.district))].sort((a,b)=>a.localeCompare(b,"ko"));
@@ -856,7 +1119,7 @@ function renderEvents() {
     ? '<p class="meta" role="status">'+h(eventsData.as_of || "")+'에 확인한 행사예요. 방문 전 공식 안내를 확인해 주세요.</p>'
     : "";
   personalPage("둘러보기",
-    '<div class="events-filters"><label class="field">기간<select id="events-period">'+eventOptions([["all","진행 중·예정"],["running","진행 중"],["upcoming","예정"],["today","오늘"],["weekend","이번 주말"],["month","이번 달"]],eventFilters.period)+'</select></label>'+
+    explore+'<div class="events-filters"><label class="field">기간<select id="events-period">'+eventOptions([["all","진행 중·예정"],["running","진행 중"],["upcoming","예정"],["today","오늘"],["weekend","이번 주말"],["month","이번 달"]],eventFilters.period)+'</select></label>'+
     '<label class="field">지역<select id="events-district">'+eventOptions([["","서울 전체"],...districts.map(d=>[d,d])],eventFilters.district)+'</select></label>'+
     '<label class="field">종류<select id="events-kind">'+eventOptions([["","모든 행사"],...kinds.map(kind=>[kind,kind])],eventFilters.kind)+'</select></label>'+
     '<label class="event-free"><input type="checkbox" id="events-free" '+(eventFilters.free?"checked":"")+'> 무료만</label></div>'+
@@ -887,6 +1150,7 @@ function renderEvents() {
     });
   }
   showList();
+  wireExplore();
 }
 async function openEvent(id) {
   const event = eventsData?.events?.find(item=>item.id===id);
@@ -929,21 +1193,27 @@ function Js() {
     (coupleState?.signed ? personalRow("couplePartner",other?"커플 연결됨":"커플 연결",
       other?.nickname || "상대방 초대","heart") : coupleGate("프로필"))+
     (coupleState?.signed ? personalRow("accountSettings","계정과 로그인",coupleState.nickname,"lock") : "")+
+    (coupleState?.space?.dateExperience && other?'<button type="button" id="profile-start-date" class="secondary wide">연애 시작일'+
+      (coupleStart()?.body.since?" · "+h(coupleStart().body.since):" 설정")+'</button>':"")+
     personalSection("추억", personalRow("diary","추억과 일기","","book"))+
     personalOptions("기록 및 앱 관리",
       personalRow("backupMenu","개인 기록 백업·복구","","lock")+
       personalRow("credits","장소·지도 출처","","map")+
       (window.DanduriWeb ? personalRow("iphoneHelp","iPhone 설치와 공유","","ig") : "")+
       ""));
+  if(k("#profile-start-date"))k("#profile-start-date").onclick=editRelationship;
 }
 
 function Zs(){var C,j;let e=n.area;B[e]&&!$().length&&ke().then(()=>{n.tab==="map"&&n.area===e&&q()}).catch(()=>{});let t=!!(B[e]||n.mapped);(C=window.DanduriMaps)!=null&&C[t?"seoul":e]||ls(t).then(()=>{n.tab==="map"&&n.area===e&&q()}).catch(v=>{n.tab==="map"&&n.area===e&&N(v.message)});let o=(((j=n.mapped)==null?void 0:j.area)===e?n.mapped.rows:B[e]?Xt(e,n.selected):Ve()).filter(v=>(n.mapped||v.area===n.area)&&ds(v,n.filter)),i=G[n.area].center,r=o.find(v=>v.id===n.selected)||o[0],l=G[n.area],c=n.selected&&r?[r,...o.filter(v=>v.id!==r.id)]:o,p=["all","cafe","shop","exhibition","experience","popup","walk","food","culture"].map(v=>'<button aria-pressed="'+(v===n.filter)+'" class="chip '+(v===n.filter?"active":"")+'" data-act="filter" data-id="'+v+'">'+S(v,14)+h(v==="all"?"\uC804\uCCB4":Ut[v]||le[v])+"</button>").join(""),d=Ge.find(v=>v.file.startsWith(n.area==="seongsu"?"seongsu":n.area==="hongdae"?"yeonnam":"anguk")),y=Ve().find(v=>v.area===n.area&&ea(v)),b=!B[n.area]&&d&&y&&!n.pin&&n.filter==="all"?'<button class="spotlight" data-act="detail" data-id="'+O(y.id)+'"><img alt="'+O(d.caption)+'" src="./photos/'+O(d.file)+'"><span><small>'+h(_(n.area))+" \xB7 \uB3D9\uB124 \uC0B0\uCC45</small><strong>"+h(y.name)+"</strong></span><i>"+S("arrow",18)+"</i></button>":"";Ue.innerHTML=$e("\uB458\uC774 \uAC08 \uC9C0\uB3C4",Ys(),"\uC11C\uC6B8 "+l.district)+'<div class="filters" aria-label="\uC7A5\uC18C \uC885\uB958">'+p+'</div><div class="mapwrap">'+(n.pin?'<div class="pin-mode"><span>\uC9C0\uB3C4\uC5D0\uC11C \uAC00\uAC8C \uC704\uCE58\uB97C \uB20C\uB7EC \uC8FC\uC138\uC694</span>'+u("cancelPin","\uCDE8\uC18C","")+"</div>":"")+'<div class="mapbox" id="map-view" aria-label="\uC11C\uC6B8 '+h(_(n.area))+' \uC7A5\uC18C \uC9C0\uB3C4"><canvas aria-hidden="true"></canvas><div class="markers"></div><div class="map-controls">'+u("plus","","","plus")+u("minus","","","minus")+u("recenter","","","aim")+'</div><div class="map-info"><span class="scale"></span><a class="credit" data-ext href="https://www.openstreetmap.org/copyright">\xA9 OpenStreetMap contributors</a></div></div></div><button class="map-plan" data-act="recommend">'+S("sparkle",21)+"<strong>\uB458\uC774 \uC88B\uC544\uD560 \uCF54\uC2A4 \uC9DC\uAE30</strong>"+S("arrow",18)+"</button>"+b+'<section class="section">'+ue(n.filter==="all"?"\uC774 \uB3D9\uB124\uC5D0\uC11C \uAC00\uBCFC \uACF3":(n.filter==="popup"?"\uD31D\uC5C5":le[n.filter])+" \uB458\uB7EC\uBCF4\uAE30",c.length+"\uACF3")+c.slice(0,36).map(wt).join("")+(c.length?"":'<p class="empty-state">\uC774 \uB3D9\uB124\uC5D0 \uD655\uC778\uD55C \uC7A5\uC18C\uAC00 \uC544\uC9C1 \uC5C6\uC5B4\uC694. \uC778\uC2A4\uD0C0 \uB9C1\uD06C\uB97C \uB2F4\uC544 \uC9C1\uC811 \uD540\uC744 \uCD94\uAC00\uD560 \uC218 \uC788\uC5B4\uC694.</p>')+'</section><section class="section">'+T(se+"/?view=courses","\uC0AC\uB78C\uB4E4\uC774 \uB2E4\uB140\uC628 \uCF54\uC2A4 \uAD6C\uACBD\uD558\uAE30")+(B[n.area]?'<small class="muted">\uC11C\uC6B8 \uAC1C\uC694 \uC9C0\uB3C4 \xB7 \uC8FC\uC694 \uB3C4\uB85C\uC640 \uC704\uCE58</small>':"")+'<div class="section-foot">\uC11C\uC6B8 \uC7A5\uC18C \uC9C0\uB3C4'+u("credits","\uC9C0\uB3C4 \xB7 \uC0AC\uC9C4 \uCD9C\uCC98","")+"</div></section>";let m=k("#map-view");[["plus","\uC9C0\uB3C4 \uD655\uB300"],["minus","\uC9C0\uB3C4 \uCD95\uC18C"],["recenter","\uC774 \uB3D9\uB124 \uB2E4\uC2DC \uBCF4\uAE30"]].forEach(([v,I])=>m.querySelector('[data-act="'+v+'"]').setAttribute("aria-label",I));let x=n.pose||{lng:i[0],lat:i[1],scale:B[n.area]?12:n.area==="hongdae"?5.6:n.area==="anguk"?3.3:3.65};n.map=new _e(m,{area:n.mapped&&new Set(o.map(v=>v.area)).size>1?"seoul":n.area,places:o.slice(0,65),active:r==null?void 0:r.id,pose:x,start:i,onMapPoint:n.pin?so:null,onPose:v=>{n.pose=v;let I=m.querySelector(".scale"),M=v.scale*44,P=M>160?100:M>78?50:25;I.textContent=P+" m",I.style.width=P/v.scale+"px"}})}var Ja=0;function gt(e="",t=""){n.searchMode=e,n.countedSearch=!1;let a=Object.entries(B).map(([s,o])=>'<option value="'+s+'">'+h(o.name)+"</option>").join("");E(e==="import"?"\uAC8C\uC2DC\uBB3C\uC5D0 \uB098\uC628 \uC7A5\uC18C \uCC3E\uAE30":e==="saved"?"\uC800\uC7A5\uD55C \uC7A5\uC18C \uCC3E\uAE30":"\uC11C\uC6B8 \uC7A5\uC18C \uAC80\uC0C9",'<label class="field">\uC7A5\uC18C\xB7\uC9C0\uC810\xB7\uC8FC\uC18C<input id="place-search" type="search" maxlength="85" placeholder="\uC608) \uD504\uB9B3\uCE20 \uB3C4\uD654\uC810, \uC131\uC218 \uCE74\uD398" value="'+O(t)+'"></label><div class="search-filters"><select id="search-district" aria-label="\uC9C0\uC5ED"><option value="">\uC11C\uC6B8 \uC804\uCCB4</option>'+a+'</select><select id="search-category" aria-label="\uC885\uB958"><option value="">\uBAA8\uB4E0 \uC885\uB958</option>'+Object.entries(Ut).map(([s,o])=>'<option value="'+s+'">'+h(o)+"</option>").join("")+'</select></div><div id="search-results" aria-live="polite"></div>'+(e!=="saved"&&analysisBridge()?.remoteAnalysisAvailable?.()?u("publicSearch","공공 상가정보도 검색","secondary wide","search")+'<div id="public-search-results" role="status"></div>':"")+'<div id="provider-search"></div>'+(e==="import"?u("backImport","\uC6D0\uBCF8 \uB9C1\uD06C\uB85C \uB3CC\uC544\uAC00\uAE30","textlink"):""),"search"),aa(t),k("#place-search").focus(),n.providerChecked?Za():fetch("/api/place-provider").then(s=>s.json()).then(s=>{n.providerChecked=!0,n.hasProvider=s.enabled===!0,Za()}).catch(()=>{})}function Za(){let e=k("#provider-search");e&&n.hasProvider&&(e.innerHTML=u("provider","\uCE74\uCE74\uC624\uC5D0\uC11C \uCD94\uAC00 \uAC80\uC0C9","textlink"))}function ta(e){Qt.set(e.id,e)}async function aa(e){var l,c;let t=++Ja,a=((l=k("#search-district"))==null?void 0:l.value)||"",s=((c=k("#search-category"))==null?void 0:c.value)||"",o=k("#search-results");if(!o)return;let i=[...pe,...f.pins,...f.directory],r=(p,d=!1,y=!1)=>{if(t!==Ja||!k("#search-results"))return;let b=n.searchMode==="saved"?Le([...accountPlaces(),...savedPlaces()]):p,m=!!(e.trim()||a||s||n.searchMode==="saved"),x=m?Mt(b,e,a,s,28):pe.slice(0,5);m&&!d&&!n.countedSearch&&(e.trim()||a||s)&&(n.countedSearch=!0,X("place_search")),x.forEach(ta),n.lastResults=x;let C=m?x:pe.slice(0,5);o.innerHTML=(d?'<p class="meta" role="status">\uC11C\uC6B8 \uC7A5\uC18C \uBAA9\uB85D\uC744 \uBD88\uB7EC\uC624\uB294 \uC911\u2026</p>':y?'<p class="meta">\uC774 \uAE30\uAE30\uC5D0 \uC788\uB294 \uC7A5\uC18C\uB97C \uBA3C\uC800 \uBCF4\uC5EC\uB4DC\uB824\uC694.</p>':"")+(m?"":'<p class="meta">\uB3D9\uB124\uB098 \uAC00\uAC8C \uC774\uB984\uC73C\uB85C \uCC3E\uAC70\uB098 \uC9C0\uC5ED\uACFC \uC885\uB958\uB97C \uACE8\uB77C \uBCF4\uC138\uC694.</p>')+(m&&x.length&&!n.searchMode?u("searchMap","\uACB0\uACFC\uB97C \uC9C0\uB3C4\uC5D0\uC11C \uBCF4\uAE30","secondary wide","map"):"")+(C.length?C.map(j=>'<button type="button" class="search-result" data-act="selectResult" data-id="'+O(j.id)+'">'+S(j.group,16)+"<strong>"+h(he(j))+"</strong><small>"+h((j.categoryLabel||le[j.group])+" \xB7 "+(j.address||_(j.area)))+"</small></button>").join(""):'<p class="helperbox">\uAC80\uC0C9 \uACB0\uACFC\uAC00 \uC5C6\uC5B4\uC694. \uC9C0\uC810\uBA85\uC774\uB098 \uB3C4\uB85C\uBA85\uC73C\uB85C \uB2E4\uC2DC \uCC3E\uC544\uBCF4\uC138\uC694.</p>'+(n.searchMode==="import"?u("searchKeepLink","\uC6D0\uBCF8 \uB9C1\uD06C\uB9CC \uC800\uC7A5","secondary wide","link"):u("clearSearch","\uAC80\uC0C9 \uC870\uAC74 \uC9C0\uC6B0\uAE30","textlink")))+(m?'<small class="muted">\uB2E8\uB458\uC774 \uD3B8\uC9D1\uC2E4 \xB7 \uC11C\uC6B8\uC2DC \uC5F4\uB9B0\uB370\uC774\uD130\uAD11\uC7A5 \xB7 \xA9 OpenStreetMap contributors</small>':"")};if(n.searchMode==="saved"){r(i);return}if(!e.trim()&&!a&&!s){r(i),ke().catch(()=>{});return}if($().length){r([...i,...$()]);return}r(i,!0);try{r([...i,...await ke()])}catch(p){r(i,!1,!0)}}function $a(e,t){if(!e.length)return;let a=t||e[0];Ee(a.area),n.selected=a.id;let s=t?[a,...e.filter(l=>l.id!==a.id&&l.area===a.area)]:e;n.mapped={area:a.area,rows:s};let o=!t&&s.length>1,i=s.map(l=>l.lng),r=s.map(l=>l.lat);n.pose=o?{lng:(Math.min(...i)+Math.max(...i))/2,lat:(Math.min(...r)+Math.max(...r))/2,scale:Math.max(4,(Math.max(...i)-Math.min(...i))*88500/310,(Math.max(...r)-Math.min(...r))*111200/235)}:{lng:a.lng,lat:a.lat,scale:4.2},H("map")}function ze(e){X("detail");let t=cs(e),a=e.booking,s=e.sourceUrl,o=ea(e);E(he(e),'<div class="actions"><span class="tag">'+h(le[e.group])+'</span><span class="meta">'+h(_(e.area))+"</span></div>"+'<p class="place-address">'+S("pin",16)+" "+h(e.address||"직접 찍은 위치")+"</p>"+publicPlaceCredit(e)+(o?'<img class="record-image" src="./photos/'+O(o.file)+'" alt="'+O(o.caption)+'">':"")+"<p>"+h(e.description||(e.civicId?"\uC11C\uC6B8\uC2DC \uACF5\uAC1C \uC790\uB8CC\uC5D0 \uC218\uB85D\uB41C \uC7A5\uC18C\uC608\uC694. \uBC29\uBB38 \uAC00\uB2A5 \uC2DC\uAC04\uACFC \uC774\uC6A9 \uC870\uAC74\uC740 \uC6B4\uC601\uCC98\uC5D0\uC11C \uD655\uC778\uD574 \uC8FC\uC138\uC694.":be(e.id)?"2026\uB144 11\uC6D4 14\uC77C \uACF5\uAC1C \uC9C0\uB3C4 \uC790\uB8CC\uC608\uC694. \uBC29\uBB38 \uC804\uC5D0 \uD604\uC7AC \uC704\uCE58\uC640 \uC6B4\uC601 \uC5EC\uBD80\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694.":"\uC9C1\uC811 \uC704\uCE58\uB97C \uC9C0\uC815\uD55C \uC7A5\uC18C\uC608\uC694."))+"</p>"+(t?'<div class="helperbox"><b>'+(t.kind==="exhibition"?"\uC9C4\uD589 \uC911\uC778 \uC804\uC2DC":"\uC9C4\uD589 \uC911\uC778 \uD31D\uC5C5")+"</b><p>"+h(t.title)+"</p>"+h(t.start+" ~ "+t.end)+"<br>"+T(t.sourceUrl,"\uD589\uC0AC \uACF5\uC2DD \uC548\uB0B4")+"</div>":e.popupKind==="venue"?'<div class="helperbox">\uD31D\uC5C5\uC774 \uC5F4\uB9AC\uB294 \uACF5\uAC04\uC774\uC5D0\uC694. \uBC29\uBB38\uD560 \uB0A0\uC758 \uD589\uC0AC \uC77C\uC815\uC740 \uC6B4\uC601\uCC98\uC5D0\uC11C \uD655\uC778\uD574 \uC8FC\uC138\uC694.</div>':"")+'<div class="rowactions">'+T("https://map.naver.com/p/search/"+encodeURIComponent(e.address?e.name+" "+e.address:e.name),"\uB124\uC774\uBC84\uC9C0\uB3C4 \uC5F4\uAE30")+(s?T(s,e.sourceLabel||"\uACF5\uC2DD \uC548\uB0B4"):"")+((e.visitorInfoUrl||e.officialUrl)&&(e.visitorInfoUrl||e.officialUrl)!==s?T(e.visitorInfoUrl||e.officialUrl,"\uC6B4\uC601\uCC98 \uD655\uC778"):"")+(!e.custom&&!e.civicId&&!be(e.id)&&!isPublicPlace(e.id)?T(se+"/places/"+encodeURIComponent(e.id),"\uBC29\uBB38 \uD6C4\uAE30 \uBCF4\uAE30"):"")+(a&&(!a.end||fe()<=a.end)?T(a.url||a.sourceUrl||a.link,a.label||"\uACF5\uC2DD \uC608\uC57D\uCC98"):"")+"</div>"+(e.checkedOn?'<small class="muted">\uC7A5\uC18C \uC815\uBCF4 \uD655\uC778 '+h(e.checkedOn)+"</small>":"")+'<div class="actions grow">'+u("save",personalSaved(e.id)?"\uC800\uC7A5\uB428":"\uC7A5\uC18C \uC800\uC7A5","secondary","bookmark",e.id)+u("recommend","\uC5EC\uAE30\uC11C \uCF54\uC2A4 \uC9DC\uAE30","primary","sparkle",e.id)+"</div>"+u("nearbyCourse","주변 식당·카페 보기","secondary wide","route",e.id)+personalOptions("보관함 관리",u("coupleSavePlace","공동 보관함에 담기","textlink","heart",e.id)+u("movePrivate","내 계정에 보관","textlink","lock",e.id)),"place:"+e.id)}function sa(e,t,a,s,o){return'<div class="empty"><span class="tile">'+S(e,23)+"</span><h3>"+h(t)+"</h3><p>"+h(a)+"</p>"+u(s,o,"smallbtn")+"</div>"}
+let savedScope="";
 function $s() {
   const places = savedPlaces();
   const mine=accountPlaces();
   const device=coupleState?.signed?places.filter(place=>!mine.some(row=>row.id===place.id)):places;
   const current=coupleState?.signed?mine:device;
   const links = f.imports;
+  const paired=coupleState?.space?.people?.length===2;
+  const selected=savedScope || (paired?"shared":"mine");
   const featured = je.filter(course => f.saved.includes("featured:"+course.id));
   const storedLinks = links.map(link => {
     const place = U(link.place);
@@ -953,8 +1223,13 @@ function $s() {
       u("removeLink","삭제","textlink","",link.id)+'</div></article>';
   }).join("");
   personalPage("저장",
-    (coupleState?.space?.people?.length===2?sharedPostsPage()+sharedPlacesPage():"")+
+    '<div class="shelf-tabs" aria-label="저장함 선택">'+[["shared","공동"],["mine","내 장소"],["posts","인스타 원본"]].map(([id,label])=>
+      '<button type="button" class="chip" data-shelf="'+id+'" aria-pressed="'+(selected===id)+'">'+label+'</button>').join("")+'</div>'+
+    (selected==="shared"?sharedPlacesPage():selected==="posts"?
+      (paired?sharedPostsPage():'<p class="personal-empty">커플을 연결하면 인스타 링크도 함께 볼 수 있어요.</p>')+
+      (links.length?personalSection("이 기기에 담은 링크",storedLinks):""):
     u("savedSearch","저장한 장소 검색","textlink","search")+
+    (current.length||device.length?'<button type="button" class="textlink" id="personal-map">지도에서 보기</button>':"")+
     personalSection("내 장소",
       current.length ? current.map(place=>savedPlaceRow(place,true)).join("") : '<p class="personal-empty">저장한 장소가 없어요.</p>')+
     (coupleState?.signed && device.length?personalSection("이 기기에 저장한 장소",
@@ -963,21 +1238,32 @@ function $s() {
       personalRow("search","서울 장소 찾기","","search")+
       personalRow("map","지도에서 보기","","map")+
       personalRow("accountPlaces","계정 보관함","","lock")+
-      (links.length ? '<h3>원본 링크</h3>'+storedLinks : "")+
       (featured.length ? '<h3>저장한 추천 코스</h3>'+featured.map(course =>
-        personalRow("featured",course.title,"","route",course.id)).join("") : "")));
+        personalRow("featured",course.title,"","route",course.id)).join("") : ""))));
+  Ue.querySelectorAll("[data-shelf]").forEach(button=>button.onclick=()=>{savedScope=button.dataset.shelf;$s();if(savedScope==="posts"&&!sharedPosts)refreshSharedPosts();});
+  Ue.querySelectorAll("[data-visit]").forEach(button=>button.onclick=()=>{
+    visitFilter=button.dataset.visit;
+    Ue.querySelectorAll("[data-visit]").forEach(chip=>chip.setAttribute("aria-pressed",String(chip===button)));
+    k("#shared-place-list").innerHTML=sharedPlaceRows(sharedPlaces());
+  });
+  if(k("#saved-map"))k("#saved-map").onclick=()=>openSavedMap(filteredSharedPlaces(sharedPlaces()));
+  if(k("#personal-map"))k("#personal-map").onclick=()=>openSavedMap([...current,...device.filter(p=>!current.some(c=>c.id===p.id))],false);
 }
 
 
 function Qe(e){return'<ol class="timeline">'+e.map((t,a)=>"<li><b>"+(a+1)+"</b><strong>"+h(t.name)+"</strong><small>"+h(le[t.group]||"\uC7A5\uC18C")+"</small></li>").join("")+"</ol>"}
 function Qs() {
+  const memories=sharedItems("diary").sort((a,b)=>b.body.date.localeCompare(a.body.date));
   personalPage("데이트",
     sharedPlansPage()+
     u("recommend","데이트 코스 만들기","secondary wide","sparkle")+
     personalSection("내 코스",
       f.plans.length ? f.plans.map(plan => planRow(plan)).join("") : '<p class="personal-empty">저장한 코스가 없어요.</p>',
       "")+
+    (memories.length?personalSection("함께한 날",memories.slice(0,10).map(item=>
+      '<button type="button" class="secondary wide" data-diary="'+O(item.id)+'">'+h(item.body.date+" · "+item.body.title)+'</button>').join("")):"")+
     personalOptions("예전 일정", ps("plans")));
+  Ue.querySelectorAll("[data-diary]").forEach(button=>button.onclick=()=>openMemory(null,memories.find(item=>item.id===button.dataset.diary)));
 }
 
 function ps(e){return u("legacy",e==="diary"?"\uAE30\uC874 \uCF54\uC2A4 \uB2E4\uC774\uC5B4\uB9AC \uC5F4\uAE30":"\uAE30\uC874 \uCF54\uC2A4 \uC77C\uC815 \uC5F4\uAE30","action-link","book",e)}function Xs(){Ue.innerHTML=$e("\uCD94\uC5B5",u("write","\uC77C\uAE30 \uC4F0\uAE30","area","pen"))+'<section class="section">'+u("cloudDiary","\uB458\uB9CC\uC758 \uACF5\uC720 \uC77C\uAE30\uC7A5 \xB7 \uB2EC\uB825","primary wide","heart")+ue("\uC774 \uAE30\uAE30\uC758 \uC77C\uAE30",f.diaries.length+"\uD3B8")+(f.diaries.length?[...f.diaries].sort((e,t)=>t.date.localeCompare(e.date)).map(e=>'<article class="panel"><button class="record-preview" data-act="entry" data-id="'+O(e.id)+'">'+(e.photo?'<img class="tiny-cover photo-load" data-key="'+O(e.photo)+'" alt="\uC77C\uAE30 \uC0AC\uC9C4">':'<span class="tile">'+S("book",24)+"</span>")+'<div><span class="kicker">'+h(e.date+(e.mood?" \xB7 "+e.mood:""))+"</span><strong>"+h(e.title)+'</strong><small class="meta">'+h((e.note||"").slice(0,42))+"</small></div>"+S("chevron",16)+"</button></article>").join(""):sa("book","\uC624\uB298\uC744 \uD55C \uC7A5 \uB0A8\uACA8\uC694","\uB2E4\uB140\uC628 \uCF54\uC2A4\uC5D0 \uC0AC\uC9C4 \uD55C \uC7A5, \uAE30\uC5B5\uD558\uACE0 \uC2F6\uC740 \uB9D0 \uD55C \uC904\uC774\uBA74 \uCDA9\uBD84\uD574\uC694.","write","\uCCAB \uC77C\uAE30 \uC4F0\uAE30"))+ps("diary")+"</section>",oa(Ue)}var We=[];function eo(){for(let e of We)URL.revokeObjectURL(e);We=[]}async function oa(e){for(let t of e.querySelectorAll(".photo-load"))try{let a=await ve("get",t.dataset.key);if(a&&t.isConnected){let s=URL.createObjectURL(a);We.push(s),t.src=s}}catch(a){}}function q(){var e;(e=n.map)==null||e.destroy(),n.map=null,eo(),k("#tabs").innerHTML=Hs.map(([t,a,s])=>'<button type="button" class="tab '+(n.tab===t||t==="home"&&n.tab==="map"||t==="us"&&n.tab==="diary"?"on":"")+'" data-act="'+(t==="us"?"ourHome":t)+'" aria-current="'+(n.tab===t||t==="home"&&n.tab==="map"||t==="us"&&n.tab==="diary"?"page":"false")+'"><i>'+S(s,20)+"</i>"+a+"</button>").join(""),{home:us,events:eventsPage,map:Zs,us:Js,saved:$s,plans:Qs,diary:Xs}[n.tab]()}var Fe="danduri-import-draft-v1";function Xe(e){try{if(e===void 0)return JSON.parse(localStorage.getItem(Fe)||sessionStorage.getItem(Fe)||"null");e?localStorage.setItem(Fe,JSON.stringify(e)):localStorage.removeItem(Fe),sessionStorage.removeItem(Fe)}catch(t){}}var hs="danduri-earlier-imports-v1";function ra(){try{return JSON.parse(localStorage.getItem(hs)||"[]")}catch(e){return[]}}function to(e){let t=Xe(),a=(o,i)=>(o.url||o.raw)===(i.url||i.raw),s=ra().filter(o=>!a(o,e)&&(!t||!a(o,t)));t!=null&&t.raw&&!a(t,e)&&s.unshift(t);try{localStorage.setItem(hs,JSON.stringify(s.slice(0,8)))}catch(o){N("\uAE30\uAE30 \uC800\uC7A5 \uACF5\uAC04\uC744 \uD655\uC778\uD574 \uC8FC\uC138\uC694.")}}function me(e="",t=null){importRequestId++;!e&&!t&&(t=Xe());let a=String(e).slice(0,4200),s=(t==null?void 0:t.url)||ce(a),o=(t==null?void 0:t.note)||a.replace(/https?:\/\/\S+/gi,"").trim().slice(0,500);(e||t)&&to({raw:(t==null?void 0:t.raw)||a,url:s}),n.autoPlace="",n.importing={id:(t==null?void 0:t.id)||"",url:s,raw:(t==null?void 0:t.raw)||e||s,note:o,place:(t==null?void 0:t.place)||""}

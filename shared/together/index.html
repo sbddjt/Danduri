@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#211820" />
+    <meta name="theme-color" content="#fcfafb" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="단둘이" />
     <meta name="referrer" content="no-referrer" />
@@ -37,14 +37,12 @@
       </div>
     </div>
     <div id="welcome" class="welcome" role="region" aria-label="단둘이 시작" hidden>
-      <div class="welcome-scene" aria-hidden="true">
-        <img src="./welcome-date.webp" width="900" height="1350" alt="" decoding="async" fetchpriority="high" />
-      </div>
       <img class="welcome-wordmark" src="./brand.svg" width="112" height="38" alt="단둘이" />
       <div class="welcome-copy">
         <h1>가고 싶은 곳부터,<br />함께하는 순간까지.</h1>
         <div class="welcome-actions">
-          <button type="button" id="welcome-login" class="primary wide">시작하기</button>
+          <div id="welcome-providers" class="social-list" aria-live="polite"></div>
+          <button type="button" id="welcome-login" class="textlink wide">기존 아이디로 로그인</button>
         </div>
       </div>
     </div>
@@ -52,7 +50,10 @@
       <header class="top">
         <a id="brand" href="#home" aria-label="단둘이 홈"
           ><img src="./brand.svg" width="84" height="28" alt="단둘이" /></a>
-        <button type="button" class="profile-button" data-act="ourHome">프로필</button>
+        <div class="top-actions">
+          <button type="button" id="notification-toggle" class="header-icon" aria-label="알림"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 20h4"/></svg><span class="notice-dot" hidden></span></button>
+          <button type="button" class="profile-button header-icon" data-act="ourHome" aria-label="프로필"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg></button>
+        </div>
       </header>
       <main id="page"><p class="section">데이트 코스를 불러오는 중이에요.</p></main>
       <nav id="tabs" aria-label="앱 메뉴"></nav>

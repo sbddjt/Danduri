@@ -278,7 +278,7 @@ public final class MapActivity extends Activity {
             importRequests.execute(() -> sendImportRequest(requestId, null, "events"));
         }
         @JavascriptInterface public void coupleRequest(int requestId, String payload) {
-            if (!remoteAnalysisAvailable() || (payload != null && payload.length() > 32_000)
+            if (!remoteAnalysisAvailable() || (payload != null && payload.length() > 450_000)
                 || importRequests.isShutdown()) return;
             importRequests.execute(() -> sendImportRequest(requestId, payload, "couple"));
         }

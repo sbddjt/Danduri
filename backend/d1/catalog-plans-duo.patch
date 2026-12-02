@@ -1,18 +1,73 @@
 diff --git a/lib/duo.ts b/lib/duo.ts
-index 28cae51..cf88f94 100644
+index 28cae51..c10b419 100644
 --- a/lib/duo.ts
 +++ b/lib/duo.ts
-@@ -286 +286 @@ const sourceUrl = (raw: unknown) => {
+@@ -168 +168 @@ async function readState(db: D1Database, u: Person, arch: string | null) {
+-        "SELECT p.nickname,m.seat FROM duo_members m JOIN duo_people p ON p.id=m.person WHERE m.space=? ORDER BY seat",
++        "SELECT p.nickname,m.seat,COALESCE(profile.avatar,'') AS avatar FROM duo_members m JOIN duo_people p ON p.id=m.person LEFT JOIN duo_social_people profile ON profile.person=p.id WHERE m.space=? ORDER BY seat",
+@@ -190,0 +191 @@ async function readState(db: D1Database, u: Person, arch: string | null) {
++      dateExperience: true,
+@@ -286 +287 @@ const sourceUrl = (raw: unknown) => {
 -function steps(raw: unknown) {
 +function steps(raw: unknown, verifiedStops?: Map<string, Record<string, unknown>>) {
-@@ -291 +291 @@ function steps(raw: unknown) {
+@@ -291 +292 @@ function steps(raw: unknown) {
 -    const p = placeInfo(row);
 +    const p = placeInfo(row, verifiedStops?.get(row?.id));
-@@ -386 +386,2 @@ function jpeg(s: unknown): Uint8Array | null {
+@@ -386 +387,2 @@ function jpeg(s: unknown): Uint8Array | null {
 -export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Record<string, unknown>) {
 +export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Record<string, unknown>,
 +  verifiedStops?: Map<string, Record<string, unknown>>) {
-@@ -822 +823,10 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
+@@ -749,0 +752,4 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
++        db.prepare("INSERT OR IGNORE INTO duo_items(space,kind,id,body,revision,updated) " +
++          "SELECT s.id,'connection','accepted',?,1,? FROM duo_spaces s JOIN duo_members m ON m.space=s.id " +
++          "WHERE s.invite=? AND m.active_person=? AND m.seat=2")
++          .bind(JSON.stringify({seat:2}), now, hash, u.id),
+@@ -782,0 +789,25 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
++    if (act === "completePlan" || act === "planMemory") {
++      if (!id(v.id) || !rev) return error("일정을 다시 확인해 주세요.");
++      const plan = await db.prepare("SELECT body,revision FROM duo_items WHERE space=? AND kind='plan' AND id=?")
++        .bind(m.space, v.id).first<{body:string;revision:number}>();
++      if (!plan || plan.revision !== rev) return conflict();
++      const value = JSON.parse(plan.body);
++      if (act === "planMemory") {
++        if (!value.completed) return error("방문 완료한 일정에서 추억을 남길 수 있어요.");
++        const key = "trip-" + (await digest(v.id)).slice(0,40);
++        await db.prepare("INSERT OR IGNORE INTO duo_items(space,kind,id,body,revision,updated) " +
++          "SELECT ?,'diary',?,?,1,? WHERE EXISTS(SELECT 1 FROM duo_items WHERE space=? AND kind='plan' AND id=? AND revision=?) AND "+stillMember+
++          " AND (SELECT count(*) FROM duo_items WHERE space=?)<1000")
++          .bind(m.space,key,JSON.stringify({title:value.title,date:value.date,stops:value.stops,from:v.id}),Date.now(),
++                m.space,v.id,rev,m.space,u.id,m.space).run();
++        const written = await db.prepare("SELECT 1 FROM duo_items WHERE space=? AND kind='diary' AND id=? AND "+stillMember)
++          .bind(m.space,key,m.space,u.id).first();
++        return written ? json({ok:true,diary:key}) : conflict();
++      }
++      if (v.completed === true && value.date > new Date(Date.now()+9*3600_000).toISOString().slice(0,10))
++        return error("데이트 날짜가 되면 방문 완료할 수 있어요.");
++      value.completed = v.completed === true;
++      value.editedBy=m.seat;
++      const change = await saveSql(db,m,u,"plan",v.id,value,rev).run();
++      return change.meta.changes ? json({ok:true}) : conflict();
++    }
+@@ -799 +830,10 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
+-    if (act === "heart") {
++    if (act === "relationship") {
++      const since = v.since;
++      if (since !== "" && (!dates(since) || since > new Date(Date.now()+9*3600_000).toISOString().slice(0,10)))
++        return error("연애 시작일을 확인해 주세요.");
++      if ((await db.prepare("SELECT count(*) AS count FROM duo_members WHERE space=? AND active_person IS NOT NULL")
++        .bind(m.space).first<number>("count")) !== 2) return error("파트너와 연결해 주세요.",403);
++      kind="relationship";
++      key="settings";
++      body={since};
++    } else if (act === "heart") {
+@@ -820,0 +861,6 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
++      if (!rev) body.savedAt = Date.now();
++      else {
++        const original = await db.prepare("SELECT json_extract(body,'$.savedAt') AS saved FROM duo_items WHERE space=? AND kind='heart' AND id=?")
++          .bind(m.space,key).first<number>("saved");
++        if (original) body.savedAt=original;
++      }
+@@ -822 +868,10 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
 -      const stops = steps(v.stops),
 +      const trustedStops = new Map(verifiedStops);
 +      let previousPlan: Payload | undefined;
@@ -24,11 +79,14 @@ index 28cae51..cf88f94 100644
 +          if (stop?.source === "SEMAS" && !trustedStops.has(stop.id)) trustedStops.set(stop.id, stop);
 +      }
 +      const stops = steps(v.stops, trustedStops),
-@@ -828,0 +839,7 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
+@@ -828,0 +884,10 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
 +      if (act === "plan") {
 +        const start = v.start === undefined ? previousPlan?.start : v.start;
 +        if (start !== undefined && (typeof start !== "string" ||
 +            (start !== "" && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start))))
 +          return error("출발 시간을 확인해 주세요.");
 +        if (start) body.start = start;
++        body.note = v.note === undefined ? str(previousPlan?.note, 500) : str(v.note, 500);
++        body.completed = previousPlan?.completed === true;
++        body.editedBy = m.seat;
 +      }

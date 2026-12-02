@@ -1,7 +1,8 @@
 """Same-origin access to the existing private couple service."""
 
-import json
 import asyncio
+import base64
+import json
 import logging
 import re
 
@@ -18,6 +19,7 @@ SESSION_HEADER = re.compile(r"(?:^|,)\s*" + re.escape(UPSTREAM_COOKIE) + r"=([a-
 LOGGER = logging.getLogger("uvicorn.error")
 SOCIAL_ACTIONS = {"socialOptions", "socialRedeem", "socialManage", "socialUnlink", "socialInvitePreview"}
 WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan",
+                 "relationship", "completePlan", "planMemory", "contribute", "memoryPhoto",
                  "nickname", "leave", "deleteAccount", "personal", "searchCatalog", posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
 router = APIRouter()
 
@@ -77,6 +79,30 @@ async def signed_account(request):
         raise HTTPException(401, "unauthorized")
 
 
+async def memory_photo(token, payload):
+    if not token:
+        raise HTTPException(401, "unauthorized")
+    space, part = payload.get("space"), payload.get("part")
+    if not isinstance(space, str) or not re.fullmatch(r"[A-Za-z0-9-]{2,80}", space) or \
+            not isinstance(part, str) or not re.fullmatch(r"[A-Za-z0-9-]{2,80}~[12](?:~[A-Za-z0-9-]{2,80})?", part):
+        raise HTTPException(422, "invalid_photo")
+    headers = {"Cookie": f"{UPSTREAM_COOKIE}={token}"}
+    try:
+        async with httpx.AsyncClient(timeout=18, follow_redirects=False) as client:
+            async with client.stream("GET", ORIGIN + "/api/duo", headers=headers,
+                                     params={"space": space, "photo": part, "slot": "1"}) as response:
+                if response.status_code != 200 or response.headers.get("content-type") != "image/jpeg":
+                    raise HTTPException(404, "photo_unavailable")
+                data = bytearray()
+                async for chunk in response.aiter_bytes():
+                    if len(data) + len(chunk) > 330_000:
+                        raise HTTPException(404, "photo_unavailable")
+                    data.extend(chunk)
+    except httpx.HTTPError:
+        raise HTTPException(503, "couple_unavailable") from None
+    return {"ok": True, "image": "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")}
+
+
 @router.api_route("/v1/couple", methods=["GET", "POST"])
 async def couple(request: Request):
     payload = None
@@ -85,7 +111,7 @@ async def couple(request: Request):
         try:
             body = bytearray()
             async for chunk in request.stream():
-                if len(body) + len(chunk) > 32_000:
+                if len(body) + len(chunk) > 450_000:
                     raise HTTPException(413, "input_too_large")
                 body.extend(chunk)
             payload = json.loads(body)
@@ -93,10 +119,15 @@ async def couple(request: Request):
             raise HTTPException(422, "invalid_input") from None
         if not isinstance(payload, dict) or not isinstance(payload.get("action"), str) or payload["action"] not in WRITE_ACTIONS:
             raise HTTPException(422, "invalid_action")
+        if len(body) > 32_000 and payload["action"] != "contribute":
+            raise HTTPException(413, "input_too_large")
         confirmation = {"deleteAccount": "계정 삭제", "leave": "연결 해제"}.get(payload["action"])
         if confirmation and payload.get("confirm") != confirmation:
             raise HTTPException(422, "confirmation_required")
     token = session_token(request)
+    if payload and payload["action"] == "memoryPhoto":
+        return Response(json.dumps(await memory_photo(token, payload)), media_type="application/json",
+                        headers={"Cache-Control": "private, no-store"})
     if payload and payload["action"] == "searchCatalog":
         q = payload.get("query")
         if not isinstance(q, str) or not 1 <= len(q.strip()) <= 100:

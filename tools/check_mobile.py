@@ -4,12 +4,13 @@ import argparse
 import json
 import mimetypes
 import subprocess
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 from time import sleep
+from time import time
 from urllib.parse import urlparse
 
 from playwright.sync_api import expect, sync_playwright
@@ -19,6 +20,10 @@ ROOT = Path(__file__).resolve().parents[1]
 PLACE = {"id": "pin-test-cafe", "name": "검증용 카페", "area": "hongdae", "group": "cafe",
          "lat": 37.55, "lng": 126.92, "address": "검증용 도로 10"}
 CODE = "f" * 48
+
+
+def today_seoul():
+    return datetime.now(timezone(timedelta(hours=9))).date()
 
 
 class Fixtures(SimpleHTTPRequestHandler):
@@ -56,20 +61,20 @@ class Fixtures(SimpleHTTPRequestHandler):
                 return self.respond({"detail": "unavailable"}, 503)
             if mode in {"paired", "slow"}:
                 return self.respond({"signed": True, "nickname": "하나", "personal": [{"place": PLACE}],
-                    "space": {"id": "test-space", "seat": 1, "planDeletion": True,
+                    "space": {"id": "test-space", "seat": 1, "planDeletion": True, "dateExperience": True,
                               "people": [{"seat": 1, "nickname": "하나"}, {"seat": 2, "nickname": "두리"}],
-                              "items": [{"kind": "heart", "id": "pin-test-cafe~1", "revision": 1,
-                                         "body": {"place": PLACE, "seat": 1}},
-                                        {"kind": "plan", "id": "test-plan", "revision": 1,
-                                         "body": {"title": "우리 일정", "date": str(date.today()), "start": "14:00",
-                                                  "stops": [{**PLACE, "minutes": 30, "cost": -1}]}}]}})
+                              "items": self.server.items}})
             self.respond({"signed": mode == "solo", "nickname": "하나", "space": None, "personal": []})
+        elif path == "/v1/social/kakao/start":
+            self.send_response(302)
+            self.send_header("Location", "/together/?social=continue")
+            self.end_headers()
         elif path == "/v1/social/profile":
             self.respond({"nickname": "하나", "avatar": "", "provider": "kakao", "existing": False})
         elif path == "/v1/social/couple-invitation":
             self.respond({"invite": self.server.invite})
         elif path == "/v1/events":
-            today = date.today()
+            today = today_seoul()
             sample = {"venue": "테스트 전시장", "district": "종로구", "kind": "전시", "price": "무료", "free": True,
                       "url": "https://culture.seoul.go.kr/"}
             self.respond({"status": "ok", "events": [
@@ -96,6 +101,17 @@ class Fixtures(SimpleHTTPRequestHandler):
             return self.respond({"ok": payload["code"] == CODE, "nickname": "두리"})
         if payload.get("action") == "socialManage":
             return self.respond({"ok": True, "partner": {"nickname": "두리"}, "providers": ["kakao"]})
+        if payload.get("action") == "completePlan":
+            plan = next(item for item in self.server.items if item["id"] == payload["id"])
+            plan["revision"] += 1
+            plan["body"]["completed"] = payload["completed"]
+        if payload.get("action") == "planMemory":
+            plan = next(item for item in self.server.items if item["id"] == payload["id"])
+            self.server.items.append({"kind": "diary", "id": "test-diary", "revision": 1,
+                                      "body": {**plan["body"], "from": plan["id"]}})
+            return self.respond({"ok": True, "diary": "test-diary"})
+        if payload.get("action") == "contribute":
+            assert payload["diary"] == "test-diary" and payload["note"] == "정말 즐거웠어"
         self.respond({"ok": True, "items": [], "posts": []})
 
 
@@ -105,6 +121,14 @@ def mobile_flow(browser, origin, server, options, shots=None):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     home = origin + "/together/"
+    now = round(time() * 1000)
+    day = str(today_seoul())
+    server.items = [{"kind": "relationship", "id": "settings", "revision": 1, "body": {"since": day}},
+                    {"kind": "heart", "id": "pin-test-cafe~2", "revision": 1, "updated": now,
+                     "body": {"place": PLACE, "seat": 2, "savedAt": now, "note": "다음에 같이 가자"}},
+                    {"kind": "plan", "id": "test-plan", "revision": 1, "updated": now,
+                     "body": {"title": "우리 일정", "date": day, "start": "14:00", "editedBy": 2,
+                              "stops": [{**PLACE, "minutes": 30, "cost": -1}]}}]
 
     def shot(name):
         if shots:
@@ -126,11 +150,18 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.get_by_role("heading", name="홈")).to_be_visible()
         else:
             expect(page.locator("#welcome-login")).to_be_visible()
-            assert page.locator("#welcome-login").bounding_box()["height"] >= 44
+            kakao = page.locator("#welcome").get_by_role("button", name="카카오 로그인")
+            expect(kakao).to_be_visible()
+            assert kakao.bounding_box()["height"] >= 44
             shot("01-welcome")
             page.locator("#welcome-login").click()
-            expect(page.get_by_role("button", name="카카오 로그인")).to_be_visible()
+            expect(page.get_by_label("비밀번호")).to_be_visible()
+            expect(page.locator(".phone")).to_be_hidden()
             shot("02-login")
+            page.evaluate("window.danduriBack()")
+            kakao.click()
+            expect(page.get_by_label("닉네임")).to_be_visible()
+            expect(page.locator(".phone")).to_be_hidden()
 
     page.goto(home + "?social=canceled")
     expect(page.get_by_text("로그인이 취소됐어요.", exact=True)).to_be_visible()
@@ -149,7 +180,15 @@ def mobile_flow(browser, origin, server, options, shots=None):
     server.mode = "paired"
     page.goto(home)
     expect(page.get_by_role("heading", name="홈")).to_be_visible()
+    expect(page.get_by_text("D+1",exact=True)).to_be_visible()
+    expect(page.get_by_text("진행 중인 검증 행사")).to_be_visible()
     shot("05-home")
+    page.locator("#notification-toggle").click()
+    expect(page.get_by_text("상대가 장소를 저장했어요")).to_be_visible()
+    expect(page.get_by_text("상대가 데이트 일정을 만들었어요")).to_be_visible()
+    shot("14-notifications")
+    page.evaluate("window.danduriBack()")
+    expect(page.locator(".notice-dot")).to_be_hidden()
     page.locator("#tabs [data-act=events]").click()
     expect(page.get_by_text("진행 중인 검증 행사")).to_be_visible()
     expect(page.get_by_text("종료된 검증 행사")).to_have_count(0)
@@ -161,9 +200,19 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator("#tabs [data-act=saved]").click()
     expect(page.get_by_text("내 장소", exact=True)).to_be_visible()
     shot("07-saved")
+    page.locator("[data-visit=planned]").click()
+    expect(page.locator("#shared-place-list").get_by_text(PLACE["name"])).to_be_visible()
+    page.locator("#saved-map").click()
+    expect(page.get_by_role("heading",name="저장한 장소 지도")).to_be_visible()
+    expect(page.locator("#saved-map-view")).to_be_visible()
+    shot("15-map")
+    page.evaluate("window.danduriBack()")
     page.locator('#page [data-act="couplePlace"]').first.click()
     expect(page.locator("#sheet").get_by_text("검증용 도로 10", exact=False).first).to_be_visible()
     shot("12-place")
+    page.locator("#place-to-plan").click()
+    page.locator("[data-add-plan=test-plan]").click()
+    expect(page.locator("#couple-stops li")).to_have_count(1)
     page.evaluate("window.danduriBack()")
     page.locator("#tabs [data-act=plans]").click()
     expect(page.get_by_text("우리 일정", exact=True)).to_be_visible()
@@ -171,6 +220,18 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.get_by_text("우리 일정", exact=True).click()
     expect(page.locator('input[name="start"]')).to_have_value("14:00")
     shot("09-edit-date")
+    page.locator("#plan-complete").click()
+    expect(page.locator("#plan-memory")).to_be_visible()
+    page.locator("#plan-memory").click()
+    expect(page.get_by_role("heading",name="추억 기록")).to_be_visible()
+    shot("16-memory")
+    page.get_by_label("오늘의 기록").fill("정말 즐거웠어")
+    if shots:
+        photo=ROOT/".handoff/site-service/.sites-checkout/tests/duo-photo.jpg"
+        if photo.is_file():
+            page.locator('input[name="photo"]').set_input_files(photo)
+    page.get_by_role("button",name="추억 저장").click()
+    expect(page.get_by_text("함께한 날")).to_be_visible()
     page.goto(home)
     page.locator(".profile-button").click()
     expect(page.get_by_text("커플 연결됨")).to_be_visible()
@@ -185,7 +246,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v10"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v11"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
