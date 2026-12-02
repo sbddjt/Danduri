@@ -1092,15 +1092,32 @@ async function openNotifications() {
     '<p class="personal-empty">새로운 소식이 없어요.</p>'),"notifications");
 }
 k("#notification-toggle").onclick=openNotifications;
+function orderEvents(events) {
+  return events.sort((a,b)=>a.end.localeCompare(b.end) || a.start.localeCompare(b.start) || a.title.localeCompare(b.title,"ko"));
+}
+function eventCards(events,today) {
+  return '<div class="event-cards">'+events.map(event=>{
+    const ending=event.end===today?"오늘 종료":event.end.slice(5).replace("-",".")+"까지";
+    return '<button type="button" class="event-card" data-act="eventDetail" data-id="'+O(event.id)+'">'+
+      (event.image?'<img class="event-card-image" src="'+O(event.image)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':"")+
+      '<span class="event-card-copy"><span class="meta">'+h(event.kind+" · "+event.district)+'</span>'+
+      '<strong>'+h(event.title)+'</strong><span class="event-ending">'+h(ending)+'</span></span></button>';
+  }).join("")+'</div>';
+}
+function wireEventImages(container) {
+  for(const image of container.querySelectorAll(".event-card-image, .event-poster")) {
+    if(image.complete && !image.naturalWidth) image.remove();
+    else image.addEventListener("error",()=>image.remove(),{once:true});
+  }
+}
 function homeWeek() {
   const today=seoulDay(), now=new Date(dayValue(today));
   const sunday=new Date(now.getTime()+((7-now.getUTCDay())%7)*86400_000).toISOString().slice(0,10);
   if(!eventsData || eventsDay!==fe() || eventsData.status==="loading")
     return '<p class="meta" role="status">이번 주 행사를 불러오는 중이에요.</p>';
   if(eventsData.status!=="ok")return '<p class="meta">행사 정보를 불러오지 못했어요.</p><button type="button" class="textlink" id="home-events-retry">다시 시도</button>';
-  const rows=(eventsData.events||[]).filter(event=>event.end>=today && event.start<=sunday).slice(0,2);
-  return rows.length?rows.map(event=>personalRow("eventDetail",event.title,
-    [event.district,event.start.slice(5)+"–"+event.end.slice(5)].join(" · "),"calendar",event.id)).join(""):
+  const rows=orderEvents((eventsData.events||[]).filter(event=>event.end>=today && event.start<=sunday)).slice(0,2);
+  return rows.length?eventCards(rows,today):
     '<p class="meta">이번 주에 표시할 행사가 없어요.</p>';
 }
 function us() {
@@ -1123,6 +1140,7 @@ function us() {
       '<button type="button" id="home-ai" class="home-action">'+S("sparkle",21)+'<span>AI 데이트 코스</span></button></div>'+
     u("search","직접 장소 찾기","textlink","search")+
     (coupleState?.signed?personalSection("이번 주 가볼 만한 곳",homeWeek(),u("events","더 보기","textlink")):""));
+  wireEventImages(Ue);
   k("#home-ai").onclick=()=>{
     const anchor=[...sharedPlaces(),...accountPlaces(),...savedPlaces()].find(place=>/^(osm-[nwr]\d+|semas-[A-Za-z0-9]+)$/.test(place.id));
     if(anchor){if(!U(anchor.id))ta(anchor);openNearbyCourse(anchor.id);}else bt();
@@ -1215,12 +1233,12 @@ function renderEvents() {
     freshness+'<section id="event-list" aria-live="polite"></section>'+source);
   let visible = 30;
   function showList() {
-    const selected = eventsInPeriod(events);
+    const selected = orderEvents(eventsInPeriod(events));
     const today=fe();
     const list = k("#event-list");
-    list.innerHTML = selected.length ? selected.slice(0,visible).map(event=>personalRow("eventDetail",event.title,
-      (event.start<=today?"진행 중":"예정")+" · "+event.start+(event.start===event.end?"":" ~ "+event.end)+" · "+event.district+(event.free?" · 무료":""),"calendar",event.id)).join("")
+    list.innerHTML = selected.length ? eventCards(selected.slice(0,visible),today)
       : '<p class="personal-empty">조건에 맞는 행사가 없어요.</p>';
+    wireEventImages(list);
     if (selected.length>visible) {
       list.insertAdjacentHTML("beforeend",'<button type="button" class="secondary wide" id="events-more">행사 더 보기</button>');
       k("#events-more").onclick=()=>{
@@ -1245,11 +1263,19 @@ async function openEvent(id) {
   const event = eventsData?.events?.find(item=>item.id===id);
   if (!event || event.end<fe()) return;
   const sheet = "event:"+id;
+  const official = event.detail_url || event.url;
   E(event.title,
+    (event.image ? '<img id="event-poster" class="event-poster" src="'+O(event.image)+'" alt="'+O(event.title)+' 포스터" decoding="async" referrerpolicy="no-referrer">' : "")+
     '<dl class="event-details"><dt>기간</dt><dd>'+h(event.start+(event.start===event.end?"":" ~ "+event.end))+
-    '</dd><dt>장소</dt><dd>'+h(event.venue+" · "+event.district)+'</dd><dt>요금</dt><dd>'+h(event.price)+'</dd></dl>'+
-    (event.url ? T(event.url,"공식 안내 보기") : "")+'<div id="event-place" role="status"></div>'+
+    '</dd>'+(event.hours ? '<dt>시간</dt><dd>'+h(event.hours)+'</dd>' : "")+
+    '<dt>장소</dt><dd>'+h(event.venue+" · "+event.district)+'</dd><dt>요금</dt><dd>'+h(event.price)+'</dd></dl>'+
+    (event.summary ? '<p>'+h(event.summary)+'</p>' : "")+
+    (event.booking_url ? T(event.booking_url,"예약 페이지 열기") : "")+
+    (official && official!==event.booking_url ? T(official,"공식 행사 안내") : "")+
+    (event.url && event.url!==official && !event.booking_url ? T(event.url,"주최 측 페이지") : "")+
+    '<div id="event-place" role="status"></div>'+
     '<p class="personal-empty">'+T(eventsSource,"출처 · 서울 열린데이터광장")+'</p>',sheet);
+  wireEventImages(F);
   const target = k("#event-place");
   let place;
   if (Number.isFinite(event.lat) && Number.isFinite(event.lng)) {
