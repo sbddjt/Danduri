@@ -49,6 +49,14 @@ class PublicPlaceTests(unittest.TestCase):
         self.catalog = PlaceCatalog(ROOT / "shared/together/search/index.json", index)
         self.posts = target / "posts.sqlite3"
 
+    def test_date_venue_search_matches_category_and_locality(self):
+        restaurants = self.catalog.search_for_plan("서교동 맛집")
+        self.assertEqual({place["id"] for place in restaurants}, {"semas-test2", "semas-test3", "semas-test4"})
+        cafes = self.catalog.search_for_plan("수원시 인계 카페")
+        self.assertEqual([place["id"] for place in cafes], ["semas-test6"])
+        self.assertNotIn("semas-test6", {place["id"] for place in self.catalog.search_for_plan("서교동 카페")})
+        self.assertIn("semas-test5", {place["id"] for place in self.catalog.search_for_plan("우대포 마곡점")})
+
     def test_render_reuses_verified_index_and_rebuilds_when_cache_is_invalid(self):
         target = self.posts.parent
         archive = target / "public.zip"

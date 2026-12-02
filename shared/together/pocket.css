@@ -1494,10 +1494,10 @@ button:focus,a:focus { outline-offset: 2px; }
 }
 .remote-choice small { color: var(--muted); }
 .remote-choice[aria-pressed="true"] { background: #f8eaf0; color: var(--berry); }
-#sheet[open][data-view="import"] { display: flex; flex-direction: column; overflow: hidden; }
-#sheet[data-view="import"] .sheet-bar { flex: 0 0 4px; }
-#sheet[data-view="import"] #sheet-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.import-footer { flex: none; padding-top: .75rem; border-top: 1px solid var(--line); }
+#sheet[open]:is([data-view="import"],[data-view="couplePlan"]) { display: flex; flex-direction: column; overflow: hidden; }
+#sheet:is([data-view="import"],[data-view="couplePlan"]) .sheet-bar { flex: 0 0 4px; }
+#sheet:is([data-view="import"],[data-view="couplePlan"]) #sheet-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.import-footer,.plan-footer { flex: none; padding-top: .75rem; border-top: 1px solid var(--line); }
 
 #import-analysis.is-loading { color: var(--muted); font-size: var(--type-copy); }
 #import-analysis[data-source="image"]:not(:empty) + #match { display: none; }
@@ -1588,6 +1588,15 @@ button:focus,a:focus { outline-offset: 2px; }
 .calendar-grid span, .calendar-grid b { padding: .4rem .1rem; font-size: var(--type-caption); }
 .calendar-grid span.has-plan { background: var(--pink); color: var(--berry); border-radius: .5rem; font-weight: 750; }
 #couple-stops { padding-inline-start: 1.25rem; }
+#couple-stops:empty { display: none; }
+.date-place-picker { margin-block: .5rem 1rem; }
+.date-place-picker h3 { margin-bottom: .45rem; font-size: 1rem; }
+.date-place-query { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; }
+.date-place-query .field { margin: 0; }
+.date-place-query button { min-height: var(--control); }
+.date-search-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; padding-block: .55rem; border-bottom: 1px solid var(--line); }
+.date-search-result small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+#date-map-view { height: 215px; }
 #couple-stops li { padding-block: .5rem; border-bottom: 1px solid var(--line); }
 #couple-stops li div { display: flex; flex-wrap: wrap; gap: .25rem; }
 #couple-stops button, #plan-delete { min-height: 44px; padding-inline: .5rem; }
@@ -1789,3 +1798,6 @@ body.auth-gate .phone { visibility: hidden; }
 #saved-map-view { height: 235px; }
 #memory-album .record-image { display: block; max-height: 230px; object-fit: contain; }
 @media (max-height: 470px) { .welcome { padding-top: max(16px,env(safe-area-inset-top)); } .welcome-copy { margin-top: 12px; } }
+
+.plan-footer p { margin: 0 0 .3rem; color: var(--muted); }
+.plan-footer p:empty { display: none; }

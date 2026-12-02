@@ -74,6 +74,19 @@ class PublicPlaces:
                 break
         return groups["food"] + groups["cafe"]
 
+    def browse_food(self, locality, group):
+        # Match whole administrative names, accepting the common short form 연남 → 연남동.
+        clauses, params = [], [group]
+        for token in locality.split():
+            names = (token,) if token.endswith(("동", "구", "시", "읍", "면", "군", "도")) else (
+                token, token + "동", token + "시", token + "구"
+            )
+            context = "(' ' || region || ' ' || district || ' ' || locality || ' ')"
+            clauses.append("(" + " OR ".join(f"{context} LIKE ?" for _ in names) + ")")
+            params.extend(f"% {name} %" for name in names)
+        return self.query("SELECT * FROM place WHERE group_name = ? AND " + " AND ".join(clauses) +
+                          " GROUP BY name, address ORDER BY name, address, MIN(id) LIMIT 12", params)
+
     def match(self, hint):
         key = road_key(hint.address)
         labels = {normalize(label) for label in (hint.name, hint.alternative_name) if normalize(label)}
@@ -123,6 +136,15 @@ class PlaceCatalog(Catalog):
         self.public = PublicPlaces(public_index) if public_index and public_index.is_file() else None
         if self.public:
             self.version += ":" + self.public.version
+
+    def search_for_plan(self, query):
+        category = re.fullmatch(r"([가-힣0-9]{2,14}(?: [가-힣0-9]{2,14}){0,2})\s+(맛집|식당|음식점|카페)", query)
+        exact = self.match(query)
+        if not category or not self.public:
+            return exact
+        group = "cafe" if category[2] == "카페" else "food"
+        places = self.public.browse_food(category[1], group)
+        return list({place["id"]: place for place in [*exact, *places]}.values())[:16]
 
     def get(self, identifier):
         return self.records.get(identifier) or (self.public.get(identifier) if self.public and identifier.startswith("semas-") else None)

@@ -133,7 +133,9 @@ async def couple(request: Request):
         if not isinstance(q, str) or not 1 <= len(q.strip()) <= 100:
             raise HTTPException(422, "invalid_input")
         await signed_account(request)
-        places = await asyncio.to_thread(request.app.state.post_catalog.match, q.strip())
+        catalog = request.app.state.post_catalog
+        search = catalog.search_for_plan if payload.get("scope") == "date" else catalog.match
+        places = await asyncio.to_thread(search, " ".join(q.split()))
         return Response(json.dumps({"candidates": places}, ensure_ascii=False), media_type="application/json",
                         headers={"Cache-Control": "no-store"})
     if payload and payload["action"] in {"personal", "heart"}:

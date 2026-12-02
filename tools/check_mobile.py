@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PLACE = {"id": "pin-test-cafe", "name": "검증용 카페", "area": "hongdae", "group": "cafe",
          "lat": 37.55, "lng": 126.92, "address": "검증용 도로 10"}
 PRIVATE = {**PLACE, "id": "pin-private", "name": "내가 찾은 식당", "group": "food"}
+SEARCH_CAFE = {"id": "semas-testCafe", "name": "검증용 연남 카페", "area": "hongdae", "group": "cafe",
+               "lat": 37.565, "lng": 126.923, "address": "서울 마포구 검증로 7", "source": "SEMAS"}
 CODE = "f" * 48
 EVENT_POSTER = "./photos/anguk-craft-museum.webp"
 EVENT_BOOKING = "https://yeyak.seoul.go.kr/web/reservation/selectReservView.do?rsv_svc_id=S261020143521956865"
@@ -129,6 +131,8 @@ class Fixtures(SimpleHTTPRequestHandler):
                 return self.respond({"ok": True}, cookie="test_session=paired; Path=/; HttpOnly")
         if payload.get("action") == "socialManage":
             return self.respond({"ok": True, "partner": {"nickname": "두리"}, "providers": ["kakao"]})
+        if payload.get("action") == "searchCatalog" and payload.get("scope") == "date":
+            return self.respond({"candidates": [SEARCH_CAFE] if payload["query"] == "연남동 카페" else []})
         if payload.get("action") == "heart":
             assert payload["place"]["id"] == PRIVATE["id"] and payload["space"] == "test-space"
             self.server.items.append({"kind": "heart", "id": PRIVATE["id"] + "~1", "revision": 1,
@@ -136,7 +140,7 @@ class Fixtures(SimpleHTTPRequestHandler):
         if payload.get("action") == "plan":
             assert payload["space"] == "test-space"
             self.server.items.append({"kind": "plan", "id": payload["id"], "revision": 1,
-                                      "body": {key: payload[key] for key in ("title", "date", "start", "stops")}})
+                                      "body": {key: payload[key] for key in ("title", "date", "start", "stops", "note")}})
         if payload.get("action") == "completePlan":
             plan = next(item for item in self.server.items if item["id"] == payload["id"])
             plan["revision"] += 1
@@ -373,10 +377,39 @@ def mobile_flow(browser, origin, server, options, shots=None):
     proposal = page.get_by_role("dialog", name="데이트 제안하기")
     expect(proposal).to_be_visible()
     proposal.get_by_label("일정 이름").fill("산책 데이트")
-    proposal.get_by_label("장소 추가").select_option(PRIVATE["id"])
+    proposal.get_by_label("출발 시간").fill("16:30")
+    proposal.get_by_label("일정 메모").fill("창가 자리")
+    proposal.get_by_label("장소 검색").fill("없는테스트가게")
+    proposal.get_by_role("button", name="검색", exact=True).click()
+    expect(proposal.get_by_text("검색 결과가 없어요.", exact=False)).to_be_visible()
+    expect(proposal.get_by_role("link", name="네이버 지도에서 검색")).to_be_visible()
+    search = proposal.get_by_label("장소 검색")
+    search.fill("연남동 카페")
+    search.press("Enter")
+    expect(proposal.get_by_text(SEARCH_CAFE["address"], exact=False)).to_be_visible()
+    proposal.get_by_text("결과 지도 보기", exact=True).click()
+    expect(proposal.locator("#date-map-view")).to_be_visible()
+    shot("23-date-place-map")
+    proposal.get_by_text("결과 지도 보기", exact=True).click()
+    add = proposal.get_by_role("button", name=SEARCH_CAFE["name"] + " 일정에 추가")
+    add.click()
+    expect(add).to_be_disabled()
+    proposal.get_by_text("저장한 장소에서 고르기").click()
+    proposal.locator("#couple-stop-select").select_option(PRIVATE["id"])
+    expect(proposal.locator("#couple-stops li")).to_have_count(2)
+    proposal.get_by_role("button", name=SEARCH_CAFE["name"] + " 빼기").click()
+    expect(add).to_be_enabled()
+    add.click()
+    proposal.get_by_role("button", name=SEARCH_CAFE["name"] + " 위로").click()
+    expect(proposal.get_by_label("일정 이름")).to_have_value("산책 데이트")
+    expect(proposal.get_by_label("출발 시간")).to_have_value("16:30")
+    expect(proposal.get_by_label("일정 메모")).to_have_value("창가 자리")
     shot("22-date-proposal")
     proposal.get_by_role("button", name="일정 저장").click()
     expect(page.get_by_role("dialog", name="우리 캘린더").get_by_text("산책 데이트")).to_be_visible()
+    created = next(item["body"] for item in server.items if item["body"].get("title") == "산책 데이트")
+    assert [place["id"] for place in created["stops"]] == [SEARCH_CAFE["id"], PRIVATE["id"]]
+    assert created["start"] == "16:30" and created["note"] == "창가 자리"
     page.goto(home)
     page.locator(".profile-button").click()
     expect(page.get_by_text("커플 연결됨", exact=False)).to_be_visible()
@@ -395,7 +428,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v24"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v25"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
