@@ -60,8 +60,8 @@ class MovieFeedTest(IsolatedAsyncioTestCase):
                     "movieCd": "20261807", "showTm": "92", "genres": [{"genreNm": "애니메이션"}]}}})
             self.assertEqual(request.url.path, "/3/search/movie")
             return httpx.Response(200, json={"results": [
-                {"title": title, "adult": False, "release_date": "2025-09-30", "poster_path": "/other.jpg"},
-                {"title": title, "adult": False, "release_date": "2026-09-30", "poster_path": "/matched.jpg"}]})
+                {"id": 1, "title": title, "adult": False, "release_date": "2025-09-30", "poster_path": "/other.jpg"},
+                {"id": 2, "title": title, "adult": False, "release_date": "2026-09-30", "poster_path": "/matched.jpg"}]})
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
         with patch.object(movies.httpx, "AsyncClient", return_value=client):
@@ -69,3 +69,33 @@ class MovieFeedTest(IsolatedAsyncioTestCase):
         self.assertEqual(movie["runtime"], "92")
         self.assertEqual(movie["genres"], "애니메이션")
         self.assertTrue(movie["image"].endswith("/matched.jpg"))
+
+
+    async def test_english_title_and_production_year_unlock_alternate_poster(self):
+        movie = {"id": "20261807", "title": "국내판 제목", "release": "2026-12-02"}
+
+        def respond(request):
+            if request.url.host == "www.kobis.or.kr":
+                return httpx.Response(200, json={"movieInfoResult": {"movieInfo": {
+                    "movieCd": movie["id"], "movieNmEn": "The Film", "prdtYear": "2024"}}})
+            self.assertEqual(request.headers["Authorization"], "Bearer test-token")
+            if request.url.path == "/3/movie/42/images":
+                self.assertEqual(request.url.params["include_image_language"], "ko,en,null")
+                return httpx.Response(200, json={"posters": [
+                    {"iso_639_1": "en", "file_path": "/english.jpg"},
+                    {"iso_639_1": "ko", "file_path": "/korean.jpg"}]})
+            query = request.url.params["query"]
+            rows = [] if query == movie["title"] else [
+                {"id": 42, "original_title": "The Film", "adult": False, "release_date": "2024-04-01"},
+                {"id": 43, "original_title": "The Film 2", "adult": False, "release_date": "2026-12-02"}]
+            return httpx.Response(200, json={"results": rows})
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        with patch.object(movies.httpx, "AsyncClient", return_value=client):
+            await movies.enrich_box_office("test-only", "test-token", {"movies": [movie]})
+        self.assertTrue(movie["image"].endswith("/korean.jpg"))
+
+    def test_title_year_collision_is_left_unmatched(self):
+        candidates = [{"id": item, "title": "동명 영화", "adult": False, "release_date": "2026-05-01"}
+                      for item in (1, 2)]
+        self.assertIsNone(movies.match_tmdb(candidates, "동명 영화", "", "2026-09-30", "2026"))

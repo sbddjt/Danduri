@@ -1227,9 +1227,19 @@ function eventCards(events,today) {
 }
 function wireEventImages(container) {
   for(const image of container.querySelectorAll(".event-card-image, .event-poster")) {
-    if(image.complete && !image.naturalWidth) image.remove();
-    else image.addEventListener("error",()=>image.remove(),{once:true});
+    const remove=()=>{
+      if(image.classList.contains("movie-card-image")) image.replaceWith(moviePosterPlaceholder());
+      else image.remove();
+    };
+    if(image.complete && !image.naturalWidth) remove();
+    else image.addEventListener("error",remove,{once:true});
   }
+}
+function moviePosterPlaceholder() {
+  const placeholder=document.createElement("span");
+  placeholder.className="movie-card-image movie-poster-placeholder";
+  placeholder.textContent="포스터 미제공";
+  return placeholder;
 }
 function eventLoading(label) {
   return '<div role="status"><p class="meta">'+h(label)+'</p>'+
@@ -1355,7 +1365,7 @@ function renderEvents() {
       (recentMovies.length?'<p class="meta">'+h(boxOffice.day)+' 국내 극장 관객 집계 · 영화진흥위원회 KOBIS</p>':"")+
       '<div class="event-cards">'+entries.map(movie=>
       '<button type="button" class="event-card" data-movie="'+O(movie.id)+'">'+
-      (movie.image?'<img class="event-card-image movie-card-image" src="'+O(movie.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':"")+
+      (movie.image?'<img class="event-card-image movie-card-image" src="'+O(movie.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':moviePosterPlaceholder().outerHTML)+
       '<span class="event-card-copy"><strong>'+h(movie.title)+'</strong>'+
       (movie.audience?'<small class="meta">'+h([movie.rank?movie.rank+"위":"",count(movie.audience)+" 관람"]
         .filter(Boolean).join(" · "))+'</small>':"")+'</span></button>').join("")+'</div>'+credit);

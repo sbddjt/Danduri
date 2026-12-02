@@ -1,4 +1,4 @@
-"""Fetch TMDB's current theatrical releases for the Korean market."""
+"""Fetch Korean box office figures and match films to TMDB posters."""
 
 import asyncio
 import re
@@ -14,6 +14,10 @@ DAILY_BOX_OFFICE = "https://www.kobis.or.kr/kobisopenapi/webservice/rest/boxoffi
 KOBIS_MOVIE = "https://www.kobis.or.kr/kobisopenapi/webservice/rest/movie/searchMovieInfo.json"
 TMDB_SEARCH = "https://api.themoviedb.org/3/search/movie"
 POSTER_PATH = re.compile(r"/[A-Za-z0-9_-]{1,100}\.jpg")
+
+
+def tmdb_poster(path):
+    return "https://image.tmdb.org/t/p/w342" + path if isinstance(path, str) and POSTER_PATH.fullmatch(path) else ""
 
 
 async def fetch_now_playing(token, today):
@@ -36,9 +40,8 @@ async def fetch_now_playing(token, today):
             continue
         if type(movie_id) is not int or movie_id <= 0 or not title or released > today:
             continue
-        poster = movie.get("poster_path")
-        image = "https://image.tmdb.org/t/p/w342" + poster if isinstance(poster, str) and POSTER_PATH.fullmatch(poster) else ""
-        movies.setdefault(movie_id, {"id": movie_id, "title": title, "image": image})
+        movies.setdefault(movie_id, {"id": movie_id, "title": title,
+                                     "image": tmdb_poster(movie.get("poster_path"))})
     return list(movies.values())[:12]
 
 
@@ -76,47 +79,94 @@ def title_key(title):
     return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", title).casefold())
 
 
+def match_tmdb(rows, title, english_title, release, production_year):
+    if not isinstance(rows, list):
+        return None
+    names = {title_key(title), title_key(english_title)} - {""}
+    years = {release[:4], production_year} - {""}
+    matches = {}
+    for row in rows:
+        if not isinstance(row, dict) or row.get("adult") is not False:
+            continue
+        movie_id, released = row.get("id"), row.get("release_date") or ""
+        if type(movie_id) is not int or movie_id <= 0 or not isinstance(released, str) or released[:4] not in years:
+            continue
+        candidate_names = {title_key(str(row.get(key) or "")) for key in ("title", "original_title")}
+        if names.intersection(candidate_names):
+            matches[movie_id] = row
+    exact = [row for row in matches.values() if row["release_date"] == release]
+    if len(exact) == 1:
+        return exact[0]
+    return next(iter(matches.values())) if len(matches) == 1 else None
+
+
 async def enrich_box_office(key, token, box_office):
-    async with httpx.AsyncClient(timeout=3, follow_redirects=False, limits=httpx.Limits(max_connections=6)) as client:
+    async with httpx.AsyncClient(timeout=3, follow_redirects=False, limits=httpx.Limits(max_connections=8)) as client:
         async def add_details(movie):
             try:
                 response = await client.get(KOBIS_MOVIE, params={"key": key, "movieCd": movie["id"]})
                 response.raise_for_status()
-                movie_info = response.json()["movieInfoResult"]["movieInfo"]
-                if movie_info.get("movieCd") != movie["id"]:
-                    return
-                movie["runtime"] = event_text(movie_info.get("showTm"), 8)
+                info = response.json()["movieInfoResult"]["movieInfo"]
+                if info.get("movieCd") != movie["id"]:
+                    return {}
+                movie["runtime"] = event_text(info.get("showTm"), 8)
                 for field, section, attribute in (("genres", "genres", "genreNm"), ("directors", "directors", "peopleNm"),
                                                    ("classification", "audits", "watchGradeNm")):
-                    values = [event_text(row.get(attribute), 40) for row in (movie_info.get(section) or [])
+                    values = [event_text(row.get(attribute), 40) for row in (info.get(section) or [])
                               if isinstance(row, dict)]
                     movie[field] = " · ".join(dict.fromkeys(filter(None, values)))
+                return info
             except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
-                return
+                return {}
 
-        async def add_poster(movie):
-            if not token or not movie["release"]:
-                return
+        headers = {"Authorization": f"Bearer {token}"}
+
+        async def search(title):
             try:
-                response = await client.get(TMDB_SEARCH, params={"query": movie["title"], "region": "KR",
-                                            "language": "ko-KR", "include_adult": "false"},
-                                            headers={"Authorization": f"Bearer {token}"})
+                response = await client.get(TMDB_SEARCH, params={"query": title, "region": "KR",
+                                            "language": "ko-KR", "include_adult": "false"}, headers=headers)
                 response.raise_for_status()
-                title = title_key(movie["title"])
-                release_year = movie["release"][:4]
-                matches = [row for row in response.json()["results"]
-                           if isinstance(row, dict) and row.get("adult") is False
-                           and title_key(str(row.get("title") or "")) == title
-                           and str(row.get("release_date") or "")[:4] == release_year]
-                poster = matches[0].get("poster_path") if len(matches) == 1 else None
-                if isinstance(poster, str) and POSTER_PATH.fullmatch(poster):
-                    movie["image"] = "https://image.tmdb.org/t/p/w342" + poster
+                return response.json()["results"]
             except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                return []
+
+        async def alternate_poster(movie_id):
+            try:
+                response = await client.get(f"https://api.themoviedb.org/3/movie/{movie_id}/images", headers=headers,
+                                            params={"include_image_language": "ko,en,null"})
+                response.raise_for_status()
+                posters = response.json()["posters"]
+                if not isinstance(posters, list):
+                    return ""
+                for language in ("ko", "en", None):
+                    for poster in posters:
+                        if isinstance(poster, dict) and poster.get("iso_639_1") == language:
+                            image = tmdb_poster(poster.get("file_path"))
+                            if image:
+                                return image
+            except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                pass
+            return ""
+
+        async def enrich(movie):
+            if not token:
+                await add_details(movie)
                 return
+            details, rows = await asyncio.gather(add_details(movie), search(movie["title"]))
+            english = event_text(details.get("movieNmEn"), 120)
+            year = event_text(details.get("prdtYear"), 4)
+            year = year if re.fullmatch(r"\d{4}", year) else ""
+            matched = match_tmdb(rows, movie["title"], english, movie["release"], year)
+            if not matched and english and title_key(english) != title_key(movie["title"]):
+                rows = await search(english)
+                matched = match_tmdb(rows, movie["title"], english, movie["release"], year)
+            if matched:
+                image = tmdb_poster(matched.get("poster_path")) or await alternate_poster(matched["id"])
+                if image:
+                    movie["image"] = image
 
         try:
-            async with asyncio.timeout(6):
-                await asyncio.gather(*(request(movie) for movie in box_office["movies"]
-                                       for request in (add_details, add_poster)))
+            async with asyncio.timeout(8):
+                await asyncio.gather(*(enrich(movie) for movie in box_office["movies"]))
         except TimeoutError:
-            pass  # Keep the official ranking and any matched details.
+            pass  # Keep the official ranking and completed matches.

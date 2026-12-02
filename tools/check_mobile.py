@@ -89,7 +89,8 @@ class Fixtures(SimpleHTTPRequestHandler):
                       "url": "https://culture.seoul.go.kr/"}
             self.respond({"status": "ok", "box_office": {"day": str(today - timedelta(days=1)), "movies": [
                 {"id": "20261807", "title": "검증용 장기 상영작", "audience": 2800, "total": 31000,
-                 "image": EVENT_POSTER, "genres": "애니메이션", "runtime": "92", "rank": 4}
+                 "image": EVENT_POSTER, "genres": "애니메이션", "runtime": "92", "rank": 4},
+                {"id": "20261808", "title": "검증용 포스터 미등록작", "audience": 120, "rank": 5}
             ]} if self.cookie("test_movies") else None, "movies": [
                 {"id": 1, "title": "검증용 상영작", "summary": "공식 영화 소개", "image": EVENT_POSTER, "rating": 8.4, "votes": 355,
                  "url": "https://www.themoviedb.org/movie/1?language=ko-KR"}
@@ -302,6 +303,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.get_by_role("button", name="영화", exact=True).click()
     expect(page.get_by_role("heading", name="일별 박스오피스")).to_be_visible()
     expect(page.get_by_text("4위 · 2,800명 관람", exact=True)).to_be_visible()
+    missing = page.get_by_role("button", name="검증용 포스터 미등록작", exact=False)
+    expect(missing.get_by_text("포스터 미제공")).to_be_visible()
     page.get_by_role("button", name="검증용 장기 상영작", exact=False).click()
     movie_detail = page.get_by_role("dialog", name="검증용 장기 상영작")
     expect(movie_detail.get_by_text("애니메이션")).to_be_visible()
@@ -392,7 +395,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v23"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v24"]
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()

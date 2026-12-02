@@ -1561,6 +1561,7 @@ button:focus,a:focus { outline-offset: 2px; }
 .event-card:active { background: var(--pink); }
 .event-card-image { display: block; width: 100%; aspect-ratio: 4/3; object-fit: contain; background: var(--pink); }
 .movie-card-image { aspect-ratio: 2/3; }
+.movie-poster-placeholder { display: grid; place-items: center; background: var(--date-soft); color: var(--muted); font-size: .8125rem; }
 .movie-credit { margin-top: 1rem; font-size: .8125rem; color: var(--muted); }
 .movie-credit img { display: block; height: auto; margin-bottom: .25rem; }
 .event-card-copy { display: flex; flex-direction: column; flex: 1; gap: .35rem; padding: .65rem; overflow-wrap: anywhere; }

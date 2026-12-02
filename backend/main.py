@@ -292,7 +292,7 @@ async def cinema_box_office(key, token, today):
     day = today - timedelta(days=1)
     async with BOX_OFFICE_LOCK:
         try:
-            cache_key = f"kobis-daily-box-office-v2:{'posters' if token else 'plain'}:{day.isoformat()}"
+            cache_key = f"kobis-daily-box-office-v3:{'posters' if token else 'plain'}:{day.isoformat()}"
             cached = await asyncio.to_thread(cache_read, cache_key)
             if cached is not None:
                 return cached
