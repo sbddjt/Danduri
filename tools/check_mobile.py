@@ -249,9 +249,15 @@ class Fixtures(SimpleHTTPRequestHandler):
             assert payload["space"] == "test-space" and payload["part"] == "test-photo"
             return self.respond({"ok": True, "image": TEST_PHOTO})
         if payload.get("action") == "setProfilePhoto":
-            assert payload["space"] == "test-space" and payload["seat"] == 2 and payload["revision"] == 0
+            assert payload["space"] == "test-space" and payload["seat"] == 2
+            prior = next((row for row in self.server.items if row["kind"] == "profile-photo"), None)
+            revision = prior["revision"] if prior else 0
+            if payload["revision"] != revision:
+                return self.respond({"conflict": True}, 409)
+            if prior:
+                self.server.items.remove(prior)
             self.server.profile_photo = payload["photo"]
-            self.server.items.append({"kind": "profile-photo", "id": "2", "revision": 1,
+            self.server.items.append({"kind": "profile-photo", "id": "2", "revision": revision + 1,
                                       "updated": int(time() * 1000), "body": {"seat": 2, "by": 1, "hasPhoto": True}})
             return self.respond({"ok": True})
         if payload.get("action") == "readProfilePhoto":
@@ -374,8 +380,10 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.evaluate("sessionStorage.removeItem('danduri:couple-invite')")
     context.clear_cookies(name="test_invite")
     page.goto(home)
+    expect(page.locator(".home-solo-profile")).to_be_visible()
+    expect(page.locator(".home-couple-profiles")).to_have_count(0)
     page.get_by_role("button", name="상대방 초대", exact=False).click()
-    page.get_by_role("button", name="상대방 초대", exact=True).click()
+    page.locator("#couple-invite").click()
     expect(page.get_by_role("button", name="초대 코드만 복사")).to_be_visible()
     expect(page.locator("#couple-code")).to_have_value(CODE)
     page.evaluate("""Object.defineProperty(navigator,'share',{configurable:true,value:async value=>window.inviteTest=value.text});
@@ -401,6 +409,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_role("heading", name="둘의 공간이 열렸어요")).to_be_visible()
     page.get_by_role("button", name="홈으로 가기").click()
     expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리"))
+    expect(page.locator(".home-solo-profile")).to_have_count(0)
     server.mode = "paired"
     page.goto(home)
     expect(page.get_by_role("heading", name="홈")).to_be_visible()
@@ -974,11 +983,28 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
         b.screenshot(path=output / "week-partner-memory.png", animations="disabled")
 
         a.goto(home)
+        patterned_photo = a.evaluate("""() => {
+            const image = document.createElement('canvas');
+            image.width = 540; image.height = 360;
+            const context = image.getContext('2d');
+            context.fillStyle = 'gold'; context.fillRect(0, 0, 540, 360);
+            context.fillStyle = 'teal'; context.fillRect(120, 0, 140, 240);
+            context.fillStyle = 'coral'; context.fillRect(310, 90, 80, 240);
+            return image.toDataURL('image/jpeg');
+        }""")
         with a.expect_file_chooser() as picking:
             a.get_by_role("button", name="두리 프로필 사진 바꾸기").click()
         picking.value.set_files({"name": "test.jpg", "mimeType": "image/jpeg",
-                                 "buffer": base64.b64decode(TEST_PHOTO.split(",", 1)[1])})
+                                 "buffer": base64.b64decode(patterned_photo.split(",", 1)[1])})
         expect(a.get_by_role("img", name="선택한 사진")).to_be_visible()
+        preview = a.locator("#couple-photo-preview")
+        original_crop = preview.evaluate("element => element.toDataURL()")
+        a.get_by_role("slider", name="확대").press("End")
+        expect(a.get_by_role("slider", name="확대")).to_have_value("3")
+        enlarged = preview.evaluate("element => element.toDataURL()")
+        assert enlarged != original_crop
+        preview.press("ArrowLeft")
+        assert preview.evaluate("element => element.toDataURL()") != enlarged
         a.get_by_role("button", name="이 사진으로 바꾸기").click()
         expect(a.locator("img[data-profile-seat='2']")).to_have_attribute("src", re.compile("^data:image/jpeg;base64,"))
         b.goto(home)
@@ -986,6 +1012,22 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
         expect(b.get_by_text("하나님이 고른 사진", exact=True)).to_be_visible()
         expect(b.locator(".notice-dot")).to_be_visible()
         b.screenshot(path=output / "week-couple-profile.png", animations="disabled")
+        tablet = webkit.new_context(viewport={"width": 820, "height": 1180}, has_touch=True, is_mobile=True)
+        try:
+            tablet.add_cookies([{"name": "test_session", "value": "paired2", "url": origin, "httpOnly": True}])
+            tablet_page = tablet.new_page()
+            tablet_page.goto(home)
+            expect(tablet_page.locator("img[data-profile-seat='2']")).to_have_attribute("src", re.compile("^data:image/jpeg;base64,"))
+            assert tablet_page.evaluate("""() => {
+              const avatars = Array.from(document.querySelectorAll('.home-couple-profiles .couple-avatar'), avatar => avatar.getBoundingClientRect());
+              const heart = document.querySelector('.home-couple-heart').getBoundingClientRect();
+              const card = document.querySelector('.home-relationship').getBoundingClientRect();
+              return avatars.length === 2 && avatars.every(avatar => avatar.width === avatar.height && avatar.width === avatars[0].width)
+                && Math.abs(heart.x + heart.width / 2 - (card.x + card.width / 2)) < 1;
+            }""")
+            tablet_page.screenshot(path=output / "week-couple-tablet.png", animations="disabled")
+        finally:
+            tablet.close()
         b.get_by_role("button", name="알림", exact=True).click()
         b.get_by_role("button", name="상대가 내 프로필 사진을 골라 줬어요").click()
         b.get_by_role("button", name="기본 사진으로 되돌리기").click()

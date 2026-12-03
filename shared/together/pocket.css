@@ -1824,7 +1824,11 @@ body.auth-gate .phone { visibility: hidden; }
 .room-initial { display: inline-grid; place-items: center; background: var(--date-soft); color: var(--date-accent); font-weight: 750; }
 .room-links { margin-block: .2rem .35rem; }
 .home-relationship { padding: 1.15rem 1rem 1.05rem; border-radius: 1rem; background: var(--date-soft); text-align: center; }
-.home-couple-profiles { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; gap: .65rem; width: min(100%, 14rem); margin-inline: auto; }
+.home-couple-profiles { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: start; gap: .45rem; width: min(100%, 15rem); margin-inline: auto; }
+.home-couple-heart { display: grid; place-items: center; height: 3.75rem; color: var(--date-accent); }
+.home-solo { display: grid; gap: 1rem; padding: .55rem 0; }
+.home-solo-profile { display: flex; align-items: center; gap: .8rem; }
+.home-solo-profile small { display: block; color: var(--muted); }
 .couple-profile { display: flex; flex-direction: column; gap: .25rem; align-items: center; overflow-wrap: anywhere; }
 .couple-profile small, .home-together-days span, .home-memory small { color: var(--muted); font-size: var(--type-caption); }
 .couple-avatar, .couple-avatar-button { display: grid; place-items: center; border-radius: 50%; }
@@ -1837,7 +1841,10 @@ body.auth-gate .phone { visibility: hidden; }
 .home-together-days { display: grid; gap: .2rem; margin-top: .9rem; }
 .home-together-days b { font-size: 1.8rem; letter-spacing: -.04em; color: var(--date-accent); }
 .own-couple-profile { display: grid; justify-items: start; gap: .35rem; margin-block: .6rem 1rem; }
-.couple-photo-preview { display: block; width: min(55%, 10rem); height: auto; aspect-ratio: 1; margin: .25rem auto 1rem; border-radius: 50%; }
+.couple-photo-preview { display: block; width: min(64%, 14rem, 42dvh); height: auto; aspect-ratio: 1; margin: .25rem auto .8rem; border-radius: 50%; touch-action: none; cursor: grab; }
+.couple-photo-preview:active { cursor: grabbing; }
+.photo-zoom { display: flex; align-items: center; gap: .75rem; width: min(100%, 18rem); margin: 0 auto .8rem; font-size: var(--type-caption); }
+.photo-zoom input { flex: 1; min-width: 0; width: 100%; height: 44px; accent-color: var(--date-accent); }
 .home-memories { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .7rem; }
 .home-memory { display: grid; align-content: start; gap: .25rem; text-align: start; padding: .65rem; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: .75rem; overflow-wrap: anywhere; }
 .home-memory img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: .45rem; }

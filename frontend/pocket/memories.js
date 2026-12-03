@@ -1,24 +1,20 @@
-async function compressedPhoto(file, { maxSide = 960, maxLength = 420000, square = false } = {}) {
+async function memoryPhoto(file) {
   const url = URL.createObjectURL(file),
     image = new Image();
   try {
     image.src = url;
     await image.decode();
     const canvas = document.createElement("canvas");
-    const crop = Math.min(image.width, image.height);
-    const width = square ? crop : image.width;
-    const height = square ? crop : image.height;
-    const scale = Math.min(1, maxSide / Math.max(width, height));
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
+    const scale = Math.min(1, 960 / Math.max(image.width, image.height));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
     const context = canvas.getContext("2d", { alpha: false });
     context.fillStyle = "#fff";
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, (image.width - width) / 2, (image.height - height) / 2,
-      width, height, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.78, 0.62, 0.44, 0.30]) {
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.78, 0.62, 0.44]) {
       const jpeg = canvas.toDataURL("image/jpeg", quality);
-      if (jpeg.length <= maxLength) return jpeg;
+      if (jpeg.length <= 420000) return jpeg;
     }
     throw Error("더 작은 사진을 선택해 주세요.");
   } finally {
@@ -113,7 +109,7 @@ function openMemory(plan, selectedDiary, dateDetailsFrom) {
         file = form.elements.photo.files[0];
       if (!note && !file && !own?.body.photo) throw Error("짧은 기록이나 사진을 남겨 주세요.");
       if (file && own?.body.album?.length >= 3) throw Error("사진은 한 사람당 3장까지 보관할 수 있어요.");
-      const photo = file ? await compressedPhoto(file) : undefined;
+      const photo = file ? await memoryPhoto(file) : undefined;
       let id = diary?.id;
       if (!id) {
         const response = await coupleRequest({

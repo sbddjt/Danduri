@@ -114,7 +114,8 @@ function us() {
   const since = coupleStart()?.body.since;
   const together = since ? Math.round((dayValue(seoulDay()) - dayValue(since)) / 86400_000) + 1 : 0;
   const intro = connected
-    ? '<section class="home-relationship"><div class="home-couple-profiles">' + people.map(coupleProfile).join("") + '</div>' +
+    ? '<section class="home-relationship"><div class="home-couple-profiles">' +
+      people.map(coupleProfile).join('<span class="home-couple-heart" aria-hidden="true">' + S("heart", 18) + '</span>') + '</div>' +
       (together > 0
         ? '<div class="home-together-days"><span>우리가 함께한 지</span><b>D+' + together.toLocaleString("ko-KR") + '</b></div>'
         : coupleState.space.dateExperience
@@ -122,10 +123,10 @@ function us() {
           : "") +
       "</section>"
     : coupleState?.signed
-      ? personalSection(
-          "우리 둘의 공간",
-          personalRow("couplePartner", "상대방 초대", "링크로 함께 시작하기", "heart"),
-        )
+      ? '<section class="home-solo"><div class="home-solo-profile"><span class="couple-avatar" aria-hidden="true">' +
+          h(Array.from(coupleState.nickname || "")[0] || "") + '</span><div><strong>' + h(coupleState.nickname) +
+          '</strong><small>아직 연결된 상대가 없어요</small></div></div>' +
+          u("couplePartner", "상대방 초대", "primary wide", "heart") + '</section>'
       : "";
   personalPage(
     "홈",

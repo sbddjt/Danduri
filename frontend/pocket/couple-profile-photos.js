@@ -71,15 +71,21 @@ function chooseCouplePhoto(seat) {
     input.remove();
     if (!file) return;
     try {
-      const photo = await compressedPhoto(file, { maxSide: 384, maxLength: 65559, square: true });
+      const image = await readProfileImage(file);
       if (coupleState?.space?.id !== space.id) return;
       E(seat === space.seat ? "내 프로필 사진" : person.nickname + "님 프로필 사진",
-        '<img class="couple-photo-preview" id="couple-photo-preview" alt="선택한 사진">' +
+        '<canvas class="couple-photo-preview" id="couple-photo-preview" width="384" height="384" role="img" aria-label="선택한 사진" tabindex="0"></canvas>' +
+        '<label class="photo-zoom">확대<input type="range" id="couple-photo-zoom" min="1" max="3" step="0.01" value="1"></label>' +
         '<button type="button" id="confirm-couple-photo" class="primary wide">이 사진으로 바꾸기</button>' +
         '<p id="couple-photo-status" role="status"></p>', "profilePhoto");
-      k("#couple-photo-preview").src = photo;
+      const cropped = wireProfileCrop(k("#couple-photo-preview"), k("#couple-photo-zoom"), image);
       k("#confirm-couple-photo").onclick = async ({ currentTarget: button }) => {
         const status = k("#couple-photo-status");
+        const photo = cropped();
+        if (!photo) {
+          status.textContent = "사진을 저장할 수 있는 크기로 줄이지 못했어요. 다른 사진을 골라 주세요.";
+          return;
+        }
         button.disabled = true;
         status.textContent = "사진을 저장하고 있어요.";
         const result = await coupleRequest({ action: "setProfilePhoto", space: space.id, seat, revision, photo }).catch(() => null);
