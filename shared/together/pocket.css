@@ -1604,6 +1604,8 @@ button:focus,a:focus { outline-offset: 2px; }
 .date-day-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .date-budget-summary { color: var(--date-accent); font-weight: 720; }
 #date-day-status:empty { display: none; }
+#nearby-use-approximate[hidden], #nearby-filter[hidden], #nearby-more[hidden], #nearby-retry[hidden],
+#session-retry[hidden] { display: none; }
 #nearby-map { margin-top: 0; }
 #map-import-form { display: grid; gap: .6rem; }
 #map-import-source:empty { display: none; }
