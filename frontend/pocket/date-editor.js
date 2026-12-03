@@ -163,7 +163,8 @@ function editCouplePlan(item, draft) {
       '<ol id="couple-stops" aria-label="방문 순서"></ol>' +
       '<details class="personal-options" hidden><summary>방문 정보·길찾기</summary>' +
       '<ol id="date-visit-info"></ol></details>' +
-      '<div class="date-place-query"><label class="field">장소 검색<input id="date-place-query" type="search" maxlength="100" placeholder="연남동 카페, 가게 이름, 주소"></label>' +
+      '<div class="date-place-query"><label class="field">장소 검색<input id="date-place-query" type="search" maxlength="100" placeholder="연남동 카페, 가게 이름, 주소" value="' +
+      O((draft?.suggestedVenue || "").slice(0, 100)) + '"></label>' +
       '<button id="date-place-submit" type="button" class="secondary">검색</button></div>' +
       '<div id="date-place-results" aria-live="polite"></div>' +
       (places.length

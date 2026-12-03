@@ -11,6 +11,10 @@ function noticesForAccount() {
   if (space?.people?.length !== 2) return notices;
   const cutoff = Date.now() - 30 * 86400_000;
   for (const { kind, id, body, updated, revision } of space.items || []) {
+    if (kind === "profile-photo" && couplePhotosAvailable() && body.by !== space.seat && body.hasPhoto && updated >= cutoff) {
+      notices.push({ id: "profile:" + id + ":" + revision, time: updated, act: "ourHome",
+        title: body.seat === space.seat ? "상대가 내 프로필 사진을 골라 줬어요" : "상대가 프로필 사진을 바꿨어요" });
+    }
     if (kind === "connection" && body.seat !== space.seat && updated >= cutoff)
       notices.push({
         id: "connected",

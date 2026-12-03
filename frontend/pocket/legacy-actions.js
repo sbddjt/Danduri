@@ -125,6 +125,9 @@ function mo(e, t, a) {
       if (record) openMemory(null, record);
       break;
     }
+    case "chooseProfilePhoto":
+      chooseCouplePhoto(Number(t));
+      break;
     case "sharedShelf":
       openSharedShelf();
       break;

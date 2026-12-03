@@ -1,6 +1,7 @@
 function roomBack() {
   return u("sharedSpace", "둘만의 공간으로", "textlink");
 }
+let sharedSpaceMarkup = "";
 function openSharedMemories() {
   if (coupleState?.space?.people?.length !== 2) return openSharedSpace();
   const memories = sharedItems("diary").sort((a, b) => b.body.date.localeCompare(a.body.date));
@@ -19,6 +20,11 @@ function openSharedMemories() {
   );
 }
 async function openSharedSpace() {
+  if (coupleState?.space?.people?.length === 2) {
+    renderSharedSpace();
+    if (navigator.onLine) refreshCouple();
+    return;
+  }
   E("둘만의 공간", '<p role="status">우리 공간을 확인하고 있어요.</p>', "sharedSpace");
   const view = we.firstElementChild;
   await refreshCouple();
@@ -35,6 +41,11 @@ async function openSharedSpace() {
   }
   if (!coupleState?.signed) return openCoupleLogin();
   if (space?.people?.length !== 2) return openCouplePartner();
+  renderSharedSpace();
+}
+function renderSharedSpace() {
+  const space = coupleState?.space;
+  if (space?.people?.length !== 2) return;
   const profile = space.people
     .map(
       (person) =>
@@ -50,9 +61,7 @@ async function openSharedSpace() {
     )
     .join("");
   const next = upcomingPlan();
-  E(
-    "둘만의 공간",
-    '<div class="room-profile">' +
+  const markup = staleCoupleNotice() + '<div class="room-profile">' +
       profile +
       "</div>" +
       personalSection(
@@ -74,7 +83,8 @@ async function openSharedSpace() {
       personalRow("sharedMemories", "둘의 일기", "다녀온 날에 남긴 글과 사진", "book") +
       personalRow("sharedPosts", "함께 담은 게시물", "저장한 인스타 게시물", "ig") +
       "</div>" +
-      u("couplePartner", "커플 연결 관리", "textlink"),
-    "sharedSpace",
-  );
+      u("couplePartner", "커플 연결 관리", "textlink");
+  if (F.open && n.dialogKey === "sharedSpace" && k(".room-profile") && markup === sharedSpaceMarkup) return;
+  sharedSpaceMarkup = markup;
+  E("둘만의 공간", markup, "sharedSpace");
 }

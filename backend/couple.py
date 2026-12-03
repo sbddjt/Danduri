@@ -21,6 +21,7 @@ SOCIAL_ACTIONS = {"socialOptions", "socialRedeem", "socialManage", "socialUnlink
 WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan",
                  "relationship", "completePlan", "planMemory", "contribute", "memoryPhoto",
                  "nickname", "leave", "deleteAccount", "personal", "searchCatalog", "nearbyCatalog",
+                 "setProfilePhoto", "resetProfilePhoto", "readProfilePhoto",
                  posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
 router = APIRouter()
 
@@ -122,7 +123,8 @@ async def couple(request: Request):
             raise HTTPException(422, "invalid_input") from None
         if not isinstance(payload, dict) or not isinstance(payload.get("action"), str) or payload["action"] not in WRITE_ACTIONS:
             raise HTTPException(422, "invalid_action")
-        if len(body) > 32_000 and payload["action"] != "contribute":
+        action = payload["action"]
+        if len(body) > {"contribute": 450_000, "setProfilePhoto": 68_000}.get(action, 32_000):
             raise HTTPException(413, "input_too_large")
         confirmation = {"deleteAccount": "계정 삭제", "leave": "연결 해제"}.get(payload["action"])
         if confirmation and payload.get("confirm") != confirmation:
@@ -220,6 +222,9 @@ async def couple(request: Request):
         state = result.json()
         if isinstance(state, dict) and state.get("signed"):
             state["courseStopLimit"] = 6
+            space = state.get("space")
+            if isinstance(space, dict) and space.get("profilePhotos") is True:
+                state["profilePhotoUpload"] = True
             content = json.dumps(state, ensure_ascii=False).encode()
     response = Response(content, status_code=result.status_code, media_type="application/json",
                         headers={"Cache-Control": "no-store"})

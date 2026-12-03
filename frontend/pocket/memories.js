@@ -1,20 +1,24 @@
-async function memoryPhoto(file) {
+async function compressedPhoto(file, { maxSide = 960, maxLength = 420000, square = false } = {}) {
   const url = URL.createObjectURL(file),
     image = new Image();
   try {
     image.src = url;
     await image.decode();
     const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 960 / Math.max(image.width, image.height));
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const crop = Math.min(image.width, image.height);
+    const width = square ? crop : image.width;
+    const height = square ? crop : image.height;
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
     const context = canvas.getContext("2d", { alpha: false });
     context.fillStyle = "#fff";
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.78, 0.62, 0.44]) {
+    context.drawImage(image, (image.width - width) / 2, (image.height - height) / 2,
+      width, height, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.78, 0.62, 0.44, 0.30]) {
       const jpeg = canvas.toDataURL("image/jpeg", quality);
-      if (jpeg.length <= 420000) return jpeg;
+      if (jpeg.length <= maxLength) return jpeg;
     }
     throw Error("더 작은 사진을 선택해 주세요.");
   } finally {
@@ -24,7 +28,7 @@ async function memoryPhoto(file) {
 function memoryForPlan(plan) {
   return plan && sharedItems("diary").find((item) => item.body.from === plan.id);
 }
-function openMemory(plan, selectedDiary) {
+function openMemory(plan, selectedDiary, dateDetailsFrom) {
   const space = coupleState.space;
   const diary = selectedDiary || memoryForPlan(plan);
   const body = diary?.body || plan?.body;
@@ -35,7 +39,8 @@ function openMemory(plan, selectedDiary) {
   const editing = Boolean(own?.body.note || own?.body.album?.length || own?.body.photo);
   E(
     "추억 기록",
-    u("sharedMemories", "둘의 일기로", "textlink") +
+    (plan ? '<button type="button" id="memory-view-date" class="textlink date-day-back">일정 보기로</button>'
+      : u("sharedMemories", "둘의 일기로", "textlink")) +
       "<h3>" +
       h(body.title) +
       '</h3><p class="meta">' +
@@ -77,6 +82,7 @@ function openMemory(plan, selectedDiary) {
       (editing ? "</details>" : ""),
     "memory",
   );
+  if (plan) k("#memory-view-date").onclick = () => openDateDay(plan.id, false, dateDetailsFrom);
   const photos = we.querySelectorAll("[data-memory-photo]");
   photos.forEach(
     (button) =>
@@ -86,7 +92,7 @@ function openMemory(plan, selectedDiary) {
           action: "memoryPhoto",
           space: space.id,
           part: button.dataset.memoryPhoto,
-        });
+        }).catch(() => null);
         if (!button.isConnected || coupleState?.space?.id !== space.id) return;
         if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(result?.image || "")) {
           button.disabled = false;
@@ -107,7 +113,7 @@ function openMemory(plan, selectedDiary) {
         file = form.elements.photo.files[0];
       if (!note && !file && !own?.body.photo) throw Error("짧은 기록이나 사진을 남겨 주세요.");
       if (file && own?.body.album?.length >= 3) throw Error("사진은 한 사람당 3장까지 보관할 수 있어요.");
-      const photo = file ? await memoryPhoto(file) : undefined;
+      const photo = file ? await compressedPhoto(file) : undefined;
       let id = diary?.id;
       if (!id) {
         const response = await coupleRequest({
@@ -132,7 +138,9 @@ function openMemory(plan, selectedDiary) {
     },
     () => {
       N("추억을 저장했어요.");
-      openSharedMemories();
+      const saved = diary ? sharedItems("diary").find((item) => item.id === diary.id) : memoryForPlan(plan);
+      if (saved) openMemory(plan, saved, dateDetailsFrom);
+      else openSharedMemories();
     },
   );
 }

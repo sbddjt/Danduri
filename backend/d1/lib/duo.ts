@@ -190,6 +190,7 @@ async function readState(db: D1Database, u: Person, arch: string | null) {
       people: participants.results,
       planDeletion: true,
       dateExperience: true,
+      profilePhotos: selected.closed === null && participants.results.length === 2,
       items: items.results.map((o) => ({ ...o, body: JSON.parse(o.body) })),
     },
   });
@@ -379,17 +380,17 @@ const conflict = () =>
     { error: "다른 기기에서 먼저 변경했어요. 입력한 내용은 그대로예요. 최신 내용을 확인해 주세요.", conflict: true },
     409,
   );
-function jpeg(s: unknown): Uint8Array | null {
+function jpeg(s: unknown, maxBytes = 330000, maxSide = 2000): Uint8Array | null {
   if (
     typeof s !== "string" ||
-    s.length > 440000 ||
+    s.length > 4 * Math.ceil(maxBytes / 3) + 23 ||
     !s.startsWith("data:image/jpeg;base64,")
   )
     return null;
   try {
     const x = Uint8Array.from(atob(s.slice(23)), (c) => c.charCodeAt(0));
     if (
-      x.length < 40 ||
+      x.length < 40 || x.length > maxBytes ||
       x[0] !== 255 ||
       x[1] !== 216 ||
       x.at(-2) !== 255 ||
@@ -403,12 +404,49 @@ function jpeg(s: unknown): Uint8Array | null {
       if ([192, 193, 194].includes(code)) {
         const h = x[i + 5] * 256 + x[i + 6],
           w = x[i + 7] * 256 + x[i + 8];
-        return w > 0 && h > 0 && w <= 2000 && h <= 2000 ? x : null;
+        return w > 0 && h > 0 && w <= maxSide && h <= maxSide ? x : null;
       }
       i += 2 + len;
     }
   } catch {}
   return null;
+}
+async function coupleProfilePhoto(db: D1Database, member: Member, user: Person, v: Payload) {
+  const seat = v.seat;
+  if (seat !== 1 && seat !== 2) return error("사진의 프로필을 확인해 주세요.");
+  const people = await db.prepare("SELECT count(*) AS count FROM duo_members WHERE space=? AND active_person IS NOT NULL")
+    .bind(member.space).first<number>("count");
+  if (people !== 2) return error("커플 연결을 확인해 주세요.", 403);
+  const part = "@profile:" + seat;
+  const key = String(seat);
+  if (v.action === "readProfilePhoto") {
+    if (!rank(v.revision, 1e8) || !v.revision) return error("사진 버전을 확인해 주세요.");
+    const raw = await db.prepare("SELECT p.payload FROM duo_photos p JOIN duo_items i ON i.space=p.space AND i.kind='profile-photo' " +
+      "WHERE p.space=? AND p.part=? AND i.id=? AND i.revision=? AND " + stillMember)
+      .bind(member.space, part, key, v.revision, member.space, user.id).first<ArrayBuffer | number[]>("payload");
+    if (!raw) return error("사진을 찾을 수 없어요.", 404);
+    const bytes = Array.isArray(raw) ? Uint8Array.from(raw) : new Uint8Array(raw);
+    return json({ ok: true, image: "data:image/jpeg;base64," + btoa(String.fromCharCode(...bytes)) });
+  }
+  const revision = v.revision;
+  if (typeof revision !== "number" || !rank(revision, 1e8)) return error("사진 버전을 확인해 주세요.");
+  const reset = v.action === "resetProfilePhoto";
+  if (reset && seat !== member.seat) return error("내 프로필 사진만 기본값으로 되돌릴 수 있어요.", 403);
+  if (reset && !revision) return error("변경한 사진이 없어요.", 404);
+  const photo = reset ? null : jpeg(v.photo, 49152, 384);
+  if (!reset && !photo) return error("다른 사진을 골라 주세요.", 422);
+  const editToken = crypto.randomUUID();
+  const item = saveSql(db, member, user, "profile-photo", key,
+    { seat, by: member.seat, hasPhoto: !reset, editToken }, revision);
+  const applied = "EXISTS(SELECT 1 FROM duo_items WHERE space=? AND kind='profile-photo' AND id=? AND revision=? " +
+    "AND json_extract(body,'$.editToken')=?)";
+  const proof = [member.space, key, revision + 1, editToken];
+  const blob = photo ? db.prepare("INSERT INTO duo_photos(space,part,payload) SELECT ?,?,? WHERE " + applied +
+    " ON CONFLICT(space,part) DO UPDATE SET payload=excluded.payload")
+    .bind(member.space, part, photo.buffer, ...proof)
+    : db.prepare("DELETE FROM duo_photos WHERE space=? AND part=? AND " + applied).bind(member.space, part, ...proof);
+  const result = await db.batch([item, blob]);
+  return result[0].meta.changes ? json({ ok: true, revision: revision + 1 }) : conflict();
 }
 export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Record<string, unknown>,
   verifiedStops?: Map<string, Record<string, unknown>>) {
@@ -440,6 +478,7 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
         const s = url.searchParams.get("space") || "",
           requested = url.searchParams.get("photo") || "";
         let part = requested;
+        if (requested.startsWith("@profile:")) return error("사진을 찾을 수 없어요.", 404);
         if (
           !url.searchParams.has("slot") &&
           /^[a-z0-9-]+~[12]$/i.test(requested)
@@ -812,6 +851,8 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
     if (!member || v.space !== member.space)
       return error("이 공간을 편집할 권한이 없어요.", 403);
     const m = member;
+    if (act === "setProfilePhoto" || act === "resetProfilePhoto" || act === "readProfilePhoto")
+      return await coupleProfilePhoto(db, m, u, v);
     if (act === "leave") {
       if (v.confirm !== "연결 해제")
         return error("‘연결 해제’를 입력해 주세요.");

@@ -26,7 +26,7 @@ function openSharedPosts() {
   if (coupleState?.space?.people?.length !== 2) return openSharedSpace();
   E("함께 담은 게시물", roomBack() + '<div id="shared-posts-list"></div>', "sharedPosts");
   renderSharedPosts();
-  if (sharedPostsSpace !== coupleState.space.id || !sharedPosts) refreshSharedPosts();
+  if (navigator.onLine) refreshSharedPosts();
 }
 function renderSharedPosts() {
   const list = k("#shared-posts-list");

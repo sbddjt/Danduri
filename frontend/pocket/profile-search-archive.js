@@ -29,8 +29,12 @@ function qs(e) {
 }
 function Js() {
   const other = coupleState?.space?.people?.find((user) => user.seat !== coupleState.space?.seat);
+  const own = couplePhotosAvailable() && coupleState.space.people.find((user) => user.seat === coupleState.space.seat);
   personalPage(
     "프로필",
+    (own ? '<div class="own-couple-profile">' + coupleProfile(own) +
+      (profilePhotoRecord(own.seat)?.body.hasPhoto
+        ? '<button type="button" id="reset-couple-photo" class="textlink">기본 사진으로 되돌리기</button>' : '') + '</div>' : '') +
     (coupleState?.signed
       ? personalRow(
           "couplePartner",
@@ -54,6 +58,9 @@ function Js() {
           "",
       ),
   );
+  loadCoupleThumbnails(Ue);
+  const reset = k("#reset-couple-photo");
+  if (reset) reset.onclick = () => resetMyCouplePhoto(reset);
   if (k("#profile-start-date")) k("#profile-start-date").onclick = editRelationship;
 }
 

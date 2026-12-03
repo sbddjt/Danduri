@@ -229,7 +229,7 @@ function pickPlanForPlace(place, event) {
   const create = () =>
     editCouplePlan(null, {
       title: event?.title || he(place).slice(0, 68) + " 데이트",
-      date: event && event.start > today ? event.start : today,
+      date: event ? suggestedEventDate(event, today) : today,
       stops: [placeStop],
     });
   if (!choices.length) return create();
@@ -285,6 +285,7 @@ function openSharedPlace(id) {
     })
     .join("");
   const saved = U(id) || { ...place, address: place.address || "", description: "" };
+  if (!U(id)) ta(saved);
   const interests = placeInterests(id);
   const postSources =
     sharedPostsSpace === space.id
@@ -317,6 +318,8 @@ function openSharedPlace(id) {
       "</p>" +
       (interests.both ? '<p class="shared-interest">둘 다 가고 싶어요</p>' : "") +
       '<button type="button" id="place-to-plan" class="primary wide">일정에 추가</button>' +
+      ((/^osm-[nwr]\d+$/.test(id) || isPublicPlace(id)) && Number.isFinite(place.lat) && Number.isFinite(place.lng)
+        ? u("nearbyCourse", "이곳에서 코스 짜기", "textlink", "route", id) : "") +
       (interests.theirs && !interests.mine
         ? u("placeAlsoInterested", "나도 가고 싶어요", "secondary wide", "heart", id)
         : "") +

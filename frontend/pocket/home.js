@@ -87,6 +87,20 @@ function recommendSavedPlace(id) {
     }
   };
 }
+function recentMemories() {
+  const memories = sharedItems("diary").sort((a, b) => b.body.date.localeCompare(a.body.date) || b.updated - a.updated).slice(0, 2);
+  if (!memories.length) return "";
+  const parts = sharedItems("part");
+  const rows = memories.map((memory) => {
+    const part = parts.find((entry) => entry.body.diary === memory.id && (entry.body.album?.length || entry.body.photo));
+    const photo = part?.body.album?.[0] || (part?.body.photo ? part.id : "");
+    return '<button class="home-memory" type="button" data-act="sharedMemory" data-id="' + O(memory.id) + '">' +
+      (photo ? '<img alt="" data-memory-thumb="' + O(photo) + '">' : '') +
+      '<strong>' + h(memory.body.title) + '</strong><small>' + h(memory.body.date) + '</small></button>';
+  }).join("");
+  return personalSection("최근 추억", '<div class="home-memories">' + rows + '</div>',
+    u("sharedMemories", "전체 보기", "textlink"));
+}
 function us() {
   if (
     !coupleBusy &&
@@ -100,17 +114,9 @@ function us() {
   const since = coupleStart()?.body.since;
   const together = since ? Math.round((dayValue(seoulDay()) - dayValue(since)) / 86400_000) + 1 : 0;
   const intro = connected
-    ? '<section class="relationship-line"><div class="partner-line">' +
-      people
-        .map((person) =>
-          person.avatar ? '<img src="' + O(person.avatar) + '" alt="" referrerpolicy="no-referrer">' : "",
-        )
-        .join("") +
-      '<div><span class="meta">우리가 함께한 지</span><strong>' +
-      h(people.map((person) => person.nickname).join(" · ")) +
-      "</strong></div></div>" +
+    ? '<section class="home-relationship"><div class="home-couple-profiles">' + people.map(coupleProfile).join("") + '</div>' +
       (together > 0
-        ? "<b>D+" + together.toLocaleString("ko-KR") + "</b>"
+        ? '<div class="home-together-days"><span>우리가 함께한 지</span><b>D+' + together.toLocaleString("ko-KR") + '</b></div>'
         : coupleState.space.dateExperience
           ? '<button type="button" id="edit-home-since" class="textlink">시작일 설정</button>'
           : "") +
@@ -124,28 +130,10 @@ function us() {
   personalPage(
     "홈",
     intro +
-      (connected ? todayDateSection() : "") +
-      '<div class="home-actions">' +
-      u("import", "인스타에서 장소 가져오기", "home-action", "ig") +
-      '</div><div class="rowactions home-place-actions">' +
-      u("search", "직접 장소 찾기", "textlink", "search") +
-      u("mapLinkImport", "지도 링크 가져오기", "textlink", "link") + "</div>" +
       (connected
-        ? '<div class="home-room">' +
-          personalRow(
-            "sharedSpace",
-            "둘만의 공간",
-            next && next.body.date > seoulDay() ? "다음 데이트 · " + next.body.title : "함께 갈 곳, 일정, 일기",
-            "heart",
-          ) +
-          "</div>"
-        : "") +
-      (connected
-        ? '<div class="home-quick-actions">' +
-          u("sharedShelf", "함께 갈 곳", "secondary", "pin") +
-          u("sharedPlans", "우리 캘린더", "secondary", "calendar") +
-          "</div>"
+        ? (todayDateSection(false) || nextDateSection(next)) + recentMemories()
         : ""),
   );
   if (k("#edit-home-since")) k("#edit-home-since").onclick = editRelationship;
+  loadCoupleThumbnails(Ue);
 }

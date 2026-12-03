@@ -83,6 +83,7 @@ async function refreshCoupleState() {
         "couplePlan",
         "dateDay",
         "memory",
+        "profilePhoto",
         "pickPlan",
         "recommendSavedPlace",
       ].includes(n.dialogKey)
@@ -93,6 +94,7 @@ async function refreshCoupleState() {
   }
   if (n.tab === "saved") $s();
   if (F.open && n.dialogKey === "sharedShelf") updateSharedShelf();
+  if (F.open && n.dialogKey === "sharedSpace" && k(".room-profile")) renderSharedSpace();
   if (!coupleError && F.open && n.dialogKey === "sharedCalendar") openSharedCalendar();
   syncDateDay();
   if (n.tab === "plans") Qs();

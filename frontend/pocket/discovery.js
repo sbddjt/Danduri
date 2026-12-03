@@ -41,18 +41,29 @@ function eventOptions(values, selected) {
     )
     .join("");
 }
-function eventsInPeriod(events) {
-  const today = fe();
+function eventWeekend(today) {
   const day = new Date(today + "T00:00:00Z");
   const saturday = new Date(day);
   saturday.setUTCDate(day.getUTCDate() + (day.getUTCDay() === 0 ? -1 : 6 - day.getUTCDay()));
   const sunday = new Date(saturday);
   sunday.setUTCDate(saturday.getUTCDate() + 1);
+  return [saturday.toISOString().slice(0, 10), sunday.toISOString().slice(0, 10)];
+}
+function suggestedEventDate(event, today) {
+  const start = event.start > today ? event.start : today;
+  if (eventFilters.period !== "weekend") return start;
+  const [saturday] = eventWeekend(today);
+  return saturday > start && saturday <= event.end ? saturday : start;
+}
+function eventsInPeriod(events) {
+  const today = fe();
+  const day = new Date(today + "T00:00:00Z");
+  const [saturday, sunday] = eventWeekend(today);
   const last = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
-  const first = eventFilters.period === "weekend" ? saturday.toISOString().slice(0, 10) : today;
+  const first = eventFilters.period === "weekend" ? saturday : today;
   const end =
     eventFilters.period === "weekend"
-      ? sunday.toISOString().slice(0, 10)
+      ? sunday
       : eventFilters.period === "month"
         ? last
         : eventFilters.period === "today"
@@ -348,7 +359,7 @@ async function openEvent(id) {
     }
     editCouplePlan(null, {
       title: event.title,
-      date: event.start > today ? event.start : today,
+      date: suggestedEventDate(event, today),
       suggestedVenue: event.venue,
     });
   };
