@@ -208,6 +208,10 @@ function mo(e, t, a) {
     case "search":
       gt();
       break;
+    case "startDateCourse":
+      if (!coupleState?.signed) openCoupleLogin();
+      else gt("course");
+      break;
     case "provider": {
       let r = ((s = k("#place-search")) == null ? void 0 : s.value) || "";
       Je(ns + "/together/lookup.html?q=" + encodeURIComponent(r));
@@ -229,7 +233,10 @@ function mo(e, t, a) {
     case "selectResult": {
       let r = U(t);
       if (!r) break;
-      if (n.searchMode === "import" && n.returnImport) {
+      if (n.searchMode === "course") {
+        if (/^osm-[nwr]\d+$/.test(r.id) || isPublicPlace(r.id)) openNearbyCourse(r.id);
+        else N("검색 결과에서 주소가 확인된 출발 장소를 골라 주세요.");
+      } else if (n.searchMode === "import" && n.returnImport) {
         let l = { ...n.returnImport, place: r.id };
         me("", l);
       } else if (isPublicPlace(r.id) && r.area === "outside") ze(r);

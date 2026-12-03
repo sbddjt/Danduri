@@ -111,7 +111,7 @@ function Qs() {
     "데이트",
     personalSection(
       "데이트 준비",
-      u("recommend", "AI로 데이트 코스 만들기", "primary wide", "sparkle") +
+      u("startDateCourse", "AI로 데이트 코스 만들기", "primary wide", "sparkle") +
         (pairReady()
           ? personalRow("sharedPlans", "우리 캘린더", "함께 잡은 일정과 지난 데이트", "calendar")
           : coupleState?.signed

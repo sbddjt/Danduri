@@ -1,4 +1,11 @@
 let aiCourseRequest = 0;
+const courseFailure = {
+  couple_not_enabled: "이 커플 공간에서는 AI 추천을 사용할 수 없어요. 아래에서 주변 장소를 직접 고를 수 있어요.",
+  beta_access_required: "로그인한 뒤 다시 추천받아 주세요.",
+  unknown_anchor: "출발 장소를 확인할 수 없어요. 다른 장소를 골라 주세요.",
+  no_candidates: "이 시간과 거리 안에서 갈 곳이 부족해요. 시간을 늘리거나 출발 장소를 바꿔 보세요.",
+  provider_unavailable: "추천에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.",
+};
 async function openNearbyCourse(id) {
   const anchor = U(id);
   if (!anchor || !Number.isFinite(anchor.lat) || !Number.isFinite(anchor.lng)) {
@@ -79,6 +86,9 @@ async function openNearbyCourse(id) {
           O(fe()) +
           '"></label>' +
           '<label class="field">출발<input name="start" type="time" required value="14:00"></label>' +
+          '<label class="field">방문 장소 수<select name="stop_count">' +
+          [2, 3, 4, 5, 6].map((count) => '<option value="' + count + '"' + (count === 4 ? ' selected' : '') + '>' + count + '곳</option>').join("") +
+          '</select></label>' +
           '<label class="field">시간(분)<input name="minutes" type="number" required min="45" max="720" value="180"></label>' +
           '<label class="field">2인 예산(원)<input name="budget" type="number" required min="0" max="10000000" value="50000"></label></div>' +
           '<button type="submit" class="primary wide">코스 추천받기</button><p role="status"></p></form>'
@@ -136,7 +146,7 @@ async function openNearbyCourse(id) {
             ids.length < 2 ||
             ids.slice(1).some((key) => !choices.some((place) => place.id === key))
           ) {
-            status.textContent = "추천할 주변 장소를 찾지 못했어요.";
+            status.textContent = courseFailure[result.reason] || "추천을 불러오지 못했어요. 다시 시도하거나 주변 장소를 직접 골라 주세요.";
             return;
           }
           publicOptions.forEach(ta);
@@ -148,6 +158,7 @@ async function openNearbyCourse(id) {
             ...fields,
             minutes: Number(fields.minutes),
             budget: Number(fields.budget),
+            stop_count: Number(fields.stop_count),
             anchor: anchor.id,
             include_public: true,
             preferred: preferred.map((place) => place.id),
@@ -187,12 +198,16 @@ function showAIPlan(anchor, places, fields, result) {
     )
     .join("");
   E(
-    "코스 미리보기",
+    result.method === "gemini" ? "AI 추천 코스" : "주변 장소 추천 코스",
     "<p><strong>" +
       h(he(anchor)) +
       "</strong>에서 출발</p><p>" +
       h(result.reason) +
       "</p>" +
+      (result.fallback_reason === "ai_quota_reached"
+        ? '<p class="meta">AI 무료 한도에 도달해 주변 장소로 구성했어요.</p>' : "") +
+      (result.ids.length < Number(fields.stop_count)
+        ? '<p class="meta">선택한 시간 안에 갈 수 있는 ' + result.ids.length + '곳을 담았어요.</p>' : "") +
       choices +
       '<p class="meta" id="course-estimate" role="status"></p><p class="meta">거리와 시간은 직선거리 기준이에요. 영업시간과 요금은 방문 전에 확인해 주세요.</p>' +
       '<button type="button" id="ai-save" class="primary wide">공동 일정에 추가</button>',

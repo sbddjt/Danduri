@@ -38,8 +38,35 @@ class CourseTest(TestCase):
         self.assertEqual(result["ids"], ["a", "b", "c"])
         self.assertEqual(local_course(data, anchor, allowed)["ids"], result["ids"])
 
+    def test_requested_full_day_route_can_repeat_categories_without_repeating_places(self):
+        data = CourseInput(anchor="a", candidates=[], day="2026-12-05", start="14:00", minutes=240,
+                           budget=85000, stop_count=6)
+        anchor = {"id": "a", "name": "Anchor", "group": "food", "lat": 37.58, "lng": 126.98}
+        allowed = {str(i): {**anchor, "id": str(i), "lat": 37.58 + i * .0005,
+                            "group": "food" if i % 2 else "cafe"} for i in range(1, 8)}
+        result = local_course(data, anchor, allowed)
+        self.assertEqual(len(set(result["ids"])), 6)
+        self.assertLessEqual(result["estimated_minutes"], data.minutes)
+        shorter = local_course(data.model_copy(update={"minutes": 150}), anchor, allowed)
+        self.assertEqual(len(set(shorter["ids"])), 4)
+
 
 class CourseModelTest(IsolatedAsyncioTestCase):
+    async def test_model_must_fill_feasible_requested_length(self):
+        data = CourseInput(anchor="a", candidates=[], day="2026-12-05", start="14:00", minutes=240,
+                           budget=85000, stop_count=5)
+        anchor = {"id": "a", "name": "Anchor", "lat": 37.58, "lng": 126.98}
+        allowed = {str(i): {**anchor, "id": str(i), "lat": 37.58 + i * .0005} for i in range(1, 5)}
+        extractor = AsyncMock()
+        extractor.structured.return_value = json.dumps({"ids": list(allowed), "reason": "short_route"})
+        result = await recommend(extractor, data, anchor, allowed, feasible_count=5)
+        self.assertEqual(len(result["ids"]), 5)
+        schema = extractor.structured.await_args.args[2]
+        self.assertEqual((schema["properties"]["ids"]["minItems"], schema["properties"]["ids"]["maxItems"]), (4, 4))
+        extractor.structured.return_value = json.dumps({"ids": ["1"], "reason": "short_route"})
+        with self.assertRaisesRegex(ValueError, "incomplete_route"):
+            await recommend(extractor, data, anchor, allowed, feasible_count=5)
+
     async def test_model_can_only_order_catalog_ids_and_active_events(self):
         anchor = {"id": "a", "name": "Anchor", "lat": 37.58, "lng": 126.98}
         cafe = {"id": "b", "name": "Cafe", "lat": 37.581, "lng": 126.98}

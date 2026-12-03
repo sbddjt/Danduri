@@ -474,20 +474,25 @@ async def recommend_course(request: Request):
     places = [{k: row[k] for k in ("id", "name", "area", "group", "lat", "lng", "address", "source", "source_date") if k in row}
               for row in allowed.values() if row["id"].startswith("semas-")]
     baseline = {"status": "ok", **fallback, "places": places, "method": "nearby", "cached": False}
+    def without_model(reason):
+        LOGGER.info("course recommendation fallback=%s", reason)
+        return {**baseline, "fallback_reason": reason} if data.include_public else {"status": "unavailable", "reason": reason}
+
     if EXTRACTOR.name != "gemini" or not EXTRACTOR.key:
-        return baseline if data.include_public else {"status": "unavailable", "reason": "provider_disabled"}
+        return without_model("provider_disabled")
     quota = Quota(DATABASE or CACHE)
     scope = account.rsplit(":", 1)[0] if account.startswith("couple:") else account
     async with SERIAL:
         try:
-            key = hashlib.sha256(json.dumps(["course-v3", scope, CATALOG.version, EXTRACTOR.model,
+            key = hashlib.sha256(json.dumps(["course-v4", scope, CATALOG.version, EXTRACTOR.model,
                                             data.model_dump(mode="json"), allowed], sort_keys=True).encode()).hexdigest()
             cached = await asyncio.to_thread(cache_read, key)
             if cached is not None:
                 return {**cached, "cached": True}
             if not await asyncio.to_thread(quota.reserve, "gemini"):
-                return baseline if data.include_public else {"status": "unavailable", "reason": "ai_quota_reached"}
-            result = {"status": "ok", **await recommend(EXTRACTOR, data, anchor, allowed), "places": places,
+                return without_model("ai_quota_reached")
+            feasible_count = len(fallback["ids"]) if data.stop_count is not None else None
+            result = {"status": "ok", **await recommend(EXTRACTOR, data, anchor, allowed, feasible_count), "places": places,
                       "method": "gemini"}
             await asyncio.to_thread(cache_write, key, result, 86400)
             return {**result, "cached": False}
@@ -497,11 +502,11 @@ async def recommend_course(request: Request):
                     await asyncio.to_thread(quota.cool_down, "gemini", None)
                 except StorageUnavailable:
                     pass
-                if not data.include_public:
-                    return {"status": "unavailable", "reason": "ai_quota_reached"}
-        except (httpx.HTTPError, StorageUnavailable, sqlite3.Error, ValueError, KeyError, TypeError):
-            pass
-        return baseline if data.include_public else {"status": "unavailable", "reason": "course_unavailable"}
+                return without_model("ai_quota_reached")
+            LOGGER.info("course model HTTP status=%d", error.response.status_code)
+        except (httpx.HTTPError, StorageUnavailable, sqlite3.Error, ValueError, KeyError, TypeError) as error:
+            LOGGER.info("course model error=%s", type(error).__name__)
+        return without_model("course_unavailable")
 
 
 APP.mount("/together", StaticFiles(directory=ROOT / "shared/together", html=True), name="web_app")

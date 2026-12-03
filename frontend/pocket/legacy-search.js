@@ -9,7 +9,7 @@ function gt(e = "", t = "") {
       ? "\uAC8C\uC2DC\uBB3C\uC5D0 \uB098\uC628 \uC7A5\uC18C \uCC3E\uAE30"
       : e === "saved"
         ? "\uC800\uC7A5\uD55C \uC7A5\uC18C \uCC3E\uAE30"
-        : "\uC11C\uC6B8 \uC7A5\uC18C \uAC80\uC0C9",
+        : e === "course" ? "출발 장소 고르기" : "\uC11C\uC6B8 \uC7A5\uC18C \uAC80\uC0C9",
     '<label class="field">\uC7A5\uC18C\xB7\uC9C0\uC810\xB7\uC8FC\uC18C<input id="place-search" type="search" maxlength="85" placeholder="\uC608) \uD504\uB9B3\uCE20 \uB3C4\uD654\uC810, \uC131\uC218 \uCE74\uD398" value="' +
       O(t) +
       '"></label><div class="search-filters"><select id="search-district" aria-label="\uC9C0\uC5ED"><option value="">\uC11C\uC6B8 \uC804\uCCB4</option>' +
@@ -63,11 +63,11 @@ async function aa(e) {
       if (t !== Ja || !k("#search-results")) return;
       let b = n.searchMode === "saved" ? Le([...accountPlaces(), ...savedPlaces()]) : p,
         m = !!(e.trim() || a || s || n.searchMode === "saved"),
-        x = m ? Mt(b, e, a, s, 28) : pe.slice(0, 5);
+        x = m ? Mt(b, e, a, s, 28) : n.searchMode === "course" ? [] : pe.slice(0, 5);
       (m && !d && !n.countedSearch && (e.trim() || a || s) && ((n.countedSearch = !0), X("place_search")),
         x.forEach(ta),
         (n.lastResults = x));
-      let C = m ? x : pe.slice(0, 5);
+      let C = x;
       o.innerHTML =
         (d
           ? '<p class="meta" role="status">\uC11C\uC6B8 \uC7A5\uC18C \uBAA9\uB85D\uC744 \uBD88\uB7EC\uC624\uB294 \uC911\u2026</p>'
@@ -98,7 +98,7 @@ async function aa(e) {
                 h((j.categoryLabel || le[j.group]) + " \xB7 " + (j.address || _(j.area))) +
                 "</small></button>",
             ).join("")
-          : '<p class="helperbox">\uAC80\uC0C9 \uACB0\uACFC\uAC00 \uC5C6\uC5B4\uC694. \uC9C0\uC810\uBA85\uC774\uB098 \uB3C4\uB85C\uBA85\uC73C\uB85C \uB2E4\uC2DC \uCC3E\uC544\uBCF4\uC138\uC694.</p>' +
+          : !m && n.searchMode === "course" ? "" : '<p class="helperbox">\uAC80\uC0C9 \uACB0\uACFC\uAC00 \uC5C6\uC5B4\uC694. \uC9C0\uC810\uBA85\uC774\uB098 \uB3C4\uB85C\uBA85\uC73C\uB85C \uB2E4\uC2DC \uCC3E\uC544\uBCF4\uC138\uC694.</p>' +
             (n.searchMode === "import"
               ? u("searchKeepLink", "\uC6D0\uBCF8 \uB9C1\uD06C\uB9CC \uC800\uC7A5", "secondary wide", "link")
               : u("clearSearch", "\uAC80\uC0C9 \uC870\uAC74 \uC9C0\uC6B0\uAE30", "textlink"))) +

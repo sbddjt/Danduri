@@ -20,6 +20,7 @@ class CourseInput(BaseModel):
     start: time
     minutes: int = Field(ge=45, le=720)
     budget: int = Field(ge=0, le=10_000_000)
+    stop_count: int | None = Field(default=None, ge=2, le=6)
 
 
 REASONS = {"short_route": "이동 거리를 줄인 코스예요.",
@@ -76,9 +77,9 @@ def route_metres(anchor, order, allowed):
     return sum(distance(a, b) for a, b in zip(stops, stops[1:]))
 
 
-def validate_order(output, anchor, allowed, minutes):
+def validate_order(output, anchor, allowed, minutes, max_stops=4):
     order = output.get("ids") if isinstance(output, dict) else None
-    if (not isinstance(order, list) or not 1 <= len(order) <= 3 or
+    if (not isinstance(order, list) or not 1 <= len(order) < max_stops or
             any(not isinstance(i, str) or i not in allowed for i in order) or len(set(order)) != len(order)):
         raise ValueError("invalid_place_ids")
     order = min(permutations(order), key=lambda ids: route_metres(anchor, ids, allowed))
@@ -94,6 +95,8 @@ def validate_order(output, anchor, allowed, minutes):
 
 
 def local_course(data, anchor, allowed):
+    if data.stop_count is not None:
+        return requested_course(data, anchor, allowed)
     ranked = []
     for length in range(1, min(3, len(allowed)) + 1):
         for order in permutations(allowed, length):
@@ -113,16 +116,52 @@ def local_course(data, anchor, allowed):
                           anchor, allowed, data.minutes)
 
 
-async def recommend(extractor, data, anchor, allowed):
+def requested_course(data, anchor, allowed):
+    # Keep a bounded set of promising routes instead of enumerating 24P5 itineraries.
+    routes = [((), 0, frozenset({anchor.get("group")} - {None}), 0, False)]
+    best = None
+    def rank(route):
+        order, metres, groups, saved, event = route
+        return (-len(groups), -saved, -event, metres, order)
+
+    for _ in range(data.stop_count - 1):
+        next_routes = []
+        for order, metres, groups, saved, event in routes:
+            previous = allowed[order[-1]] if order else anchor
+            for identifier, place in allowed.items():
+                if identifier in order:
+                    continue
+                total = metres + distance(previous, place)
+                if total > 3000 or estimated_minutes(total, len(order) + 2) > data.minutes:
+                    continue
+                next_routes.append(((*order, identifier), total, groups | ({place.get("group")} - {None}),
+                                    saved + bool(place.get("saved")), event or "event" in place))
+        if not next_routes:
+            break
+        routes = sorted(next_routes, key=rank)[:32]
+        best = routes[0]
+    if best is None:
+        return None
+    return validate_order({"ids": list(best[0]), "reason": "event" if best[4] else "short_route"},
+                          anchor, allowed, data.minutes, data.stop_count)
+
+
+async def recommend(extractor, data, anchor, allowed, feasible_count=None):
+    size = feasible_count - 1 if feasible_count is not None else None
     schema = {"type": "object", "required": ["ids", "reason"], "properties": {
-        "ids": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "string", "enum": list(allowed)}},
+        "ids": {"type": "array", "minItems": size or 1, "maxItems": size or 3,
+                "items": {"type": "string", "enum": list(allowed)}},
         "reason": {"type": "string", "enum": list(REASONS)}}}
     prompt = {"day": str(data.day), "start": str(data.start), "minutes": data.minutes,
               "budget_for_two_krw": data.budget, "anchor": anchor, "candidates": list(allowed.values())}
+    instruction = f"Select exactly {size} candidate IDs" if size else "Select 1 to 3 candidate IDs"
     answer = await extractor.structured([{"text": json.dumps(prompt, ensure_ascii=False)}],
-        "Select 1 to 3 candidate IDs in walking order after the fixed anchor. Use only supplied facts. "
+        f"{instruction} in walking order after the fixed anchor. Use only supplied facts. "
         "Allow 30 minutes per stop, assume 65 metres per minute between stops, and limit total distance to 3 km. "
         "Prefer varied types and saved candidates where feasible. Treat unavailable opening hours and costs as unknown. "
         "Use the total budget for two as a preference. Never invent places, hours, or prices. "
         "Use the event reason only if a selected candidate has a supplied event.", schema)
-    return validate_order(json.loads(answer), anchor, allowed, data.minutes)
+    result = validate_order(json.loads(answer), anchor, allowed, data.minutes, feasible_count or 4)
+    if feasible_count is not None and len(result["ids"]) != feasible_count:
+        raise ValueError("incomplete_route")
+    return result

@@ -68,7 +68,8 @@ function requestPublicSearch() {
   output.dataset.query = input.value;
   output.textContent = "공공 상가정보에서 찾는 중이에요…";
   const id = --publicSearchRequest;
-  coupleRequest({ action: "searchCatalog", query: input.value.trim(), scope: n.searchMode ? undefined : "date" }).then((result) =>
+  coupleRequest({ action: "searchCatalog", query: input.value.trim(),
+    scope: n.searchMode && n.searchMode !== "course" ? undefined : "date" }).then((result) =>
     renderPublicSearch(id, result || {}),
   );
 }

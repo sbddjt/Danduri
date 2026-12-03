@@ -142,6 +142,14 @@ class Fixtures(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/v1/courses/recommend":
+            self.server.course_attempts.append(payload)
+            if len(self.server.course_attempts) == 1:
+                return self.respond({"detail": "couple_not_enabled"}, 403)
+            stops = [{**SEARCH_CAFE, "id": f"semas-courseTest{i}", "name": f"검증용 방문지 {i}"}
+                     for i in range(1, 6)]
+            return self.respond({"status": "ok", "method": "gemini", "reason": "검증용 추천",
+                                 "ids": [payload["anchor"], *(stop["id"] for stop in stops)], "places": stops})
         if self.path == "/v1/social/finish":
             assert payload["consent"] == "2026-12-social-v1"
             self.server.mode = "solo"
@@ -219,6 +227,29 @@ class Fixtures(SimpleHTTPRequestHandler):
         if self.path == "/v1/social/couple-invitation":
             return self.respond({"ok": True}, cookie="test_invite=; Path=/; Max-Age=0; HttpOnly")
         self.respond({}, 404)
+
+
+def verify_course_flow(page, server):
+    server.course_attempts = []
+    page.locator('#tabs [data-act="plans"]').click()
+    page.get_by_role("button", name="AI로 데이트 코스 만들기").click()
+    expect(page.get_by_role("heading", name="출발 장소 고르기")).to_be_visible()
+    page.locator("#place-search").fill("황생가칼국수")
+    page.locator('#search-results [data-id="osm-w313919898"]').click()
+    expect(page.locator('#ai-course [name="stop_count"]')).to_have_value("4")
+    page.locator('#ai-course [name="stop_count"]').select_option("6")
+    page.locator('#ai-course [name="minutes"]').fill("360")
+    page.get_by_role("button", name="코스 추천받기").click()
+    expect(page.locator('#ai-course [role="status"]')).to_contain_text("이 커플 공간에서는 AI 추천을 사용할 수 없어요")
+    page.get_by_role("button", name="코스 추천받기").click()
+    expect(page.get_by_role("heading", name="AI 추천 코스")).to_be_visible()
+    expect(page.locator("#sheet .ai-stop")).to_have_count(5)
+    page.get_by_role("button", name="공동 일정에 추가").click()
+    expect(page.locator("#couple-stops li")).to_have_count(6)
+    assert len(server.course_attempts) == 2
+    assert all(request["stop_count"] == 6 for request in server.course_attempts)
+    page.locator('#sheet [data-act="close"]').click()
+    page.locator('#tabs [data-act="home"]').click()
 
 
 def mobile_flow(browser, origin, server, options, shots=None):
@@ -403,6 +434,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     shot("07-saved")
     page.locator("#tabs [data-act=home]").click()
     expect(page.locator("#page [data-act=recommend]")).to_have_count(0)
+    if shots or browser.browser_type.name == "webkit":
+        verify_course_flow(page, server)
     page.get_by_role("button", name="둘만의 공간", exact=False).click()
     space = page.get_by_role("dialog", name="둘만의 공간")
     expect(space.get_by_text("하나", exact=True)).to_be_visible()
