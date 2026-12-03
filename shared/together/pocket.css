@@ -1823,17 +1823,16 @@ body.auth-gate .phone { visibility: hidden; }
 }
 .room-initial { display: inline-grid; place-items: center; background: var(--date-soft); color: var(--date-accent); font-weight: 750; }
 .room-links { margin-block: .2rem .35rem; }
-.relationship-line { display: flex; justify-content: space-between; align-items: center; gap: .65rem; padding-block: .55rem 1rem; margin-bottom: .7rem; border-bottom: 1px solid var(--line); }
-.relationship-line b { color: var(--date-accent); font-size: clamp(1.5rem,6vw,2rem); letter-spacing: -.045em; white-space: nowrap; }
-.home-relationship { padding: 1.1rem 1rem; border-radius: 1rem; background: var(--date-soft); text-align: center; }
-.home-couple-profiles { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .6rem; max-width: 18rem; margin-inline: auto; }
+.home-relationship { padding: 1.15rem 1rem 1.05rem; border-radius: 1rem; background: var(--date-soft); text-align: center; }
+.home-couple-profiles { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); align-items: start; gap: .65rem; width: min(100%, 14rem); margin-inline: auto; }
 .couple-profile { display: flex; flex-direction: column; gap: .25rem; align-items: center; overflow-wrap: anywhere; }
 .couple-profile small, .home-together-days span, .home-memory small { color: var(--muted); font-size: var(--type-caption); }
 .couple-avatar, .couple-avatar-button { display: grid; place-items: center; border-radius: 50%; }
 .couple-avatar-button { padding: 0; border: 0; color: inherit; background: transparent; }
-.couple-avatar { width: 3.6rem; height: 3.6rem; background: #e7dbe7; color: var(--date-accent); font-weight: 750; overflow: hidden; }
+.couple-avatar-button:focus-visible { outline: 2px solid var(--date-accent); outline-offset: 3px; }
+.couple-avatar { width: 3.75rem; aspect-ratio: 1; background: #e7dbe7; color: var(--date-accent); font-weight: 750; overflow: hidden; }
 .couple-avatar > * { grid-area: 1 / 1; }
-.couple-avatar img, .couple-photo-preview { width: 100%; height: 100%; object-fit: cover; }
+.couple-avatar img, .couple-photo-preview { width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .couple-avatar img:not([src]), .home-memory img:not([src]) { display: none; }
 .home-together-days { display: grid; gap: .2rem; margin-top: .9rem; }
 .home-together-days b { font-size: 1.8rem; letter-spacing: -.04em; color: var(--date-accent); }
