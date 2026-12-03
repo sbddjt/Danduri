@@ -452,6 +452,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     plan = next(row for row in server.items if row["id"] == "test-plan")
     plan["body"]["start"] = "15:30"
     plan["revision"] += 1
+    page.evaluate("Object.defineProperty(document, 'hidden', {configurable: true, value: false})")
     page.clock.fast_forward(31_000)
     expect(page.get_by_role("dialog", name="우리 일정")).to_contain_text("15:30 출발")
     server.mode = "error"

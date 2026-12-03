@@ -135,7 +135,7 @@ window.addEventListener("offline", () => {
     status.textContent = "오프라인 · 마지막으로 불러온 일정이에요.";
 });
 setInterval(() => {
-  if (F.open && n.dialogKey === "dateDay") refreshVisibleCouple();
+  if (F.open && n.dialogKey === "dateDay" && !document.hidden && navigator.onLine) refreshCouple();
 }, 30_000);
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) refreshVisibleCouple();
