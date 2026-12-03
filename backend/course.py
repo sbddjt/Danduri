@@ -148,20 +148,31 @@ def requested_course(data, anchor, allowed):
 
 async def recommend(extractor, data, anchor, allowed, feasible_count=None):
     size = feasible_count - 1 if feasible_count is not None else None
-    schema = {"type": "object", "required": ["ids", "reason"], "properties": {
-        "ids": {"type": "array", "minItems": size or 1, "maxItems": size or 3,
-                "items": {"type": "string", "enum": list(allowed)}},
-        "reason": {"type": "string", "enum": list(REASONS)}}}
+    # The model only needs short candidate numbers. Check count, IDs and route limits locally.
+    schema = {"type": "object", "required": ["stops"], "properties": {
+        "stops": {"type": "array", "items": {"type": "integer"}}}}
+    identifiers = list(allowed)
+
+    def prompt_place(place):
+        keys = ("name", "group", "lat", "lng", "from_anchor_m", "saved", "event")
+        return {key: place[key] for key in keys if key in place}
+
     prompt = {"day": str(data.day), "start": str(data.start), "minutes": data.minutes,
-              "budget_for_two_krw": data.budget, "anchor": anchor, "candidates": list(allowed.values())}
-    instruction = f"Select exactly {size} candidate IDs" if size else "Select 1 to 3 candidate IDs"
+              "budget_for_two_krw": data.budget, "anchor": prompt_place(anchor),
+              "candidates": [{"number": number, **prompt_place(allowed[identifier])}
+                             for number, identifier in enumerate(identifiers, 1)]}
+    instruction = f"Select exactly {size} candidate numbers" if size else "Select 1 to 3 candidate numbers"
     answer = await extractor.structured([{"text": json.dumps(prompt, ensure_ascii=False)}],
-        f"{instruction} in walking order after the fixed anchor. Use only supplied facts. "
+        f"{instruction} for stops after the fixed anchor. List unique numbers in walking order. Use only supplied facts. "
         "Allow 30 minutes per stop, assume 65 metres per minute between stops, and limit total distance to 3 km. "
         "Prefer varied types and saved candidates where feasible. Treat unavailable opening hours and costs as unknown. "
-        "Use the total budget for two as a preference. Never invent places, hours, or prices. "
-        "Use the event reason only if a selected candidate has a supplied event.", schema)
-    result = validate_order(json.loads(answer), anchor, allowed, data.minutes, feasible_count or 4)
-    if feasible_count is not None and len(result["ids"]) != feasible_count:
+        "Use the total budget for two as a preference. Never invent places, hours, or prices.", schema)
+    output = json.loads(answer)
+    stops = output.get("stops") if isinstance(output, dict) else None
+    if not isinstance(stops, list) or not all(type(number) is int and 1 <= number <= len(identifiers) for number in stops):
+        raise ValueError("invalid_place_ids")
+    if size is not None and len(stops) != size:
         raise ValueError("incomplete_route")
-    return result
+    order = [identifiers[number - 1] for number in stops]
+    reason = "event" if any("event" in allowed[identifier] for identifier in order) else "short_route"
+    return validate_order({"ids": order, "reason": reason}, anchor, allowed, data.minutes, feasible_count or 4)

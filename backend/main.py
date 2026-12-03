@@ -484,7 +484,7 @@ async def recommend_course(request: Request):
     scope = account.rsplit(":", 1)[0] if account.startswith("couple:") else account
     async with SERIAL:
         try:
-            key = hashlib.sha256(json.dumps(["course-v4", scope, CATALOG.version, EXTRACTOR.model,
+            key = hashlib.sha256(json.dumps(["course-v5", scope, CATALOG.version, EXTRACTOR.model,
                                             data.model_dump(mode="json"), allowed], sort_keys=True).encode()).hexdigest()
             cached = await asyncio.to_thread(cache_read, key)
             if cached is not None:
@@ -504,6 +504,19 @@ async def recommend_course(request: Request):
                     pass
                 return without_model("ai_quota_reached")
             LOGGER.info("course model HTTP status=%d", error.response.status_code)
+            if error.response.status_code == 400:
+                try:
+                    message = str(error.response.json().get("error", {}).get("message", "")).lower()
+                except (ValueError, AttributeError):
+                    message = ""
+                cause = next((label for label, markers in (
+                    ("key", ("api key", "api_key")),
+                    ("schema", ("schema", "constraint", "responsemime")),
+                    ("generation_config", ("generationconfig", "thinking", "maxtokens")),
+                    ("model", ("model",)),
+                ) if any(marker in message for marker in markers)), "unknown")
+                LOGGER.info("course model request rejection=%s", cause)
+                return without_model("provider_request_rejected")
         except (httpx.HTTPError, StorageUnavailable, sqlite3.Error, ValueError, KeyError, TypeError) as error:
             LOGGER.info("course model error=%s", type(error).__name__)
         return without_model("course_unavailable")

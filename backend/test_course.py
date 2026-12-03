@@ -58,14 +58,20 @@ class CourseModelTest(IsolatedAsyncioTestCase):
         anchor = {"id": "a", "name": "Anchor", "lat": 37.58, "lng": 126.98}
         allowed = {str(i): {**anchor, "id": str(i), "lat": 37.58 + i * .0005} for i in range(1, 5)}
         extractor = AsyncMock()
-        extractor.structured.return_value = json.dumps({"ids": list(allowed), "reason": "short_route"})
+        extractor.structured.return_value = json.dumps({"stops": [1, 2, 3, 4]})
         result = await recommend(extractor, data, anchor, allowed, feasible_count=5)
         self.assertEqual(len(result["ids"]), 5)
         schema = extractor.structured.await_args.args[2]
-        self.assertEqual((schema["properties"]["ids"]["minItems"], schema["properties"]["ids"]["maxItems"]), (4, 4))
-        extractor.structured.return_value = json.dumps({"ids": ["1"], "reason": "short_route"})
+        self.assertEqual(schema["properties"]["stops"], {"type": "array", "items": {"type": "integer"}})
+        prompt = json.loads(extractor.structured.await_args.args[0][0]["text"])
+        self.assertEqual([row["number"] for row in prompt["candidates"]], [1, 2, 3, 4])
+        extractor.structured.return_value = json.dumps({"stops": [1]})
         with self.assertRaisesRegex(ValueError, "incomplete_route"):
             await recommend(extractor, data, anchor, allowed, feasible_count=5)
+        for bad_stops in ([1, 2, 3, 99], [1, 2, 3, True], [1, 2, 3, 3]):
+            extractor.structured.return_value = json.dumps({"stops": bad_stops})
+            with self.assertRaisesRegex(ValueError, "invalid_place_ids"):
+                await recommend(extractor, data, anchor, allowed, feasible_count=5)
 
     async def test_model_can_only_order_catalog_ids_and_active_events(self):
         anchor = {"id": "a", "name": "Anchor", "lat": 37.58, "lng": 126.98}
@@ -78,7 +84,7 @@ class CourseModelTest(IsolatedAsyncioTestCase):
         _, expired = candidates_for(data, {"a": anchor, "b": cafe}, [{**event, "end": "2026-12-04"}])
         self.assertNotIn("event", expired["b"])
         extractor = AsyncMock()
-        extractor.structured.return_value = json.dumps({"ids": ["b"], "reason": "event"})
+        extractor.structured.return_value = json.dumps({"stops": [1]})
         result = await recommend(extractor, data, anchor, allowed)
         self.assertEqual(result["ids"], ["a", "b"])
         self.assertIn("행사", result["reason"])
