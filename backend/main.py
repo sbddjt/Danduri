@@ -168,7 +168,7 @@ def place_index_health():
             {"source": "SEMAS", "date": public.date, "regions": public.regions, "records": public.count})}
 
 
-async def analysis_account(request: Request) -> str:
+async def analysis_account(request: Request, *, allow_catalog_course: bool = False) -> str | None:
     authorization = request.headers.get("authorization", "")
     token = couple.session_token(request)
     if token and (COUPLE_ONLY or not authorization):
@@ -183,7 +183,10 @@ async def analysis_account(request: Request) -> str:
         allowed = os.getenv("DANDURI_COUPLE_SPACE", "")
         if not result.is_success or not state.get("signed"):
             raise HTTPException(401, "unauthorized")
-        if not allowed or space.get("id") != allowed or space.get("closed") or len(space.get("people", [])) != 2:
+        paired = bool(space.get("id")) and not space.get("closed") and len(space.get("people", [])) == 2
+        if not paired or not allowed or space["id"] != allowed:
+            if paired and allow_catalog_course:
+                return None
             raise HTTPException(403, "couple_not_enabled")
         return "couple:" + allowed + ":" + str(space.get("seat"))
     if COUPLE_ONLY:
@@ -447,7 +450,7 @@ async def analyze(request: Request):
 
 @APP.post("/v1/courses/recommend")
 async def recommend_course(request: Request):
-    account = await analysis_account(request)
+    account = await analysis_account(request, allow_catalog_course=True)
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 4096:
@@ -478,6 +481,8 @@ async def recommend_course(request: Request):
         LOGGER.info("course recommendation fallback=%s", reason)
         return {**baseline, "fallback_reason": reason} if data.include_public else {"status": "unavailable", "reason": reason}
 
+    if account is None:
+        return without_model("couple_not_enabled")
     if EXTRACTOR.name != "gemini" or not EXTRACTOR.key:
         return without_model("provider_disabled")
     quota = Quota(DATABASE or CACHE)
@@ -523,7 +528,7 @@ async def recommend_course(request: Request):
                 ) if any(marker in message for marker in markers)), "unknown")
                 codes = [code for code in diagnostics if isinstance(code, str) and re.fullmatch(r"[A-Z_]{2,50}", code)]
                 LOGGER.info("course model request rejection=%s google_status=%s", cause, ",".join(codes) or "unknown")
-                return without_model("provider_request_rejected")
+                return without_model("provider_region_unavailable" if cause == "location" else "provider_request_rejected")
         except (httpx.HTTPError, StorageUnavailable, sqlite3.Error, ValueError, KeyError, TypeError) as error:
             LOGGER.info("course model error=%s", type(error).__name__)
         return without_model("course_unavailable")
