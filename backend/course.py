@@ -82,11 +82,17 @@ def validate_order(output, anchor, allowed, minutes, max_stops=4):
     if (not isinstance(order, list) or not 1 <= len(order) < max_stops or
             any(not isinstance(i, str) or i not in allowed for i in order) or len(set(order)) != len(order)):
         raise ValueError("invalid_place_ids")
-    order = min(permutations(order), key=lambda ids: route_metres(anchor, ids, allowed))
-    metres = route_metres(anchor, order, allowed)
-    estimate = estimated_minutes(metres, len(order) + 1)
-    if metres > 3000 or estimate > minutes:
+    routes = []
+    for candidate in permutations(order):
+        metres = route_metres(anchor, candidate, allowed)
+        estimate = estimated_minutes(metres, len(candidate) + 1)
+        if metres <= 3000 and estimate <= minutes:
+            groups = [anchor.get("group"), *(allowed[identifier].get("group") for identifier in candidate)]
+            repeats = sum(first == second and first in {"food", "cafe"} for first, second in zip(groups, groups[1:]))
+            routes.append((repeats, metres, candidate, estimate))
+    if not routes:
         raise ValueError("route_exceeds_limits")
+    _, metres, order, estimate = min(routes)
     reason = output.get("reason")
     if reason == "event" and not any("event" in allowed[i] for i in order):
         reason = None

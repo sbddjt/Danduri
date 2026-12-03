@@ -489,7 +489,7 @@ async def recommend_course(request: Request):
     scope = account.rsplit(":", 1)[0] if account.startswith("couple:") else account
     async with SERIAL:
         try:
-            key = hashlib.sha256(json.dumps(["course-v6", scope, CATALOG.version, EXTRACTOR.model,
+            key = hashlib.sha256(json.dumps(["course-v7", scope, CATALOG.version, EXTRACTOR.model,
                                             data.model_dump(mode="json"), allowed], sort_keys=True).encode()).hexdigest()
             cached = await asyncio.to_thread(cache_read, key)
             if cached is not None:

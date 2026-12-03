@@ -50,6 +50,17 @@ class CourseTest(TestCase):
         shorter = local_course(data.model_copy(update={"minutes": 150}), anchor, allowed)
         self.assertEqual(len(set(shorter["ids"])), 4)
 
+    def test_route_spreads_out_cafes_when_the_time_and_distance_budget_allows_it(self):
+        anchor = {"id": "a", "name": "Meal", "group": "food", "lat": 37.58, "lng": 126.98}
+        places = {identifier: {**anchor, "id": identifier, "lat": 37.58 + offset,
+                               "group": group}
+                  for identifier, offset, group in (("b", .001, "cafe"), ("c", .002, "cafe"),
+                                                      ("d", .003, "culture"))}
+        result = validate_order({"ids": ["b", "c", "d"]}, anchor, places, 180)
+        self.assertEqual(result["ids"], ["a", "b", "d", "c"])
+        tight = validate_order({"ids": ["b", "c", "d"]}, anchor, places, 126)
+        self.assertEqual(tight["ids"], ["a", "b", "c", "d"])
+
 
 class CourseModelTest(IsolatedAsyncioTestCase):
     async def test_model_must_fill_feasible_requested_length(self):

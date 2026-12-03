@@ -210,9 +210,11 @@ function showAIPlan(anchor, places, fields, result) {
       h(result.reason) +
       "</p>" +
       (result.method === "nearby" && result.fallback_reason
-        ? '<p class="meta">' + (result.fallback_reason === "ai_quota_reached"
-          ? 'AI 무료 한도에 도달해 주변 장소로 구성했어요.'
-          : 'AI 연결이 어려워 확인된 주변 장소로 구성했어요.') + '</p>' : "") +
+        ? '<p class="meta">' + ({
+          ai_quota_reached: "AI 무료 한도에 도달해 주변 장소로 구성했어요.",
+          couple_not_enabled: "이 계정은 AI를 사용할 수 없어 확인된 주변 장소로 구성했어요.",
+          provider_region_unavailable: "현재 서버에서는 Gemini 무료 이용 조건이 충족되지 않아 주변 장소로 구성했어요.",
+        }[result.fallback_reason] || "AI 연결이 어려워 확인된 주변 장소로 구성했어요.") + '</p>' : "") +
       (result.ids.length < Number(fields.stop_count)
         ? '<p class="meta">선택한 시간 안에 갈 수 있는 ' + result.ids.length + '곳을 담았어요.</p>' : "") +
       choices +

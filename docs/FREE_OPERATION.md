@@ -13,6 +13,13 @@
 
 무료 AI는 허용된 링크 원문을 가져오는 서비스와 별개다. Apify는 기존 공급자·허용 URL 설정에 더해 `DANDURI_ALLOW_METERED_COLLECTION=1`을 지정한 경우에만 호출한다.
 
+## 2026-12-03 Gemini 및 대체 모델 검증
+
+- 싱가포르 Render Free에서 `gemini-3.5-flash-lite` 호출은 위치 관련 `400 FAILED_PRECONDITION`으로 거절됐다. 일회성 외부 연결에서도 싱가포르로 표시되는 Render 공유 IP를 확인하고 진단 코드를 제거했다. 한국의 로컬 PC에서 동일 키·모델로 실행한 북촌 4곳 코스(628ms), 한국어 캡션(843ms), 모의 JPEG 간판(1,892ms)은 모두 성공했다. 수치는 각각 한 번의 모델 호출이다. Google이 판정한 요청 출발 국가와 프로젝트의 결제 프로필은 확인하지 못했다. [Gemini 지원 지역](https://ai.google.dev/gemini-api/docs/available-regions) · [Render 외부 IP](https://render.com/docs/outbound-ip-addresses)
+- Cloudflare 공개 Playground의 Gemma 4 26B A4B는 북촌 코스에서 등록 후보만 선택하고 모의 캡션의 상호·주소를 추출했다. 두 번째 모의 입력에서 폐관 전 체류가 불가능한 곳을 제외했고 영업시간 미확인 후보와 주소가 빠진 캡션도 구분했다. Workers AI 인증 REST의 이미지 처리와 응답 시간은 별도 검증 대상이다. Workers Free는 하루 10,000 Neurons를 제공하며 한도를 넘으면 요청이 실패한다. [Gemma 모델](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) · [Workers AI 가격](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+- Gemini를 별도로 실행한다면 Vercel Hobby의 서울 함수가 후보에 든다. 서울 함수에서 Google의 지역 판정과 실제 호출 속도를 검증한 뒤 적용한다. [실행 지역](https://vercel.com/docs/regions) · [함수 지역 설정](https://vercel.com/docs/functions/configuring-functions/region) · [Hobby](https://vercel.com/docs/plans/hobby)
+- 운영 조합을 검토할 때 Gemini와 Workers AI는 각각 무료 플랜·허용된 처리 범위·실행 환경을 확인한 뒤 사용한다. 인증과 커플 접근 제어는 기존 서버에 두고 외부 호출 전에 제공자별 공유 한도를 차감한다. 두 모델과 공공데이터 조합은 같은 상호·지점·주소, 중복, 방문 순서, 거리·체류 시간 검증을 통과해야 한다. 두 서비스가 불가하면 코스는 기존 데이터로 구성하고, 캡션과 사진은 장소 이름·주소 직접 검색으로 이어진다.
+
 ## 키 설정과 자동 중단
 
 1. Google AI Studio **Get API key**에서 단둘이 전용 프로젝트의 키를 만든다. 프로젝트 요금제 표시가 **Free**인지 확인하고 유료 과금을 연결하지 않는다. [Google API 키 안내](https://aistudio.google.com/docs/api-key)
