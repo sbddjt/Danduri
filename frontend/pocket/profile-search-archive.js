@@ -43,7 +43,6 @@ function Js() {
           "heart",
         )
       : coupleGate("프로필")) +
-      (other ? personalRow("sharedSpace", "둘만의 공간", "함께 남긴 기록", "book") : "") +
       (coupleState?.signed ? personalRow("accountSettings", "계정 관리", coupleState.nickname, "lock") : "") +
       (coupleState?.space?.dateExperience && other
         ? '<button type="button" id="profile-start-date" class="secondary wide">연애 시작일' +

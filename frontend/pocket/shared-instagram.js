@@ -9,33 +9,36 @@ function sharedPlaces() {
   ];
   return [...new Map(places.map((place) => [place.id, place])).values()];
 }
-async function refreshSharedPosts() {
+let postRefresh = null;
+let postsLoadedAt = 0;
+async function refreshSharedPosts(force = false) {
   const space = coupleState?.space;
   if (space?.people?.length !== 2) return;
+  if (postRefresh?.space === space.id) {
+    if (!force) return postRefresh.promise;
+    await postRefresh.promise;
+    if (coupleState?.space?.id !== space.id) return;
+  }
+  if (!force && sharedPostsSpace === space.id && Date.now() - postsLoadedAt < 15_000) return;
   const request = ++sharedPostsRequest;
-  const result = await coupleRequest({ action: "listInstagramPosts" });
+  const promise = coupleRequest({ action: "listInstagramPosts" }).catch(() => null);
+  postRefresh = { space: space.id, promise };
+  const result = await promise;
+  if (postRefresh?.promise === promise) postRefresh = null;
   if (request !== sharedPostsRequest || coupleState?.space?.id !== space.id) return;
   if (sharedPostsSpace !== space.id) sharedPosts = null;
   sharedPostsSpace = space.id;
   sharedPostsError = !result?.ok;
+  postsLoadedAt = Date.now();
   if (result?.ok) sharedPosts = result.posts;
-  if (F.open && n.dialogKey === "sharedPosts") renderSharedPosts();
-  if (F.open && n.dialogKey === "sharedShelf") updateSharedShelf();
-}
-function openSharedPosts() {
-  if (coupleState?.space?.people?.length !== 2) return openSharedSpace();
-  E("함께 담은 게시물", roomBack() + '<div id="shared-posts-list"></div>', "sharedPosts");
-  renderSharedPosts();
-  if (navigator.onLine) refreshSharedPosts();
-}
-function renderSharedPosts() {
   const list = k("#shared-posts-list");
   if (list) list.innerHTML = sharedPostsPage();
+  updateSharedShelf();
 }
 function sharedPostsPage() {
   if (coupleState?.space?.people?.length !== 2) return "";
   const posts = sharedPostsSpace === coupleState.space.id ? sharedPosts : null;
-  const status = sharedPostsError
+  const status = sharedPostsSpace === coupleState.space.id && sharedPostsError
     ? '<p role="status" class="personal-empty">게시물을 다시 불러와 주세요.</p>' +
       u("refreshSharedPosts", "다시 시도", "textlink")
     : "";
@@ -54,7 +57,8 @@ function sharedPostsPage() {
           )
           .join("")
       : '<p class="personal-empty">' +
-        (posts ? "함께 담은 게시물이 없어요." : sharedPostsError ? "" : "게시물을 불러오는 중이에요…") +
+        (posts ? "함께 담은 게시물이 없어요." : status ? "" :
+          navigator.onLine ? "게시물을 불러오는 중이에요…" : "연결되면 함께 담은 게시물을 볼 수 있어요.") +
         "</p>")
   );
 }
@@ -83,7 +87,7 @@ function openSharedPost(url) {
     .join("");
   E(
     instagramLabel(url),
-    u("sharedPosts", "함께 담은 게시물로", "textlink") +
+    u("sharedPosts", "게시물 목록으로", "textlink") +
       T(url, "원본 게시물 열기") +
       places +
       u("resumeSharedPost", "장소 추가·다시 분석", "primary wide", "search", url),
@@ -113,10 +117,10 @@ async function saveSharedPost(entry, { placeIds = [], manual } = {}) {
   }
   const result = await coupleRequest({ action: "saveInstagramPost", url, placeIds, manual });
   if (!result?.ok) {
-    N("둘만의 공간에 담지 못했어요. 다시 시도해 주세요.");
+    N("게시물을 함께 담지 못했어요. 다시 시도해 주세요.");
     return false;
   }
-  await refreshSharedPosts();
+  await refreshSharedPosts(true);
   return true;
 }
 function openManualPostPlace(hint) {

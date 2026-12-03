@@ -114,7 +114,6 @@ function openDateDay(id, refresh = true, from = n.dialogKey) {
   const memoryId = memoryForPlan(item)?.id || "";
   const back = {
     sharedCalendar: ["sharedPlans", "캘린더로"],
-    sharedSpace: ["sharedSpace", "둘만의 공간으로"],
     notifications: ["notifications", "알림으로"],
   }[from];
   E(title,

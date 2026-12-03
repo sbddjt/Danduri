@@ -120,9 +120,11 @@ public final class CoupleActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> result,FileChooserParams params){
                 if(!firstParty(Uri.parse(v.getUrl()==null?"":v.getUrl()))) return false;
                 if(picker!=null)picker.onReceiveValue(null);picker=result;
-                Intent photo=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
-                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
-                try{startActivityForResult(photo,PICK_PHOTO);}catch(ActivityNotFoundException e){picker.onReceiveValue(null);picker=null;}
+                if (!PhotoPicker.open(CoupleActivity.this, PICK_PHOTO,
+                        params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE ? 3 : 1)) {
+                    picker.onReceiveValue(null);
+                    picker = null;
+                }
                 return true;
             }
         });

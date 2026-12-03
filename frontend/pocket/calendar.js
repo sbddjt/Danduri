@@ -6,8 +6,7 @@ function changeSharedMonth(step) {
   openSharedCalendar();
 }
 function openSharedCalendar() {
-  if (coupleState?.space?.people?.length !== 2) return openSharedSpace();
-  E("우리 캘린더", roomBack() + sharedPlansPage(), "sharedCalendar");
+  E("우리 캘린더", sharedPlansPage(), "sharedCalendar");
 }
 function sharedPlansPage() {
   const gate = coupleGate("공동 일정");

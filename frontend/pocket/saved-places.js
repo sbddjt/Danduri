@@ -42,7 +42,7 @@ function sharedPlaceRows(places) {
             place.name,
             [
               place.address || _(place.area),
-              placeInterests(place.id).both ? "둘 다 가고 싶어요" : "",
+              placeInterests(place.id).both ? "둘 다 가고 싶어요" : placeInterests(place.id).theirs ? "상대방이 저장" : "",
               { planned: "방문 예정", visited: "다녀옴" }[visitState(place.id)],
             ]
               .filter(Boolean)
@@ -55,38 +55,44 @@ function sharedPlaceRows(places) {
     : '<p class="personal-empty">검색 조건과 일치하는 장소가 없어요.</p>';
 }
 function updateSharedShelf() {
+  const panel = k("#saved-shared-panel");
+  if (!panel) return;
   const list = k("#shared-place-list");
-  if (list) list.innerHTML = sharedPlaceRows(sharedPlaces());
-  else if (sharedPlaces().length) openSharedShelf(false);
+  if (list && document.activeElement === k("#shared-search")) list.innerHTML = sharedPlaceRows(sharedPlaces());
+  else {
+    panel.innerHTML = sharedPlacesPage();
+    wireSharedShelf();
+  }
 }
-function openSharedShelf(loadPosts = true) {
-  if (coupleState?.space?.people?.length !== 2) return openSharedSpace();
-  E("함께 갈 곳", roomBack() + sharedPlacesPage(), "sharedShelf");
-  we.querySelectorAll("[data-visit]").forEach(
+function wireSharedShelf() {
+  const panel = k("#saved-shared-panel");
+  panel.querySelectorAll("[data-visit]").forEach(
     (button) =>
       (button.onclick = () => {
         visitFilter = button.dataset.visit;
-        we.querySelectorAll("[data-visit]").forEach((chip) =>
+        panel.querySelectorAll("[data-visit]").forEach((chip) =>
           chip.setAttribute("aria-pressed", String(chip === button)),
         );
-        updateSharedShelf();
+        k("#shared-place-list").innerHTML = sharedPlaceRows(sharedPlaces());
       }),
   );
-  const category = k("#shared-category"),
-    map = k("#saved-map");
-  if (category)
-    category.onchange = () => {
-      sharedCategory = category.value;
-      updateSharedShelf();
-    };
+  const category = k("#shared-category"), map = k("#saved-map"), search = k("#shared-search");
+  if (category) category.onchange = () => {
+    sharedCategory = category.value;
+    k("#shared-place-list").innerHTML = sharedPlaceRows(sharedPlaces());
+  };
+  if (search) search.oninput = () => {
+    sharedQuery = search.value;
+    k("#shared-place-list").innerHTML = sharedPlaceRows(sharedPlaces());
+  };
   if (map) map.onclick = () => openSavedMap(filteredSharedPlaces(sharedPlaces()));
-  if (loadPosts) refreshSharedPosts();
 }
 function sharedPlacesPage() {
   const gate = coupleGate("공동 장소");
   if (gate) return gate;
   const places = sharedPlaces();
   const groups = [...new Set(places.map((place) => place.group))].sort();
+  if (!groups.includes(sharedCategory)) sharedCategory = "";
   const labels = {
     cafe: "카페",
     food: "음식점",
@@ -100,10 +106,9 @@ function sharedPlacesPage() {
   return (
     staleCoupleNotice() +
     personalSection(
-      "장소 목록",
+      "함께 갈 곳 " + places.length + "개",
       places.length
-        ? '<button type="button" id="saved-map" class="secondary wide">공동 지도 보기</button>' +
-            '<div class="shared-filters"><label class="field">저장한 장소 검색<input id="shared-search" type="search" maxlength="80" value="' +
+        ? '<div class="shared-filters"><label class="field">저장한 장소 검색<input id="shared-search" type="search" maxlength="80" value="' +
             O(sharedQuery) +
             '" placeholder="이름, 동네, 주소"></label>' +
             '<label class="field">종류<select id="shared-category">' +
@@ -135,15 +140,11 @@ function sharedPlacesPage() {
             sharedPlaceRows(places) +
             "</div>"
         : '<p class="personal-empty">내 장소나 검색 결과에서 함께 갈 곳에 담아 보세요.</p>' +
-            u("saved", "내 장소에서 고르기", "secondary wide", "bookmark"),
+            u("savedPersonal", "내 장소에서 고르기", "secondary wide", "bookmark"),
+      places.length ? '<button type="button" id="saved-map" class="textlink">지도 보기</button>' : "",
     )
   );
 }
-we.addEventListener("input", (event) => {
-  if (event.target.id !== "shared-search") return;
-  sharedQuery = event.target.value;
-  updateSharedShelf();
-});
 async function openSavedMap(places, shared = true) {
   const points = places.filter((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
   if (!points.length) return N("지도에 표시할 장소가 없어요.");
@@ -428,7 +429,7 @@ async function writeSharedPlace(id, sourceUrl) {
     N(result?.error || "공동 저장을 확인하지 못했어요.");
     return;
   }
-  N("둘만의 공간에 올렸어요.");
+  N("함께 갈 곳에 담았어요.");
   await refreshCouple();
   return true;
 }

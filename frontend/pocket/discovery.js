@@ -27,6 +27,12 @@ function eventsPage() {
   if (!eventsData || eventsDay !== fe()) loadEvents();
   else renderEvents();
 }
+
+function discoveryPlaces() {
+  return '<div class="discovery-places">' +
+    u("search", "식당·카페 찾기", "textlink", "search") +
+    (coupleState?.signed ? u("nearbyPlaces", "내 주변", "textlink", "pin") : "") + '</div>';
+}
 function eventOptions(values, selected) {
   return values
     .map(
@@ -129,7 +135,7 @@ function renderEvents() {
     const count = (value) => (Number.isSafeInteger(value) ? value.toLocaleString("ko-KR") + "명" : "");
     personalPage(
       "둘러보기",
-      explore +
+      discoveryPlaces() + explore +
         "<h2>" +
         (recentMovies.length ? "일별 박스오피스" : "국내 상영작") +
         "</h2>" +
@@ -209,7 +215,7 @@ function renderEvents() {
   if (eventsData.status !== "ok") {
     const loading = eventsData.status === "loading";
     if (loading) {
-      personalPage("둘러보기", eventLoading("서울 행사 일정을 불러오는 중이에요."));
+      personalPage("둘러보기", discoveryPlaces() + eventLoading("서울 행사 일정을 불러오는 중이에요."));
       return;
     }
     const message =
@@ -218,7 +224,7 @@ function renderEvents() {
         : "지금은 행사 일정을 불러올 수 없어요.";
     personalPage(
       "둘러보기",
-      '<p class="personal-empty" role="status">' +
+      discoveryPlaces() + '<p class="personal-empty" role="status">' +
         message +
         "</p>" +
         u("retryEvents", "다시 불러오기", "textlink", "") +
@@ -244,7 +250,7 @@ function renderEvents() {
     : "";
   personalPage(
     "둘러보기",
-    explore +
+    discoveryPlaces() + explore +
       '<div class="events-filters"><label class="field">기간<select id="events-period">' +
       eventOptions(
         [

@@ -93,8 +93,6 @@ async function refreshCoupleState() {
     for (const place of accountPlaces()) if (!U(place.id)) ta(place);
   }
   if (n.tab === "saved") $s();
-  if (F.open && n.dialogKey === "sharedShelf") updateSharedShelf();
-  if (F.open && n.dialogKey === "sharedSpace" && k(".room-profile")) renderSharedSpace();
   if (!coupleError && F.open && n.dialogKey === "sharedCalendar") openSharedCalendar();
   syncDateDay();
   if (n.tab === "plans") Qs();
@@ -118,7 +116,6 @@ async function refreshCoupleState() {
     (previous?.signed !== coupleState?.signed || previous?.space?.id !== coupleState?.space?.id)
   )
     qe();
-  if (F.open && ["sharedSpace", "sharedShelf", "sharedPosts"].includes(n.dialogKey)) refreshSharedPosts();
 }
 function refreshVisibleCouple() {
   if (

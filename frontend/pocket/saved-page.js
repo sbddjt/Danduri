@@ -1,5 +1,12 @@
 let personalQuery = "";
 let personalCategory = "";
+let savedView = "personal";
+
+function openSavedView(view) {
+  savedView = view;
+  H("saved");
+}
+
 function $s() {
   const device = savedPlaces();
   const places = [...new Map([...device, ...accountPlaces()].map((place) => [place.id, place])).values()];
@@ -39,15 +46,29 @@ function $s() {
     updateList();
     return;
   }
-  const linksOpen = k("#personal-posts")?.open;
+  if (savedView === "shared" && !pairReady()) savedView = "personal";
+  if (savedView === "shared" && k("#shared-search") && document.activeElement === k("#shared-search")) {
+    updateSharedShelf();
+    if (navigator.onLine) refreshSharedPosts();
+    return;
+  }
+  const sections = [
+    ...(pairReady() ? [["shared", "함께 갈 곳"]] : []),
+    ["personal", "내 장소"],
+    ["posts", "게시물"],
+  ];
   personalPage(
     "저장",
     '<div class="saved-entry-actions">' +
-      u("import", "인스타에서 장소 가져오기", "primary wide", "ig") +
-      '<div class="rowactions">' + u("search", "직접 장소 찾기", "textlink", "search") +
-      u("mapLinkImport", "지도 링크 가져오기", "textlink", "link") + "</div></div>" +
-    personalSection(
-      "내 장소",
+      personalRow("import", "인스타에서 장소 가져오기", "", "ig") +
+      personalRow("mapLinkImport", "지도 링크 가져오기", "", "link") + '</div>' +
+    '<div class="saved-views" aria-label="저장 목록">' + sections.map(([view, label]) =>
+      '<button type="button" data-saved-view="' + view + '" aria-pressed="' + (savedView === view) + '">' + label + '</button>').join("") + '</div>' +
+    (savedView === "shared" ? '<div id="saved-shared-panel">' + sharedPlacesPage() + '</div>' :
+     savedView === "posts" ? (pairReady() ? '<div id="shared-posts-list">' + sharedPostsPage() + '</div>' : "") +
+        (storedLinks ? personalSection("이 기기에 담은 게시물", storedLinks) :
+          !pairReady() ? '<p class="personal-empty">저장한 게시물이 없어요.</p>' : "") :
+    personalSection("내 장소",
       (places.length
           ? '<div class="shared-filters"><label class="field">내 장소 검색<input id="personal-search" type="search" maxlength="80" value="' +
             O(personalQuery) +
@@ -60,16 +81,17 @@ function $s() {
             "</select></label></div>" +
             '<div id="personal-place-list" aria-live="polite"></div>'
           : '<p class="personal-empty">가보고 싶은 식당이나 카페를 찾아 저장해 보세요.</p>'),
-      places.length ? '<button type="button" class="textlink" id="personal-map">내 지도 보기</button>' : "",
-    ) +
-      (storedLinks
-        ? '<details id="personal-posts" class="personal-options"' +
-          (linksOpen ? " open" : "") +
-          "><summary>이 기기에 담은 게시물</summary><div>" +
-          storedLinks +
-          "</div></details>"
-        : ""),
+      places.length ? '<button type="button" class="textlink" id="personal-map">지도 보기</button>' : "",
+    ) + u("search", "직접 장소 찾기", "textlink", "search")),
   );
+  Ue.querySelectorAll("[data-saved-view]").forEach(button => button.onclick = () => {
+    if (savedView === button.dataset.savedView) return;
+    savedView = button.dataset.savedView;
+    $s();
+    Ue.querySelector('[data-saved-view][aria-pressed="true"]')?.focus();
+  });
+  if (savedView === "shared") wireSharedShelf();
+  if (pairReady() && savedView !== "personal" && navigator.onLine) refreshSharedPosts();
   const input = k("#personal-search"),
     category = k("#personal-category"),
     map = k("#personal-map");
@@ -118,10 +140,9 @@ function Qs() {
             ? personalRow("couplePartner", "상대방 초대", "", "heart")
             : ""),
     ) +
-      (connected ? personalSection("함께 보기",
-        personalRow("sharedPlans", "우리 캘린더", "함께 잡은 일정과 지난 데이트", "calendar") +
-        personalRow("sharedShelf", "함께 갈 곳", "서로 저장한 장소", "pin") +
-        personalRow("sharedSpace", "둘만의 공간", "공동 지도, 인스타 게시물, 일기", "heart")) : "") +
+      (connected ? personalSection("우리 일정",
+        personalRow("sharedPlans", "우리 캘린더", "예정된 데이트와 지난 일정", "calendar") +
+        personalRow("sharedMemories", "지난 데이트와 추억", "", "book")) : "") +
       (f.plans.length
         ? personalSection("내가 만든 코스", f.plans.map((plan) => planRow(plan)).join(""))
         : ""),

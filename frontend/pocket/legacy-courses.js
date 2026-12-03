@@ -5,6 +5,10 @@ const courseFailure = {
   unknown_anchor: "출발 장소를 확인할 수 없어요. 다른 장소를 골라 주세요.",
   no_candidates: "이 시간과 거리 안에서 갈 곳이 부족해요. 시간을 늘리거나 출발 장소를 바꿔 보세요.",
   provider_unavailable: "추천에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.",
+  course_timeout: "추천에 시간이 오래 걸리고 있어요. 다시 시도하거나 주변 장소를 직접 골라 주세요.",
+  course_response_error: "추천 결과를 읽지 못했어요. 다시 시도해 주세요.",
+  ai_quota_reached: "지금은 AI 추천 한도에 도달했어요. 주변 장소는 직접 고를 수 있어요.",
+  invalid_input: "날짜, 시간, 예산을 확인한 뒤 다시 추천받아 주세요.",
 };
 async function openNearbyCourse(id) {
   const anchor = U(id);
@@ -205,8 +209,10 @@ function showAIPlan(anchor, places, fields, result) {
       "</strong>에서 출발</p><p>" +
       h(result.reason) +
       "</p>" +
-      (result.fallback_reason === "ai_quota_reached"
-        ? '<p class="meta">AI 무료 한도에 도달해 주변 장소로 구성했어요.</p>' : "") +
+      (result.method === "nearby" && result.fallback_reason
+        ? '<p class="meta">' + (result.fallback_reason === "ai_quota_reached"
+          ? 'AI 무료 한도에 도달해 주변 장소로 구성했어요.'
+          : 'AI 연결이 어려워 확인된 주변 장소로 구성했어요.') + '</p>' : "") +
       (result.ids.length < Number(fields.stop_count)
         ? '<p class="meta">선택한 시간 안에 갈 수 있는 ' + result.ids.length + '곳을 담았어요.</p>' : "") +
       choices +

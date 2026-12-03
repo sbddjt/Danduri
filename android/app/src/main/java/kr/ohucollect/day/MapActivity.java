@@ -144,11 +144,14 @@ public final class MapActivity extends Activity {
                 if (files!=null) files.onReceiveValue(null);
                 files=result;
                 boolean json=java.util.Arrays.asList(params.getAcceptTypes()).contains("application/json");
-                Intent photo=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(json?"application/json":"image/*");
-                if (!json && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                    photo.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                boolean opened = json
+                        ? PhotoPicker.openDocument(MapActivity.this, PHOTO_PICKER, "application/json", false)
+                        : PhotoPicker.open(MapActivity.this, PHOTO_PICKER,
+                                params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE ? 4 : 1);
+                if (!opened) {
+                    files.onReceiveValue(null);
+                    files = null;
                 }
-                try { startActivityForResult(photo,PHOTO_PICKER); } catch(ActivityNotFoundException e){files.onReceiveValue(null);files=null;}
                 return true;
             }
         });
@@ -414,8 +417,10 @@ public final class MapActivity extends Activity {
     private void sendImportRequest(int requestId, String payload, String kind) {
         boolean events = "events".equals(kind);
         boolean couple = "couple".equals(kind);
+        boolean course = "course".equals(kind);
         HttpURLConnection connection = null;
         String result = "";
+        int status = 0;
         try {
             String host = BuildConfig.BETA_ANALYSIS_HOST;
             String origin = host.isEmpty() ? "http://127.0.0.1:8765" : "https://" + host;
@@ -423,7 +428,7 @@ public final class MapActivity extends Activity {
             String code = host.isEmpty() || couple || (cookie != null && cookie.contains("__Host-danduri_couple="))
                 ? "" : betaAccess.read();
             URL endpoint = new URL(origin + (couple ? "/v1/couple" : events ? "/v1/events"
-                : "course".equals(kind) ? "/v1/courses/recommend" : "/v1/imports/analyze"));
+                : course ? "/v1/courses/recommend" : "/v1/imports/analyze"));
             connection = (HttpURLConnection) endpoint.openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(host.isEmpty() ? 2000 : 7000);
@@ -439,15 +444,15 @@ public final class MapActivity extends Activity {
                 connection.setFixedLengthStreamingMode(request.length);
                 try (OutputStream output = connection.getOutputStream()) { output.write(request); }
             }
-            int status = connection.getResponseCode();
+            status = connection.getResponseCode();
             if (couple) {
                 String updated = connection.getHeaderField("Set-Cookie");
                 if (updated != null && updated.startsWith("__Host-danduri_couple=")) {
                     CookieManager.getInstance().setCookie(origin, updated);
                     CookieManager.getInstance().flush();
                 }
-            } else if (status == 401 || status == 403) result = "{\"reason\":\"beta_access_required\"}";
-            if (status == 200 || couple || status == 403) {
+            } else if (!course && (status == 401 || status == 403)) result = "{\"reason\":\"beta_access_required\"}";
+            if (status == 200 || couple || course || status == 403) {
                 try (InputStream input = status < 400 ? connection.getInputStream() : connection.getErrorStream();
                      ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                     if (input == null) throw new java.io.IOException("Empty response");
@@ -457,13 +462,18 @@ public final class MapActivity extends Activity {
                         output.write(buffer, 0, size);
                     }
                     String body = output.toString(StandardCharsets.UTF_8.name());
-                    if (!couple && status == 403) {
+                    if (course && status != 200) {
+                        result = courseFailure(status, body, "");
+                    } else if (!couple && status == 403) {
                         if (body.contains("couple_not_enabled")) result = "{\"reason\":\"couple_not_enabled\"}";
                     } else result = body;
                 }
             }
+        } catch (java.net.SocketTimeoutException timeout) {
+            if (course) result = courseFailure(status, "", "course_timeout");
         } catch (java.io.IOException ignored) {
             // The UI keeps the local draft and offers other input methods on failure.
+            if (course) result = courseFailure(status, "", status == 0 ? "provider_unavailable" : "course_response_error");
         } finally {
             if (connection != null) connection.disconnect();
         }
@@ -482,6 +492,20 @@ public final class MapActivity extends Activity {
             return;
         }
         returnAnalysisResult(requestId, result, kind);
+    }
+
+    private static String courseFailure(int status, String body, String reason) {
+        if (reason.isEmpty()) {
+            String detail = "";
+            try { detail = new JSONObject(body).optString("detail"); }
+            catch (org.json.JSONException ignored) { }
+            if ("couple_not_enabled".equals(detail)) reason = detail;
+            else if (status == 401 || status == 403) reason = "beta_access_required";
+            else if (status == 413 || status == 422) reason = "invalid_input";
+            else if (status == 429) reason = "ai_quota_reached";
+            else reason = "provider_unavailable";
+        }
+        return "{\"status\":\"unavailable\",\"reason\":" + JSONObject.quote(reason) + ",\"http_status\":" + status + "}";
     }
     private void returnAnalysisResult(int requestId, String response, String kind) {
         runOnUiThread(() -> {

@@ -49,7 +49,7 @@ function mo(e, t, a) {
       openMapLinkImport();
       break;
     case "sharedPosts":
-      openSharedPosts();
+      openSavedView("posts");
       break;
     case "sharedMemories":
       openSharedMemories();
@@ -117,8 +117,10 @@ function mo(e, t, a) {
       H("saved");
       break;
     case "cloudDiary":
+      openSharedMemories();
+      break;
     case "sharedSpace":
-      openSharedSpace();
+      openSavedView("shared");
       break;
     case "sharedMemory": {
       const record = sharedItems("diary").find((item) => item.id === t);
@@ -129,7 +131,10 @@ function mo(e, t, a) {
       chooseCouplePhoto(Number(t));
       break;
     case "sharedShelf":
-      openSharedShelf();
+      openSavedView("shared");
+      break;
+    case "savedPersonal":
+      openSavedView("personal");
       break;
     case "movePrivate":
       saveAccountPlace(t, true);
@@ -511,7 +516,7 @@ function mo(e, t, a) {
       resumeSharedPost(t);
       break;
     case "refreshSharedPosts":
-      refreshSharedPosts();
+      refreshSharedPosts(true);
       break;
     case "coupleSavePlace":
       saveSharedPlace(t);
