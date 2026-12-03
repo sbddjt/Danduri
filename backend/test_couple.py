@@ -9,6 +9,28 @@ from . import couple, main, social
 
 
 class CoupleSessionTest(TestCase):
+    def test_nearby_catalog_requires_a_signed_session_and_keeps_location_private(self):
+        origin = "https://danduri-test.onrender.com"
+        payload = {"action": "nearbyCatalog", "lat": 37.56012, "lng": 126.92012, "group": "food"}
+        signed = AsyncMock(return_value=httpx.Response(200, json={"signed": True, "space": None}))
+        with TestClient(main.APP, base_url=origin) as client, patch.object(couple, "upstream", signed), \
+                patch.object(main.APP.state.post_catalog, "public", True), \
+                patch.object(main.APP.state.post_catalog, "nearby_search", return_value=[{"id": str(i)} for i in range(25)]) as search:
+            headers = {"Origin": origin}
+            self.assertEqual(client.post("/v1/couple", json=payload, headers=headers).status_code, 401)
+            client.cookies.set(couple.COOKIE, "b" * 48)
+            self.assertEqual(client.post("/v1/couple", json=payload).status_code, 403)
+            for invalid in ({"lat": True}, {"lng": 181}, {"group": "bars"}, {"offset": 72}):
+                self.assertEqual(client.post("/v1/couple", json={**payload, **invalid}, headers=headers).status_code, 422)
+            result = client.post("/v1/couple", json=payload, headers=headers)
+            self.assertEqual(len(result.json()["candidates"]), 24)
+            self.assertEqual(result.json()["nextOffset"], 24)
+            self.assertEqual(result.headers["Cache-Control"], "private, no-store")
+            signed.assert_awaited_once_with("b" * 48, summary=True)
+            search.assert_called_once_with(37.56, 126.92, "food", 0)
+            result = client.post("/v1/couple", json={**payload, "offset": 48}, headers=headers)
+            self.assertIsNone(result.json()["nextOffset"])
+
     def test_memory_photo_only_reads_a_valid_image_with_the_current_session(self):
         origin = "https://danduri-test.onrender.com"
         calls = []

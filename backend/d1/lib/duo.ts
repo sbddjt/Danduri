@@ -285,6 +285,31 @@ const sourceUrl = (raw: unknown) => {
   } catch {}
   return "";
 };
+const privateMapHosts = new Set([
+  "map.naver.com", "m.map.naver.com", "m.place.naver.com", "pcmap.place.naver.com", "place.naver.com", "naver.me",
+  "map.kakao.com", "m.map.kakao.com", "place.map.kakao.com", "kko.to", "kko.kakao.com",
+]);
+function privateSourceUrl(raw: unknown) {
+  if (typeof raw !== "string" || raw.length > 4200) return "";
+  try {
+    const url = new URL(raw);
+    if (!privateMapHosts.has(url.hostname)) return sourceUrl(raw);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.pathname.length > 1500) return "";
+    const query = new URLSearchParams();
+    if (!["naver.me", "kko.to", "kko.kakao.com"].includes(url.hostname)) {
+      for (const key of ["itemId", "q", "map_type"]) {
+        const value = url.searchParams.get(key);
+        if (value && value.length <= 130) query.set(key, value);
+      }
+      const id = url.searchParams.get("id");
+      if (url.pathname === "/scheme/place" && /^\d{1,20}$/.test(id || "")) query.set("id", id!);
+    } else if (url.pathname === "/") return "";
+    const tail = query.toString();
+    return url.origin + url.pathname + (tail ? "?" + tail : "");
+  } catch {
+    return "";
+  }
+}
 function steps(raw: unknown, verifiedStops?: Map<string, Record<string, unknown>>) {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > 10) return null;
   const out = [];
@@ -692,15 +717,18 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
       else
         await db
           .prepare(
-            "INSERT INTO duo_private(person,place,body,updated) VALUES(?,?,?,?) ON CONFLICT(person,place) DO UPDATE SET body=excluded.body,updated=excluded.updated",
+            "INSERT INTO duo_private(person,place,body,updated) VALUES(?,?,?,?) ON CONFLICT(person,place) DO UPDATE SET " +
+            "body=json_set(excluded.body,'$.url',COALESCE(NULLIF(json_extract(excluded.body,'$.url'),''),json_extract(duo_private.body,'$.url'),'')," +
+            "'$.note',COALESCE(json_extract(excluded.body,'$.note'),json_extract(duo_private.body,'$.note'),'')), " +
+            "updated=excluded.updated",
           )
           .bind(
             u.id,
             p.id,
             JSON.stringify({
               place: p,
-              note: str(v.note, 180),
-              url: sourceUrl(v.url),
+              note: typeof v.note === "string" ? str(v.note, 180) : undefined,
+              url: privateSourceUrl(v.url),
             }),
             Date.now(),
           )

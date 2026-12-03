@@ -1,12 +1,14 @@
 package kr.ohucollect.day;
 
 import android.app.Activity;
+import android.Manifest;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -15,6 +17,7 @@ import android.text.InputType;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -45,15 +48,19 @@ public final class MapActivity extends Activity {
     private static final String SITE = "https://ohu-collect-seoul.pithyemu2.chatgpt.site";
     private static final int COUPLE = 2407;
     private static final int PHOTO_PICKER = 2405;
+    private static final int LOCATION = 2408;
     private static final Pattern COURSE = Pattern.compile(Pattern.quote(SITE) + "/c/[A-Za-z0-9-]{1,64}(?![A-Za-z0-9-])");
     private WebView web;
     private FrameLayout safe;
     private final ExecutorService importRequests = Executors.newSingleThreadExecutor();
+    private final ExecutorService coupleRequests = Executors.newSingleThreadExecutor();
     private BetaAccess betaAccess;
     private RecordExport records;
     private String pending;
     private boolean ready;
     private ValueCallback<Uri[]> files;
+    private GeolocationPermissions.Callback locationPermission;
+    private String locationOrigin;
     private byte[] card;
     private static final int SAVE_CARD = 2406;
 
@@ -118,6 +125,21 @@ public final class MapActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                Uri uri = Uri.parse(origin);
+                if (!"https".equals(uri.getScheme()) || !HOST.equals(uri.getAuthority()) || locationPermission != null) {
+                    callback.invoke(origin, false, false);
+                    return;
+                }
+                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    callback.invoke(origin, true, false);
+                    return;
+                }
+                locationOrigin = origin;
+                locationPermission = callback;
+                requestPermissions(new String[]{ Manifest.permission.ACCESS_COARSE_LOCATION }, LOCATION);
+            }
+
             @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> result,FileChooserParams params){
                 if (files!=null) files.onReceiveValue(null);
                 files=result;
@@ -134,6 +156,17 @@ public final class MapActivity extends Activity {
         if(state==null || web.restoreState(state)==null)web.loadUrl(HOME);
         if(state==null) receive(getIntent());
         else pending=state.getString("pending-share");
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request != LOCATION || locationPermission == null) return;
+        boolean allowed = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        GeolocationPermissions.Callback callback = locationPermission;
+        String origin = locationOrigin;
+        locationPermission = null;
+        locationOrigin = null;
+        callback.invoke(origin, allowed, false);
     }
     private WebResourceResponse readPublic(String path){
         javax.net.ssl.HttpsURLConnection conn=null;
@@ -240,7 +273,7 @@ public final class MapActivity extends Activity {
         if (code == null || !code.matches("[0-9a-f]{48}") || !verifier.matches("[0-9a-f]{48}")
             || pendingLogin.getLong("expires", 0) < System.currentTimeMillis()
             || BuildConfig.BETA_ANALYSIS_HOST.isEmpty()) return true;
-        importRequests.execute(() -> sendImportRequest(0, "{\"action\":\"socialRedeem\",\"code\":\""
+        coupleRequests.execute(() -> sendImportRequest(0, "{\"action\":\"socialRedeem\",\"code\":\""
             + code + "\",\"verifier\":\"" + verifier + "\"}", "couple"));
         return true;
     }
@@ -298,7 +331,7 @@ public final class MapActivity extends Activity {
         @JavascriptInterface public void coupleRequest(int requestId, String payload) {
             if (!remoteAnalysisAvailable() || (payload != null && payload.length() > 450_000)
                 || importRequests.isShutdown()) return;
-            importRequests.execute(() -> sendImportRequest(requestId, payload, "couple"));
+            coupleRequests.execute(() -> sendImportRequest(requestId, payload, "couple"));
         }
         @JavascriptInterface public void startSocial(String provider) {
             if (remoteAnalysisAvailable() && provider != null && provider.matches("google|kakao|naver"))
@@ -393,7 +426,7 @@ public final class MapActivity extends Activity {
                 : "course".equals(kind) ? "/v1/courses/recommend" : "/v1/imports/analyze"));
             connection = (HttpURLConnection) endpoint.openConnection();
             connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(2000);
+            connection.setConnectTimeout(host.isEmpty() ? 2000 : 7000);
             connection.setReadTimeout(host.isEmpty() ? 45000 : 90000);
             if (!code.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + code);
             if (cookie != null) connection.setRequestProperty("Cookie", cookie);
@@ -481,5 +514,5 @@ public final class MapActivity extends Activity {
         }));
         dialog.show();
     }
-    @Override protected void onDestroy(){importRequests.shutdownNow();records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){importRequests.shutdownNow();coupleRequests.shutdownNow();records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
 }

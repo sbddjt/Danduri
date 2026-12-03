@@ -32,7 +32,8 @@ class PublicPlaceTests(unittest.TestCase):
             writer.writerow({"상가업소번호": key, "상호명": name, "지점명": branch,
                              "상권업종대분류코드": "I2", "상권업종소분류명": "한식", "시도명": "서울특별시",
                              "시군구명": address.split()[1], "법정동명": locality, "행정동명": locality,
-                             "도로명주소": address, "층정보": floor, "위도": "37.5", "경도": "127.0"})
+                             "도로명주소": address, "층정보": floor, "위도": "37.510" if key == "test5" else "37.5",
+                             "경도": "127.0"})
         archive = target / "public.zip"
         gyeonggi = io.StringIO()
         regional = csv.DictWriter(gyeonggi, sorted(REQUIRED))
@@ -57,6 +58,15 @@ class PublicPlaceTests(unittest.TestCase):
         self.assertEqual([place["id"] for place in cafes], ["semas-test6"])
         self.assertNotIn("semas-test6", {place["id"] for place in self.catalog.search_for_plan("서교동 카페")})
         self.assertIn("semas-test5", {place["id"] for place in self.catalog.search_for_plan("우대포 마곡점")})
+
+    def test_nearby_uses_distance_radius_and_category(self):
+        places = self.catalog.nearby_search(37.5, 127.0, "food")
+        self.assertEqual([place["distance_m"] for place in places], [0, 0, 0, 0, 1112])
+        self.assertEqual(places[-1]["id"], "semas-test5")
+        self.assertEqual(self.catalog.nearby_search(37.525, 127.0, ""), [])
+        self.assertEqual(self.catalog.nearby_search(37.5, 127.0, "cafe"), [])
+        cafes = self.catalog.nearby_search(37.25, 127.03, "cafe")
+        self.assertEqual([(place["id"], place["distance_m"]) for place in cafes], [("semas-test6", 0)])
 
     def test_render_reuses_verified_index_and_rebuilds_when_cache_is_invalid(self):
         target = self.posts.parent

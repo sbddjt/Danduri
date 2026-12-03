@@ -18,7 +18,9 @@ function gt(e = "", t = "") {
       Object.entries(Ut)
         .map(([s, o]) => '<option value="' + s + '">' + h(o) + "</option>")
         .join("") +
-      '</select></div><div id="search-results" aria-live="polite"></div>' +
+      '</select></div>' +
+      (!e && coupleState?.signed ? u("nearbyPlaces", "내 주변 식당·카페", "secondary wide", "pin") : "") +
+      '<div id="search-results" aria-live="polite"></div>' +
       (e !== "saved" && analysisBridge()?.remoteAnalysisAvailable?.()
         ? u("publicSearch", "공공 상가정보도 검색", "secondary wide", "search") +
           '<div id="public-search-results" role="status"></div>'
@@ -145,8 +147,11 @@ function $a(e, t) {
     : { lng: a.lng, lat: a.lat, scale: 4.2 }),
     H("map"));
 }
-function ze(e) {
+function ze(e, incomingMapUrl = "") {
   X("detail");
+  const previousMapLink = privateMapLink(e.id);
+  const mapLink = mapSavedUrl(incomingMapUrl) || previousMapLink;
+  const saveLink = Boolean(mapLink && mapLink !== previousMapLink);
   let t = cs(e),
     a = e.booking,
     s = e.sourceUrl,
@@ -164,7 +169,8 @@ function ze(e) {
       h(e.address || "직접 찍은 위치") +
       "</p>" +
       publicPlaceCredit(e) +
-      placeActions(e) +
+      placeActions(e, saveLink) +
+      (mapLink ? T(mapLink, mapProviders[new URL(mapLink).hostname] + " 원본 열기") : "") +
       (o ? '<img class="record-image" src="./photos/' + O(o.file) + '" alt="' + O(o.caption) + '">' : "") +
       (e.description || e.civicId || e.custom
         ? "<p>" +
@@ -226,6 +232,8 @@ function ze(e) {
       ),
     "place:" + e.id,
   );
+  const saveMapLink = k("#save-map-place");
+  if (saveMapLink) saveMapLink.onclick = () => saveMapPlace(e, mapLink);
 }
 function sa(e, t, a, s, o) {
   return (

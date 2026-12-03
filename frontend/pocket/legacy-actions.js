@@ -36,6 +36,15 @@ function mo(e, t, a) {
     case "sharedPlans":
       openSharedCalendar();
       break;
+    case "dateDay":
+      openDateDay(t);
+      break;
+    case "nearbyPlaces":
+      openNearbyPlaces();
+      break;
+    case "mapLinkImport":
+      openMapLinkImport();
+      break;
     case "sharedPosts":
       openSharedPosts();
       break;

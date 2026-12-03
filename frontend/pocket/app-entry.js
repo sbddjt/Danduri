@@ -32,6 +32,10 @@ window.danduriReceive = (e) => {
     et(t[1]);
     return;
   }
+  if (mapShareData(e)) {
+    openMapLinkImport(e);
+    return;
+  }
   me(e);
 };
 window.danduriBack = () => {
@@ -64,7 +68,8 @@ else if (de.hash.startsWith("#course=")) et(de.hash);
 else if (de.searchParams.has("text") || de.searchParams.has("url")) {
   let e = ["title", "text", "url"]
     .map((t) => de.searchParams.get(t) || "")
-    .join(" ")
+    .filter(Boolean)
+    .join("\n")
     .trim();
   try {
     history.replaceState(null, "", location.pathname);
