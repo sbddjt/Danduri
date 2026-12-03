@@ -14,7 +14,8 @@ Android에서는 APK를 설치하고, iPhone에서는 Safari의 홈 화면 추�
 | --- | --- |
 | 현재 Render 웹앱 | `0.6.26-beta` |
 | 안정적인 개발 기준 `main` | `0.6.28-beta` (`7c1cb98`) |
-| 다음 릴리스 후보 | `0.6.29-beta`, Android와 Render·iPhone 공통 화면 |
+| 검증된 운영 배포 후보 | `0.6.29-beta` (`dbf2a61`), Android와 Render·iPhone 공통 화면 |
+| 실사용 안정화 후보 | `0.7.0-rc.1`, 두 기기에서 운영 흐름을 검증한 뒤 0.7.0 확정 |
 | D1 통합 검증 | 실제 서버의 모듈과 마이그레이션 `0004`–`0007`을 로컬 workerd에서 실행 |
 
 수정 가능한 화면 소스는 [frontend/pocket](frontend/pocket)에서 관리한다. Android와 iPhone이 읽는 번들은 다음 명령으로 재생성한다.

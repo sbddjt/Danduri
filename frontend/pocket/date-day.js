@@ -80,7 +80,21 @@ function todayDateSection() {
   }).join("")) : "";
 }
 
-function openDateDay(id) {
+function syncDateDay() {
+  const status = k("#date-day-status");
+  if (!F.open || n.dialogKey !== "dateDay" || !status) return;
+  if (coupleError) {
+    status.textContent = navigator.onLine ? "마지막으로 불러온 일정이에요. 연결을 다시 확인해 주세요."
+      : "오프라인 · 마지막으로 불러온 일정이에요.";
+    return;
+  }
+  status.textContent = "";
+  const plan = sharedItems("plan").find((row) => row.id === status.dataset.plan);
+  if (!plan || String(plan.revision) !== status.dataset.revision ||
+      (memoryForPlan(plan)?.id || "") !== status.dataset.memory) openDateDay(status.dataset.plan, false);
+}
+
+function openDateDay(id, refresh = true) {
   if (!pairReady()) return;
   const item = sharedItems("plan").find((plan) => plan.id === id);
   if (!item) {
@@ -90,27 +104,46 @@ function openDateDay(id) {
   }
   const { title, start, date, note, completed, stops = [] } = item.body;
   const canComplete = coupleState.space.dateExperience;
+  const memoryId = memoryForPlan(item)?.id || "";
   E(title,
     '<p class="meta">' + h(date + (start ? " · " + start + " 출발" : "") + (completed ? " · 다녀옴" : "")) + "</p>" +
+    '<p id="date-day-status" class="meta" role="status" data-plan="' + O(id) + '" data-revision="' +
+      O(String(item.revision)) + '" data-memory="' + O(memoryId) + '"></p>' +
     (note ? '<p class="date-day-note">' + h(note) + "</p>" : "") +
     (stops.length ? '<ol class="date-visit-list" aria-label="방문 순서">' + visitRows(stops, true) +
       '</ol><p class="date-budget-summary">' + h(dateBudgetLabel(stops)) + "</p>"
       : '<p class="meta">예정된 방문 장소가 없어요.</p>') +
     (canComplete ? completed
       ? '<button type="button" id="date-day-memory" class="primary wide">' +
-        (memoryForPlan(item) ? "사진·추억 보기" : "추억 남기기") + "</button>"
+        (memoryId ? "사진·추억 보기" : "추억 남기기") + "</button>"
       : '<button type="button" id="date-day-complete" class="primary wide">데이트 완료</button>' : "") +
-    '<button type="button" id="date-day-edit" class="secondary wide">일정 편집</button>', "dateDay");
+    '<div class="actions"><button type="button" id="date-day-edit" class="secondary">일정 편집</button>' +
+    '<button type="button" id="date-day-refresh" class="textlink">새로고침</button></div>', "dateDay");
+  const reload = k("#date-day-refresh");
+  reload.onclick = async () => {
+    reload.disabled = true;
+    if (!navigator.onLine) {
+      k("#date-day-status").textContent = "오프라인 · 마지막으로 불러온 일정이에요.";
+      reload.disabled = false;
+      return;
+    }
+    k("#date-day-status").textContent = "최신 일정을 확인하고 있어요.";
+    await refreshCouple();
+    reload.disabled = false;
+  };
   k("#date-day-edit").onclick = () => editCouplePlan(item);
   const memory = k("#date-day-memory");
   if (memory) memory.onclick = () => openMemory(item);
   const complete = k("#date-day-complete");
   if (complete) wirePlanCompletion(complete, item, {
-    render: () => openDateDay(id),
+    render: () => openDateDay(id, false),
     conflict: async () => {
       await refreshAfterChange();
-      if (complete.isConnected) openDateDay(id);
+      if (complete.isConnected) openDateDay(id, false);
       N("상대방이 일정을 수정했어요. 최신 내용을 확인해 주세요.");
     },
   });
+  if (!navigator.onLine || coupleError) k("#date-day-status").textContent = navigator.onLine
+    ? "마지막으로 불러온 일정이에요." : "오프라인 · 마지막으로 불러온 일정이에요.";
+  if (refresh && navigator.onLine) refreshCouple();
 }

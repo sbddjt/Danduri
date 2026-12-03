@@ -93,6 +93,7 @@ async function refreshCoupleState() {
   if (n.tab === "saved") $s();
   if (F.open && n.dialogKey === "sharedShelf") updateSharedShelf();
   if (!coupleError && F.open && n.dialogKey === "sharedCalendar") openSharedCalendar();
+  syncDateDay();
   if (n.tab === "plans") Qs();
   if (n.tab === "us") Js();
   if (n.tab === "home") us();
@@ -120,7 +121,7 @@ function refreshVisibleCouple() {
   if (
     !document.hidden &&
     navigator.onLine &&
-    coupleState?.signed &&
+    (coupleState?.signed || (coupleError && (window.DanduriWeb || window.DanduriNative))) &&
     (coupleError || Date.now() - coupleLastRefresh > 2500)
   )
     refreshCouple();
@@ -128,6 +129,14 @@ function refreshVisibleCouple() {
 window.danduriResume = refreshVisibleCouple;
 document.addEventListener("visibilitychange", refreshVisibleCouple);
 window.addEventListener("online", refreshVisibleCouple);
+window.addEventListener("offline", () => {
+  const status = k("#date-day-status");
+  if (F.open && n.dialogKey === "dateDay" && status)
+    status.textContent = "오프라인 · 마지막으로 불러온 일정이에요.";
+});
+setInterval(() => {
+  if (F.open && n.dialogKey === "dateDay") refreshVisibleCouple();
+}, 30_000);
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) refreshVisibleCouple();
 });

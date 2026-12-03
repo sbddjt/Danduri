@@ -282,18 +282,22 @@ async function afterSocialLogin(linking = false) {
 window.danduriSocialReturn = () => afterSocialLogin();
 async function openInitialScreen() {
   const startup = k("#session-startup"),
-    retry = k(".session-retry");
+    retry = k("#session-retry");
   const status = startup.querySelector("[role=status]");
+  if (!navigator.onLine) {
+    coupleError = true;
+    showWelcome(false);
+    return;
+  }
   startup.hidden = false;
   retry.hidden = true;
   k(".phone").inert = true;
   status.textContent = "단둘이를 열고 있어요.";
   const slow = setTimeout(() => {
-    status.textContent = "연결에 시간이 걸리고 있어요.";
-    retry.hidden = false;
+    status.textContent = "서버가 잠들어 있으면 연결에 1분 정도 걸릴 수 있어요. 먼저 둘러볼 수 있어요.";
   }, 4000);
   k("#session-browse").onclick = () => showWelcome(false);
-  k("#session-retry").onclick = () => openInitialScreen();
+  retry.onclick = () => openInitialScreen();
   await refreshCouple();
   clearTimeout(slow);
   if (startup.hidden) return;

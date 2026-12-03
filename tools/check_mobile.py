@@ -83,25 +83,27 @@ class Fixtures(SimpleHTTPRequestHandler):
             source = (ROOT / "shared/together/shell-assets.js").read_text(encoding="utf-8")
             manifest = json.loads(source.split("self.DANDURI_SHELL = ",1)[1].strip().removesuffix(";"))
             manifest["assets"]["web-app.js"] = sha256(self.web_app()).hexdigest()
-            if self.server.shell_phase != "original":
+            if self.server.shell_phase in {"mixed", "complete"}:
                 manifest["revision"] = "update-fixture"
                 manifest["assets"]["compat.js"] = sha256(self.updated_compat()).hexdigest()
             self.send_payload(("self.DANDURI_SHELL = " + json.dumps(manifest) + ";").encode(), "text/javascript")
         elif path == "/together/web-worker.js" and self.server.shell_phase != "original":
-            worker = (ROOT / "shared/together/web-worker.js").read_bytes() + b"\n// Update fixture"
+            worker = (ROOT / "shared/together/web-worker.js").read_bytes()
+            worker = (worker.replace(b"danduri-shell-v70-", b"danduri-shell-v29-")
+                      if self.server.shell_phase == "previous" else worker + b"\n// Update fixture")
             self.send_payload(worker, "text/javascript")
-        elif path == "/together/compat.js" and self.server.shell_phase != "original":
+        elif path == "/together/compat.js" and self.server.shell_phase in {"mixed", "complete"}:
             payload = self.updated_compat()
             if self.server.shell_phase == "mixed":
                 payload += b"\n// Asset from a different release"
             self.send_payload(payload, "text/javascript")
         elif path == "/v1/couple":
             mode = self.cookie("test_session") or self.server.mode
-            if mode == "slow":
-                sleep(1)
+            if mode in {"slow", "cold"}:
+                sleep(1 if mode == "slow" else 5)
             if mode == "error":
                 return self.respond({"detail": "unavailable"}, 503)
-            if mode in {"paired", "slow"}:
+            if mode in {"paired", "slow", "cold"}:
                 return self.respond({"signed": True, "nickname": "하나", "personal": self.server.personal,
                     "space": {"id": "test-space", "seat": 1, "planDeletion": True, "dateExperience": True,
                               "people": [{"seat": 1, "nickname": "하나"}, {"seat": 2, "nickname": "두리"}],
@@ -167,15 +169,23 @@ class Fixtures(SimpleHTTPRequestHandler):
             return self.respond({"candidates": records.get(payload["query"], [])})
         if payload.get("action") == "nearbyCatalog":
             assert (payload["lat"], payload["lng"]) == (37.565, 126.923)
+            assert set(payload) == {"action", "lat", "lng", "group", "offset"}
+            if payload["offset"]:
+                if self.server.fail_nearby_page:
+                    self.server.fail_nearby_page = False
+                    return self.respond({"detail": "unavailable"}, 503)
+                return self.respond({"candidates": [{**SEARCH_CAFE, "id": "semas-extraCafe",
+                    "name": "다른 검증 카페", "address": "서울 검증로 18", "distance_m": 310}], "nextOffset": None})
             places = [{**SEARCH_CAFE, "distance_m": 90}, {**DISCOVERY, "distance_m": 200}]
             return self.respond({"candidates": [place for place in places
-                                                 if not payload["group"] or place["group"] == payload["group"]]})
+                                                 if not payload["group"] or place["group"] == payload["group"]],
+                                 "nextOffset": 24 if not payload["group"] else None})
         if payload.get("action") == "personal":
             assert payload["place"]["id"] == DISCOVERY["id"]
             if payload["remove"]:
                 self.server.personal = [row for row in self.server.personal if row["id"] != DISCOVERY["id"]]
             else:
-                self.server.personal.append({"id": DISCOVERY["id"], "place": DISCOVERY})
+                self.server.personal.append({"id": DISCOVERY["id"], "place": DISCOVERY, "url": payload.get("url", "")})
         if payload.get("action") == "heart":
             assert payload["space"] == "test-space"
             place = next(place for place in (PLACE, PRIVATE, DISCOVERY) if place["id"] == payload["place"]["id"])
@@ -214,11 +224,13 @@ class Fixtures(SimpleHTTPRequestHandler):
 def mobile_flow(browser, origin, server, options, shots=None):
     context = browser.new_context(**options, reduced_motion="reduce", timezone_id="Asia/Seoul")
     page = context.new_page()
+    page.clock.install()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     home = origin + "/together/"
     now = round(time() * 1000)
     day = str(today_seoul())
+    server.fail_nearby_page = True
     server.personal = [{"id": PRIVATE["id"], "place": PRIVATE}]
     server.items = [{"kind": "relationship", "id": "settings", "revision": 1, "body": {"since": day}},
                     {"kind": "heart", "id": "pin-test-cafe~2", "revision": 1, "updated": now,
@@ -231,20 +243,27 @@ def mobile_flow(browser, origin, server, options, shots=None):
         if shots:
             page.screenshot(path=shots / f"{name}.png", animations="disabled")
 
-    for mode in ("slow", "error", "guest"):
+    for mode in (("cold", "slow", "error", "guest") if shots else ("slow", "error", "guest")):
         server.mode = mode
         page.goto(home, wait_until="domcontentloaded")
-        if mode == "slow":
+        if mode == "cold":
+            expect(page.locator("#session-startup")).to_contain_text("연결에 1분 정도", timeout=5000)
+            page.locator("#session-browse").click()
+            expect(page.locator("#session-startup")).to_be_hidden()
+            expect(page.get_by_role("heading", name="홈")).to_be_visible()
+        elif mode == "slow":
             expect(page.locator("#session-startup")).to_be_visible()
             expect(page.locator("#welcome")).to_be_hidden()
+            expect(page.locator("#session-browse")).to_be_visible()
             shot("00-session")
             expect(page.get_by_role("heading", name="홈")).to_be_visible()
             expect(page.locator("#session-startup")).to_be_hidden()
         elif mode == "error":
             expect(page.get_by_text("연결을 확인해 주세요.", exact=True)).to_be_visible()
             expect(page.locator("#welcome")).to_be_hidden()
-            page.locator("#session-browse").click()
-            expect(page.get_by_role("heading", name="홈")).to_be_visible()
+            server.mode = "paired"
+            page.locator("#session-retry").click()
+            expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
         else:
             expect(page.locator("#welcome-login")).to_be_visible()
             kakao = page.locator("#welcome").get_by_role("button", name="카카오 로그인")
@@ -428,9 +447,22 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_role("link", name="첫 장소 길찾기")).to_have_attribute("href", re.compile("https://map.kakao.com/link/to/"))
     expect(page.get_by_role("link", name="영업시간·휴무 확인")).to_be_visible()
     expect(page.locator(".date-budget-summary")).to_have_text("비용 미정")
+    page.wait_for_load_state("networkidle")
+    plan = next(row for row in server.items if row["id"] == "test-plan")
+    plan["body"]["start"] = "15:30"
+    plan["revision"] += 1
+    page.clock.fast_forward(31_000)
+    expect(page.get_by_role("dialog", name="우리 일정")).to_contain_text("15:30 출발")
+    server.mode = "error"
+    page.locator("#date-day-refresh").click()
+    expect(page.locator("#date-day-status")).to_contain_text("마지막으로 불러온 일정")
+    expect(page.get_by_role("dialog", name="우리 일정")).to_contain_text("15:30 출발")
+    server.mode = "paired"
+    page.locator("#date-day-refresh").click()
+    expect(page.locator("#date-day-status")).to_be_empty()
     shot("29-date-day")
     page.locator("#date-day-edit").click()
-    expect(page.locator('input[name="start"]')).to_have_value("14:00")
+    expect(page.locator('input[name="start"]')).to_have_value("15:30")
     page.locator('#sheet [data-act="close"]').click()
     page.locator("#page [data-act=dateDay]").click()
     page.locator("#date-day-complete").click()
@@ -522,7 +554,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
         navigator.geolocation.getCurrentPosition = (ok, fail) => {
             window.locationRequests++;
             if (window.locationRequests === 1) fail({ code: 1 });
-            else ok({ coords: { latitude: 37.56503, longitude: 126.92301 } });
+            else ok({ coords: { latitude: 37.56503, longitude: 126.92301, accuracy: 640 } });
         };
     }""")
     page.locator('#sheet [data-act="nearbyPlaces"]').click()
@@ -534,8 +566,17 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator('#sheet [data-act="nearbyPlaces"]').click()
     page.locator("#nearby-locate").click()
     items = page.locator("[data-nearby-index]")
+    expect(page.locator("#nearby-status")).to_contain_text("대략적으로만")
+    expect(items).to_have_count(0)
+    page.locator("#nearby-use-approximate").click()
     expect(items).to_have_count(2)
     expect(items.first).to_contain_text("90m")
+    page.locator("#nearby-more").click()
+    expect(page.locator("#nearby-status")).to_contain_text("연결하지 못했어요")
+    expect(items).to_have_count(2)
+    page.locator("#nearby-retry").click()
+    expect(items).to_have_count(3)
+    expect(items.last).to_contain_text("다른 검증 카페")
     page.locator("#nearby-group").select_option("food")
     expect(items).to_have_count(1)
     expect(items.first).to_contain_text(DISCOVERY["name"])
@@ -569,7 +610,11 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(detail.get_by_role("link", name="네이버 지도 원본 열기")).to_have_attribute("href", naver)
     detail.get_by_role("button", name="내 장소에 저장").click()
     expect(detail.get_by_role("button", name="내 장소에서 빼기")).to_be_visible()
-    assert any(row["id"] == DISCOVERY["id"] for row in server.personal)
+    assert next(row for row in server.personal if row["id"] == DISCOVERY["id"])["url"] == naver
+    page.goto(home)
+    page.locator("#tabs [data-act=saved]").click()
+    page.locator("#personal-place-list").get_by_role("button", name=re.compile(DISCOVERY["name"])).click()
+    expect(page.get_by_role("link", name="네이버 지도 원본 열기")).to_have_attribute("href", naver)
     page.evaluate("""(name) => window.danduriReceive(
         'https://map.kakao.com/link/map/' + encodeURIComponent(name) + ',37.56,126.92')""", DISCOVERY["name"])
     expect(page.locator("#map-import-results")).to_contain_text(DISCOVERY["name"])
@@ -596,7 +641,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     if shots:
         page.wait_for_function("navigator.serviceWorker.controller !== null")
         keys = page.evaluate("caches.keys()")
-        assert len(keys) == 1 and keys[0].startswith("danduri-shell-v29-")
+        assert len(keys) == 1 and keys[0].startswith("danduri-shell-v70-")
         context.set_offline(True)
         page.goto(home)
         expect(page.get_by_text("오프라인", exact=False).first).to_be_visible()
@@ -670,6 +715,7 @@ def invite_contexts(browser, origin, server, shots):
 
 def verify_shell_update(browser, origin, server):
     server.mode = "paired"
+    server.shell_phase = "previous"
     context = browser.new_context()
     context.add_cookies([{"name": "test_session", "value": "paired", "url": origin, "httpOnly": True}])
     home = origin + "/together/"
@@ -679,6 +725,7 @@ def verify_shell_update(browser, origin, server):
     page.reload()
     assert page.evaluate("navigator.serviceWorker.controller !== null")
     old_cache, = page.evaluate("caches.keys()")
+    assert old_cache.startswith("danduri-shell-v29-")
 
     def update(phase):
         server.shell_phase = phase
@@ -712,7 +759,7 @@ def verify_shell_update(browser, origin, server):
         page.goto(home)
         expect(page.locator("html")).to_have_attribute("data-fixture-shell-updated", "1")
         expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
-        assert page.evaluate("caches.keys()") == ["danduri-shell-v29-update-fixture"]
+        assert page.evaluate("caches.keys()") == ["danduri-shell-v70-update-fixture"]
     finally:
         context.close()
         server.shell_phase = "original"

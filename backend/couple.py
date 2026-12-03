@@ -72,6 +72,8 @@ async def signed_account(request):
     if not token:
         raise HTTPException(401, "unauthorized")
     result = await upstream(token, summary=True)
+    if result.status_code >= 500:
+        raise HTTPException(503, "couple_unavailable")
     try:
         state = result.json()
     except ValueError:
@@ -141,16 +143,18 @@ async def couple(request: Request):
                         headers={"Cache-Control": "no-store"})
     if payload and payload["action"] == "nearbyCatalog":
         lat, lng, group = payload.get("lat"), payload.get("lng"), payload.get("group", "")
+        offset = payload.get("offset", 0)
         if (type(lat) not in (int, float) or not -90 <= lat <= 90
                 or type(lng) not in (int, float) or not -180 <= lng <= 180
-                or group not in ("", "food", "cafe")):
+                or group not in ("", "food", "cafe") or type(offset) is not int or offset not in (0, 24, 48)):
             raise HTTPException(422, "invalid_location")
         await signed_account(request)
         catalog = request.app.state.post_catalog
         if not catalog.public:
             raise HTTPException(503, "nearby_unavailable")
-        places = await asyncio.to_thread(catalog.nearby_search, lat, lng, group)
-        return Response(json.dumps({"candidates": places}, ensure_ascii=False), media_type="application/json",
+        places = await asyncio.to_thread(catalog.nearby_search, round(lat, 3), round(lng, 3), group, offset)
+        page = {"candidates": places[:24], "nextOffset": offset + 24 if len(places) > 24 and offset < 48 else None}
+        return Response(json.dumps(page, ensure_ascii=False), media_type="application/json",
                         headers={"Cache-Control": "private, no-store"})
     if payload and payload["action"] in {"personal", "heart"}:
         place = payload.get("place")

@@ -53,6 +53,7 @@ public final class MapActivity extends Activity {
     private WebView web;
     private FrameLayout safe;
     private final ExecutorService importRequests = Executors.newSingleThreadExecutor();
+    private final ExecutorService coupleRequests = Executors.newSingleThreadExecutor();
     private BetaAccess betaAccess;
     private RecordExport records;
     private String pending;
@@ -272,7 +273,7 @@ public final class MapActivity extends Activity {
         if (code == null || !code.matches("[0-9a-f]{48}") || !verifier.matches("[0-9a-f]{48}")
             || pendingLogin.getLong("expires", 0) < System.currentTimeMillis()
             || BuildConfig.BETA_ANALYSIS_HOST.isEmpty()) return true;
-        importRequests.execute(() -> sendImportRequest(0, "{\"action\":\"socialRedeem\",\"code\":\""
+        coupleRequests.execute(() -> sendImportRequest(0, "{\"action\":\"socialRedeem\",\"code\":\""
             + code + "\",\"verifier\":\"" + verifier + "\"}", "couple"));
         return true;
     }
@@ -330,7 +331,7 @@ public final class MapActivity extends Activity {
         @JavascriptInterface public void coupleRequest(int requestId, String payload) {
             if (!remoteAnalysisAvailable() || (payload != null && payload.length() > 450_000)
                 || importRequests.isShutdown()) return;
-            importRequests.execute(() -> sendImportRequest(requestId, payload, "couple"));
+            coupleRequests.execute(() -> sendImportRequest(requestId, payload, "couple"));
         }
         @JavascriptInterface public void startSocial(String provider) {
             if (remoteAnalysisAvailable() && provider != null && provider.matches("google|kakao|naver"))
@@ -425,7 +426,7 @@ public final class MapActivity extends Activity {
                 : "course".equals(kind) ? "/v1/courses/recommend" : "/v1/imports/analyze"));
             connection = (HttpURLConnection) endpoint.openConnection();
             connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(2000);
+            connection.setConnectTimeout(host.isEmpty() ? 2000 : 7000);
             connection.setReadTimeout(host.isEmpty() ? 45000 : 90000);
             if (!code.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + code);
             if (cookie != null) connection.setRequestProperty("Cookie", cookie);
@@ -513,5 +514,5 @@ public final class MapActivity extends Activity {
         }));
         dialog.show();
     }
-    @Override protected void onDestroy(){importRequests.shutdownNow();records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){importRequests.shutdownNow();coupleRequests.shutdownNow();records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
 }

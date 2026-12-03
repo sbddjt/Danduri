@@ -127,8 +127,15 @@ try {
   const publicPlace={id:"semas-TestCafe",name:"검증한 장소",source:"SEMAS",address:"경기도 시험주소",
     area:"outside",group:"cafe",lat:37.26,lng:127.03};
   assert.equal((await duo({action:"personal",place:publicPlace},first.cookie)).status,400);
-  assert.ok((await social({action:"catalogPlace",payload:JSON.stringify({action:"personal",place:publicPlace})},
-    first.cookie)).data.ok);
+  const savePrivate = (url,note) => social({action:"catalogPlace",
+    payload:JSON.stringify({action:"personal",place:publicPlace,url,note})},first.cookie);
+  const mapUrl = "https://m.map.kakao.com/scheme/place?id=18577297";
+  assert.ok((await savePrivate(mapUrl + "&tracking=test#fragment","기존 개인 메모")).data.ok);
+  assert.equal((await duo(null,first.cookie)).data.personal[0].url,mapUrl);
+  assert.ok((await savePrivate()).data.ok);
+  assert.ok((await savePrivate("https://m.map.kakao.com.example.org/scheme/place?id=18577297")).data.ok);
+  assert.equal((await duo(null,first.cookie)).data.personal[0].url,mapUrl);
+  assert.equal((await duo(null,first.cookie)).data.personal[0].note,"기존 개인 메모");
   assert.equal((await duo(null,first.cookie)).data.personal[0].place.address,"경기도 시험주소");
   assert.deepEqual((await duo(null,redeemed.cookie)).data.personal,[]);
   assert.equal((await social({action:"preview",code:invite},first.cookie)).status,404);

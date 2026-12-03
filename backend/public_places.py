@@ -156,9 +156,9 @@ class PlaceCatalog(Catalog):
     def nearby(self, anchor):
         return self.public.nearby(anchor) if self.public else []
 
-    def nearby_search(self, lat, lng, group):
+    def nearby_search(self, lat, lng, group, offset=0):
         return [{**row, "distance_m": round(distance)}
-                for distance, _, row in self.public.ranked_nearby({"lat": lat, "lng": lng}, 1500, group)[:24]]
+                for distance, _, row in self.public.ranked_nearby({"lat": lat, "lng": lng}, 1500, group)[offset:offset + 25]]
 
     def match_evidence(self, hint):
         osm = super().match_evidence(hint)

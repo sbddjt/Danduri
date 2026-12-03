@@ -16,6 +16,44 @@ const mapShareUrls = /https?:\/\/[^\s<>"']+/gi;
 const mapShareLabel = /^(?:\[\s*)?(?:네이버\s*지도|카카오\s*맵)\s*\]?\s*[:·-]?\s*/;
 const mapShareAddress = /[가-힣a-zA-Z0-9·.-]+(?:대로|로|길|동|리)\s+\d+(?:-\d+)?/;
 
+function mapSavedUrl(raw) {
+  if (typeof raw !== "string" || raw.length > 4200) return "";
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password || url.port ||
+        !Object.hasOwn(mapProviders, url.hostname) || url.pathname.length > 1500 ||
+        (shortMapHosts.has(url.hostname) && url.pathname === "/")) return "";
+    const query = new URLSearchParams();
+    if (!shortMapHosts.has(url.hostname)) {
+      for (const key of ["itemId", "q", "map_type"]) {
+        const value = url.searchParams.get(key);
+        if (value && value.length <= 130) query.set(key, value);
+      }
+      const id = url.searchParams.get("id");
+      if (url.pathname === "/scheme/place" && /^\d{1,20}$/.test(id || "")) query.set("id", id);
+    }
+    const tail = query.toString();
+    return url.origin + url.pathname + (tail ? "?" + tail : "");
+  } catch {
+    return "";
+  }
+}
+
+function privateMapLink(id) {
+  const ownLink = coupleState?.personal?.find((item) => item.id === id)?.url;
+  return mapSavedUrl(ownLink) || f.imports
+    .filter((item) => item.place === id).map((item) => mapSavedUrl(item.url)).find(Boolean) || "";
+}
+
+function saveMapPlace(place, link) {
+  if (coupleState?.signed && navigator.onLine) return saveAccountPlace(place.id, false, link);
+  if (Yt({ url: link, raw: link, place: place.id, note: "" }, place.id)) {
+    if (n.tab === "saved") $s();
+    ze(place);
+    N("이 기기의 내 장소에 원본 지도 링크를 저장했어요.");
+  }
+}
+
 function mapShareData(value, pasted = false) {
   const raw = String(value || "").slice(0, 4200).trim();
   for (const token of raw.matchAll(mapShareUrls)) {
@@ -99,7 +137,7 @@ function openMapLinkImport(initial = "") {
     results.querySelectorAll("[data-map-import-index]").forEach((button) => {
       button.onclick = () => {
         const place = places[Number(button.dataset.mapImportIndex)];
-        ze({ ...place, sourceUrl: original.url, sourceLabel: original.provider + " 원본 열기" });
+        ze(place, original.url);
       };
     });
   }

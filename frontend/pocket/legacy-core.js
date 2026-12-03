@@ -822,27 +822,10 @@ function Us(e) {
     } catch (s) {}
   return "";
 }
-function ce(e) {
-  let t = Us(e);
-  if (t) return t;
-  for (let a of String(e).match(/https?:\/\/[^\s<>"']+/gi) || [])
-    try {
-      let s = new URL(a);
-      if (
-        s.protocol !== "https:" ||
-        s.username ||
-        s.password ||
-        s.port ||
-        !/^(map\.naver\.com|naver\.me|place\.map\.kakao\.com|map\.kakao\.com|kko\.to)$/.test(s.hostname) ||
-        (s.pathname.length < 2 && s.hostname !== "map.kakao.com")
-      )
-        continue;
-      let o = new URLSearchParams();
-      for (let i of ["itemId", "q", "map_type"])
-        s.searchParams.has(i) && o.set(i, s.searchParams.get(i).slice(0, 130));
-      return s.origin + s.pathname + (o.toString() ? "?" + o : "");
-    } catch (s) {}
-  return "";
+function ce(value) {
+  const instagram = Us(value);
+  if (instagram) return instagram;
+  return [...String(value).matchAll(mapShareUrls)].map((match) => mapSavedUrl(match[0])).find(Boolean) || "";
 }
 var Oa = (e) => {
   let t = [e.name, ...(e.aliases || [])],

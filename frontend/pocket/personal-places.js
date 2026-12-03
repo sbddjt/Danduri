@@ -10,23 +10,26 @@ function personalSaved(id) {
     : f.saved.includes(id);
 }
 const personalWrites = new Set();
-async function saveAccountPlace(id, copyFromDevice = false) {
+async function saveAccountPlace(id, copyFromDevice = false, mapLink = "") {
   if (personalWrites.has(id)) return;
   const place = U(id);
   if (!place) return;
   if (!coupleState?.signed) return openCoupleLogin();
-  const remove = (coupleState.personal || []).some((row) => row.id === id);
-  if (copyFromDevice && remove) {
+  const alreadySaved = (coupleState.personal || []).some((row) => row.id === id);
+  const remove = alreadySaved && !mapLink;
+  if (copyFromDevice && alreadySaved) {
     N("이미 내 보관함에 있어요.");
     return;
   }
-  if (!copyFromDevice && !remove && f.saved.includes(id)) {
+  if (!mapLink && !copyFromDevice && !remove && f.saved.includes(id)) {
     saveDevicePlace(id);
     return;
   }
   personalWrites.add(id);
   try {
-    const result = await coupleRequest({ action: "personal", place: couplePlacePayload(place), remove });
+    const url = mapLink || (copyFromDevice ? privateMapLink(id) : "");
+    const result = await coupleRequest({ action: "personal", place: couplePlacePayload(place), remove,
+      ...(url ? { url } : {}) });
     if (!result?.ok) {
       N(result?.error || "내 보관함에 저장하지 못했어요. 연결을 확인해 주세요.");
       return;
@@ -38,17 +41,18 @@ async function saveAccountPlace(id, copyFromDevice = false) {
     personalWrites.delete(id);
   }
 }
-function placeActions(place) {
+function placeActions(place, saveLink = false) {
   const shared = placeInterests(place.id).mine;
   return (
     '<div class="place-actions">' +
-    u(
+    (saveLink ? '<button id="save-map-place" class="secondary" type="button">' +
+      (personalSaved(place.id) ? "원본 지도 링크 저장" : "내 장소에 저장") + "</button>" : u(
       "save",
       personalSaved(place.id) ? "내 장소에서 빼기" : "내 장소에 저장",
       "secondary",
       "bookmark",
       place.id,
-    ) +
+    )) +
     (pairReady()
       ? (shared
           ? '<span class="shared-interest">함께 갈 곳에 담음</span>'

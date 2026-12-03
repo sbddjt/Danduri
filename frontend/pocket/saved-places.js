@@ -419,7 +419,7 @@ async function writeSharedPlace(id, sourceUrl) {
     action: "heart",
     space: coupleState.space.id,
     place: couplePlacePayload(place),
-    url: sourceUrl === null ? "" : sourceUrl || f.imports.find((entry) => entry.place === id)?.url || "",
+    url: sourceUrl === null ? "" : sourceUrl || f.imports.find((entry) => entry.place === id && !mapSavedUrl(entry.url))?.url || "",
   });
   if (!result?.ok) {
     N(result?.error || "공동 저장을 확인하지 못했어요.");
