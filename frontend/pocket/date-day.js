@@ -25,8 +25,7 @@ function visitRows(stops, showCosts = false) {
       (distance ? "<small>이전 장소에서 직선 " + h(distance) + "</small>" : "") +
       (showCosts ? "<small>예상 비용 " + cost + "</small>" : "") +
       '<div class="rowactions">' +
-      (route ? T(route, hasSegment ? "이 구간 길찾기" : showCosts && index === 0
-        ? "첫 장소 길찾기" : "이 장소 길찾기") : "") +
+      (route ? T(route, hasSegment ? "이전 장소에서 길찾기" : "이 장소 길찾기") : "") +
       T(naver, "영업시간·휴무 확인") + "</div></li>";
   }).join("");
 }
@@ -91,10 +90,10 @@ function syncDateDay() {
   status.textContent = "";
   const plan = sharedItems("plan").find((row) => row.id === status.dataset.plan);
   if (!plan || String(plan.revision) !== status.dataset.revision ||
-      (memoryForPlan(plan)?.id || "") !== status.dataset.memory) openDateDay(status.dataset.plan, false);
+      (memoryForPlan(plan)?.id || "") !== status.dataset.memory) openDateDay(status.dataset.plan, false, status.dataset.from);
 }
 
-function openDateDay(id, refresh = true) {
+function openDateDay(id, refresh = true, from = n.dialogKey) {
   if (!pairReady()) return;
   const item = sharedItems("plan").find((plan) => plan.id === id);
   if (!item) {
@@ -103,22 +102,32 @@ function openDateDay(id, refresh = true) {
     return;
   }
   const { title, start, date, note, completed, stops = [] } = item.body;
-  const canComplete = coupleState.space.dateExperience;
+  const canComplete = coupleState.space.dateExperience && date <= seoulDay();
   const memoryId = memoryForPlan(item)?.id || "";
+  const back = {
+    sharedCalendar: ["sharedPlans", "캘린더로"],
+    sharedSpace: ["sharedSpace", "둘만의 공간으로"],
+    notifications: ["notifications", "알림으로"],
+  }[from];
   E(title,
-    '<p class="meta">' + h(date + (start ? " · " + start + " 출발" : "") + (completed ? " · 다녀옴" : "")) + "</p>" +
+    (back ? u(back[0], back[1], "textlink date-day-back") : "") +
+    '<div class="date-day-summary"><p>' + h(date + (start ? " · " + start + " 출발" : "") +
+      (completed ? " · 다녀옴" : "")) + '</p><div class="date-day-actions">' +
+      (note && stops.length ? '<button type="button" id="date-day-show-note" class="textlink">메모 보기</button>' : "") +
+      '<button type="button" id="date-day-edit" class="secondary">일정 수정</button></div></div>' +
     '<p id="date-day-status" class="meta" role="status" data-plan="' + O(id) + '" data-revision="' +
-      O(String(item.revision)) + '" data-memory="' + O(memoryId) + '"></p>' +
-    (note ? '<p class="date-day-note">' + h(note) + "</p>" : "") +
-    (stops.length ? '<ol class="date-visit-list" aria-label="방문 순서">' + visitRows(stops, true) +
-      '</ol><p class="date-budget-summary">' + h(dateBudgetLabel(stops)) + "</p>"
+      O(String(item.revision)) + '" data-memory="' + O(memoryId) + '" data-from="' + O(from) + '"></p>' +
+    (stops.length ? personalSection("방문 장소", '<ol class="date-visit-list" aria-label="방문 순서">' + visitRows(stops, true) +
+      '</ol><p class="date-budget-summary">' + h(dateBudgetLabel(stops)) + '</p>')
       : '<p class="meta">예정된 방문 장소가 없어요.</p>') +
-    (canComplete ? completed
+    (note ? personalSection("일정 메모", '<p id="date-day-note" class="date-day-note" tabindex="-1">' + h(note) + '</p>') : "") +
+    (completed && coupleState.space.dateExperience
       ? '<button type="button" id="date-day-memory" class="primary wide">' +
         (memoryId ? "사진·추억 보기" : "추억 남기기") + "</button>"
-      : '<button type="button" id="date-day-complete" class="primary wide">데이트 완료</button>' : "") +
-    '<div class="actions"><button type="button" id="date-day-edit" class="secondary">일정 편집</button>' +
-    '<button type="button" id="date-day-refresh" class="textlink">새로고침</button></div>', "dateDay");
+      : "") +
+    '<div class="actions">' +
+      (canComplete && !completed ? '<button type="button" id="date-day-complete" class="secondary">다녀왔어요</button>' : "") +
+      '<button type="button" id="date-day-refresh" class="textlink">새로고침</button></div>', "dateDay");
   const reload = k("#date-day-refresh");
   reload.onclick = async () => {
     reload.disabled = true;
@@ -131,15 +140,17 @@ function openDateDay(id, refresh = true) {
     await refreshCouple();
     reload.disabled = false;
   };
-  k("#date-day-edit").onclick = () => editCouplePlan(item);
+  const showNote = k("#date-day-show-note");
+  if (showNote) showNote.onclick = () => k("#date-day-note").focus();
+  k("#date-day-edit").onclick = () => editCouplePlan(item, { dateDetailsFrom: from });
   const memory = k("#date-day-memory");
   if (memory) memory.onclick = () => openMemory(item);
   const complete = k("#date-day-complete");
   if (complete) wirePlanCompletion(complete, item, {
-    render: () => openDateDay(id, false),
+    render: () => openDateDay(id, false, from),
     conflict: async () => {
       await refreshAfterChange();
-      if (complete.isConnected) openDateDay(id, false);
+      if (complete.isConnected) openDateDay(id, false, from);
       N("상대방이 일정을 수정했어요. 최신 내용을 확인해 주세요.");
     },
   });

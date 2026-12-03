@@ -109,9 +109,11 @@ function Qe(e) {
 function Qs() {
   personalPage(
     "데이트",
+    (pairReady() ? todayDateSection() : "") +
     personalSection(
       "데이트 준비",
-      u("startDateCourse", "AI로 데이트 코스 만들기", "primary wide", "sparkle") +
+      (pairReady() ? u("coupleNewPlan", "데이트 일정 만들기", "primary wide", "calendar") : "") +
+      u("startDateCourse", "AI 코스 추천받기", "secondary wide", "sparkle") +
         (pairReady()
           ? personalRow("sharedPlans", "우리 캘린더", "함께 잡은 일정과 지난 데이트", "calendar")
           : coupleState?.signed

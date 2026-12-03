@@ -5,6 +5,7 @@ let coupleError = false;
 let coupleLastRefresh = 0;
 let coupleId = 0;
 let coupleMonth = "";
+let coupleDay = "";
 let sharedPosts = null;
 let sharedPostsSpace = "";
 let sharedPostsError = false;

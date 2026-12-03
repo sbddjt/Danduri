@@ -18,6 +18,7 @@ async function openNearbyCourse(id) {
   try {
     const directory = await ke();
     if (!F.open || !content.isConnected) return;
+    const canChooseStops = coupleState?.courseStopLimit >= 6;
     const options = { food: [], cafe: [], activities: [] };
     for (const place of directory) {
       const group = ["food", "cafe"].includes(place.group)
@@ -86,9 +87,9 @@ async function openNearbyCourse(id) {
           O(fe()) +
           '"></label>' +
           '<label class="field">출발<input name="start" type="time" required value="14:00"></label>' +
-          '<label class="field">방문 장소 수<select name="stop_count">' +
+          (canChooseStops ? '<label class="field">방문 장소 수<select name="stop_count">' +
           [2, 3, 4, 5, 6].map((count) => '<option value="' + count + '"' + (count === 4 ? ' selected' : '') + '>' + count + '곳</option>').join("") +
-          '</select></label>' +
+          '</select></label>' : '') +
           '<label class="field">시간(분)<input name="minutes" type="number" required min="45" max="720" value="180"></label>' +
           '<label class="field">2인 예산(원)<input name="budget" type="number" required min="0" max="10000000" value="50000"></label></div>' +
           '<button type="submit" class="primary wide">코스 추천받기</button><p role="status"></p></form>'
@@ -158,7 +159,7 @@ async function openNearbyCourse(id) {
             ...fields,
             minutes: Number(fields.minutes),
             budget: Number(fields.budget),
-            stop_count: Number(fields.stop_count),
+            ...(canChooseStops ? { stop_count: Number(fields.stop_count) } : {}),
             anchor: anchor.id,
             include_public: true,
             preferred: preferred.map((place) => place.id),

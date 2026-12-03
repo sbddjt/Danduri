@@ -138,8 +138,8 @@ function editCouplePlan(item, draft) {
   ];
   E(
     item ? "데이트 코스 편집" : draft?.proposal ? "데이트 제안하기" : "새 데이트 일정",
-    u("sharedPlans", "우리 캘린더로", "textlink") +
-      (draft?.proposal ? '<p class="meta">저장한 데이트는 두 사람의 캘린더에 바로 표시돼요.</p>' : "") +
+    (item ? '<button type="button" id="date-edit-details" class="textlink">일정 보기로</button>'
+      : u("sharedPlans", "우리 캘린더로", "textlink")) +
       (item?.body.completed && coupleState.space.dateExperience
         ? '<button type="button" id="plan-memory" class="secondary wide">' +
           (memory ? "사진·추억 보기" : "추억 남기기") +
@@ -167,12 +167,11 @@ function editCouplePlan(item, draft) {
       '<button id="date-place-submit" type="button" class="secondary">검색</button></div>' +
       '<div id="date-place-results" aria-live="polite"></div>' +
       (places.length
-        ? '<details class="personal-options"><summary>저장한 장소에서 고르기</summary>' +
-          '<label class="field">저장한 장소<select id="couple-stop-select"><option value="">장소 선택</option>' +
+        ? '<label class="field">저장한 장소에서 추가<select id="couple-stop-select"><option value="">장소 선택</option>' +
           places
             .map((place) => '<option value="' + O(place.id) + '">' + h(place.name) + "</option>")
             .join("") +
-          "</select></label></details>"
+          "</select></label>"
         : "") +
       "</section>" +
       '<details class="personal-options" hidden><summary>두 사람 예상 비용</summary>' +
@@ -182,7 +181,8 @@ function editCouplePlan(item, draft) {
       h(body?.note || "") +
       "</textarea></label>" +
       '</form><div class="plan-footer"><p role="status"></p>' +
-      '<button class="primary wide" type="submit" form="couple-form" name="savePlan">일정 저장</button></div>' +
+      '<button class="primary wide" type="submit" form="couple-form" name="savePlan">' +
+      (item ? '변경 저장' : '우리 캘린더에 추가') + '</button></div>' +
       (item && coupleState.space.dateExperience && body.date <= seoulDay()
         ? '<button type="button" id="plan-complete" class="textlink">' +
           (body.completed ? "방문 완료 취소" : "방문 완료로 표시") +
@@ -307,12 +307,19 @@ function editCouplePlan(item, draft) {
     },
     () => {
       coupleMonth = form.elements.date.value.slice(0, 7);
+      if (coupleDay) coupleDay = form.elements.date.value;
+      if (item) {
+        openDateDay(id, false, draft?.dateDetailsFrom || "sharedCalendar");
+        N("변경을 저장했어요.");
+        return;
+      }
       openSharedCalendar();
       N("일정을 저장했어요.");
     },
     showConflict,
   );
   if (!item) return;
+  k("#date-edit-details").onclick = () => openDateDay(id, false, draft?.dateDetailsFrom || "sharedCalendar");
   if (k("#plan-memory")) k("#plan-memory").onclick = () => openMemory(item);
   const complete = k("#plan-complete");
   if (complete) wirePlanCompletion(complete, item, {

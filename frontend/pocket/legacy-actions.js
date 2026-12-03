@@ -36,6 +36,9 @@ function mo(e, t, a) {
     case "sharedPlans":
       openSharedCalendar();
       break;
+    case "notifications":
+      openNotifications();
+      break;
     case "dateDay":
       openDateDay(t);
       break;
@@ -488,10 +491,12 @@ function mo(e, t, a) {
       openCouplePartner();
       break;
     case "coupleNewPlan":
-      editCouplePlan();
+      if (pairReady()) editCouplePlan(null, t ? { date: t } : undefined);
       break;
-    case "coupleEditPlan":
-      editCouplePlan(sharedItems("plan").find((item) => item.id === t));
+    case "coupleCalendarDay":
+      coupleDay = coupleDay === t ? "" : t;
+      openSharedCalendar();
+      we.querySelector('[data-act="coupleCalendarDay"][data-id="' + CSS.escape(t) + '"]')?.focus({ preventScroll: true });
       break;
     case "couplePlace":
       openSharedPlace(t);
@@ -571,6 +576,9 @@ function mo(e, t, a) {
       r && me("", r);
       break;
     }
+    case "forgetImport":
+      forgetImport(Number(t));
+      break;
     case "editImport":
       me("", Y(f.imports, t));
       break;

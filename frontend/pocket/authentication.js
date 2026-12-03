@@ -294,9 +294,8 @@ async function openInitialScreen() {
   k(".phone").inert = true;
   status.textContent = "단둘이를 열고 있어요.";
   const slow = setTimeout(() => {
-    status.textContent = "서버가 잠들어 있으면 연결에 1분 정도 걸릴 수 있어요. 먼저 둘러볼 수 있어요.";
+    status.textContent = "연결에 1분 정도 걸릴 수 있어요.";
   }, 4000);
-  k("#session-browse").onclick = () => showWelcome(false);
   retry.onclick = () => openInitialScreen();
   await refreshCouple();
   clearTimeout(slow);

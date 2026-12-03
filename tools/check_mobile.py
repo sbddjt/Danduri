@@ -105,6 +105,7 @@ class Fixtures(SimpleHTTPRequestHandler):
                 return self.respond({"detail": "unavailable"}, 503)
             if mode in {"paired", "slow", "cold"}:
                 return self.respond({"signed": True, "nickname": "하나", "personal": self.server.personal,
+                    "courseStopLimit": 6,
                     "space": {"id": "test-space", "seat": 1, "planDeletion": True, "dateExperience": True,
                               "people": [{"seat": 1, "nickname": "하나"}, {"seat": 2, "nickname": "두리"}],
                               "items": self.server.items}})
@@ -232,16 +233,16 @@ class Fixtures(SimpleHTTPRequestHandler):
 def verify_course_flow(page, server):
     server.course_attempts = []
     page.locator('#tabs [data-act="plans"]').click()
-    page.get_by_role("button", name="AI로 데이트 코스 만들기").click()
+    page.get_by_role("button", name="AI 코스 추천받기").click()
     expect(page.get_by_role("heading", name="출발 장소 고르기")).to_be_visible()
     page.locator("#place-search").fill("황생가칼국수")
     page.locator('#search-results [data-id="osm-w313919898"]').click()
     expect(page.locator('#ai-course [name="stop_count"]')).to_have_value("4")
     page.locator('#ai-course [name="stop_count"]').select_option("6")
     page.locator('#ai-course [name="minutes"]').fill("360")
-    page.get_by_role("button", name="코스 추천받기").click()
+    page.get_by_role("button", name="코스 추천받기", exact=True).click()
     expect(page.locator('#ai-course [role="status"]')).to_contain_text("이 커플 공간에서는 AI 추천을 사용할 수 없어요")
-    page.get_by_role("button", name="코스 추천받기").click()
+    page.get_by_role("button", name="코스 추천받기", exact=True).click()
     expect(page.get_by_role("heading", name="AI 추천 코스")).to_be_visible()
     expect(page.locator("#sheet .ai-stop")).to_have_count(5)
     page.get_by_role("button", name="공동 일정에 추가").click()
@@ -267,7 +268,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
                     {"kind": "heart", "id": "pin-test-cafe~2", "revision": 1, "updated": now,
                      "body": {"place": PLACE, "seat": 2, "savedAt": now, "note": "다음에 같이 가자"}},
                     {"kind": "plan", "id": "test-plan", "revision": 1, "updated": now,
-                     "body": {"title": "우리 일정", "date": day, "start": "14:00", "editedBy": 2,
+                     "body": {"title": "우리 일정", "date": day, "start": "14:00", "editedBy": 2, "note": "입구에서 만나기",
                               "stops": [{**PLACE, "minutes": 30, "cost": -1}]}}]
 
     def shot(name):
@@ -279,13 +280,13 @@ def mobile_flow(browser, origin, server, options, shots=None):
         page.goto(home, wait_until="domcontentloaded")
         if mode == "cold":
             expect(page.locator("#session-startup")).to_contain_text("연결에 1분 정도", timeout=5000)
-            page.locator("#session-browse").click()
+            expect(page.get_by_role("button", name="일단 둘러보기", exact=True)).to_have_count(0)
             expect(page.locator("#session-startup")).to_be_hidden()
             expect(page.get_by_role("heading", name="홈")).to_be_visible()
         elif mode == "slow":
             expect(page.locator("#session-startup")).to_be_visible()
             expect(page.locator("#welcome")).to_be_hidden()
-            expect(page.locator("#session-browse")).to_be_visible()
+            expect(page.locator("#session-browse")).to_have_count(0)
             expect(page.locator("#session-retry")).to_be_hidden()
             shot("00-session")
             expect(page.get_by_role("heading", name="홈")).to_be_visible()
@@ -300,6 +301,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.locator("#welcome-login")).to_be_visible()
             kakao = page.locator("#welcome").get_by_role("button", name="카카오 로그인")
             expect(kakao).to_be_visible()
+            expect(page.get_by_role("button", name="일단 둘러보기", exact=True)).to_have_count(0)
             assert kakao.bounding_box()["height"] >= 44
             shot("01-welcome")
             page.locator("#welcome-login").click()
@@ -344,17 +346,15 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert "초대 코드: " + CODE in message and "#invite=" + CODE in message
     shot("17-share-invite")
     field = page.get_by_label("초대 코드 또는 링크")
+    expect(field).to_be_visible()
     for invalid, error in (("https://danduri-analysis-beta.onrender.com/together/", "이 주소에는 초대 코드가 없어요."),
                            (message.replace("초대 코드: "+CODE,"초대 코드: "+"a"*48), "초대 코드 48자리")):
-        page.get_by_text("받은 초대 코드가 있어요").click()
         field.fill(invalid)
         page.get_by_role("button", name="초대 확인").click()
         expect(page.get_by_text(error, exact=False)).to_be_visible()
-        page.get_by_text("받은 초대 코드가 있어요").click()
     for accepted in (message, "=" + CODE[:24].upper() + " " + CODE[24:]):
         page.evaluate("window.danduriBack()")
         page.get_by_role("button", name="상대방 초대", exact=False).click()
-        page.get_by_text("받은 초대 코드가 있어요").click()
         field.fill(accepted)
         page.get_by_role("button", name="초대 확인").click()
         expect(page.get_by_role("heading", name="커플 연결 확인")).to_be_visible()
@@ -366,8 +366,12 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.goto(home)
     expect(page.get_by_role("heading", name="홈")).to_be_visible()
     expect(page.get_by_text("D+1",exact=True)).to_be_visible()
-    expect(page.get_by_text("진행 중인 검증 행사")).to_be_visible()
+    expect(page.get_by_role("button", name="인스타에서 장소 가져오기")).to_be_visible()
+    expect(page.get_by_role("button", name="직접 장소 찾기")).to_be_visible()
+    expect(page.get_by_text("이번 주 가볼 만한 곳", exact=True)).to_have_count(0)
+    expect(page.get_by_text("진행 중인 검증 행사")).to_have_count(0)
     shot("05-home")
+    page.locator("#tabs [data-act=events]").click()
     page.get_by_text("진행 중인 검증 행사").click()
     expect(page.get_by_role("img", name="진행 중인 검증 행사 포스터")).to_be_visible()
     page.wait_for_function("document.querySelector('#event-poster')?.naturalWidth > 0")
@@ -467,10 +471,21 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator("#place-to-plan").click()
     page.locator("[data-add-plan=test-plan]").click()
     expect(page.locator("#couple-stops li")).to_have_count(2)
-    page.get_by_role("button", name="우리 캘린더로").click()
+    page.get_by_role("button", name="일정 보기로").click()
+    page.get_by_role("button", name="캘린더로").click()
     expect(page.get_by_role("dialog", name="우리 캘린더")).to_be_visible()
     shot("08-dates")
+    today_button = page.locator(f'[data-act="coupleCalendarDay"][data-id="{day}"]')
+    expect(today_button).to_have_attribute("aria-current", "date")
+    today_button.click()
+    expect(today_button).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("button", name="이날 일정 만들기").click()
+    expect(page.get_by_label("날짜", exact=True)).to_have_value(day)
+    page.get_by_role("button", name="우리 캘린더로").click()
     page.locator("#sheet").get_by_text("우리 일정", exact=True).click()
+    expect(page.get_by_role("dialog", name="우리 일정")).to_be_visible()
+    expect(page.locator('input[name="start"]')).to_have_count(0)
+    page.get_by_role("button", name="일정 수정", exact=True).click()
     expect(page.locator('input[name="start"]')).to_have_value("14:00")
     shot("09-edit-date")
     page.locator('#sheet [data-act="close"]').click()
@@ -478,9 +493,11 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator("#page [data-act=dateDay]").click()
     expect(page.get_by_role("dialog", name="우리 일정")).to_be_visible()
     expect(page.locator(".date-visit-list li").first).to_contain_text(PLACE["name"])
-    expect(page.get_by_role("link", name="첫 장소 길찾기")).to_have_attribute("href", re.compile("https://map.kakao.com/link/to/"))
+    expect(page.get_by_role("link", name="이 장소 길찾기").first).to_have_attribute("href", re.compile("https://map.kakao.com/link/to/"))
     expect(page.get_by_role("link", name="영업시간·휴무 확인")).to_be_visible()
     expect(page.locator(".date-budget-summary")).to_have_text("비용 미정")
+    page.get_by_role("button", name="메모 보기", exact=True).click()
+    expect(page.locator("#date-day-note")).to_be_focused()
     page.wait_for_load_state("networkidle")
     plan = next(row for row in server.items if row["id"] == "test-plan")
     plan["body"]["start"] = "15:30"
@@ -540,11 +557,11 @@ def mobile_flow(browser, origin, server, options, shots=None):
     add = proposal.get_by_role("button", name=SEARCH_CAFE["name"] + " 일정에 추가")
     add.click()
     expect(add).to_be_disabled()
-    proposal.get_by_text("저장한 장소에서 고르기").click()
+    expect(proposal.get_by_label("저장한 장소에서 추가")).to_be_visible()
     proposal.locator("#couple-stop-select").select_option(PRIVATE["id"])
     expect(proposal.locator("#couple-stops li")).to_have_count(2)
     proposal.get_by_text("방문 정보·길찾기", exact=True).click()
-    route = proposal.get_by_role("link", name="이 구간 길찾기")
+    route = proposal.get_by_role("link", name="이전 장소에서 길찾기")
     expect(route).to_have_attribute("href", re.compile(r"^https://map\.kakao\.com/link/from/.+/to/.+"))
     expect(proposal.get_by_text("이전 장소에서 직선", exact=False)).to_be_visible()
     expect(proposal.get_by_role("link", name="영업시간·휴무 확인")).to_have_count(2)
@@ -564,7 +581,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(proposal.get_by_label("출발 시간")).to_have_value("16:30")
     expect(proposal.get_by_label("일정 메모")).to_have_value("창가 자리")
     shot("22-date-proposal")
-    proposal.get_by_role("button", name="일정 저장").click()
+    proposal.get_by_role("button", name="우리 캘린더에 추가").click()
     expect(page.get_by_role("dialog", name="우리 캘린더").get_by_text("산책 데이트")).to_be_visible()
     created = next(item["body"] for item in server.items if item["body"].get("title") == "산책 데이트")
     assert [place["id"] for place in created["stops"]] == [SEARCH_CAFE["id"], PRIVATE["id"]]
@@ -671,10 +688,23 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_role("heading", name="이 기기 일기")).to_be_visible()
     expect(page.get_by_role("button", name="둘만의 공간", exact=True)).to_have_count(0)
     page.goto(home)
+    page.evaluate("""localStorage.setItem('danduri-earlier-imports-v1', JSON.stringify([
+        {raw: '예전에 찾은 카페', note: '예전에 찾은 카페'}, {raw: '남겨 둘 입력', note: '남겨 둘 입력'}
+    ]))""")
     page.locator('#page [data-act="import"]').click()
     expect(page.get_by_role("heading", name="인스타에서 담기")).to_be_visible()
     page.locator("#ig-url").focus()
     shot("11-import")
+    page.locator("#ig-note").fill("지금 찾는 장소")
+    old_entry = page.get_by_role("button", name="예전에 찾은 카페", exact=True)
+    expect(old_entry).to_be_hidden()
+    page.get_by_text("이전 입력", exact=True).click()
+    expect(old_entry).to_be_visible()
+    page.get_by_role("button", name="예전에 찾은 카페 이전 입력 지우기").click()
+    expect(old_entry).to_have_count(0)
+    expect(page.get_by_role("button", name="남겨 둘 입력", exact=True)).to_be_visible()
+    expect(page.locator("#ig-note")).to_have_value("지금 찾는 장소")
+    assert page.evaluate("JSON.parse(localStorage.getItem('danduri-earlier-imports-v1')).length") == 1
     page.evaluate("window.danduriBack()")
     expect(page.locator("#sheet")).to_be_hidden()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -722,7 +752,6 @@ def invite_contexts(browser, origin, server, shots):
         inside.goto(home)
         expect(inside.locator("#sheet")).to_be_hidden()
         inside.get_by_role("button", name="상대방 초대", exact=False).click()
-        inside.get_by_text("받은 초대 코드가 있어요").click()
         inside.get_by_label("초대 코드 또는 링크").fill(copied)
         server.expire_preview = True
         with inside.expect_response(lambda response: response.url.endswith("/v1/social/couple-invitation")

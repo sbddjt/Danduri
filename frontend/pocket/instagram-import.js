@@ -453,7 +453,7 @@ function qe() {
         ? count + "곳 함께 담기"
         : e.sharedPost
           ? "추가할 장소를 골라 주세요"
-          : "게시물 함께 담기";
+          : "원본 링크 함께 담기";
       return;
     }
     i.disabled = !e.url || !s || i.dataset.busy === "1";

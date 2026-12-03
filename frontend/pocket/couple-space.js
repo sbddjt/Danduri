@@ -59,7 +59,7 @@ async function openSharedSpace() {
         "다음 데이트",
         next
           ? personalRow(
-              "coupleEditPlan",
+              "dateDay",
               next.body.title,
               [next.body.date, next.body.start].filter(Boolean).join(" · "),
               "calendar",

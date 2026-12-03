@@ -58,19 +58,6 @@ function eventLoading(label) {
     '<div class="event-placeholder"></div></div></div>'
   );
 }
-function homeWeek() {
-  const today = seoulDay(),
-    now = new Date(dayValue(today));
-  const sunday = new Date(now.getTime() + ((7 - now.getUTCDay()) % 7) * 86400_000).toISOString().slice(0, 10);
-  if (!eventsData || eventsDay !== fe() || eventsData.status === "loading")
-    return eventLoading("이번 주 행사를 불러오는 중이에요.");
-  if (eventsData.status !== "ok")
-    return '<p class="meta">행사 정보를 불러오지 못했어요.</p><button type="button" class="textlink" id="home-events-retry">다시 시도</button>';
-  const rows = orderEvents(
-    (eventsData.events || []).filter((event) => event.end >= today && event.start <= sunday),
-  ).slice(0, 2);
-  return rows.length ? eventCards(rows, today) : '<p class="meta">이번 주에 표시할 행사가 없어요.</p>';
-}
 function recommendSavedPlace(id) {
   const place = U(id);
   if (!place || !pairReady()) return;
@@ -138,6 +125,11 @@ function us() {
     "홈",
     intro +
       (connected ? todayDateSection() : "") +
+      '<div class="home-actions">' +
+      u("import", "인스타에서 장소 가져오기", "home-action", "ig") +
+      '</div><div class="rowactions home-place-actions">' +
+      u("search", "직접 장소 찾기", "textlink", "search") +
+      u("mapLinkImport", "지도 링크 가져오기", "textlink", "link") + "</div>" +
       (connected
         ? '<div class="home-room">' +
           personalRow(
@@ -153,22 +145,7 @@ function us() {
           u("sharedShelf", "함께 갈 곳", "secondary", "pin") +
           u("sharedPlans", "우리 캘린더", "secondary", "calendar") +
           "</div>"
-        : "") +
-      '<div class="home-actions">' +
-      u("import", "인스타에서 장소 가져오기", "home-action", "ig") +
-      "</div>" +
-      '<div class="rowactions">' + u("search", "직접 장소 찾기", "textlink", "search") +
-      u("mapLinkImport", "지도 링크 가져오기", "textlink", "link") + "</div>" +
-      (coupleState?.signed
-        ? personalSection("이번 주 가볼 만한 곳", homeWeek(), u("events", "더 보기", "textlink"))
         : ""),
   );
-  wireEventImages(Ue);
   if (k("#edit-home-since")) k("#edit-home-since").onclick = editRelationship;
-  if (k("#home-events-retry"))
-    k("#home-events-retry").onclick = () => {
-      loadEvents();
-      us();
-    };
-  if (coupleState?.signed && (!eventsData || eventsDay !== fe())) loadEvents();
 }

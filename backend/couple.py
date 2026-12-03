@@ -215,7 +215,13 @@ async def couple(request: Request):
                         headers={"Cache-Control": "no-store"})
     if not result.headers.get("content-type", "").startswith("application/json"):
         raise HTTPException(503, "couple_unavailable")
-    response = Response(result.content, status_code=result.status_code, media_type="application/json",
+    content = result.content
+    if payload is None and result.is_success:
+        state = result.json()
+        if isinstance(state, dict) and state.get("signed"):
+            state["courseStopLimit"] = 6
+            content = json.dumps(state, ensure_ascii=False).encode()
+    response = Response(content, status_code=result.status_code, media_type="application/json",
                         headers={"Cache-Control": "no-store"})
     if payload and result.is_success:
         action = payload["action"]

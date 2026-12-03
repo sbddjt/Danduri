@@ -78,12 +78,9 @@ function openCouplePartner(autoPreview = false) {
       ? '<div id="couple-card"></div>'
       : '<button type="button" id="couple-invite" class="primary wide">상대방 초대</button>' +
         '<div id="couple-share-options"></div><p id="couple-invite-status" role="status"></p>' +
-        "<details" +
-        (autoPreview && coupleInvite ? " open" : "") +
-        "><summary>받은 초대 코드가 있어요</summary>" +
-        '<form id="couple-form"><label class="field">초대 코드 또는 링크<textarea name="invite" rows="2" required maxlength="1000" autocapitalize="none" spellcheck="false" placeholder="받은 메시지를 붙여넣어 주세요"></textarea></label>' +
+        '<form id="couple-form" class="invite-receive"><label class="field">받은 초대 코드 또는 링크<textarea name="invite" rows="2" required maxlength="1000" autocapitalize="none" spellcheck="false" placeholder="받은 메시지를 붙여넣어 주세요"></textarea></label>' +
         '<button type="button" id="paste-couple-invite" class="textlink wide">복사한 초대 붙여넣기</button>' +
-        '<button type="submit" class="secondary wide">초대 확인</button><p role="status"></p></form></details>') +
+        '<button type="submit" class="secondary wide">초대 확인</button><p role="status"></p></form>') +
       (connected ? '<button type="button" class="textlink" id="couple-leave">연결 해제</button>' : "") +
       '<button type="button" id="couple-logout" class="textlink">로그아웃</button>',
     "couplePartner",
@@ -127,7 +124,10 @@ function openCouplePartner(autoPreview = false) {
         submit.disabled = false;
       }
     };
-    if (autoPreview && coupleInvite) previewCoupleInvite(coupleInvite, k("#couple-invite-status"));
+    if (autoPreview && coupleInvite) {
+      form.elements.invite.value = coupleInvite;
+      previewCoupleInvite(coupleInvite, form.querySelector("[role=status]"));
+    }
   }
   if (connected) k("#couple-leave").onclick = () => accountConfirmation(false);
   const inviteButton = k("#couple-invite");

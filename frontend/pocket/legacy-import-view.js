@@ -98,10 +98,36 @@ function Xe(e) {
 var hs = "danduri-earlier-imports-v1";
 function ra() {
   try {
-    return JSON.parse(localStorage.getItem(hs) || "[]");
+    const entries = JSON.parse(localStorage.getItem(hs) || "[]");
+    return Array.isArray(entries) ? entries.filter((entry) => entry && typeof entry.raw === "string") : [];
   } catch (e) {
     return [];
   }
+}
+function importHistoryRows(entries) {
+  return entries.map((entry, index) => {
+    const label = (entry.note || entry.url || entry.raw).slice(0, 46);
+    return '<li>' + u("previousImport", label, "textlink", "link", String(index)) +
+      '<button type="button" class="textlink" data-act="forgetImport" data-id="' + index +
+      '" aria-label="' + O(label + " 이전 입력 지우기") + '">지우기</button></li>';
+  }).join("");
+}
+function forgetImport(index) {
+  const entries = ra();
+  if (!Number.isInteger(index) || index < 0 || index >= entries.length) return;
+  entries.splice(index, 1);
+  try {
+    localStorage.setItem(hs, JSON.stringify(entries));
+  } catch {
+    N("이전 입력을 지우지 못했어요. 다시 시도해 주세요.");
+    return;
+  }
+  const list = k("#import-history-list");
+  list.innerHTML = importHistoryRows(entries);
+  if (!entries.length) list.closest("details").hidden = true;
+  const next = list.querySelectorAll('[data-act="forgetImport"]');
+  (next[index] || next[index - 1] || k("#import-save-options summary"))?.focus();
+  N("이전 입력을 지웠어요.");
 }
 function to(e) {
   let t = Xe(),
@@ -134,25 +160,13 @@ function me(e = "", t = null) {
       note: o,
       place: (t == null ? void 0 : t.place) || "",
     }));
-  const historyActions = ra()
-    .map((entry, index) =>
-      u(
-        "previousImport",
-        "이전 입력 · " + (entry.note || entry.url || entry.raw).slice(0, 46),
-        "textlink",
-        "link",
-        String(index),
-      ),
-    )
-    .join("");
+  const historyRows = importHistoryRows(ra());
   E(
     "인스타에서 담기",
-    '<details class="import-options" ' +
-      (s ? "" : "open") +
-      "><summary>게시물 링크</summary>" +
-      '<label class="field"><span class="visually-hidden">게시물 또는 지도 링크</span><textarea id="ig-url" rows="2" maxlength="3800" placeholder="복사한 링크를 붙여넣어 주세요">' +
+    '<label class="field import-link-field">게시물 링크<textarea id="ig-url" rows="' + (s ? 1 : 2) +
+      '" maxlength="3800" placeholder="복사한 링크를 붙여넣어 주세요">' +
       h(t?.raw || s || a) +
-      "</textarea></label></details>" +
+      "</textarea></label>" +
       (!s && window.DanduriWeb
         ? u("pasteImportLink", "복사한 링크 붙여넣기", "secondary wide", "link")
         : "") +
@@ -168,11 +182,12 @@ function me(e = "", t = null) {
       "</details>" +
       u("importSearch", "직접 장소 검색", "secondary wide", "search") +
       Me +
-      '<details class="import-options"><summary>다른 저장 방법</summary>' +
+      '<details class="import-options" id="import-save-options"><summary>다른 저장 방법</summary>' +
       u("keepLink", "이 기기에 링크 저장", "textlink", "link") +
       u("customPin", "지도에 직접 찍기", "textlink", "plus") +
-      historyActions +
       '<div id="ig-source"></div></details>' +
+      (historyRows ? '<details class="import-options"><summary>이전 입력</summary>' +
+        '<ul id="import-history-list">' + historyRows + '</ul></details>' : "") +
       '<div class="import-footer">' +
       u("confirmImport", "장소 저장", "primary wide", "pin") +
       '<div id="import-plan-action"></div></div>',

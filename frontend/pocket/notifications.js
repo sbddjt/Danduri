@@ -36,7 +36,7 @@ function noticesForAccount() {
             ? "상대가 데이트 일정을 만들었어요"
             : "상대가 데이트 일정을 바꿨어요",
         detail: body.title,
-        act: "coupleEditPlan",
+        act: "dateDay",
         key: id,
         time: updated,
       });
@@ -48,7 +48,7 @@ function noticesForAccount() {
       id: "soon:" + next.id + ":" + next.body.date,
       title: next.body.date === today ? "오늘 데이트가 있어요" : "내일 데이트가 있어요",
       detail: next.body.title,
-      act: "coupleEditPlan",
+      act: "dateDay",
       key: next.id,
       time: Date.now(),
     });

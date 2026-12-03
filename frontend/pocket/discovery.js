@@ -22,7 +22,6 @@ window.danduriEventsResult = (id, raw) => {
     eventsData = { status: "unavailable", events: [] };
   }
   if (n.tab === "events") renderEvents();
-  if (n.tab === "home") us();
 };
 function eventsPage() {
   if (!eventsData || eventsDay !== fe()) loadEvents();
