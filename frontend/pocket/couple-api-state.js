@@ -20,6 +20,9 @@ window.danduriCoupleResult = (id, raw) => {
   }
 };
 function coupleRequest(payload) {
+  if (!navigator.onLine) {
+    return Promise.resolve({ error: "오프라인이에요. 연결한 뒤 다시 시도해 주세요." });
+  }
   if (window.DanduriWeb) return window.DanduriWeb.coupleRequest(payload);
   if (!window.DanduriNative?.coupleRequest || !window.DanduriNative.remoteAnalysisAvailable()) {
     return Promise.resolve({ error: "공동 공간은 연결된 앱에서 사용할 수 있어요." });
@@ -33,7 +36,11 @@ function coupleRequest(payload) {
     };
     const timer = setTimeout(() => finish({ error: "연결이 지연되고 있어요." }), 90_000);
     couplePending.set(id, finish);
-    window.DanduriNative.coupleRequest(id, payload ? JSON.stringify(payload) : null);
+    try {
+      window.DanduriNative.coupleRequest(id, payload ? JSON.stringify(payload) : null);
+    } catch {
+      finish({ error: "공동 공간에 연결할 수 없어요." });
+    }
   });
 }
 function refreshCouple() {

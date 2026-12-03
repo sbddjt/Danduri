@@ -7,6 +7,7 @@ import sqlite3
 import httpx
 
 from .analysis import prepare_image
+from .budget import NeuronLimit
 from .providers import CLIP_TYPES, IMAGE_TYPES
 from .state import StorageUnavailable
 
@@ -43,7 +44,7 @@ async def resolve_content(content, provider, catalog, extractor, quota):
     async def extract(method, *args):
         nonlocal attempts, reason, model_used, candidates
         try:
-            if not await asyncio.to_thread(quota.reserve, "gemini"):
+            if extractor.name != "cloudflare" and not await asyncio.to_thread(quota.reserve, extractor.name):
                 reason = "ai_quota_reached"
                 return
             attempts += 1
@@ -54,13 +55,15 @@ async def resolve_content(content, provider, catalog, extractor, quota):
                 grounded = catalog.match("", hints)
                 current = [row for row in candidates if exact([row])]
                 candidates = list({row["id"]: row for row in current + grounded}.values())[:12]
+        except NeuronLimit:
+            reason = "ai_quota_reached"
         except httpx.HTTPStatusError as error:
             reason = "analysis_unavailable"
             if error.response.status_code == 429:
                 reason = "ai_quota_reached"
                 value = error.response.headers.get("retry-after", "")
                 try:
-                    await asyncio.to_thread(quota.cool_down, "gemini",
+                    await asyncio.to_thread(quota.cool_down, extractor.name,
                                             int(value) if value.isdecimal() and len(value) <= 8 else None)
                 except (StorageUnavailable, sqlite3.Error):
                     reason = "quota_unavailable"
@@ -74,7 +77,7 @@ async def resolve_content(content, provider, catalog, extractor, quota):
         text = "\n".join(filter(None, (text, content.transcript)))[:6700]
         candidates = direct_matches(catalog, text)
 
-    if not exact(candidates) and extractor.name == "gemini" and extractor.key:
+    if not exact(candidates) and extractor.name in {"gemini", "cloudflare"} and extractor.key:
         try:
             async with asyncio.timeout(49):
                 if text:
@@ -91,7 +94,7 @@ async def resolve_content(content, provider, catalog, extractor, quota):
                     if frames:
                         stage = "image"
                         await extract(extractor.extract, text, tuple(frames))
-                    if (not exact(candidates) or unresolved()) and not reason and content.duration:
+                    if extractor.name == "gemini" and (not exact(candidates) or unresolved()) and not reason and content.duration:
                         for url in filter(None, (content.video, content.audio)):
                             clip = await provider.download(url, CLIP_TYPES, 4_000_000)
                             if clip:
@@ -106,4 +109,4 @@ async def resolve_content(content, provider, catalog, extractor, quota):
             "place_hints_extracted": bool(hints or candidates),
             "reason": "" if candidates else reason or "no_catalog_match",
             "analysis_incomplete": bool(reason),
-            "api_attempts": attempts, **({"model_provider": "gemini"} if model_used else {})}
+            "api_attempts": attempts, **({"model_provider": extractor.name} if model_used else {})}

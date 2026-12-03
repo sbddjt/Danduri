@@ -7,6 +7,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from . import couple, main, social
+from .budget import NeuronLimit
 
 
 class CoupleSessionTest(TestCase):
@@ -205,3 +206,22 @@ class CoupleSessionTest(TestCase):
             extractor.course_text.assert_not_awaited()
             upstream.return_value = httpx.Response(200, json={"signed": True, "space": None})
             self.assertEqual(client.post(endpoint, json=payload, headers=headers).status_code, 403)
+
+            cache = {}
+            catalog.version = "test"
+            extractor.name, extractor.key, extractor.model = "cloudflare", "test-only", "test-model"
+            extractor.course_text.side_effect = ['{"stops":[1]}', NeuronLimit()]
+            state["space"]["id"] = "only-approved-pair"
+            with patch.object(main, "cache_read", side_effect=cache.get), \
+                    patch.object(main, "cache_write", side_effect=lambda key, value, _: cache.update({key: value})):
+                upstream.return_value = httpx.Response(200, json=state)
+                self.assertEqual(client.post(endpoint, json=payload, headers=headers).json()["method"], "cloudflare")
+                state["space"]["seat"] = 2
+                upstream.return_value = httpx.Response(200, json=state)
+                self.assertTrue(client.post(endpoint, json=payload, headers=headers).json()["cached"])
+                payload["start"] = "14:00"
+                fallback = client.post(endpoint, json=payload, headers=headers).json()
+                self.assertEqual((fallback["method"], fallback["fallback_reason"], fallback["ids"]),
+                                 ("nearby", "ai_quota_reached", ["a", "b"]))
+            quota.return_value.reserve.assert_not_called()
+            self.assertEqual(extractor.course_text.await_count, 2)

@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .analysis import PlaceEvidence, configured_extractor, prepare_image
 from .apify_verification import verify_once
-from .budget import Quota
+from .budget import NeuronLimit, Quota
 from . import couple, social
 from .events import EVENT_CACHE_PREFIX, LAST_EVENT_CACHE, SOURCE as EVENTS_SOURCE, fetch_events
 from .movies import enrich_box_office, fetch_box_office, fetch_now_playing
@@ -406,7 +406,7 @@ async def analyze(request: Request):
         if ai_enabled and (image or not candidates or any(p["ambiguous"] for p in candidates)):
             quota_path = DATABASE or Path(os.getenv("DANDURI_AI_QUOTA_PATH", str(CACHE)))
             try:
-                allowed = await asyncio.to_thread(Quota(quota_path).reserve, EXTRACTOR.name)
+                allowed = EXTRACTOR.name == "cloudflare" or await asyncio.to_thread(Quota(quota_path).reserve, EXTRACTOR.name)
             except (sqlite3.Error, StorageUnavailable, ValueError):
                 return finish(result_for(candidates, source, "quota_unavailable"))
             if not allowed:
@@ -416,6 +416,10 @@ async def analyze(request: Request):
                 hints = await EXTRACTOR.extract(caption, image)
                 candidates = CATALOG.match(caption, hints)
                 model_provider = EXTRACTOR.name
+            except NeuronLimit:
+                return finish(result_for(candidates, source, "ai_quota_reached"))
+            except (StorageUnavailable, sqlite3.Error):
+                return finish(result_for(candidates, source, "quota_unavailable"))
             except httpx.HTTPStatusError as error:
                 if error.response.status_code == 429:
                     retry = error.response.headers.get("retry-after", "")
@@ -483,33 +487,35 @@ async def recommend_course(request: Request):
 
     if account is None:
         return without_model("couple_not_enabled")
-    if EXTRACTOR.name != "gemini" or not EXTRACTOR.key:
+    if EXTRACTOR.name not in {"gemini", "cloudflare"} or not EXTRACTOR.key:
         return without_model("provider_disabled")
     quota = Quota(DATABASE or CACHE)
     scope = account.rsplit(":", 1)[0] if account.startswith("couple:") else account
     async with SERIAL:
         try:
-            key = hashlib.sha256(json.dumps(["course-v7", scope, CATALOG.version, EXTRACTOR.model,
+            key = hashlib.sha256(json.dumps(["course-v8", scope, CATALOG.version, EXTRACTOR.name, EXTRACTOR.model,
                                             data.model_dump(mode="json"), allowed], sort_keys=True).encode()).hexdigest()
             cached = await asyncio.to_thread(cache_read, key)
             if cached is not None:
                 return {**cached, "cached": True}
-            if not await asyncio.to_thread(quota.reserve, "gemini"):
+            if EXTRACTOR.name != "cloudflare" and not await asyncio.to_thread(quota.reserve, EXTRACTOR.name):
                 return without_model("ai_quota_reached")
             feasible_count = len(fallback["ids"]) if data.stop_count is not None else None
             result = {"status": "ok", **await recommend(EXTRACTOR, data, anchor, allowed, feasible_count), "places": places,
-                      "method": "gemini"}
+                      "method": EXTRACTOR.name}
             await asyncio.to_thread(cache_write, key, result, 86400)
             return {**result, "cached": False}
+        except NeuronLimit:
+            return without_model("ai_quota_reached")
         except httpx.HTTPStatusError as error:
             if error.response.status_code == 429:
                 try:
-                    await asyncio.to_thread(quota.cool_down, "gemini", None)
+                    await asyncio.to_thread(quota.cool_down, EXTRACTOR.name, None)
                 except StorageUnavailable:
                     pass
                 return without_model("ai_quota_reached")
             LOGGER.info("course model HTTP status=%d", error.response.status_code)
-            if error.response.status_code == 400:
+            if error.response.status_code == 400 and EXTRACTOR.name == "gemini":
                 try:
                     report = error.response.json().get("error", {})
                     message = str(report.get("message", "")).lower()

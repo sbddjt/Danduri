@@ -10,6 +10,45 @@ from .state import transaction
 
 LOGGER = logging.getLogger("uvicorn.error")
 
+
+class NeuronLimit(ValueError):
+    pass
+
+
+class WorkersBudget:
+    # Gemma 4 26B A4B, millineurons rounded up from the published token rates.
+    @staticmethod
+    def cost(input_tokens, output_tokens):
+        return (9091 * input_tokens + 27273 * output_tokens + 999) // 1000
+
+    def __init__(self, target):
+        self.target = target
+
+    def reserve(self, cost):
+        now = int(time.time())
+        day = now // 86400
+        with transaction(self.target, quota=True) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS workers_ai_daily (day BIGINT PRIMARY KEY, used BIGINT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS ai_cooldowns (provider TEXT PRIMARY KEY, until BIGINT)")
+            db.execute("DELETE FROM workers_ai_daily WHERE day < ?", (day - 2,))
+            if db.execute("SELECT 1 FROM ai_cooldowns WHERE provider = ? AND until > ?",
+                          ("cloudflare", now)).fetchone():
+                raise NeuronLimit("Workers AI is cooling down")
+            row = db.execute("SELECT used FROM workers_ai_daily WHERE day = ?", (day,)).fetchone()
+            if (row[0] if row else 0) + cost > 9_000_000:
+                raise NeuronLimit("Workers AI daily allowance reached")
+            db.execute("INSERT INTO workers_ai_daily VALUES (?, ?) ON CONFLICT(day) "
+                       "DO UPDATE SET used = workers_ai_daily.used + excluded.used", (day, cost))
+        return day
+
+    def settle(self, day, reserved, actual):
+        with transaction(self.target, quota=True) as db:
+            db.execute("UPDATE workers_ai_daily SET used = used + ? WHERE day = ?", (actual - reserved, day))
+
+    def cool_down(self, seconds):
+        Quota(self.target).cool_down("cloudflare", seconds)
+
+
 class Quota:
     def __init__(self, path: Path | str):
         self.path = path

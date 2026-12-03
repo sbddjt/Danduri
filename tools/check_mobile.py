@@ -150,7 +150,7 @@ class Fixtures(SimpleHTTPRequestHandler):
                 return self.respond({"detail": "couple_not_enabled"}, 403)
             stops = [{**SEARCH_CAFE, "id": f"semas-courseTest{i}", "name": f"검증용 방문지 {i}"}
                      for i in range(1, 6)]
-            return self.respond({"status": "ok", "method": "gemini", "reason": "검증용 추천",
+            return self.respond({"status": "ok", "method": "cloudflare", "reason": "검증용 추천",
                                  "ids": [payload["anchor"], *(stop["id"] for stop in stops)], "places": stops})
         if self.path == "/v1/social/finish":
             assert payload["consent"] == "2026-12-social-v1"
@@ -217,6 +217,8 @@ class Fixtures(SimpleHTTPRequestHandler):
         if payload.get("action") == "listInstagramPosts":
             return self.respond({"ok": True, "posts": self.server.posts})
         if payload.get("action") == "plan":
+            if hasattr(self.server, "plan_attempts"):
+                self.server.plan_attempts.append(payload)
             assert payload["space"] == "test-space"
             plan = next((item for item in self.server.items if item["kind"] == "plan" and item["id"] == payload["id"]), None)
             if (plan["revision"] if plan else 0) != payload["revision"]:
@@ -277,6 +279,7 @@ class Fixtures(SimpleHTTPRequestHandler):
 
 def verify_course_flow(page, server):
     server.course_attempts = []
+    server.plan_attempts = []
     page.locator('#tabs [data-act="plans"]').click()
     page.get_by_role("button", name="AI 코스 추천받기").click()
     expect(page.get_by_role("heading", name="출발 장소 고르기")).to_be_visible()
@@ -294,7 +297,24 @@ def verify_course_flow(page, server):
     expect(page.locator("#couple-stops li")).to_have_count(6)
     assert len(server.course_attempts) == 2
     assert all(request["stop_count"] == 6 for request in server.course_attempts)
-    page.locator('#sheet [data-act="close"]').click()
+    editor = page.locator("#couple-form")
+    editor.locator('input[name="title"]').fill("코스 저장 검증")
+    page.evaluate("Object.defineProperty(navigator, 'onLine', {configurable: true, value: false})")
+    page.locator('[name="savePlan"]').click()
+    expect(page.locator(".plan-footer [role=status]")).to_contain_text("오프라인이에요")
+    assert not server.plan_attempts
+    page.evaluate("delete navigator.onLine")
+    editor.evaluate("""form => {
+        form.requestSubmit();
+        form.requestSubmit();
+    }""")
+    expect(page.get_by_role("dialog", name="우리 캘린더")).to_be_visible()
+    assert len(server.plan_attempts) == 1
+    saved = next(item for item in server.items if item["id"] == server.plan_attempts[0]["id"])
+    assert saved["body"]["title"] == "코스 저장 검증"
+    assert len(saved["body"]["stops"]) == 6
+    server.items.remove(saved)
+    page.reload()
     page.locator('#tabs [data-act="home"]').click()
 
 

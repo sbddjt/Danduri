@@ -65,27 +65,25 @@ async function oa(e) {
     } catch (a) {}
 }
 function q() {
-  var e;
-  ((e = n.map) == null || e.destroy(),
-    (n.map = null),
-    eo(),
-    (k("#tabs").innerHTML = Hs.map(
-      ([t, a, s]) =>
-        '<button type="button" class="tab ' +
-        (n.tab === t || (t === "home" && n.tab === "map") || (t === "us" && n.tab === "diary") ? "on" : "") +
-        '" data-act="' +
-        (t === "us" ? "ourHome" : t) +
-        '" aria-current="' +
-        (n.tab === t || (t === "home" && n.tab === "map") || (t === "us" && n.tab === "diary")
-          ? "page"
-          : "false") +
-        '"><i>' +
-        S(s, 20) +
-        "</i>" +
-        a +
-        "</button>",
-    ).join("")),
-    { home: us, events: eventsPage, map: Zs, us: Js, saved: $s, plans: Qs, diary: Xs }[n.tab]());
+  n.map?.destroy();
+  n.map = null;
+  eo();
+  const tabs = k("#tabs");
+  if (!tabs.firstElementChild) {
+    tabs.innerHTML = Hs.map(
+      ([tab, label, icon]) =>
+        '<button type="button" class="tab" data-act="' + (tab === "us" ? "ourHome" : tab) +
+        '"><i>' + S(icon, 20) + "</i>" + label + "</button>",
+    ).join("");
+  }
+  const selected = { map: "home", us: "ourHome", diary: "ourHome" }[n.tab] || n.tab;
+  for (const button of tabs.children) {
+    const active = button.dataset.act === selected;
+    button.classList.toggle("on", active);
+    button.setAttribute("aria-current", active ? "page" : "false");
+  }
+  const render = { home: us, events: eventsPage, map: Zs, us: Js, saved: $s, plans: Qs, diary: Xs }[n.tab];
+  render();
 }
 var Fe = "danduri-import-draft-v1";
 function Xe(e) {

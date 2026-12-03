@@ -203,7 +203,7 @@ function showAIPlan(anchor, places, fields, result) {
     )
     .join("");
   E(
-    result.method === "gemini" ? "AI 추천 코스" : "주변 장소 추천 코스",
+    ["gemini", "cloudflare"].includes(result.method) ? "AI 추천 코스" : "주변 장소 추천 코스",
     "<p><strong>" +
       h(he(anchor)) +
       "</strong>에서 출발</p><p>" +

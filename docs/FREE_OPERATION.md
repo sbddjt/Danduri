@@ -1,5 +1,12 @@
 # 단둘이 월 운영비 0원 검토
 
+## Workers AI 운영 설정
+
+- 기본 공급자는 Workers AI의 Gemma 4 26B A4B다. Render의 서버 환경변수에 `DANDURI_AI_PROVIDER=cloudflare`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`을 설정한다. Cloudflare 계정의 Workers Free 요금제를 확인한 뒤 `DANDURI_CLOUDFLARE_FREE_CONFIRMED=1`을 켠다. 토큰은 서버 비밀값에만 입력한다. [Workers AI REST](https://developers.cloudflare.com/workers-ai/get-started/rest-api/)
+- Render와 공유하는 PostgreSQL에 UTC 날짜별 9,000 Neurons를 배정한다. 요청 전 예상 사용량을 예약하고 응답의 실제 입력·출력 토큰을 Gemma 요율인 100만 토큰당 9,091·27,273 Neurons로 환산해 정산한다. 사용량이 없거나 응답이 실패하면 예약분을 유지한다. Gemini의 분·일·월 호출 수 제한은 Workers AI에 적용하지 않는다. 계정 전체 10,000 Neurons의 무료 상한은 Cloudflare가 적용한다. [Workers AI 요금과 한도](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+- 같은 커플의 동일 요청은 기존 캐시를 공유한다. 캐시 적중 시 예산을 사용하지 않는다. 계정 무료 한도 오류는 다음 UTC 일자까지, 기타 429는 Retry-After 또는 60초 동안 외부 호출을 중지한다. 코스는 주변 장소 추천으로 이어지고, 캡션은 기존 장소 검색 결과를 유지한다. 사진만 있을 때 읽을 수 없으면 직접 장소 검색으로 이어진다.
+- 실사용 권한은 인증된 커플 공간을 확인한 뒤 Render의 `DANDURI_COUPLE_SPACE`로 연결한다. 이전 값을 운영자만 보관한다. Workers AI를 중지할 때는 공급자를 `off`로 바꾼다. 기존 저장과 일정은 같은 DB를 사용한다.
+
 2026-12-02 기준. 무료 프로젝트와 무료 호스팅 요금은 가입 화면과 콘솔에서도 확인한다. 계정 가입, 결제, 외부 모델 호출, 운영 배포는 진행하지 않았다.
 
 ## AI와 구독

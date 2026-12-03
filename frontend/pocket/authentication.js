@@ -458,6 +458,7 @@ function wireCoupleForm(payload, after, onConflict) {
     event.preventDefault();
     const button = form.elements.namedItem("savePlan") || form.querySelector("button[type=submit]"),
       status = F.querySelector(".plan-footer [role=status]") || form.querySelector("[role=status]");
+    if (button.disabled) return;
     button.disabled = true;
     status.textContent = "처리 중이에요…";
     try {

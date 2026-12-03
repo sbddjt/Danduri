@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from . import main
-from .analysis import configured_extractor, GeminiExtractor, PlaceEvidence, grounded_hints
-from .budget import Quota
+from .analysis import CloudflareExtractor, configured_extractor, GeminiExtractor, PlaceEvidence, grounded_hints
+from .budget import NeuronLimit, Quota, WorkersBudget
 from .providers import DisabledProvider, SourceContent
 
 URL = "https://www.instagram.com/p/DANDURITest/"
@@ -236,6 +236,22 @@ class GeminiContractTest(unittest.IsolatedAsyncioTestCase):
 
 
 class QuotaTest(unittest.TestCase):
+    def test_workers_budget_settles_actual_usage_and_resets_at_utc_midnight(self):
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        budget = WorkersBudget(Path(root) / "quota.db")
+        start = 1796169600
+        with patch("backend.budget.time.time", return_value=start):
+            day = budget.reserve(8_900_000)
+            with self.assertRaises(NeuronLimit):
+                budget.reserve(100_001)
+            budget.settle(day, 8_900_000, budget.cost(1000, 100))
+            self.assertEqual(budget.reserve(8_900_000), day)
+            budget.cool_down(86_400)
+            with self.assertRaises(NeuronLimit):
+                budget.reserve(1)
+        with patch("backend.budget.time.time", return_value=start + 86_400):
+            self.assertEqual(budget.reserve(9_000_000), day + 1)
+
     def test_minute_rollover_and_month_cap_survive_reopen_and_provider_switch(self):
         root = self.enterContext(tempfile.TemporaryDirectory())
         path = Path(root) / "quota.db"
@@ -251,6 +267,35 @@ class QuotaTest(unittest.TestCase):
             self.assertTrue(Quota(path).reserve("gemini"))
         with patch("backend.budget.time.time", return_value=start + 86400):
             self.assertFalse(Quota(path).reserve("gemini"))
+
+
+class CloudflareContractTest(unittest.IsolatedAsyncioTestCase):
+    async def test_usage_settlement_and_shared_429_cooldown(self):
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        with patch.dict(os.environ, {"DANDURI_AI_QUOTA_PATH": str(Path(root) / "quota.db"),
+                                     "CLOUDFLARE_ACCOUNT_ID": "a" * 32,
+                                     "CLOUDFLARE_API_TOKEN": "test-only"}, clear=True):
+            extractor = CloudflareExtractor()
+        client = AsyncMock()
+        client.__aenter__.return_value = client
+        client.post.side_effect = [
+            httpx.Response(200, request=httpx.Request("POST", "https://example.org"), json={
+                "choices": [{"finish_reason": "stop", "message": {"content": '{"stops":[1]}'}}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 10},
+            }),
+            httpx.Response(429, json={"errors": [{"code": 3036}]}),
+        ]
+        with patch("backend.analysis.httpx.AsyncClient", return_value=client):
+            with patch.object(extractor.budget, "settle", wraps=extractor.budget.settle) as settle:
+                self.assertEqual(await extractor.course_text("pick a stop"), '{"stops":[1]}')
+                self.assertEqual(settle.call_args.args[-1], WorkersBudget.cost(100, 10))
+            self.assertEqual(client.post.await_args.kwargs["headers"]["Authorization"], "Bearer test-only")
+            self.assertNotIn("test-only", client.post.await_args.args[0])
+            with self.assertRaises(NeuronLimit):
+                await extractor.course_text("another course")
+            with self.assertRaises(NeuronLimit):
+                await extractor.extract("another caption", None)
+        self.assertEqual(client.post.await_count, 2)
 
 
 if __name__ == "__main__":

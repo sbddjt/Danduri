@@ -1,11 +1,13 @@
 """Place evidence is resolved to records from the existing Seoul index."""
 
+import asyncio
 import base64
 import hashlib
 import io
 import json
 import os
 import re
+import time
 import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass
@@ -14,6 +16,8 @@ from pathlib import Path
 
 import httpx
 from PIL import Image, ImageOps
+
+from .budget import NeuronLimit, WorkersBudget
 
 OUTSIDE_SEOUL = re.compile(
     r"(?<![가-힣])(?:부산(?:광역시)?|인천(?:광역시)?|대구(?:광역시)?|대전(?:광역시)?|광주광역시|"
@@ -330,10 +334,89 @@ class GeminiExtractor:
         return answer
 
 
+class CloudflareExtractor:
+    name = "cloudflare"
+    model = "@cf/google/gemma-4-26b-a4b-it"
+
+    def __init__(self):
+        account = os.getenv("CLOUDFLARE_ACCOUNT_ID", "")
+        self.key = os.getenv("CLOUDFLARE_API_TOKEN", "") if re.fullmatch(r"[a-fA-F0-9]{32}", account) else ""
+        self.endpoint = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions"
+        cache = Path(os.getenv("DANDURI_CACHE_PATH", Path(__file__).parent / ".state/analysis.sqlite3"))
+        self.budget = WorkersBudget(os.getenv("DANDURI_DATABASE_URL") or Path(os.getenv("DANDURI_AI_QUOTA_PATH", cache)))
+
+    async def generate(self, messages, schema):
+        output_limit = 500
+        input_estimate = len(json.dumps(schema).encode()) + 512
+        for message in messages:
+            content = message["content"]
+            if isinstance(content, str):
+                input_estimate += len(content.encode())
+            else:
+                input_estimate += sum(len(part["text"].encode()) if part["type"] == "text" else 4096
+                                      for part in content)
+        reserved = self.budget.cost(input_estimate, output_limit)
+        day = await asyncio.to_thread(self.budget.reserve, reserved)
+        async with httpx.AsyncClient(timeout=12, follow_redirects=False) as client:
+            response = await client.post(self.endpoint, headers={"Authorization": f"Bearer {self.key}"}, json={
+                "model": self.model, "messages": messages, "temperature": 0.1,
+                "max_completion_tokens": output_limit, "options": {"rejectIfBusy": True},
+                "chat_template_kwargs": {"enable_thinking": False},
+                "response_format": {"type": "json_schema", "json_schema": {"name": "result", "schema": schema}},
+            })
+        if response.status_code == 429:
+            retry = response.headers.get("retry-after", "")
+            try:
+                failure = response.json()
+                errors = failure.get("errors", [])
+                exhausted = any(isinstance(row, dict) and row.get("code") in (3036, "3036") for row in errors)
+                exhausted |= isinstance(failure.get("error"), dict) and failure["error"].get("code") in (3036, "3036")
+            except (TypeError, ValueError, AttributeError):
+                exhausted = False
+            if exhausted:
+                seconds = 86_400 - int(time.time()) % 86_400
+            else:
+                seconds = int(retry) if retry.isdecimal() and len(retry) <= 8 else 60
+            await asyncio.to_thread(self.budget.cool_down, seconds)
+            raise NeuronLimit("Workers AI rate or daily limit reached")
+        response.raise_for_status()
+        payload = response.json()
+        usage = payload.get("usage") or {}
+        tokens = (usage.get("prompt_tokens"), usage.get("completion_tokens"))
+        if all(type(value) is int and value >= 0 for value in tokens) and tokens[0] > 0:
+            await asyncio.to_thread(self.budget.settle, day, reserved, self.budget.cost(*tokens))
+        choices = payload["choices"]
+        if not choices or choices[0].get("finish_reason") != "stop":
+            raise ValueError("model output incomplete")
+        return choices[0]["message"]["content"]
+
+    async def course_text(self, prompt):
+        return await self.generate([{"role": "user", "content": prompt}], {
+            "type": "object", "properties": {"stops": {"type": "array", "items": {"type": "integer"}}},
+            "required": ["stops"], "additionalProperties": False,
+        })
+
+    async def extract(self, text, image):
+        content = [{"type": "text", "text": text or "사진에서 장소 단서를 확인해 주세요."}]
+        for frame in image or ():
+            content.append({"type": "image_url", "image_url": {
+                "url": "data:image/jpeg;base64," + base64.b64encode(frame).decode("ascii"),
+            }})
+        instructions = INSTRUCTIONS + (
+            " address에는 화면이나 캡션에 보이는 도로명과 건물번호를 반드시 같이 적으세요."
+            " evidence는 상호와 주소를 모두 포함한 원문 구간입니다. 같은 장소의 간판이 두 줄이면 두 줄을 공백으로 이어 쓰세요."
+        )
+        answer = await self.generate([{"role": "system", "content": instructions},
+                                      {"role": "user", "content": content}], SCHEMA)
+        return grounded_hints(answer, text, image)
+
+
 def configured_extractor():
-    provider = os.getenv("DANDURI_AI_PROVIDER", "off")
+    provider = os.getenv("DANDURI_AI_PROVIDER", "cloudflare")
     if provider == "gemini" and os.getenv("DANDURI_GEMINI_FREE_CONFIRMED") == "1":
         return GeminiExtractor()
     if provider == "openai" and os.getenv("DANDURI_ALLOW_OPENAI") == "1":
         return OpenAIExtractor()
+    if provider == "cloudflare" and os.getenv("DANDURI_CLOUDFLARE_FREE_CONFIRMED") == "1":
+        return CloudflareExtractor()
     return DisabledExtractor()

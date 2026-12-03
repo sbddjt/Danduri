@@ -17,10 +17,12 @@ services:
       - key: DANDURI_HOSTED
         value: "1"
       - key: DANDURI_AI_PROVIDER
-        value: gemini
-      - key: DANDURI_GEMINI_FREE_CONFIRMED
+        value: cloudflare
+      - key: DANDURI_CLOUDFLARE_FREE_CONFIRMED
         sync: false
-      - key: GEMINI_API_KEY
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
         sync: false
       - key: DANDURI_DATABASE_URL
         sync: false
