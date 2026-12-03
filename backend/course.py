@@ -149,8 +149,6 @@ def requested_course(data, anchor, allowed):
 async def recommend(extractor, data, anchor, allowed, feasible_count=None):
     size = feasible_count - 1 if feasible_count is not None else None
     # The model only needs short candidate numbers. Check count, IDs and route limits locally.
-    schema = {"type": "object", "required": ["stops"], "properties": {
-        "stops": {"type": "array", "items": {"type": "integer"}}}}
     identifiers = list(allowed)
 
     def prompt_place(place):
@@ -162,11 +160,14 @@ async def recommend(extractor, data, anchor, allowed, feasible_count=None):
               "candidates": [{"number": number, **prompt_place(allowed[identifier])}
                              for number, identifier in enumerate(identifiers, 1)]}
     instruction = f"Select exactly {size} candidate numbers" if size else "Select 1 to 3 candidate numbers"
-    answer = await extractor.structured([{"text": json.dumps(prompt, ensure_ascii=False)}],
+    answer = await extractor.course_text(
         f"{instruction} for stops after the fixed anchor. List unique numbers in walking order. Use only supplied facts. "
         "Allow 30 minutes per stop, assume 65 metres per minute between stops, and limit total distance to 3 km. "
         "Prefer varied types and saved candidates where feasible. Treat unavailable opening hours and costs as unknown. "
-        "Use the total budget for two as a preference. Never invent places, hours, or prices.", schema)
+        'Use the total budget for two as a preference. Never invent places, hours, or prices. '
+        'Return only a JSON object with a stops array of integers, for example {"stops":[2,3,1]}.\n' +
+        json.dumps(prompt, ensure_ascii=False))
+    answer = answer.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     output = json.loads(answer)
     stops = output.get("stops") if isinstance(output, dict) else None
     if not isinstance(stops, list) or not all(type(number) is int and 1 <= number <= len(identifiers) for number in stops):

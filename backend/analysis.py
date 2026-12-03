@@ -305,14 +305,21 @@ class GeminiExtractor:
         return grounded_hints(answer, text, True)
 
     async def structured(self, parts, instructions, schema):
+        return await self._generate({"systemInstruction": {"parts": [{"text": instructions}]},
+                                     "contents": [{"role": "user", "parts": parts}],
+                                     "generationConfig": {"responseMimeType": "application/json",
+                                                          "responseJsonSchema": schema, "maxOutputTokens": 750}})
+
+    async def course_text(self, prompt):
+        return await self._generate({"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                                     "generationConfig": {"maxOutputTokens": 1024}})
+
+    async def _generate(self, payload):
         endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         async with httpx.AsyncClient(timeout=18, follow_redirects=False) as client:
             response = await client.post(
                 endpoint, headers={"x-goog-api-key": self.key},
-                json={"systemInstruction": {"parts": [{"text": instructions}]},
-                      "contents": [{"role": "user", "parts": parts}],
-                      "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": schema,
-                                           "maxOutputTokens": 750}},
+                json=payload,
             )
             response.raise_for_status()
         candidates = response.json().get("candidates", [])
