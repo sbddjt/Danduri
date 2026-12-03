@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 
@@ -174,3 +175,33 @@ class CoupleSessionTest(TestCase):
             self.assertEqual(client.post("/v1/couple", json={"action": "deleteAccount"},
                                          headers={"Origin": origin}).status_code, 422)
             self.assertEqual(upstream.await_count, 3)
+
+    def test_course_without_ai_permission_only_uses_public_catalog_for_connected_accounts(self):
+        origin = "https://danduri-test.onrender.com"
+        headers = {"Origin": origin}
+        payload = {"anchor": "a", "candidates": ["b"], "day": "2026-12-05", "start": "13:00",
+                   "minutes": 180, "budget": 40000, "stop_count": 2, "include_public": True}
+        anchor = {"id": "a", "name": "A", "lat": 37.58, "lng": 126.98, "group": "food"}
+        places = {"a": anchor, "b": {**anchor, "id": "b", "name": "B", "lat": 37.581, "group": "cafe"}}
+        catalog = SimpleNamespace(public=None, get=places.get)
+        state = {"signed": True, "space": {"id": "another-pair", "seat": 1, "people": [{}, {}]}}
+        upstream = AsyncMock(return_value=httpx.Response(200, json=state))
+        extractor = AsyncMock(name="gemini")
+        with patch.object(main, "COUPLE_ONLY", True), patch.object(main, "CATALOG", catalog), \
+                patch.object(main, "cache_read", return_value=None), patch.object(main, "Quota") as quota, \
+                patch.object(main, "EXTRACTOR", extractor), patch.object(couple, "upstream", upstream), \
+                patch.dict("os.environ", {"DANDURI_COUPLE_SPACE": "only-approved-pair"}), \
+                TestClient(main.APP, base_url=origin) as client:
+            endpoint = "/v1/courses/recommend"
+            self.assertEqual(client.post(endpoint, json=payload, headers=headers).status_code, 401)
+            client.cookies.set(couple.COOKIE, "a" * 48)
+            response = client.post(endpoint, json=payload, headers=headers)
+            self.assertEqual(response.status_code, 200)
+            data = response.json()
+            self.assertEqual((data["method"], data["fallback_reason"], data["ids"]),
+                             ("nearby", "couple_not_enabled", ["a", "b"]))
+            self.assertEqual(client.get("/v1/access").status_code, 403)
+            quota.assert_not_called()
+            extractor.course_text.assert_not_awaited()
+            upstream.return_value = httpx.Response(200, json={"signed": True, "space": None})
+            self.assertEqual(client.post(endpoint, json=payload, headers=headers).status_code, 403)
