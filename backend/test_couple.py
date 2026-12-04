@@ -11,6 +11,21 @@ from . import couple, main, social
 
 
 class CoupleSessionTest(TestCase):
+    def test_existing_couple_photo_capability_and_image_limit(self):
+        origin = "https://danduri-test.onrender.com"
+        state = {"signed": True, "space": {"id": "fixture", "seat": 1, "profilePhotos": True}}
+        upstream = AsyncMock(return_value=httpx.Response(200, json=state))
+        with patch.object(couple, "upstream", upstream), TestClient(main.APP, base_url=origin) as client:
+            client.cookies.set(couple.COOKIE, "a" * 48)
+            self.assertTrue(client.get("/v1/couple").json()["profilePhotoUpload"])
+            payload = {"action": "setProfilePhoto", "space": "fixture", "seat": 2,
+                       "revision": 1, "photo": "A" * 64_000}
+            response = client.post("/v1/couple", json=payload, headers={"Origin": origin})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(upstream.await_args.args[1], payload)
+            payload["photo"] += "A" * 5000
+            self.assertEqual(client.post("/v1/couple", json=payload, headers={"Origin": origin}).status_code, 413)
+
     def test_feedback_retries_once_and_only_owner_reads_inbox(self):
         origin = "https://danduri-test.onrender.com"
         account = "a" * 48

@@ -1,5 +1,5 @@
 (() => {
-  if (window.DanduriNative || !location.hostname.endsWith(".onrender.com")) return;
+  if (window.DanduriNative || ![".onrender.com", ".trycloudflare.com"].some((suffix) => location.hostname.endsWith(suffix))) return;
 
   async function request(path, options) {
     const abort = new AbortController();
@@ -8,13 +8,22 @@
       const response = await fetch(path, { ...options, cache: "no-store", credentials: "same-origin",
         redirect: "error", signal: abort.signal });
       if (path === "/v1/couple") return await response.json();
+      if (path === "/v1/courses/recommend" && !response.ok) {
+        const { detail } = await response.json().catch(() => ({}));
+        const reason = detail === "couple_not_enabled" ? detail : {
+          401: "beta_access_required", 403: "beta_access_required", 413: "invalid_input",
+          422: "invalid_input", 429: "ai_quota_reached",
+        }[response.status] || "provider_unavailable";
+        return { status: "unavailable", reason, http_status: response.status };
+      }
       if (response.status === 401 || response.status === 403) {
         const data = await response.json();
         return { reason: data.detail === "couple_not_enabled" ? data.detail : "beta_access_required" };
       }
       return response.ok ? await response.json() : { status: "unavailable", reason: "provider_unavailable" };
-    } catch {
-      return { status: "unavailable", reason: "provider_unavailable" };
+    } catch (error) {
+      return { status: "unavailable", reason: path === "/v1/courses/recommend" && error.name === "AbortError"
+        ? "course_timeout" : "provider_unavailable" };
     } finally {
       clearTimeout(timer);
     }
@@ -41,5 +50,5 @@
       headers: { "Content-Type": "application/json" } } : undefined),
   };
 
-  navigator.serviceWorker?.register("./web-worker.js").catch(() => {});
+  navigator.serviceWorker?.register("./web-worker.js", { updateViaCache: "none" }).catch(() => {});
 })();
