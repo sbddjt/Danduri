@@ -34,9 +34,13 @@ def table(db):
         owner_space TEXT NOT NULL, owner_seat INTEGER NOT NULL,
         message TEXT NOT NULL, version TEXT NOT NULL, created BIGINT NOT NULL
     )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS app_feedback_sender (
+        feedback TEXT PRIMARY KEY REFERENCES app_feedback(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL
+    )""")
 
 
-def submit(target, sender, recipient, payload):
+def submit(target, sender, recipient, payload, nickname=""):
     message, identifier, version = (payload.get(key) for key in ("message", "id", "version"))
     if not (isinstance(message, str) and 1 <= len(message.strip()) <= 1000
             and isinstance(identifier, str) and re.fullmatch(r"[a-f0-9-]{36}", identifier)
@@ -45,6 +49,8 @@ def submit(target, sender, recipient, payload):
     now = int(time.time())
     with transaction(target, quota=True) as db:
         table(db)
+        db.execute("DELETE FROM app_feedback_sender WHERE feedback IN (SELECT id FROM app_feedback WHERE created < ?)",
+                   (now - 90 * 86400,))
         db.execute("DELETE FROM app_feedback WHERE created < ?", (now - 90 * 86400,))
         duplicate = db.execute("SELECT 1 FROM app_feedback WHERE id=? AND sender_space=? AND sender_seat=?",
                                (identifier, *sender)).fetchone()
@@ -54,16 +60,19 @@ def submit(target, sender, recipient, payload):
                            (*sender, now - 3600)).fetchone()[0]
         if count >= 5:
             return {"error": "feedback_rate_limited"}, 429
-        db.execute("INSERT INTO app_feedback VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
-                   (identifier, *sender, *recipient, message.strip(), version, now))
+        inserted = db.execute("INSERT INTO app_feedback VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
+                              (identifier, *sender, *recipient, message.strip(), version, now))
+        if inserted.rowcount and isinstance(nickname, str) and nickname.strip():
+            db.execute("INSERT INTO app_feedback_sender VALUES (?,?)", (identifier, nickname.strip()[:20]))
     return {"ok": True}, 200
 
 
 def inbox(target, recipient):
     with transaction(target, quota=True) as db:
         table(db)
-        rows = db.execute("SELECT id, message, version, created FROM app_feedback WHERE owner_space=? AND owner_seat=? "
-                          "AND created>=? ORDER BY created DESC, id LIMIT 20",
+        rows = db.execute("SELECT id, message, version, created, s.nickname FROM app_feedback "
+                          "LEFT JOIN app_feedback_sender s ON s.feedback=app_feedback.id "
+                          "WHERE owner_space=? AND owner_seat=? AND created>=? ORDER BY created DESC, id LIMIT 20",
                           (*recipient, int(time.time()) - 90 * 86400)).fetchall()
-    return [{"id": identifier, "message": message, "version": version, "created": created * 1000}
-            for identifier, message, version, created in rows]
+    return [{"id": identifier, "message": message, "version": version, "created": created * 1000, "sender": nickname or ""}
+            for identifier, message, version, created, nickname in rows]

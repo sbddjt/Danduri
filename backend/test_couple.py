@@ -17,7 +17,8 @@ class CoupleSessionTest(TestCase):
         operator = "b" * 48
         async def upstream(token, payload=None):
             seat = 1 if token == operator else 2
-            return httpx.Response(200, json={"signed": bool(token), "space": {"id": "test-space", "seat": seat}})
+            return httpx.Response(200, json={"signed": bool(token), "nickname": "가상 발신자",
+                                             "space": {"id": "test-space", "seat": seat}})
         payload = {"action": "submitFeedback", "id": "00000000-0000-4000-a000-000000000001",
                    "message": "가상 의견", "version": "0.7.0-rc.13"}
         with TemporaryDirectory() as local, patch.object(main.APP.state, "post_target",
@@ -37,6 +38,7 @@ class CoupleSessionTest(TestCase):
             state = client.get("/v1/couple").json()
             self.assertEqual(state["feedbackEmail"], "fixture@example.org")
             self.assertEqual([entry["message"] for entry in state["feedbackInbox"]], ["가상 의견"])
+            self.assertEqual(state["feedbackInbox"][0]["sender"], "가상 발신자")
 
     def test_memory_photo_only_reads_a_valid_image_with_the_current_session(self):
         origin = "https://danduri-test.onrender.com"

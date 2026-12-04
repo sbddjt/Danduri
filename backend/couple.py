@@ -135,14 +135,15 @@ async def couple(request: Request):
             raise HTTPException(401, "unauthorized")
         identity = await upstream(token)
         try:
-            sender = feedback.membership(identity.json()) if identity.is_success else None
+            state = identity.json() if identity.is_success else None
+            sender = feedback.membership(state)
         except ValueError:
             raise HTTPException(503, "feedback_unavailable") from None
         if not sender:
             raise HTTPException(403, "feedback_unavailable")
         try:
             result, status = await asyncio.to_thread(feedback.submit, request.app.state.post_target(),
-                                                     sender, recipient, payload)
+                                                     sender, recipient, payload, state.get("nickname"))
         except (StorageUnavailable, sqlite3.Error):
             raise HTTPException(503, "feedback_unavailable") from None
         return Response(json.dumps(result), status_code=status, media_type="application/json",
