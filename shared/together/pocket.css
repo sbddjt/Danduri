@@ -1847,6 +1847,18 @@ body.auth-gate .phone { visibility: hidden; }
     radial-gradient(ellipse 88% 36rem at 105% 18rem, var(--home-haze), transparent),
     linear-gradient(172deg, var(--home-top), var(--home-base) 42rem);
 }
+:is(.home-personalized[data-profile-theme="sky"]:not(:has(.profile-home-background)),
+    .phone:has(.home-page [data-profile-theme="sky"]):not(:has(.home-page .profile-home-background))) {
+  --home-wash:
+    radial-gradient(ellipse 82% 12rem at 35% -1.2rem, #fff7e5c2, transparent 88%),
+    radial-gradient(ellipse 48% 2.2rem at 81% 5.1rem, #fff6ec58, #fff6ec22 52%, transparent 96%),
+    radial-gradient(ellipse 55% 1.85rem at 2% 8.8rem, #fff6ec60, transparent 97%),
+    radial-gradient(ellipse 63% 4.1rem at 10% 9.8rem, #fff2e1a1, #fff2e135 58%, transparent 98%),
+    radial-gradient(ellipse 72% 5rem at 102% 13.2rem, #fff1e279, transparent 92%),
+    radial-gradient(ellipse 88% 24rem at 1% 15.5rem, #f5c2a6a1, transparent 96%),
+    radial-gradient(ellipse 78% 26rem at 99% 11rem, #e0b6c080, transparent 94%),
+    linear-gradient(167deg, #ded0d5 0, #f3d7c9 20rem, #f8e8df 33rem, var(--home-base) 45rem);
+}
 :is(.home-personalized[data-profile-theme="sand"], .phone:has(.home-page [data-profile-theme="sand"])) {
   --home-base: #f8f2e8;
   --home-top: #e9ddcb;
@@ -2089,13 +2101,15 @@ body.auth-gate .phone { visibility: hidden; }
 .home-push p { margin: 0; font-size: var(--type-copy); }
 .home-push button { min-height: 44px; }
 .home-together-days {
+  position: relative; inset-block-start: .1875rem;
   display: grid; gap: .02rem; margin: 0 auto .65rem; color: var(--home-ink);
 }
 .home-together-days span { color: inherit; font-size: .86rem; font-weight: 640; letter-spacing: .04em; }
 .home-together-days b {
-  font-family: Georgia, "Times New Roman", SUIT, serif; font-weight: 600; font-variant-numeric: lining-nums tabular-nums;
-  font-size: clamp(2rem, 10.3vw, 3.3rem); letter-spacing: -.055em; line-height: 1.04; overflow-wrap: anywhere;
+  font-family: var(--font-ui); font-weight: 670; font-variant-numeric: lining-nums tabular-nums;
+  font-size: clamp(2rem, 10.3vw, 3.3rem); letter-spacing: -.045em; line-height: 1.04; overflow-wrap: anywhere;
 }
+.home-day-unit { margin-inline-start: .13em; font-size: .57em; font-weight: 650; letter-spacing: -.025em; }
 .home-anniversary-row {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center;
   width: 100%; gap: .55rem; min-height: 54px; padding: .45rem .7rem; border-radius: 1rem;
