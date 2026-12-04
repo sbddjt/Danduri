@@ -5,11 +5,13 @@ import base64
 import json
 import logging
 import re
+import sqlite3
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 
-from . import posts
+from . import feedback, posts
+from .state import StorageUnavailable
 
 ORIGIN = "https://ohu-collect-seoul.pithyemu2.chatgpt.site"
 UPSTREAM_COOKIE = "__Host-danduri-session"
@@ -20,7 +22,7 @@ LOGGER = logging.getLogger("uvicorn.error")
 SOCIAL_ACTIONS = {"socialOptions", "socialRedeem", "socialManage", "socialUnlink", "socialInvitePreview"}
 WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan",
                  "relationship", "completePlan", "planMemory", "contribute", "memoryPhoto",
-                 "nickname", "leave", "deleteAccount", "personal", "searchCatalog", posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
+                 "nickname", "leave", "deleteAccount", "personal", "searchCatalog", "submitFeedback", posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
 router = APIRouter()
 
 
@@ -125,6 +127,26 @@ async def couple(request: Request):
         if confirmation and payload.get("confirm") != confirmation:
             raise HTTPException(422, "confirmation_required")
     token = session_token(request)
+    if payload and payload["action"] == "submitFeedback":
+        recipient = feedback.owner()
+        if not recipient:
+            raise HTTPException(503, "feedback_unavailable")
+        if not token:
+            raise HTTPException(401, "unauthorized")
+        identity = await upstream(token)
+        try:
+            sender = feedback.membership(identity.json()) if identity.is_success else None
+        except ValueError:
+            raise HTTPException(503, "feedback_unavailable") from None
+        if not sender:
+            raise HTTPException(403, "feedback_unavailable")
+        try:
+            result, status = await asyncio.to_thread(feedback.submit, request.app.state.post_target(),
+                                                     sender, recipient, payload)
+        except (StorageUnavailable, sqlite3.Error):
+            raise HTTPException(503, "feedback_unavailable") from None
+        return Response(json.dumps(result), status_code=status, media_type="application/json",
+                        headers={"Cache-Control": "private, no-store"})
     if payload and payload["action"] == "memoryPhoto":
         return Response(json.dumps(await memory_photo(token, payload)), media_type="application/json",
                         headers={"Cache-Control": "private, no-store"})
@@ -193,7 +215,23 @@ async def couple(request: Request):
                         headers={"Cache-Control": "no-store"})
     if not result.headers.get("content-type", "").startswith("application/json"):
         raise HTTPException(503, "couple_unavailable")
-    response = Response(result.content, status_code=result.status_code, media_type="application/json",
+    content = result.content
+    if payload is None and result.is_success:
+        state = result.json()
+        if isinstance(state, dict) and state.get("signed"):
+            recipient = feedback.owner()
+            member = feedback.membership(state)
+            if address := feedback.email():
+                state["feedbackEmail"] = address
+            if recipient and member:
+                state["feedbackAvailable"] = True
+                if member == recipient:
+                    try:
+                        state["feedbackInbox"] = await asyncio.to_thread(feedback.inbox, request.app.state.post_target(), recipient)
+                    except (StorageUnavailable, sqlite3.Error):
+                        pass
+            content = json.dumps(state, ensure_ascii=False).encode()
+    response = Response(content, status_code=result.status_code, media_type="application/json",
                         headers={"Cache-Control": "no-store"})
     if payload and result.is_success:
         action = payload["action"]
