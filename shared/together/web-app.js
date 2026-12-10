@@ -1,9 +1,12 @@
 (() => {
   if (window.DanduriNative || !location.hostname.endsWith(".onrender.com")) return;
 
-  async function request(path, options) {
+  async function request(path, options, screenshotSignal) {
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 90_000);
+    const cancel = () => abort.abort();
+    const timer = setTimeout(cancel, 90_000);
+    screenshotSignal?.addEventListener("abort", cancel, { once: true });
+    if (screenshotSignal?.aborted) cancel();
     try {
       const response = await fetch(path, { ...options, cache: "no-store", credentials: "same-origin",
         redirect: "error", signal: abort.signal });
@@ -22,19 +25,21 @@
       }
       return response.ok ? await response.json() : { status: "unavailable", reason: "provider_unavailable" };
     } catch (error) {
+      if (screenshotSignal && error.name === "AbortError") return { status: "unavailable", reason: "analysis_timeout" };
       return { status: "unavailable", reason: path === "/v1/courses/recommend" && error.name === "AbortError"
         ? "course_timeout" : "provider_unavailable" };
     } finally {
       clearTimeout(timer);
+      screenshotSignal?.removeEventListener("abort", cancel);
     }
   }
 
   window.DanduriWeb = {
     analysisAvailable: () => true,
     remoteAnalysisAvailable: () => true,
-    async analyzeImport(id, payload) {
+    async analyzeImport(id, payload, screenshotSignal) {
       const result = await request("/v1/imports/analyze", { method: "POST", body: payload,
-        headers: { "Content-Type": "application/json" } });
+        headers: { "Content-Type": "application/json" } }, screenshotSignal);
       window.danduriImportResult?.(id, JSON.stringify(result));
     },
     async loadEvents(id) {

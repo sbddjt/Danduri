@@ -46,7 +46,7 @@ function showWelcome(visible) {
   k("#session-startup").hidden = true;
   k("#welcome").hidden = !visible;
   k(".phone").inert = visible;
-  k('meta[name="theme-color"]').content = "#fcfafb";
+  k('meta[name="theme-color"]').content = "#f8edee";
   window.DanduriNative?.setWelcomeChrome?.(false);
   if (visible) {
     document.body.classList.remove("auth-gate");

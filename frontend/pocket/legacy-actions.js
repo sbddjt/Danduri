@@ -127,6 +127,9 @@ function mo(e, t, a) {
       if (record) openMemory(null, record);
       break;
     }
+    case "homePhoto":
+      openHomePhoto(Number(t), a);
+      break;
     case "chooseProfilePhoto":
       chooseCouplePhoto(Number(t));
       break;
@@ -213,6 +216,18 @@ function mo(e, t, a) {
     case "close":
       Se();
       break;
+    case "screenshotCourse":
+      openScreenshotCourse();
+      break;
+    case "pickCourseScreenshot":
+      k("#course-screenshot")?.click();
+      break;
+    case "searchScreenshotPlace":
+      gt("screenshotCourse", t || "");
+      break;
+    case "confirmScreenshotPlace":
+      openScreenshotCourseDraft(t);
+      break;
     case "import":
       me();
       break;
@@ -244,7 +259,9 @@ function mo(e, t, a) {
     case "selectResult": {
       let r = U(t);
       if (!r) break;
-      if (n.searchMode === "course") {
+      if (n.searchMode === "screenshotCourse") {
+        openScreenshotCourseDraft(r.id);
+      } else if (n.searchMode === "course") {
         if (/^osm-[nwr]\d+$/.test(r.id) || isPublicPlace(r.id)) openNearbyCourse(r.id);
         else N("검색 결과에서 주소가 확인된 출발 장소를 골라 주세요.");
       } else if (n.searchMode === "import" && n.returnImport) {
@@ -706,6 +723,10 @@ we.addEventListener("input", (e) => {
 });
 we.addEventListener("change", (e) => {
   var t;
+  if (e.target.id === "course-screenshot") {
+    analyzeCourseScreenshot(e.target);
+    return;
+  }
   if (e.target.id === "import-screenshot") {
     analyzeImportImage(e.target);
     return;
@@ -760,6 +781,7 @@ we.addEventListener("change", (e) => {
   }
 });
 F.addEventListener("close", () => {
+  if (!F.open) cancelScreenshotAnalysis();
   var e;
   F.open || ((e = n.routeMap) == null || e.destroy(), (n.routeMap = null));
 });

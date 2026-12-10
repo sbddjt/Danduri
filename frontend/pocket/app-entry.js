@@ -125,3 +125,26 @@ document.documentElement.setAttribute("data-danduri-ready", "1");
 initWelcome().catch(() => {
   showWelcome(false);
 });
+
+// Safari can keep the layout viewport tall while the keyboard covers the sheet.
+const sheetViewport = window.visualViewport;
+if (sheetViewport) {
+  const fitFocusedSheet = () => {
+    const editing = F.open && F.contains(document.activeElement) &&
+      document.activeElement.matches('textarea, input:not([type="button"], [type="checkbox"], [type="radio"], [type="file"])');
+    const inset = editing && sheetViewport.scale === 1
+      ? Math.max(0, window.innerHeight - sheetViewport.height - sheetViewport.offsetTop)
+      : 0;
+    if (inset > 1) {
+      F.style.setProperty("--sheet-keyboard-inset", inset + "px");
+      F.style.setProperty("--sheet-visible-height", Math.max(0, sheetViewport.height - 8) + "px");
+    } else {
+      F.style.removeProperty("--sheet-keyboard-inset");
+      F.style.removeProperty("--sheet-visible-height");
+    }
+  };
+  sheetViewport.addEventListener("resize", fitFocusedSheet);
+  sheetViewport.addEventListener("scroll", fitFocusedSheet);
+  F.addEventListener("focusout", () => requestAnimationFrame(fitFocusedSheet));
+  F.addEventListener("close", fitFocusedSheet);
+}

@@ -6,7 +6,7 @@
   "start_url": "/together/",
   "scope": "/together/",
   "display": "standalone",
-  "background_color": "#fffcf7",
-  "theme_color": "#fffcf7",
+  "background_color": "#fbf5f3",
+  "theme_color": "#f8edee",
   "icons": [{"src":"./app-icon.png","sizes":"512x512","type":"image/png","purpose":"any"}]
 }

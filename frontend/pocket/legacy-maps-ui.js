@@ -168,6 +168,7 @@ var zt = 0,
     }
   };
 function E(e, t, a = "") {
+  if (n.dialogKey === "screenshotCourse") cancelScreenshotAnalysis();
   ((n.dialogKey = a),
     (we.innerHTML =
       '<div class="sheet-head"><h2 id="sheet-title">' +

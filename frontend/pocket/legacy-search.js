@@ -5,7 +5,7 @@ function gt(e = "", t = "") {
     .map(([s, o]) => '<option value="' + s + '">' + h(o.name) + "</option>")
     .join("");
   (E(
-    e === "import"
+    e === "screenshotCourse" ? "식당이나 카페 찾기" : e === "import"
       ? "\uAC8C\uC2DC\uBB3C\uC5D0 \uB098\uC628 \uC7A5\uC18C \uCC3E\uAE30"
       : e === "saved"
         ? "\uC800\uC7A5\uD55C \uC7A5\uC18C \uCC3E\uAE30"
@@ -60,10 +60,12 @@ async function aa(e) {
   if (!o) return;
   let i = [...pe, ...f.pins, ...f.directory],
     r = (p, d = !1, y = !1) => {
-      if (t !== Ja || !k("#search-results")) return;
+      if (t !== Ja || !o.isConnected) return;
       let b = n.searchMode === "saved" ? Le([...accountPlaces(), ...savedPlaces()]) : p,
         m = !!(e.trim() || a || s || n.searchMode === "saved"),
-        x = m ? Mt(b, e, a, s, 28) : n.searchMode === "course" ? [] : pe.slice(0, 5);
+        eligible = n.searchMode === "screenshotCourse" ? b.filter(isScreenshotVenue) : b,
+        x = m ? Mt(eligible, e, a, s, 28) : n.searchMode === "course" ? []
+          : (n.searchMode === "screenshotCourse" ? pe.filter(isScreenshotVenue) : pe).slice(0, 5);
       (m && !d && !n.countedSearch && (e.trim() || a || s) && ((n.countedSearch = !0), X("place_search")),
         x.forEach(ta),
         (n.lastResults = x));
@@ -105,6 +107,14 @@ async function aa(e) {
         (m
           ? '<small class="muted">\uB2E8\uB458\uC774 \uD3B8\uC9D1\uC2E4 \xB7 \uC11C\uC6B8\uC2DC \uC5F4\uB9B0\uB370\uC774\uD130\uAD11\uC7A5 \xB7 \xA9 OpenStreetMap contributors</small>'
           : "");
+      if (y && n.searchMode === "screenshotCourse") {
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "secondary wide";
+        retry.textContent = "서울 장소 목록 다시 불러오기";
+        retry.onclick = () => aa(k("#place-search").value);
+        o.append(retry);
+      }
     };
   if (n.searchMode === "saved") {
     r(i);

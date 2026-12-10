@@ -94,8 +94,7 @@ function homeMonthDay(date) {
 function homeNextDate(plan, today) {
   if (!plan) {
     return personalSection("다가오는 데이트",
-      '<div class="home-empty-date"><p class="home-empty-note">아직 예정된 데이트가 없어요.</p>' +
-      u("coupleNewPlan", "일정 만들기", "textlink home-empty-action", "chevron") + '</div>');
+      '<p class="home-empty-note">아직 예정된 데이트가 없어요.</p>');
   }
   const { date, title, start, stops } = plan.body;
   const remaining = (dayValue(date) - dayValue(today)) / 86400_000;
@@ -131,6 +130,48 @@ function recentMemories() {
   return personalSection("우리의 추억", '<div class="home-memories">' + rows + '</div>',
     '<button type="button" class="textlink home-memory-all" data-act="sharedMemories" aria-label="우리의 추억 전체 보기">전체 보기' + S("chevron", 14) + '</button>');
 }
+function homePhotoCard(person, own) {
+  const name = person.nickname || (own ? "나" : "상대");
+  const photo = profilePhotoRecord(person.seat);
+  const image = photo?.body.hasPhoto
+    ? '<img alt="" decoding="async" data-profile-seat="' + person.seat + '" data-photo-revision="' + photo.revision + '">'
+
+    : person.avatar ? '<img alt="" decoding="async" referrerpolicy="no-referrer" src="' + O(person.avatar) + '">' : "";
+  const chosenBy = photo?.body.hasPhoto && photo.body.by !== person.seat
+    ? coupleState.space.people.find((member) => member.seat === photo.body.by)?.nickname : "";
+  const caption = own ? "내 사진 고르기" : "상대 사진 골라주기";
+  const contents = '<span class="home-photo-frame"><span class="home-photo-placeholder">' + S("image", 23) +
+    '<span>' + (couplePhotosAvailable() ? caption : "사진이 아직 없어요") + '</span></span>' + image +
+    '</span><strong>' + h(name) + '</strong>' +
+    (chosenBy ? '<small>' + h(chosenBy) + '님이 고른 사진</small>' : '');
+  const actionable = image || couplePhotosAvailable();
+  return '<div class="home-photo-person">' + (actionable
+    ? '<button type="button" class="home-photo-button home-polaroid" data-act="homePhoto" data-id="' + person.seat +
+      '" aria-label="' + O(image ? name + " 사진 크게 보기" : caption) + '">' + contents + '</button>'
+    : '<div class="home-polaroid">' + contents + '</div>') + '</div>';
+}
+
+function openHomePhoto(seat, button) {
+  const image = button.querySelector("img");
+  if (!image) return chooseCouplePhoto(seat);
+  const name = button.querySelector("strong").textContent;
+  E(name + "의 사진", '<figure class="home-photo-viewer"></figure>' +
+    (couplePhotosAvailable() ? u("chooseProfilePhoto", "사진 바꾸기", "secondary wide", "image", seat) : ""),
+    "homePhoto");
+  const preview = image.cloneNode();
+  preview.alt = name + "의 사진";
+  F.querySelector(".home-photo-viewer").append(preview);
+  loadCoupleThumbnails(F);
+}
+
+const homePhotoObserver = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
+  for (const entry of entries) entry.target.classList.toggle("home-photo-visible", entry.isIntersecting);
+}) : null;
+document.addEventListener("visibilitychange", () => {
+  document.documentElement.classList.toggle("home-motion-paused", document.hidden);
+});
+document.documentElement.classList.toggle("home-motion-paused", document.hidden);
+
 function us() {
   if (
     !coupleBusy &&
@@ -148,22 +189,30 @@ function us() {
   const anniversary = milestone === together ? "오늘은 " + number(together) + "일 기념일" :
     number(milestone) + "일 기념일까지 D-" + number(milestone - together);
   const intro = connected
-    ? '<section class="home-relationship" aria-label="커플 프로필"><div class="home-couple-profiles">' +
-      people.map(coupleProfile).join('<span class="home-couple-heart" aria-hidden="true">' + S("heart", 18) + '</span>') + '</div>' +
+    ? '<section class="home-relationship" aria-label="커플 프로필">' +
       (together > 0
-        ? '<div class="home-together-days"><span>우리가 함께한 지</span><b>' + number(together) + '일</b><small>' + h(anniversary) + '</small></div>'
+        ? '<div class="home-together-days"><span>우리가 함께한 지</span><b>' + number(together) + '<small class="home-day-unit">일</small></b><small>' + h(anniversary) + '</small></div>'
         : coupleState.space.dateExperience
           ? '<button type="button" id="edit-home-since" class="textlink">시작일 설정</button>'
           : "") +
-      "</section>"
+      '<div class="home-quick-date">' + u("coupleNewPlan", "일정 만들기", "secondary", "calendar") +
+      '</div><div class="home-couple-profiles">' +
+      [...people].sort((a, b) => Number(b.seat === coupleState.space.seat) - Number(a.seat === coupleState.space.seat))
+        .map((person) => homePhotoCard(person, person.seat === coupleState.space.seat)).join("") +
+      '</div></section>'
     : coupleState?.signed
       ? '<section class="home-solo"><div class="home-solo-profile"><span class="couple-avatar" aria-hidden="true">' +
           h(Array.from(coupleState.nickname || "")[0] || "") + '</span><div><strong>' + h(coupleState.nickname) +
           '</strong><small>아직 연결된 상대가 없어요</small></div></div>' +
           u("couplePartner", "상대방 초대", "primary wide", "heart") + '</section>'
       : "";
-  Ue.innerHTML = '<div class="personal-page home-page"><h1 class="visually-hidden">홈</h1>' + intro +
-    (connected ? homeNextDate(upcomingPlan(), today) + recentMemories() : "") + '</div>';
+  Ue.innerHTML = '<div class="personal-page home-page"><h1 class="visually-hidden">홈</h1>' +
+    '<div class="home-personalized" data-profile-theme="sky">' + intro +
+    '<div class="home-actions">' +
+    u("screenshotCourse", "스크린샷으로 장소 찾기", "home-action", "camera") +
+    '</div>' +
+    (connected ? homeNextDate(upcomingPlan(), today) + recentMemories() : "") + '</div></div>';
   if (k("#edit-home-since")) k("#edit-home-since").onclick = editRelationship;
   loadCoupleThumbnails(Ue);
+  for (const photo of Ue.querySelectorAll(".home-photo-person")) homePhotoObserver?.observe(photo);
 }

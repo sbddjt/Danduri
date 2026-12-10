@@ -52,7 +52,11 @@ public final class MapActivity extends Activity {
     private static final Pattern COURSE = Pattern.compile(Pattern.quote(SITE) + "/c/[A-Za-z0-9-]{1,64}(?![A-Za-z0-9-])");
     private WebView web;
     private FrameLayout safe;
+    // Keep a slow screenshot from delaying legacy imports, courses or events.
+    private static final int SCREENSHOT_REQUEST_BASE = 1_000_000_000;
     private final ExecutorService importRequests = Executors.newSingleThreadExecutor();
+    private final ExecutorService screenshotRequests = Executors.newSingleThreadExecutor();
+    private volatile int latestScreenshotRequest;
     private final ExecutorService coupleRequests = Executors.newSingleThreadExecutor();
     private BetaAccess betaAccess;
     private RecordExport records;
@@ -74,7 +78,7 @@ public final class MapActivity extends Activity {
             return insets;
         });
         web = new WebView(this);
-        setEntranceChrome(true);
+        setEntranceChrome(false);
         records = new RecordExport(this, web, HOME);
         safe.addView(web, new FrameLayout.LayoutParams(-1,-1));
         setContentView(safe);
@@ -187,7 +191,7 @@ public final class MapActivity extends Activity {
     }
     private WebResourceResponse missing(){return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
     private void setEntranceChrome(boolean welcome) {
-        int color = welcome ? Color.rgb(33, 24, 32) : Color.rgb(255, 252, 247);
+        int color = welcome ? Color.rgb(33, 24, 32) : Color.rgb(248, 237, 238);
         safe.setBackgroundColor(color);
         web.setBackgroundColor(color);
         getWindow().setStatusBarColor(color);
@@ -323,9 +327,18 @@ public final class MapActivity extends Activity {
             if (remoteAnalysisAvailable()) runOnUiThread(() -> openBetaAccess());
         }
         @JavascriptInterface public void analyzeImport(int requestId, String payload) {
+            ExecutorService requests = requestId >= SCREENSHOT_REQUEST_BASE ? screenshotRequests : importRequests;
             if (!analysisAvailable() || payload == null || payload.length() > 4_030_000
-                || importRequests.isShutdown()) return;
-            importRequests.execute(() -> sendImportRequest(requestId, payload, "import"));
+                || requests.isShutdown()) return;
+            boolean screenshot = requests == screenshotRequests;
+            if (screenshot) latestScreenshotRequest = requestId;
+            requests.execute(() -> {
+                if (!screenshot || latestScreenshotRequest == requestId)
+                    sendImportRequest(requestId, payload, "import");
+            });
+        }
+        @JavascriptInterface public void cancelScreenshotAnalysis(int requestId) {
+            if (latestScreenshotRequest == requestId) latestScreenshotRequest = 0;
         }
         @JavascriptInterface public void loadEvents(int requestId) {
             if (!remoteAnalysisAvailable() || importRequests.isShutdown()) return;
@@ -434,6 +447,8 @@ public final class MapActivity extends Activity {
             connection.setConnectTimeout(host.isEmpty() ? 2000 : 7000);
             connection.setReadTimeout(host.isEmpty() ? 45000 : 90000);
             if (!code.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + code);
+            if (!BuildConfig.INTEGRATION_QA_TOKEN.isEmpty())
+                connection.setRequestProperty("X-Danduri-Integration", BuildConfig.INTEGRATION_QA_TOKEN);
             if (cookie != null) connection.setRequestProperty("Cookie", cookie);
             if (payload != null) {
                 connection.setRequestMethod("POST");
@@ -471,6 +486,8 @@ public final class MapActivity extends Activity {
             }
         } catch (java.net.SocketTimeoutException timeout) {
             if (course) result = courseFailure(status, "", "course_timeout");
+            else if ("import".equals(kind) && requestId >= SCREENSHOT_REQUEST_BASE)
+                result = "{\"reason\":\"analysis_timeout\"}";
         } catch (java.io.IOException ignored) {
             // The UI keeps the local draft and offers other input methods on failure.
             if (course) result = courseFailure(status, "", status == 0 ? "provider_unavailable" : "course_response_error");
@@ -538,5 +555,5 @@ public final class MapActivity extends Activity {
         }));
         dialog.show();
     }
-    @Override protected void onDestroy(){importRequests.shutdownNow();coupleRequests.shutdownNow();records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){importRequests.shutdownNow();screenshotRequests.shutdownNow();coupleRequests.shutdownNow();records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
 }

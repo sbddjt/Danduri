@@ -76,8 +76,10 @@ function requestPublicSearch() {
 function renderPublicSearch(id, result) {
   const output = k("#public-search-results");
   if (id !== publicSearchRequest || !output || output.dataset.query !== k("#place-search")?.value) return;
-  const places = (result.candidates || []).filter(
-    (place) => isPublicPlace(place.id) && place.source === "SEMAS",
+  const candidates = Array.isArray(result.candidates) ? result.candidates : [];
+  const places = candidates.filter((place) =>
+    place && isPublicPlace(place.id) && place.source === "SEMAS" &&
+    (n.searchMode !== "screenshotCourse" || isScreenshotCandidate(place)),
   );
   places.forEach(ta);
   output.innerHTML = places.length
@@ -184,6 +186,10 @@ window.danduriImportResult = async (id, raw) => {
     result = JSON.parse(raw);
   } catch {
     result = { status: "unavailable", reason: "provider_unavailable" };
+  }
+  if (id >= screenshotRequestBase) {
+    receiveScreenshotAnalysis(id, result);
+    return;
   }
   if (id < 0) {
     renderPublicSearch(id, result);

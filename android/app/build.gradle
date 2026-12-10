@@ -1,5 +1,11 @@
 plugins { id 'com.android.application' }
 
+def integrationHost = providers.environmentVariable('DANDURI_INTEGRATION_HOST').orElse('').get()
+def integrationToken = providers.environmentVariable('DANDURI_INTEGRATION_TOKEN').orElse('').get()
+if ((integrationHost || integrationToken) &&
+    (!(integrationHost ==~ /[a-z0-9-]+\.app\.lhr\.life/) || !(integrationToken ==~ /[a-f0-9]{48}/))) {
+    throw new GradleException('Invalid isolated integration host or access token')
+}
 def betaHost = providers.environmentVariable('DANDURI_RENDER_HOST').orElse('').get()
 if (betaHost && !(betaHost ==~ /[a-z0-9-]+\.onrender\.com/)) {
     throw new GradleException('DANDURI_RENDER_HOST must be an onrender.com hostname')
@@ -15,9 +21,21 @@ android {
         versionCode 44
         versionName '0.7.0-rc.9'
         buildConfigField 'String', 'BETA_ANALYSIS_HOST', '"' + betaHost + '"'
+        buildConfigField 'String', 'INTEGRATION_QA_TOKEN', '""'
+        manifestPlaceholders = [appLabel: '단둘이']
     }
     buildFeatures { buildConfig true }
-    buildTypes { debug { applicationIdSuffix '.beta' } }
+    buildTypes {
+        debug {
+            applicationIdSuffix integrationHost ? '.integration' : '.beta'
+            if (integrationHost) {
+                buildConfigField 'String', 'BETA_ANALYSIS_HOST', '"' + integrationHost + '"'
+                buildConfigField 'String', 'INTEGRATION_QA_TOKEN', '"' + integrationToken + '"'
+                manifestPlaceholders = [appLabel: '단둘이 통합 시험']
+                versionNameSuffix '-integration'
+            }
+        }
+    }
     sourceSets { main.assets.srcDirs = ['../../shared'] }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

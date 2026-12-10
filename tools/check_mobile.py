@@ -152,6 +152,13 @@ class Fixtures(SimpleHTTPRequestHandler):
                      for i in range(1, 6)]
             return self.respond({"status": "ok", "method": "cloudflare", "reason": "검증용 추천",
                                  "ids": [payload["anchor"], *(stop["id"] for stop in stops)], "places": stops})
+        if self.path == "/v1/imports/analyze" and "image_base64" in payload:
+            assert payload.keys() == {"image_base64", "use_ai"}
+            assert payload["use_ai"] is True
+            assert base64.b64decode(payload["image_base64"], validate=True).startswith(b"\xff\xd8")
+            if self.cookie("unreadable_screenshot"):
+                return self.respond({"candidates": [], "reason": "image_place_not_read"})
+            return self.respond({"status": "candidates", "candidates": [{**DISCOVERY, "match_kind": "exact", "ambiguous": False}]})
         if self.path == "/v1/social/finish":
             assert payload["consent"] == "2026-12-social-v1"
             self.server.mode = "solo"
@@ -318,6 +325,179 @@ def verify_course_flow(page, server):
     page.locator('#tabs [data-act="home"]').click()
 
 
+def screenshot_course_flow(browser, origin, server, options, shots=None):
+    server.mode, server.items, server.personal = "paired", [], []
+    context = browser.new_context(**options, timezone_id="Asia/Seoul", reduced_motion="reduce")
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    image = base64.b64decode(TEST_PHOTO.split(",", 1)[1])
+    page.goto(origin + "/together/", wait_until="domcontentloaded")
+    entry = page.get_by_role("button", name="스크린샷으로 장소 찾기")
+    photos = page.locator(".home-polaroid")
+    expect(photos).to_have_count(2)
+    expect(page.get_by_role("button", name="일정 만들기", exact=True)).to_be_visible()
+    assert photos.first.evaluate("(node) => getComputedStyle(node.parentElement).animationName") == "none"
+    entry.click()
+    expect(page.get_by_role("dialog", name="스크린샷으로 장소 찾기")).to_have_css("background-color", "rgb(255, 252, 250)")
+    image_field = page.locator("#course-screenshot")
+    expect(page.locator("#sheet #ig-url")).to_have_count(0)
+    image_field.set_input_files({"name": "venue.jpg", "mimeType": "image/jpeg", "buffer": image})
+    match = page.get_by_role("button", name=re.compile("새로 찾은 식당"))
+    expect(match).to_contain_text(DISCOVERY["address"])
+    if shots:
+        page.screenshot(path=shots / "screenshot-place.png")
+    match.click()
+    expect(page.locator("#screenshot-stops li")).to_have_count(2)
+    expect(page.locator("#screenshot-stops li").first).to_contain_text(DISCOVERY["name"])
+    companion = page.locator("#screenshot-companion")
+    assert companion.locator("option").count() > 1
+    companion.select_option(index=1)
+    chosen = companion.input_value()
+    if shots:
+        page.screenshot(path=shots / "screenshot-course.png")
+    page.get_by_role("button", name="공동 일정 작성", exact=True).click()
+    assert not server.items
+    expect(page.get_by_role("heading", name="새 데이트 일정")).to_be_visible()
+    page.get_by_role("button", name="우리 캘린더에 추가", exact=True).click()
+    expect(page.get_by_role("heading", name="새 데이트 일정")).to_be_hidden()
+    saved = next(item for item in server.items if item["kind"] == "plan")
+    assert [stop["id"] for stop in saved["body"]["stops"]] == [DISCOVERY["id"], chosen]
+    page.goto(origin + "/together/", wait_until="domcontentloaded")
+    context.add_cookies([{"name": "unreadable_screenshot", "value": "yes", "url": origin}])
+    entry.click()
+    image_field.set_input_files({"name": "venue.jpg", "mimeType": "image/jpeg", "buffer": image})
+    expect(page.locator("#screenshot-places")).to_contain_text("가게 이름을 읽지 못했어요")
+    page.get_by_role("button", name="가게 이름으로 검색").click()
+    page.locator("#place-search").fill(DISCOVERY["name"])
+    page.get_by_role("button", name="공공 상가정보도 검색").click()
+    page.locator("#public-search-results").get_by_role("button", name=re.compile(DISCOVERY["name"])).click()
+    expect(page.locator("#screenshot-stops li")).to_have_count(2)
+    assert not errors, errors
+    context.close()
+
+
+def screenshot_course_recovery(browser, origin, server, options):
+    server.mode, server.items, server.personal = "error", [], []
+    context = browser.new_context(**options, timezone_id="Asia/Seoul", service_workers="block")
+    # The current startup opens the local workspace when the device is offline.
+    # Keep the fixture transport available to control the delayed callbacks.
+    context.add_init_script('Object.defineProperty(navigator, "onLine", {get: () => false})')
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    home = origin + "/together/"
+    directory = {"fail": True}
+    page.route("**/search/index.json", lambda route: route.abort() if directory["fail"] else route.continue_())
+    page.goto(home)
+    expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
+    entry = page.get_by_role("button", name="스크린샷으로 장소 찾기")
+    entry.click()
+    page.evaluate("() => { window.courseRequests = []; window.courseSignals = []; DanduriWeb.analyzeImport = (id, _, signal) => { courseRequests.push(id); courseSignals.push(signal); }; }")
+    image = {"name": "venue.jpg", "mimeType": "image/jpeg", "buffer": base64.b64decode(TEST_PHOTO.split(",", 1)[1])}
+    view = page.locator("#screenshot-places")
+    screenshot = page.locator("#course-screenshot")
+    screen_response = {"candidates": [None, 42, {"id": 99}, {"id": "semas-empty", "source": "SEMAS"},
+        {**DISCOVERY, "match_kind": "exact", "ambiguous": False},
+        {**SEARCH_CAFE, "match_kind": "address"},
+        {**DISCOVERY, "id": "semas-noAddress", "name": "주소 없음", "address": ""},
+    ]}
+
+    def request(count):
+        screenshot.set_input_files(image)
+        page.wait_for_function("(count) => courseRequests.length === count", arg=count)
+        return page.evaluate("courseRequests.at(-1)")
+
+    def reply(request_id, body):
+        page.evaluate("([id, body]) => danduriImportResult(id, JSON.stringify(body))", [request_id, body])
+
+    previous = request(1)
+    recent = request(2)
+    assert page.evaluate("courseSignals[0].aborted && !courseSignals[1].aborted")
+    reply(recent, screen_response)
+    expect(view).to_contain_text("상호 일치")
+    expect(view).to_contain_text("주소만 일치")
+    expect(view).to_contain_text("주소 정보 부족")
+    reply(previous, {"reason": "image_place_not_read"})
+    expect(view.get_by_role("button", name=re.compile(DISCOVERY["name"]))).to_be_visible()
+
+    reply(request(3), {"candidates": {}})
+    expect(view).to_contain_text("응답을 읽지 못했어요")
+    reply(request(4), {"candidates": [], "reason": {"toString": None}})
+    expect(view).to_contain_text("응답을 읽지 못했어요")
+    osmid = "osm-w313919899"
+    reply(request(5), {"candidates": [{"id": osmid, "match_kind": "exact", "ambiguous": False}]})
+    expect(view).to_contain_text("서울 장소 목록을 불러오지 못했어요")
+    directory["fail"] = False
+    view.get_by_role("button", name="장소 목록 다시 불러오기").click()
+    expect(view).to_contain_text("Blue Bottle Coffee")
+    # Reload to clear the populated index before exercising the separate draft retry.
+    directory["fail"] = True
+    page.reload()
+    expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
+    entry.click()
+    page.evaluate("() => { window.courseRequests = []; window.courseSignals = []; DanduriWeb.analyzeImport = (id, _, signal) => { courseRequests.push(id); courseSignals.push(signal); }; }")
+    stale = request(1)
+    page.get_by_role("dialog").get_by_role("button", name="닫기").click()
+    page.wait_for_function("() => courseSignals[0].aborted")
+    page.evaluate('window.danduriReceive("https://www.instagram.com/p/DANDURITest/")')
+    page.wait_for_function("() => courseRequests.length === 2")
+    legacy_id = page.evaluate("courseRequests[1]")
+    assert 0 < legacy_id < 1_000_000_000
+    before = page.locator("#import-analysis").text_content()
+    reply(stale, screen_response)
+    assert page.locator("#import-analysis").text_content() == before
+    reply(legacy_id, {"candidates": [], "reason": "provider_disabled"})
+    expect(page.locator("#import-analysis")).to_contain_text("링크의 내용을 가져올 수 없어요")
+    page.get_by_role("dialog").get_by_role("button", name="닫기").click()
+
+    entry.click()
+    page.clock.install()
+    timeout_id = request(3)
+    page.clock.fast_forward(96_000)
+    expect(view).to_contain_text("시간이 초과")
+    assert page.evaluate("courseSignals[2].aborted")
+    reply(timeout_id, screen_response)
+    expect(view).to_contain_text("시간이 초과")
+    reply(request(4), screen_response)
+    view.get_by_role("button", name=re.compile(DISCOVERY["name"])).click()
+    expect(page.get_by_text("주변 장소 목록을 불러오지 못했어요")).to_be_visible()
+    expect(page.locator("#screenshot-anchor")).to_contain_text(DISCOVERY["address"])
+    directory["fail"] = False
+    page.get_by_role("button", name="주변 장소 다시 불러오기").click()
+    expect(page.locator("#screenshot-stops li")).to_have_count(2)
+    selected = page.locator("#screenshot-companion").input_value()
+    page.get_by_role("button", name="이 기기에 코스 저장", exact=True).click()
+    expect(page.get_by_role("heading", name=DISCOVERY["name"] + " 데이트 코스")).to_be_visible()
+    assert not server.items
+    page.reload()
+    expect(page.get_by_role("button", name=re.compile(DISCOVERY["name"] + " 데이트 코스"))).to_be_visible()
+    stored = page.evaluate('JSON.parse(localStorage.getItem("danduri-pocket-v1"))')
+    assert stored["plans"][0]["stops"] == [DISCOVERY["id"], selected]
+    assert {place["id"] for place in stored["directory"]} >= {DISCOVERY["id"], selected}
+    assert "image_base64" not in json.dumps(stored)
+
+    page.unroute("**/search/index.json")
+    local_rows = [[f"osm-n{3000 + index}", "필터검증", "gangnam", "shop", 37.5, 127.03, "검증로 1"]
+                  for index in range(35)]
+    local_rows.append(["osm-n4000", "필터검증 식당", "gangnam", "food", 37.5, 127.03, "검증로 2"])
+    page.route("**/search/index.json", lambda route: route.fulfill(json=local_rows))
+    page.goto(home)
+    expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
+    entry.click()
+    page.get_by_role("button", name="가게 이름으로 검색").click()
+    page.locator("#place-search").fill("필터검증")
+    local_results = page.locator("#search-results").get_by_role("button")
+    expect(local_results).to_have_count(1)
+    expect(local_results.first).to_contain_text("필터검증 식당")
+    local_results.first.click()
+    expect(page.get_by_text("주변 1.5km에서 추천할 카페를 찾지 못했어요.", exact=False)).to_be_visible()
+    expect(page.locator("#screenshot-anchor")).to_contain_text("필터검증 식당")
+    expect(page.get_by_role("button", name="주변 장소 다시 불러오기")).to_have_count(0)
+    assert not errors, errors
+    context.close()
+
+
 def mobile_flow(browser, origin, server, options, shots=None):
     context = browser.new_context(**options, reduced_motion="reduce", timezone_id="Asia/Seoul")
     page = context.new_page()
@@ -434,7 +614,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.goto(home)
     expect(page.get_by_role("heading", name="홈")).to_be_visible()
     expect(page.locator(".home-together-days b")).to_have_text("1일")
-    expect(page.locator(".home-together-days small")).to_have_text("100일 기념일까지 D-99")
+    expect(page.locator(".home-together-days > small")).to_have_text("100일 기념일까지 D-99")
     expect(page.get_by_role("button", name="인스타에서 장소 가져오기")).to_have_count(0)
     expect(page.get_by_role("button", name="직접 장소 찾기")).to_have_count(0)
     expect(page.get_by_text("이번 주 가볼 만한 곳", exact=True)).to_have_count(0)
@@ -927,12 +1107,12 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
         android.add_cookies([{"name": "test_session", "value": "paired", "url": origin, "httpOnly": True}])
         ios.add_cookies([{"name": "test_session", "value": "paired2", "url": origin, "httpOnly": True}])
         a, b = android.new_page(), ios.new_page()
-        for page in (a, b):
+        for page, names in ((a, ["하나", "두리"]), (b, ["두리", "하나"])):
             page.clock.set_fixed_time(thursday)
             page.goto(home)
-            expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리"))
+            expect(page.locator(".home-polaroid strong")).to_have_text(names)
             expect(page.locator(".home-together-days b")).to_have_text("526일")
-            expect(page.locator(".home-together-days small")).to_have_text("600일 기념일까지 D-74")
+            expect(page.locator(".home-together-days > small")).to_have_text("600일 기념일까지 D-74")
             expect(page.get_by_role("heading", name="다가오는 데이트")).to_be_visible()
             expect(page.get_by_role("button", name="일정 만들기", exact=True)).to_be_visible()
             expect(page.get_by_role("heading", name="우리의 추억")).to_have_count(0)
@@ -1035,7 +1215,7 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
             return image.toDataURL('image/jpeg');
         }""")
         with a.expect_file_chooser() as picking:
-            a.get_by_role("button", name="두리 프로필 사진 바꾸기").click()
+            a.get_by_role("button", name="상대 사진 골라주기").click()
         picking.value.set_files({"name": "test.jpg", "mimeType": "image/jpeg",
                                  "buffer": base64.b64decode(patterned_photo.split(",", 1)[1])})
         expect(a.get_by_role("img", name="선택한 사진")).to_be_visible()
@@ -1061,11 +1241,12 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
             tablet_page.goto(home)
             expect(tablet_page.locator("img[data-profile-seat='2']")).to_have_attribute("src", re.compile("^data:image/jpeg;base64,"))
             assert tablet_page.evaluate("""() => {
-              const avatars = Array.from(document.querySelectorAll('.home-couple-profiles .couple-avatar'), avatar => avatar.getBoundingClientRect());
-              const heart = document.querySelector('.home-couple-heart').getBoundingClientRect();
+              const photos = Array.from(document.querySelectorAll('.home-polaroid'), photo => photo.getBoundingClientRect());
               const card = document.querySelector('.home-relationship').getBoundingClientRect();
-              return avatars.length === 2 && avatars.every(avatar => avatar.width === avatar.height && avatar.width === avatars[0].width)
-                && Math.abs(heart.x + heart.width / 2 - (card.x + card.width / 2)) < 1;
+              const schedule = document.querySelector('.home-quick-date button').getBoundingClientRect();
+              return photos.length === 2 && photos[0].y !== photos[1].y &&
+                photos.every(photo => photo.width > 100 && photo.x >= card.x - 16 && photo.right <= card.right + 16) &&
+                schedule.height >= 44 && schedule.bottom < Math.min(...photos.map(photo => photo.top));
             }""")
             tablet_page.screenshot(path=output / "week-couple-tablet.png", animations="disabled")
             tablet_page.locator("#tabs [data-act=saved]").click()
@@ -1083,7 +1264,7 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
         for days, label in ((74, "오늘은 600일 기념일"), (75, "700일 기념일까지 D-99")):
             b.clock.set_fixed_time(thursday + timedelta(days=days))
             b.goto(home)
-            expect(b.locator(".home-together-days small")).to_have_text(label)
+            expect(b.locator(".home-together-days > small")).to_have_text(label)
     finally:
         server.journey_day = None
         android.close()
@@ -1145,9 +1326,15 @@ def main():
                     expect(page.get_by_role("img", name="공동 추억 사진")).to_be_visible()
                 page.context.close()
                 server.baseline = {}
+            screenshot_options = {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True}
+            screenshot_course_flow(chromium, origin, server, screenshot_options, args.output)
+            screenshot_course_recovery(chromium, origin, server, screenshot_options)
+            print("Chromium integrated screenshot scenarios passed.", flush=True)
             verify_shell_update(chromium, origin, server)
             print("PWA shell: refuses mixed assets, activates coherent update and retains session.", flush=True)
             webkit = playwright.webkit.launch()
+            screenshot_course_flow(webkit, origin, server, playwright.devices["iPhone 13"])
+            print("WebKit integrated screenshot scenario passed.", flush=True)
             mobile_flow(webkit, origin, server, playwright.devices["iPhone 13"])
             print("WebKit iPhone 13: signup, restore, invite, filters and navigation passed.")
             invite_contexts(webkit, origin, server, args.output)
