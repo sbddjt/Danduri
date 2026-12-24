@@ -1637,100 +1637,9 @@ button:focus,a:focus { outline-offset: 2px; }
 .session-retry { width: min(18rem, 85vw); }
 .session-retry button { min-height: 44px; }
 body.auth-gate .phone { visibility: hidden; }
-.welcome {
-  --welcome-ink: #211820;
-  position: fixed;
-  inset: 0;
-  z-index: 19;
-  isolation: isolate;
-  color: #fffcf7;
-  background: var(--welcome-ink);
-  display: grid;
-  grid-template-rows: auto minmax(180px, 1fr) auto;
-  justify-items: center;
-  overflow-y: auto;
-  padding: max(1.5rem, env(safe-area-inset-top)) clamp(24px, 7vw, 34px)
-    max(1rem, env(safe-area-inset-bottom));
-}
 .welcome[hidden] { display: none; }
-.welcome-scene {
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: -1;
-  height: min(82dvh, 940px);
-  overflow: hidden;
-  pointer-events: none;
-}
-.welcome-scene img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 46%;
-  animation: welcome-date-walk 5s cubic-bezier(.22,.68,.25,1) both;
-}
-.welcome-scene::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, #2118209c, transparent 24%, transparent 49%, #21182030 63%,
-    #211820c7 84%, var(--welcome-ink) 100%);
-}
-.welcome-wordmark {
-  display: block;
-  grid-row: 1;
-  width: min(112px, 100%);
-  height: auto;
-  align-self: start;
-  justify-self: start;
-  margin-inline: max(0px, calc((100% - 440px) / 2));
-  filter: brightness(0) invert(1);
-  opacity: .97;
-}
-.welcome-copy { grid-row: 3; width: min(100%, 440px); }
-.welcome-copy h1 {
-  font-size: clamp(1.85rem, 9vw, 3.25rem);
-  line-height: 1.13;
-  font-weight: 760;
-  letter-spacing: -.055em;
-  margin: 0 0 clamp(24px, 4.2dvh, 40px);
-  text-shadow: 0 2px 18px #211820a0;
-}
 .welcome-actions { display: grid; gap: .35rem; }
 .welcome-actions button { min-height: 46px; margin: 0; }
-.welcome-actions .primary {
-  position: relative;
-  min-height: 56px;
-  border-color: #fffaf4;
-  border-radius: 18px;
-  background: #fffaf4;
-  color: var(--welcome-ink);
-  font-weight: 780;
-  box-shadow: 0 8px 25px #0003;
-}
-.welcome-actions .primary::after {
-  content: "";
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  inset: calc(50% - 4px) 22px auto auto;
-  border: solid currentColor;
-  border-width: 1.5px 1.5px 0 0;
-  transform: rotate(45deg);
-}
-.welcome-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
-.welcome-actions .primary:active { background: #ece3df; }
-@keyframes welcome-date-walk {
-  from { transform: translate3d(-.6%, .4%, 0) scale(1.025); }
-  to { transform: translate3d(0, -.4%, 0) scale(1.075); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .welcome-scene img { animation: none; transform: none; }
-}
-@media (orientation: landscape) and (max-height: 560px) {
-  .welcome { grid-template-rows: auto minmax(32px, 1fr) auto; }
-  .welcome-scene { height: 100%; }
-}
 .social-list { display: grid; gap: .65rem; }
 .social-button {
   display: flex; align-items: center; justify-content: center; gap: .7rem;
@@ -1769,12 +1678,36 @@ body.auth-gate .phone { visibility: hidden; }
 .header-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .profile-button.header-icon { border-radius: 50%; background: var(--date-soft); }
 .notice-dot { position: absolute; top: 7px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: #a23962; }
-.welcome { display: flex; flex-direction: column; align-items: flex-start; background: var(--date-canvas); color: var(--ink); padding: max(64px, env(safe-area-inset-top)) clamp(20px,7vw,36px) max(24px,env(safe-area-inset-bottom)); }
-.welcome-wordmark { position: static; width: 112px; filter: none; }
-.welcome-copy { display: flex; flex: 1; flex-direction: column; justify-content: space-between; width: 100%; margin-top: 27px; }
-.welcome-copy h1 { color: var(--ink); font-size: clamp(1.9rem,8vw,2.65rem); letter-spacing: -.055em; text-shadow: none; }
-.welcome-actions { width: min(100%,440px); align-self: center; }
-.welcome-actions .textlink { color: var(--date-accent); }
+.welcome {
+  position: fixed; inset: 0; z-index: 19; overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(7svh, env(safe-area-inset-top), 28px) 22px max(6svh, env(safe-area-inset-bottom), 24px);
+  color: #372536;
+  background: radial-gradient(ellipse at 50% 58%, #ffe4cf 0%, transparent 54%),
+    linear-gradient(165deg, #fffaf8 4%, #fceaf0 54%, #fff7f2 100%);
+}
+.welcome-wordmark { flex: none; height: auto; align-self: center; margin: 0; width: 108px; filter: none; }
+.welcome-copy {
+  display: flex; flex: 1; flex-direction: column; align-items: center;
+  width: min(100%, 420px); text-align: center; margin-top: clamp(24px, 5svh, 54px);
+}
+.welcome-copy h1 {
+  color: inherit; margin: 0; font-weight: 760; font-size: clamp(1.75rem, 8vw, 2.35rem);
+  letter-spacing: -.055em; line-height: 1.32; text-shadow: none; word-break: keep-all;
+}
+.welcome-art { position: relative; flex: 1; width: 100%; min-height: 170px; margin: 12px 0 20px; }
+.welcome-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.welcome-actions { width: 100%; }
+.welcome-actions .social-button.kakao { min-height: 54px; width: 100%; border-radius: 15px; }
+.welcome-actions button:focus-visible { outline: 3px solid #703357; }
+@media (max-height: 470px) {
+  .welcome { padding-bottom: max(14px,env(safe-area-inset-bottom)); }
+  .welcome-wordmark { width: 86px; }
+  .welcome-copy h1 { font-size: 1.4rem; }
+  .welcome-art { min-height: 90px; margin: 4px 0 8px; }
+}
 .home-actions { display: grid; margin: .75rem 0 .35rem; }
 .home-room { padding-inline: .75rem; border-radius: 14px; background: var(--date-soft); }
 .home-room .personal-row { border: 0; }

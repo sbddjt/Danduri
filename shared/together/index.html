@@ -33,17 +33,50 @@
       <p role="status">단둘이를 열고 있어요.</p>
       <div class="session-retry">
         <button type="button" id="session-retry" class="primary wide" hidden>다시 시도</button>
-        <button type="button" id="session-browse" class="textlink wide">일단 둘러보기</button>
       </div>
     </div>
     <div id="welcome" class="welcome" role="region" aria-label="단둘이 시작" hidden>
       <img class="welcome-wordmark" src="./brand.svg" width="112" height="38" alt="단둘이" />
       <div class="welcome-copy">
         <h1>가고 싶은 곳부터,<br />함께하는 순간까지.</h1>
+        <div class="welcome-art" aria-hidden="true">
+          <svg viewBox="0 0 380 288" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="dusk" x2="0" y2="1">
+                <stop stop-color="#ffaf95"/><stop offset="1" stop-color="#ffe7bf"/>
+              </linearGradient>
+              <linearGradient id="hill" x2="0" y2="1">
+                <stop stop-color="#e9b7c5"/><stop offset="1" stop-color="#f9e2e6"/>
+              </linearGradient>
+              <radialGradient id="glow"><stop stop-color="#ffcfac"/><stop offset="1" stop-color="#ffdbb9" stop-opacity="0"/></radialGradient>
+            </defs>
+            <circle cx="190" cy="144" r="144" fill="url(#glow)"/>
+            <circle cx="190" cy="136" r="69" fill="url(#dusk)"/>
+            <path fill="#fff" opacity=".83" d="M42 119q4-10 19-9c5-20 36-22 43 0q19-1 22 9zm213-42q5-7 15-7c3-15 25-16 31 0q12-1 15 7z"/>
+            <path stroke="#bc7891" stroke-linecap="round" stroke-width="2" d="M104 65q6-2 10 4 4-7 10-6m10-19q5 0 8 4 2-6 7-6"/>
+            <path fill="#d7a0b5" d="M273 158l3-45h-3v-4h-2v-9h5l1-28h2l1 28h5v9h-2v4h-3l4 45z"/>
+            <path fill="#e7b3be" d="M12 195q43-18 83-22c91-5 150-45 188-35q42 11 85 57z"/>
+            <path fill="#d59bae" d="M31 202v-17h11v-16h12v9h6v-24h13v32h9v-24h8v-8h9v23h13v-12h14v23h25v-7h88v-19h11v12h15v-9h10v20h16v-18h12v7h7v-20h10v23h7v-8h10v21h10v12z"/>
+            <path fill="#fff1ce" d="M64 160h4v3h-4zm0 7h4v3h-4zm29-6h3v4h-3zm204 11h3v3h-3zm16-11h4v3h-4zm18 13h3v4h-3z"/>
+            <ellipse cx="190" cy="216" rx="173" ry="31" fill="url(#hill)"/>
+            <ellipse cx="190" cy="240" rx="123" ry="20" fill="#f9e2e6"/>
+            <ellipse cx="190" cy="231" rx="81" ry="10" fill="#bd788a" opacity=".24"/>
+            <g stroke-width="2.3" stroke-linejoin="round">
+              <path fill="#fffaf3" stroke="#805263" d="M125 228q-10-10 0-38c-15-13-10-39 7-45-12-38-4-58 6-46 6 8 8 26 10 42h7c2-35 14-50 20-36 4 11-1 29-5 41 18 7 20 32 8 44q16 25 7 38-29 11-60 0z"/>
+              <path fill="#c3907d" stroke="#805263" d="M195 229q-9-16 7-37c-16-11-14-35 3-43-5-15-10-36-4-43 9-10 18 13 19 38h8c2-23 11-39 18-31 6 7 0 28-5 39 15 9 18 31 3 42q12 22 4 34-22 10-53 1z"/>
+              <path fill="#da5978" stroke="#934660" d="M122 187q28 6 58-2l4 10q-33 10-62 2z"/>
+              <path fill="#ffd9a1" stroke="#a36d60" d="M199 187q23 8 46 2l3 9q-26 9-52-2z"/>
+              <circle cx="151" cy="223" r="9" fill="#fff" stroke="#e9d4d1"/>
+              <circle cx="224" cy="223" r="8" fill="#ffe8ce" stroke="#ae7766"/>
+              <path d="M170 204q17 16 38-1" stroke="#805263" stroke-width="12" stroke-linecap="round"/>
+              <path d="M170 204q17 16 38-1" stroke="#fffaf3" stroke-width="7.5" stroke-linecap="round"/>
+            </g>
+            <path fill="#c33e68" d="M190 93c-23-14-9-25 0-15 9-10 23 1 0 15z"/>
+            <path fill="#fff" d="M67 62l2 8 7 2-7 2-2 8-2-8-7-2 7-2zm177-30 2 7 6 2-6 2-2 7-2-7-6-2 6-2zm79 74 2 8 7 2-7 2-2 8-2-8-7-2 7-2z"/>
+          </svg>
+        </div>
         <div class="welcome-actions">
           <div id="welcome-providers" class="social-list" aria-live="polite"></div>
-          <button type="button" id="welcome-login" class="textlink wide">기존 아이디로 로그인</button>
-          <button type="button" id="welcome-browse" class="secondary wide">먼저 둘러보기</button>
         </div>
       </div>
     </div>

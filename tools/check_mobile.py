@@ -265,19 +265,23 @@ def mobile_flow(browser, origin, server, options, shots=None):
             page.get_by_role("button", name="연결 다시 시도", exact=True).click()
             expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
         else:
-            expect(page.locator("#welcome-login")).to_be_visible()
+            expect(page.locator("#welcome button")).to_have_count(1)
+            expect(page.locator("#welcome-login, #welcome-browse, #session-browse")).to_have_count(0)
             kakao = page.locator("#welcome").get_by_role("button", name="카카오 로그인")
             expect(kakao).to_be_visible()
             assert kakao.bounding_box()["height"] >= 44
             shot("01-welcome")
-            page.locator("#welcome-login").click()
-            expect(page.get_by_label("비밀번호")).to_be_visible()
-            expect(page.locator(".phone")).to_be_hidden()
-            shot("02-login")
-            page.evaluate("window.danduriBack()")
+            for selector in (".welcome-wordmark", ".welcome-copy h1", "#welcome .kakao"):
+                rect = page.locator(selector).bounding_box()
+                assert abs(rect["x"] + rect["width"] / 2 - page.viewport_size["width"] / 2) < 2
+                assert rect["y"] >= 0 and rect["y"] + rect["height"] <= page.viewport_size["height"]
             kakao.click()
             expect(page.get_by_label("닉네임")).to_be_visible()
             expect(page.locator(".phone")).to_be_hidden()
+            page.locator("#use-existing").click()
+            expect(page.get_by_label("비밀번호")).to_be_visible()
+            expect(page.locator(".phone")).to_be_hidden()
+            shot("02-login")
 
     page.goto(home + "?social=canceled")
     expect(page.get_by_text("로그인이 취소됐어요.", exact=True)).to_be_visible()
@@ -656,7 +660,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
         context.set_offline(False)
         server.mode = "guest"
         page.goto(home)
-        expect(page.locator("#welcome-login")).to_be_visible()
+        expect(page.locator("#welcome [data-social=kakao]")).to_be_visible()
     assert not errors, errors
     context.close()
 

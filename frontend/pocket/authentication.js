@@ -1,6 +1,6 @@
 let coupleInvite = "";
 const socialNames = { kakao: "카카오", google: "Google", naver: "네이버" };
-const socialOrder = Object.keys(socialNames);
+
 let savedLoginDraft;
 let coupleInviteSync;
 const coupleInvitePath = "/v1/social/couple-invitation";
@@ -71,46 +71,26 @@ function resumeLoginDraft() {
   if (draft) me("", draft);
 }
 function socialButtons(providers) {
-  return socialOrder
-    .filter((p) => providers?.includes(p))
-    .map((p) => {
-      const label = { google: "Google로 계속하기", kakao: "카카오 로그인", naver: "네이버 로그인" }[p];
-      const content =
-        p === "google"
-          ? '<img alt="" width="18" height="18" src="./auth-google.png"> ' + label
-          : '<img alt="" src="./auth-' + p + (p === "kakao" ? ".svg" : ".png") + '">';
-      return (
-        '<button type="button" class="social-button ' +
-        p +
-        '" aria-label="' +
-        label +
-        '" data-social="' +
-        p +
-        '">' +
-        content +
-        "</button>"
-      );
-    })
-    .join("");
+  return Array.isArray(providers) && providers.includes("kakao")
+    ? '<button type="button" class="social-button kakao" aria-label="카카오 로그인" data-social="kakao">' +
+      '<img alt="" src="./auth-kakao.svg"></button>'
+    : "";
 }
-let welcomeProviders;
-async function loadWelcomeProviders() {
-  const list = k("#welcome-providers");
-  if (welcomeProviders) return;
-  list.innerHTML = '<p class="meta" role="status">로그인 방법을 불러오고 있어요.</p>';
-  welcomeProviders = coupleRequest({ action: "socialOptions" });
-  const result = await welcomeProviders.catch(() => null);
-  const ready = Array.isArray(result?.providers) && result.providers.length > 0;
-  list.innerHTML = ready
-    ? socialButtons(result.providers)
-    : '<button type="button" class="secondary wide">로그인 방법 다시 불러오기</button>';
-  if (!ready) {
-    welcomeProviders = null;
-    list.querySelector("button").onclick = loadWelcomeProviders;
-  } else
-    list
-      .querySelectorAll("[data-social]")
-      .forEach((button) => (button.onclick = () => startProvider(button.dataset.social, false)));
+async function loadKakaoLogin(list) {
+  if (list.dataset.loading || list.querySelector("[data-social]")) return;
+  list.dataset.loading = "true";
+  list.innerHTML = '<p class="meta" role="status">카카오 로그인을 준비하고 있어요.</p>';
+  const options = await coupleRequest({ action: "socialOptions" }).catch(() => null);
+  delete list.dataset.loading;
+  if (!list.isConnected) return;
+  const button = socialButtons(options?.providers);
+  list.innerHTML = button ||
+    '<p class="meta" role="status">카카오 로그인에 연결하지 못했어요.</p>' +
+    '<button type="button" class="secondary wide">다시 시도</button>';
+  list.querySelector("button").onclick = () => button ? startProvider("kakao", false) : loadKakaoLogin(list);
+}
+function loadWelcomeProviders() {
+  return loadKakaoLogin(k("#welcome-providers"));
 }
 async function startProvider(provider, link) {
   if (coupleInviteSync) await coupleInviteSync;
@@ -128,26 +108,11 @@ async function openCoupleLogin(note = "") {
   saveLoginDraft();
   E(
     "단둘이 시작하기",
-    '<div class="social-list" id="social-list"><p role="status">로그인 방법을 불러오고 있어요.</p></div>' +
-      (note ? '<p role="status">' + h(note) + "</p>" : "") +
-      '<button type="button" class="textlink wide social-login-alt" id="password-entry">아이디로 로그인</button>',
+    (note ? '<p role="status">' + h(note) + "</p>" : "") +
+      '<div class="social-list" id="social-list" aria-live="polite"></div>',
     "socialLogin",
   );
-  k("#password-entry").onclick = () => openPasswordLogin();
-  const options = await coupleRequest({ action: "socialOptions" });
-  if (n.dialogKey !== "socialLogin" || !F.open) return;
-  const list = k("#social-list");
-  if (options?.error || options?.status === "unavailable") {
-    list.innerHTML =
-      '<p role="status">로그인 방법을 불러오지 못했어요.</p><button type="button" class="secondary wide">다시 시도</button>';
-    list.querySelector("button").onclick = () => openCoupleLogin(note);
-    return;
-  }
-  list.innerHTML =
-    socialButtons(options?.providers) || '<p role="status">이전에 만든 아이디로 로그인할 수 있어요.</p>';
-  list
-    .querySelectorAll("[data-social]")
-    .forEach((button) => (button.onclick = () => startProvider(button.dataset.social, false)));
+  await loadKakaoLogin(k("#social-list"));
 }
 function openPasswordLogin(afterLogin) {
   if (!coupleState?.signed) document.body.classList.add("auth-gate");
@@ -301,7 +266,6 @@ async function openInitialScreen() {
   note.setAttribute("role", "status");
   note.textContent = "서버에 연결 중이에요. 장소 검색과 이 기기 기록은 바로 사용할 수 있어요.";
   k(".top").after(note);
-  k("#session-browse").onclick = () => showWelcome(false);
   retry.onclick = () => openInitialScreen();
   await refreshCouple();
   if (!coupleError) note.remove();
@@ -327,8 +291,6 @@ async function initWelcome() {
     const saved = sessionStorage.getItem("danduri:couple-invite");
     if (!coupleInvite && /^[a-f0-9]{48}$/.test(saved || "")) coupleInvite = saved;
   } catch {}
-  k("#welcome-login").onclick = () => openPasswordLogin();
-  k("#welcome-browse").onclick = () => showWelcome(false);
   if (query.has("social")) {
     const state = query.get("social");
     history.replaceState(null, "", location.pathname + location.hash);
