@@ -101,6 +101,7 @@ async function refreshCoupleState() {
   if (n.tab === "plans") Qs();
   if (n.tab === "memories") memoryPage();
   if (n.tab === "explore" && previous?.signed !== coupleState?.signed) explorePage();
+  if (n.tab === "discover" && previous?.signed !== coupleState?.signed) discoveryPage();
   if (n.tab === "us") Js();
   if (n.tab === "home") us();
   updateNotifications();

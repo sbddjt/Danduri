@@ -1,6 +1,7 @@
 """Mobile UI checks with local OSM records and isolated couple fixtures."""
 import argparse
 import json
+import re
 from datetime import timedelta
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -47,6 +48,85 @@ class Screens(Fixtures):
         super().do_POST()
 
 
+def home_states(page, server, shot):
+    import time
+    l = page.locator
+    original = server.items[:]
+    plan = original[1]
+    now = int(time.time()*1000)
+    def heart(index, age, seat=2, visited=False):
+        return dict(kind="heart", id=f"shared-{index}-{seat}", revision=1, updated=now,
+                    body=dict(place=cafes[index], seat=seat, savedAt=now-age*3600000, visited=visited, note="비공개 테스트 메모"))
+    def check(label):
+        page.reload()
+        expect(l(".home-date")).to_contain_text(label)
+        if label == "D-2":
+            expect(l("button.home-date[data-act=viewPlan]")).to_have_count(1)
+            expect(l(".home-date small")).to_have_text(re.compile(r"^\d+월 \d+일 · 오후 2시 · 장소 3곳$"))
+            expect(l("#page .primary")).to_have_count(0)
+        else:
+            expect(l("#page .primary")).to_have_count(1)
+        expect(l("#page .home-search, #page .j-memory, #page [data-act=import]")).to_have_count(0)
+        expect(l("#page")).not_to_contain_text("비공개 테스트")
+    server.personal=[dict(place={**cafes[7],"name":"비공개 테스트 장소"},note="비공개 테스트 메모")]
+    server.items=original+[heart(0,1),heart(3,1,1),heart(5,1,visited=True),heart(6,750)]
+    check("D-2")
+    expect(l(".partner-news")).to_have_count(0)
+    server.items.extend([heart(2,10),heart(3,9),heart(6,8),heart(1,2)])
+    check("D-2")
+    expect(l(".partner-news strong")).to_have_text(cafes[1]["name"])
+    expect(l("#partner-more")).to_have_text("모두 보기")
+    expect(l(".partner-news h2")).to_have_text("두리가 함께 가고 싶은 곳")
+    l("#partner-more").click()
+    expect(l("#sheet [data-act=couplePlace]")).to_have_count(4)
+    l('#sheet [data-act="close"]').click()
+    expect(l(".partner-news")).to_contain_text("2시간 전")
+    shot("home-confirmed")
+    l("[data-act=homeAddPlace]").click()
+    l("[data-add-plan]").first.click()
+    expect(l("#couple-stops li")).to_have_count(4)
+    expect(l("#couple-form input[name=start]")).to_have_value("14:00")
+    l('#sheet [data-act="close"]').click()
+    expect(l(".home-date")).to_contain_text("이어서 계획하기")
+    expect(l(".partner-news strong")).to_have_text(cafes[6]["name"])
+    shot("home-draft")
+    l(".home-date button").click()
+    expect(l("#couple-stops")).to_contain_text(cafes[1]["name"])
+    l('#sheet [data-act="close"]').click()
+    l("#notification-toggle").click()
+    l("#sheet").get_by_text("홈에서 보기",exact=False).click()
+    expect(l(".partner-detail")).to_be_focused()
+    expect(l(".partner-detail")).to_be_in_viewport()
+    l("#partner-more").click()
+    expect(l("#sheet [data-act=couplePlace]")).to_have_count(3)
+    l('#sheet [data-act="close"]').click()
+    l("#notification-toggle").click()
+    l('#sheet [data-act="close"]').click()
+    expect(l(".partner-news")).to_have_count(0)
+    page.evaluate("sessionStorage.removeItem('danduri:date-draft:test-space:1')")
+    server.items=original[:1]
+    server.personal=[]
+    check("데이트 계획하기")
+    expect(l(".partner-news")).to_have_count(0)
+    shot("home-empty")
+    server.items=[original[0],dict(plan,body={**plan["body"],"date":str(today_seoul())})]
+    check("오늘의 코스 보기")
+    shot("home-today")
+    l(".home-date button").click()
+    l(".date-visit-list li .chip").nth(1).click()
+    expect(l(".home-date")).to_contain_text(plan["body"]["stops"][1]["name"])
+    expect(l(".home-date a")).to_have_attribute("href", re.compile("https://map.kakao.com/link/to/"))
+    shot("home-progress")
+    server.items[1]["body"]["completed"]=True
+    check("오늘 하루는 어땠나요?")
+    shot("home-complete")
+    l(".home-date button").click()
+    expect(l("#couple-form textarea")).to_be_editable()
+    server.items=original
+    page.reload()
+    expect(l(".home-date")).to_contain_text("D-2")
+
+
 def run(browser,server,width,height,output):
     today=today_seoul()
     start=str(today-timedelta(days=97))
@@ -78,7 +158,34 @@ def run(browser,server,width,height,output):
         l("#tabs [data-act="+name+"]").click()
     expect(l("#tabs button")).to_have_text(["홈","둘러보기","데이트","추억"])
     l(".next-card").wait_for()
+    home_states(page, server, shot)
     shot("04-home")
+    tab("discover")
+    expect(l("#discovery-week .event-card").first).to_be_visible()
+    expect(l("#j-map")).to_have_count(0)
+    shot("07-discover")
+    for group in ("food", "cafe"):
+        l("[data-find="+group+"]").click()
+        expect(l("[data-group="+group+"]")).to_have_attribute("aria-pressed", "true")
+        expect(l("#j-map")).to_be_visible()
+        l("#j-reset").click()
+        expect(l("[data-group="+group+"]")).to_have_attribute("aria-pressed", "false")
+        page.go_back()
+        expect(l("#j-map")).to_have_count(0)
+    l("[data-find=movies]").click()
+    expect(l("#j-map")).to_have_count(0)
+    expect(l("#page")).to_contain_text("상영 정보를 불러올 수 없어요")
+    l("#page [data-act=events]").click()
+    expect(l("#event-list")).to_be_visible()
+    shot("08-events")
+    page.context.add_cookies([{"name":"test_movies","value":"1","url":origin}])
+    tab("discover")
+    page.reload()
+    l("[data-find=movies]").click()
+    expect(l("#page")).to_contain_text("일별 박스오피스")
+    expect(l("#j-map")).to_have_count(0)
+    shot("09-movies")
+    tab("home")
     l('[data-act=viewPlan]').click()
     l("#j-route .marker").first.wait_for()
     shot("05-date")
@@ -121,6 +228,7 @@ def run(browser,server,width,height,output):
     l("#j-direct").click()
     l('#j-query [data-act=saved]').click()
     expect(l("#personal-place-list")).to_contain_text(cafes[0]["name"])
+    shot("10-saved")
     tab("plans")
     expect(l(".j-timeline li")).to_have_count(4)
     l("#j-plan-save").click()
@@ -133,9 +241,12 @@ def run(browser,server,width,height,output):
     shot("06-memories")
     l("[data-act=pastDateMemory]").click()
     expect(l("#couple-form textarea")).to_be_editable()
+    shot("11-write")
     assert not errors,errors
     page.evaluate("window.danduriBack()")
-    tab("explore")
+    tab("discover")
+    expect(l("#j-map")).to_have_count(0)
+    l(".discover-search [data-act=explore]").click()
     l(".j-pick").first.click()
     l("#j-add").click()
     l("#j-edit").click()

@@ -325,7 +325,15 @@ function editCouplePlan(item, draft) {
     () => {
       coupleMonth = form.elements.date.value.slice(0, 7);
       openSharedCalendar();
-      N("일정을 저장했어요.");
+      const added = draft?.add && stops.some(stop => stop.id === draft.add.id);
+      if (added && F.open && n.dialogKey === "sharedCalendar") {
+        const message = document.createElement("p");
+        message.className = "meta";
+        message.setAttribute("role", "status");
+        message.textContent = "✓ ‘"+form.elements.title.value.trim()+"’에 담았어요.";
+        we.querySelector(".sheet-content").prepend(message);
+        setTimeout(() => message.remove(), 3000);
+      } else N("일정을 저장했어요.");
     },
     showConflict,
   );

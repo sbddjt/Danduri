@@ -268,10 +268,6 @@ function memoryButton(diary) {
   return '<button type="button" class="j-memory" data-act="sharedMemory" data-id="'+O(diary.id)+'">'+memoryArt(diary)+
     '<span><strong>'+h(diary.body.title)+'</strong><small>'+h(shortDay(diary.body.date))+'</small></span>'+S("arrow",17)+'</button>';
 }
-function recentMemory() {
-  const diary=diaryRows()[0];
-  return diary?personalSection("최근 추억",memoryButton(diary),u("memories","모두 보기","textlink")):"";
-}
 function memoryPage() {
   const pending=plansByDate().filter(p=>p.body.completed&&!memoryForPlan(p)).reverse();
   const diaries=diaryRows();

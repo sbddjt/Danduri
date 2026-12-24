@@ -232,7 +232,7 @@ function pickPlanForPlace(place, event) {
     editCouplePlan(null, {
       title: event?.title || he(place).slice(0, 68) + " 데이트",
       date: event && event.start > today ? event.start : today,
-      stops: [placeStop],
+      add: placeStop,
     });
   if (!choices.length) return create();
   E(

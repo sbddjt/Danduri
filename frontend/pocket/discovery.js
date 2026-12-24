@@ -5,13 +5,65 @@ let eventsRequest = 0;
 let discoveryFeed = "events";
 const eventFilters = { period: "all", district: "", kind: "", free: false };
 
+function weekCards() {
+  const today = seoulDay(),
+    now = new Date(dayValue(today));
+  const sunday = new Date(now.getTime() + ((7 - now.getUTCDay()) % 7) * 86400_000).toISOString().slice(0, 10);
+  if (!eventsData || eventsDay !== fe() || eventsData.status === "loading")
+    return eventLoading("이번 주 행사를 불러오는 중이에요.");
+  if (eventsData.status !== "ok")
+    return '<p class="meta">행사 정보를 불러오지 못했어요.</p><button type="button" class="textlink" id="week-retry">다시 시도</button>';
+  const rows = orderEvents(
+    (eventsData.events || []).filter((event) => event.end >= today && event.start <= sunday),
+  ).slice(0, 2);
+  return rows.length ? eventCards(rows, today) : '<p class="meta">이번 주에 표시할 행사가 없어요.</p>';
+}
+
+function renderWeek() {
+  const section = k("#discovery-week");
+  if (!section) return;
+  section.innerHTML = personalSection("이번 주 가볼 만한 곳", weekCards(), u("events", "더 보기", "textlink"));
+  wireEventImages(section);
+  const retry = k("#week-retry");
+  if (retry) retry.onclick = loadEvents;
+}
+function discoveryPage() {
+  const categories = [
+    ["events", "공연·행사", "culture"], ["movies", "영화", "experience"],
+    ["food", "맛집", "food"], ["cafe", "카페", "cafe"], ["experience", "놀거리", "walk"],
+  ];
+  personalPage("둘러보기",
+    '<div class="discover-search">' + u("explore","동네, 장소, 업종 검색","","search") +
+    u("saved","저장","","bookmark") + '</div>' +
+    '<div class="discover-types">' + categories.map(([key,label,icon]) =>
+      '<button type="button" data-find="'+key+'"><i>'+S(icon,23)+'</i>'+label+'</button>'
+    ).join("") + '</div>' +
+    '<div id="discovery-week"></div>' +
+    '<div class="discover-links">'+u("mapLinkImport","지도 링크 가져오기","textlink","link")+
+      u("import","인스타에서 담기","textlink","ig")+'</div>');
+  for (const button of Ue.querySelectorAll("[data-find]")) button.onclick = () => {
+    const key = button.dataset.find;
+    if (key === "events" || key === "movies") {
+      discoveryFeed = key;
+      H("events");
+    } else {
+      resetExplorer();
+      explorer.group = key;
+      H("explore");
+    }
+  };
+  if (!eventsData || eventsDay !== fe()) loadEvents();
+  else renderWeek();
+}
+
 function loadEvents() {
   eventsDay = fe();
   eventsData =
     typeof analysisBridge()?.loadEvents === "function"
       ? { status: "loading", events: [] }
       : { status: "not_configured", events: [] };
-  renderEvents();
+  if (n.tab === "discover") renderWeek();
+  else renderEvents();
   if (eventsData.status === "loading") analysisBridge().loadEvents(++eventsRequest);
 }
 window.danduriEventsResult = (id, raw) => {
@@ -22,7 +74,7 @@ window.danduriEventsResult = (id, raw) => {
     eventsData = { status: "unavailable", events: [] };
   }
   if (n.tab === "events") renderEvents();
-  if (n.tab === "home") us();
+  if (n.tab === "discover") renderWeek();
 };
 function eventsPage() {
   if (!eventsData || eventsDay !== fe()) loadEvents();
@@ -109,6 +161,11 @@ function renderEvents() {
           Ue.querySelector('[aria-pressed="true"][data-feed]')?.focus();
         }),
     );
+  }
+  if (eventsData.status === "ok" && discoveryFeed === "movies" && !hasMovies) {
+    personalPage("영화", '<p class="personal-empty">지금은 상영 정보를 불러올 수 없어요.</p>' +
+      u("retryEvents","다시 불러오기","textlink") + u("events","공연·행사 보기","secondary wide"));
+    return;
   }
   if (showMovies) {
     const entries = recentMovies.length ? recentMovies : movies;

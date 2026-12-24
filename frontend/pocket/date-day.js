@@ -91,6 +91,37 @@ function todayDateSection() {
   }).join("")) : "";
 }
 
+// A chosen destination belongs only to this account, device and plan revision.
+function destinationKey(item) {
+  return dateDraftKey()+":destination:"+item.id+":"+item.revision;
+}
+function currentDestination(item) {
+  try {
+    const id = sessionStorage.getItem(destinationKey(item));
+    return id && item.body.stops?.find(stop => stop.id === id && Number.isFinite(stop.lat) && Number.isFinite(stop.lng));
+  } catch { return null; }
+}
+function wireDestinations(item) {
+  const selected = currentDestination(item);
+  we.querySelectorAll(".date-visit-list li").forEach((row,index) => {
+    const stop = item.body.stops[index];
+    if (!stop?.id || !Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "chip";
+    button.setAttribute("aria-pressed", String(selected?.id === stop.id));
+    button.textContent = selected?.id === stop.id ? "다음 목적지 · 취소" : "다음 목적지로 설정";
+    button.onclick = () => {
+      try {
+        if (selected?.id === stop.id) sessionStorage.removeItem(destinationKey(item));
+        else sessionStorage.setItem(destinationKey(item), stop.id);
+      } catch { return N("이 기기에서 목적지를 저장하지 못했어요."); }
+      Se();
+    };
+    row.append(button);
+  });
+}
+
 function syncDateDay() {
   const status = k("#date-day-status");
   if (!F.open || n.dialogKey !== "dateDay" || !status) return;
@@ -130,6 +161,7 @@ function openDateDay(id, refresh = true) {
       : '<button type="button" id="date-day-complete" class="primary wide">데이트 완료</button>' : "") +
     '<div class="actions"><button type="button" id="date-day-edit" class="' + (canComplete ? "secondary" : "primary") + '">일정 편집</button>' +
     '<button type="button" id="date-day-refresh" class="textlink">새로고침</button></div>', "dateDay");
+  if (date === seoulDay() && !completed) wireDestinations(item);
   const reload = k("#date-day-refresh");
   reload.onclick = async () => {
     reload.disabled = true;

@@ -6,6 +6,7 @@ function mo(e, t, a) {
   }
   if (e === "viewPlan") { n.planFocus = t; H("plans"); return; }
   if (e === "explore" && n.tab === "explore") { explorer.stage = "list"; explorePage(); return; }
+  if (e === "events") discoveryFeed = "events";
   if (Ze.includes(e)) {
     H(e);
     return;
@@ -493,6 +494,7 @@ function mo(e, t, a) {
     case "coupleEditPlan":
       editCouplePlan(sharedItems("plan").find((item) => item.id === t));
       break;
+    case "homeAddPlace": return addPartnerPlace(t);
     case "couplePlace":
       openSharedPlace(t);
       break;

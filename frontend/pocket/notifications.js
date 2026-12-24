@@ -58,19 +58,25 @@ function noticeKey() {
   const space = coupleState?.space;
   return space?.id && space?.seat ? "danduri:read:" + space.id + ":" + space.seat : "";
 }
-function updateNotifications() {
-  const button = k("#notification-toggle");
+function readNoticeIds() {
   let read = [];
   try {
     read = JSON.parse(localStorage.getItem(noticeKey()) || "[]");
   } catch {}
-  if (!Array.isArray(read)) read = [];
+  return Array.isArray(read) ? read : [];
+}
+function updateNotifications() {
+  const button = k("#notification-toggle");
+  const read = readNoticeIds();
   button.hidden = !coupleState?.signed;
   button.querySelector(".notice-dot").hidden = !noticesForAccount().some((item) => !read.includes(item.id));
 }
 async function openNotifications() {
   if (Date.now() - coupleLastRefresh > 10_000) await refreshCouple();
   if (!coupleState?.signed) return;
+  const homePlace = k(".partner-detail");
+  const readBefore = readNoticeIds();
+  if (homePlace) delete homePlace.closest(".partner-news").readBeforeJump;
   const items = noticesForAccount(),
     key = noticeKey();
   if (key)
@@ -88,5 +94,19 @@ async function openNotifications() {
         : '<p class="personal-empty">새로운 소식이 없어요.</p>'),
     "notifications",
   );
+  // Only the current home preview can be focused. Older alerts still open their own place.
+  if (homePlace) {
+    const row = [...we.querySelectorAll('[data-act="couplePlace"]')].find(button =>
+      button.dataset.id === homePlace.dataset.id);
+    if (row) {
+      row.querySelector("small").append(" · 홈에서 보기");
+      row.onclick = event => {
+        if (!homePlace.isConnected) return;
+        event.stopPropagation();
+        homePlace.closest(".partner-news").readBeforeJump = readBefore;
+        Se();
+      };
+    }
+  }
 }
 k("#notification-toggle").onclick = openNotifications;
