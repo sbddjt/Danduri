@@ -305,8 +305,8 @@ class KakaoSearch:
                 "CREATE TABLE IF NOT EXISTS local_search_quota (bucket TEXT PRIMARY KEY, used INTEGER NOT NULL)"
             )
             db.execute(
-                "DELETE FROM local_search_quota WHERE bucket LIKE 'minute:%' AND bucket != ?",
-                ("minute:" + str(minute),),
+                "DELETE FROM local_search_quota WHERE bucket LIKE ? AND bucket != ?",
+                ("minute:%", "minute:" + str(minute)),
             )
             for bucket, cap in limits:
                 db.execute(
