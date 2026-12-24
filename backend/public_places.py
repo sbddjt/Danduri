@@ -40,6 +40,7 @@ class PublicPlaces:
             meta = dict(db.execute("SELECT key, value FROM metadata"))
         if meta["schema"] != VERSION:
             raise ValueError("unsupported public-place index schema")
+        self.seoul_records = int(meta.get("seoul_records", -1))
         self.date = meta["date"]
         self.version = meta["digest"]
         self.count = int(meta.get("count", "0"))
@@ -55,7 +56,12 @@ class PublicPlaces:
             return [self.record(row, self.date) for row in db.execute(sql, values)]
 
     def get(self, identifier):
-        return next(iter(self.query("SELECT * FROM place WHERE id = ?", (identifier,))), None)
+        row = next(iter(self.query("SELECT * FROM place WHERE id = ?", (identifier,))), None)
+        if row or self.seoul_records < 0:
+            return row
+        canonical = self.query("SELECT place.* FROM place JOIN merged_ids ON place.id=merged_ids.canonical "
+                               "WHERE merged_ids.id=?", (identifier,))
+        return {**canonical[0], "id": identifier} if canonical else None
 
     def ranked_nearby(self, anchor, radius, group=""):
         lat, lng = anchor["lat"], anchor["lng"]

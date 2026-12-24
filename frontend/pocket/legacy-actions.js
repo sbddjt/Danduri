@@ -9,6 +9,11 @@ function mo(e, t, a) {
     return;
   }
   switch (e) {
+    case "homePhoto": return openHomePhoto(Number(t), a);
+    case "chooseProfilePhoto": return chooseCouplePhoto(Number(t));
+    case "profileResetAvatar": return resetMyCouplePhoto(a);
+    case "profileFeedback": return openProfileFeedback();
+    case "feedbackInbox": return openFeedbackInbox();
     case "eventDetail":
       openEvent(t);
       break;

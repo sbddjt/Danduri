@@ -35,6 +35,9 @@ REMOTE = {
 
 class Journey(Fixtures):
     def respond(self, value, *args, **kwargs):
+        if isinstance(value, dict) and value.get("signed") and value.get("space"):
+            value.update(profilePhotoUpload=True, feedbackAvailable=True)
+            value["space"]["profilePhotos"] = True
         if self.path.startswith("/v1/events"):
             for event in value.get("events", []):
                 event.update(lat=37.575, lng=126.98)
@@ -46,6 +49,9 @@ class Journey(Fixtures):
             raw = self.rfile.read(length)
             payload = json.loads(raw)
             action = payload.get("action")
+            if action == "submitFeedback":
+                self.server.feedback = payload["message"]
+                return self.respond({"ok": True})
             if action == "venueSearch":
                 return self.respond(
                     {
@@ -113,6 +119,21 @@ def run(browser, origin, server, width, output):
     expect(page.locator(".phone")).not_to_have_attribute("inert", "")
     expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
     page.screenshot(path=output / f"home-{width}.png", full_page=True)
+    expect(page.locator("[data-act=homePhoto]")).to_have_count(2)
+    with page.expect_file_chooser() as chooser:
+        page.locator("[data-act=homePhoto]").first.click()
+    chooser.value.set_files({"name":"test.png", "mimeType":"image/png", "buffer":page.screenshot()})
+    expect(page.locator("#confirm-couple-photo")).to_be_visible()
+    page.evaluate("window.danduriBack()")
+    page.locator(".profile-button[data-act=ourHome]").click()
+    expect(page.locator("[data-act=feedbackInbox]")).to_have_count(0)
+    page.locator("[data-act=profileFeedback]").click()
+    page.locator("#profile-feedback textarea").fill("합성 계정 테스트")
+    page.locator("#profile-feedback button[value=app]").click()
+    expect(page.locator("#profile-feedback [role=status]")).to_contain_text("의견을 보냈어요")
+    assert server.feedback == "합성 계정 테스트"
+    page.evaluate("window.danduriBack()")
+    page.locator("#tabs [data-act=home]").click()
     page.locator("#plan-milestone").click()
     expect(page.locator("#couple-form input[name=date]")).to_have_value(
         str(today_seoul() + timedelta(days=2))

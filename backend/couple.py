@@ -9,7 +9,10 @@ import re
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 
-from . import posts
+import sqlite3
+
+from . import feedback, posts
+from .state import StorageUnavailable
 
 ORIGIN = "https://ohu-collect-seoul.pithyemu2.chatgpt.site"
 UPSTREAM_COOKIE = "__Host-danduri-session"
@@ -21,6 +24,7 @@ SOCIAL_ACTIONS = {"socialOptions", "socialRedeem", "socialManage", "socialUnlink
 WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan",
                  "relationship", "completePlan", "planMemory", "contribute", "memoryPhoto",
                  "nickname", "leave", "deleteAccount", "personal", "searchCatalog", "nearbyCatalog", "venueSearch", "courseOptions",
+                 "submitFeedback", "setProfilePhoto", "resetProfilePhoto", "readProfilePhoto",
                  posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
 router = APIRouter()
 
@@ -122,7 +126,7 @@ async def couple(request: Request):
             raise HTTPException(422, "invalid_input") from None
         if not isinstance(payload, dict) or not isinstance(payload.get("action"), str) or payload["action"] not in WRITE_ACTIONS:
             raise HTTPException(422, "invalid_action")
-        if len(body) > 32_000 and payload["action"] != "contribute":
+        if len(body) > {"contribute": 450_000, "setProfilePhoto": 68_000}.get(payload["action"], 32_000):
             raise HTTPException(413, "input_too_large")
         confirmation = {"deleteAccount": "계정 삭제", "leave": "연결 해제"}.get(payload["action"])
         if confirmation and payload.get("confirm") != confirmation:
@@ -151,6 +155,27 @@ async def couple(request: Request):
                     or any(str(stop.get("id", "")).startswith("kakao-")
                            for stop in (stops_payload if isinstance(stops_payload, list) else []) if isinstance(stop, dict))):
         raise HTTPException(422, "transient_place_link_only")
+    if payload and payload["action"] == "submitFeedback":
+        recipient = feedback.owner()
+        if not recipient:
+            raise HTTPException(503, "feedback_unavailable")
+        if not token:
+            raise HTTPException(401, "unauthorized")
+        identity = await upstream(token)
+        try:
+            state = identity.json() if identity.is_success else None
+            sender = feedback.membership(state)
+        except ValueError:
+            raise HTTPException(503, "feedback_unavailable") from None
+        if not sender:
+            raise HTTPException(403, "feedback_unavailable")
+        try:
+            result, status = await asyncio.to_thread(feedback.submit, request.app.state.post_target(),
+                                                     sender, recipient, payload, state.get("nickname"))
+        except (StorageUnavailable, sqlite3.Error):
+            raise HTTPException(503, "feedback_unavailable") from None
+        return Response(json.dumps(result), status_code=status, media_type="application/json",
+                        headers={"Cache-Control": "private, no-store"})
     if payload and payload["action"] == "memoryPhoto":
         return Response(json.dumps(await memory_photo(token, payload)), media_type="application/json",
                         headers={"Cache-Control": "private, no-store"})
@@ -238,7 +263,26 @@ async def couple(request: Request):
                         headers={"Cache-Control": "no-store"})
     if not result.headers.get("content-type", "").startswith("application/json"):
         raise HTTPException(503, "couple_unavailable")
-    response = Response(result.content, status_code=result.status_code, media_type="application/json",
+    content = result.content
+    if payload is None and result.is_success:
+        state = result.json()
+        if isinstance(state, dict) and state.get("signed"):
+            space = state.get("space")
+            if isinstance(space, dict) and space.get("profilePhotos") is True:
+                state["profilePhotoUpload"] = True
+            recipient = feedback.owner()
+            member = feedback.membership(state)
+            if address := feedback.email():
+                state["feedbackEmail"] = address
+            if recipient and member:
+                state["feedbackAvailable"] = True
+                if member == recipient:
+                    try:
+                        state["feedbackInbox"] = await asyncio.to_thread(feedback.inbox, request.app.state.post_target(), recipient)
+                    except (StorageUnavailable, sqlite3.Error):
+                        pass
+            content = json.dumps(state, ensure_ascii=False).encode()
+    response = Response(content, status_code=result.status_code, media_type="application/json",
                         headers={"Cache-Control": "no-store"})
     if payload and result.is_success:
         action = payload["action"]

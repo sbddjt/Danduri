@@ -1,4 +1,6 @@
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 
@@ -9,6 +11,50 @@ from . import couple, main, social
 
 
 class CoupleSessionTest(TestCase):
+    def test_existing_couple_photo_capability_and_image_limit(self):
+        origin = "https://danduri-test.onrender.com"
+        state = {"signed": True, "space": {"id": "fixture", "seat": 1, "profilePhotos": True}}
+        upstream = AsyncMock(return_value=httpx.Response(200, json=state))
+        with patch.object(couple, "upstream", upstream), TestClient(main.APP, base_url=origin) as client:
+            client.cookies.set(couple.COOKIE, "a" * 48)
+            self.assertTrue(client.get("/v1/couple").json()["profilePhotoUpload"])
+            payload = {"action": "setProfilePhoto", "space": "fixture", "seat": 2,
+                       "revision": 1, "photo": "A" * 64_000}
+            response = client.post("/v1/couple", json=payload, headers={"Origin": origin})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(upstream.await_args.args[1], payload)
+            payload["photo"] += "A" * 5000
+            self.assertEqual(client.post("/v1/couple", json=payload, headers={"Origin": origin}).status_code, 413)
+
+    def test_feedback_retries_once_and_only_owner_reads_inbox(self):
+        origin = "https://danduri-test.onrender.com"
+        account = "a" * 48
+        operator = "b" * 48
+        async def upstream(token, payload=None):
+            seat = 1 if token == operator else 2
+            return httpx.Response(200, json={"signed": bool(token), "nickname": "가상 발신자",
+                                             "space": {"id": "test-space", "seat": seat}})
+        payload = {"action": "submitFeedback", "id": "00000000-0000-4000-a000-000000000001",
+                   "message": "가상 의견", "version": "0.7.0-rc.13"}
+        with TemporaryDirectory() as local, patch.object(main.APP.state, "post_target",
+                return_value=Path(local) / "feedback.sqlite3"), patch.object(couple, "upstream", side_effect=upstream), \
+                patch.dict("os.environ", {"DANDURI_FEEDBACK_OWNER_SPACE": "test-space",
+                                          "DANDURI_FEEDBACK_OWNER_SEAT": "1",
+                                          "DANDURI_FEEDBACK_EMAIL": "fixture@example.org"}), \
+                TestClient(main.APP, base_url=origin) as client:
+            headers = {"Origin": origin}
+            self.assertEqual(client.post("/v1/couple", json=payload, headers=headers).status_code, 401)
+            client.cookies.set(couple.COOKIE, account)
+            self.assertEqual(client.post("/v1/couple", json=payload).status_code, 403)
+            for _ in range(2):
+                self.assertEqual(client.post("/v1/couple", json=payload, headers=headers).json(), {"ok": True})
+            self.assertNotIn("feedbackInbox", client.get("/v1/couple").json())
+            client.cookies.set(couple.COOKIE, operator)
+            state = client.get("/v1/couple").json()
+            self.assertEqual(state["feedbackEmail"], "fixture@example.org")
+            self.assertEqual([entry["message"] for entry in state["feedbackInbox"]], ["가상 의견"])
+            self.assertEqual(state["feedbackInbox"][0]["sender"], "가상 발신자")
+
     def test_nearby_catalog_requires_a_signed_session_and_keeps_location_private(self):
         origin = "https://danduri-test.onrender.com"
         payload = {"action": "nearbyCatalog", "lat": 37.56012, "lng": 126.92012, "group": "food"}

@@ -46,6 +46,12 @@ function Js() {
           (coupleStart()?.body.since ? " · " + h(coupleStart().body.since) : " 설정") +
           "</button>"
         : "") +
+      (profilePhotoRecord(coupleState?.space?.seat)?.body.hasPhoto
+        ? personalRow("profileResetAvatar", "내 사진을 기본 이미지로 변경", "", "image") : "") +
+      (coupleState?.feedbackAvailable || coupleState?.feedbackEmail
+        ? personalRow("profileFeedback", "오류 및 개선 의견", "", "pen") : "") +
+      (coupleState?.feedbackInbox?.length
+        ? personalRow("feedbackInbox", "받은 의견", String(coupleState.feedbackInbox.length) + "건", "book") : "") +
       personalRow("deviceRecords", "이 기기 기록", "예전에 저장한 코스, 일기, 백업", "book") +
       personalOptions(
         "도움말 및 출처",

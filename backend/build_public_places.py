@@ -27,6 +27,7 @@ REQUIRED = {"상가업소번호", "상호명", "지점명", "상권업종대분�
 SEOUL = dict(zip("종로 중 용산 성동 광진 동대문 중랑 성북 강북 도봉 노원 은평 서대문 마포 양천 강서 구로 금천 영등포 동작 관악 서초 강남 송파 강동".split(),
                  "jongno jung yongsan seongdong gwangjin dongdaemun jungnang seongbuk gangbuk dobong nowon eunpyeong seodaemun mapo yangcheon gangseo guro geumcheon yeongdeungpo dongjak gwanak seocho gangnam songpa gangdong".split(), strict=True))
 OFFICIAL_DATE = "2026-09-30"
+OFFICIAL_SEOUL_COUNT = 547_616
 OFFICIAL_URL = "https://www.data.go.kr/cmm/cmm/fileDownload.do?atchFileId=FILE_000000007751774&fileDetailSn=1"
 OFFICIAL_SHA256 = "c83b30e7a1d1144864a91d0e1818abf360f565972878d6e3c88d75ceafe2286a"
 OFFICIAL_BYTES = 349_070_686
@@ -70,6 +71,7 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None, buil
                     category TEXT, registered_name TEXT, road TEXT, search_text TEXT);
                 CREATE TABLE name(label TEXT, id TEXT, PRIMARY KEY (label, id)) WITHOUT ROWID;
                 CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT);
+                CREATE TABLE merged_ids(id TEXT PRIMARY KEY, canonical TEXT NOT NULL) WITHOUT ROWID;
                 CREATE INDEX place_identity ON place(name, branch, address);
             """)
             csv_files = [info for info in source.infolist() if info.filename.lower().endswith(".csv")]
@@ -86,7 +88,8 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None, buil
                     if not REQUIRED.issubset(rows.fieldnames or ()):
                         raise ValueError("unexpected SEMAS CSV columns")
                     for row in rows:
-                        if row["시도명"] not in regions:
+                        # Keep the previous Gyeonggi/Incheon food catalog without indexing unrelated industries there.
+                        if row["시도명"] not in regions or (row["시도명"] != "서울특별시" and row["상권업종대분류코드"] != "I2"):
                             continue
                         identifier, name, branch = (row[key].strip() for key in ("상가업소번호", "상호명", "지점명"))
                         address = row["도로명주소"].strip()
@@ -109,9 +112,13 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None, buil
                         locality = " ".join(dict.fromkeys((row["법정동명"], row["행정동명"], alias.get("locality", "")))).strip()
                         display_name = alias.get("name", name)
                         identifier = "semas-" + identifier
-                        duplicate = db.execute("SELECT lat,lng FROM place WHERE name=? AND branch=? AND address=?",
+                        duplicate = db.execute("SELECT id,lat,lng FROM place WHERE name=? AND branch=? AND address=?",
                                                (display_name, branch, address)).fetchall()
-                        if any(((lat-a)*111200)**2 + ((lng-b)*88500)**2 < 2500 for a, b in duplicate):
+                        canonical = next((key_id for key_id, a, b in duplicate
+                                          if ((lat-a)*111200)**2 + ((lng-b)*88500)**2 < 2500), None)
+                        if canonical and region == "서울특별시":
+                            # Old app versions retain their original saved IDs even after deduplication.
+                            db.execute("INSERT OR IGNORE INTO merged_ids VALUES (?,?)", (identifier, canonical))
                             continue
                         text = normalize(" ".join((display_name, name, branch, address, locality, district, category)))
                         inserted = db.execute("INSERT OR IGNORE INTO place VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (identifier, display_name, area,
@@ -139,6 +146,11 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None, buil
                 "schema": VERSION, "date": snapshot, "digest": digest, "archive_sha256": original,
                 "count": str(count), "regions": ",".join(sorted(regions)), "build_key": build_key,
             }.items())
+            seoul = db.execute("SELECT COUNT(*) FROM place WHERE region='서울특별시'").fetchone()[0]
+            if original == OFFICIAL_SHA256 and "서울특별시" in regions and seoul != OFFICIAL_SEOUL_COUNT:
+                raise ValueError("Incomplete Seoul business snapshot")
+            db.execute("INSERT INTO metadata VALUES ('seoul_records', ?)", (str(seoul),))
+            print(f"SEMAS Seoul: {seoul:,} records", flush=True)
             db.commit()
             if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
                 raise ValueError("corrupt SEMAS place index")

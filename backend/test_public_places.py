@@ -76,10 +76,15 @@ class PublicPlaceTests(unittest.TestCase):
         regions = ["서울특별시", "경기도"]
         with patch.dict("os.environ", {"RENDER": "true", "XDG_CACHE_HOME": str(cache)}), \
                 patch("backend.build_public_places.OFFICIAL_SHA256", digest), \
+                patch("backend.build_public_places.OFFICIAL_SEOUL_COUNT", 5), \
                 patch("backend.build_public_places.urlopen", side_effect=AssertionError("unexpected download")):
             def build(source, filename, selected=regions):
                 return build_official(source, target / filename, "2026-09-30", selected, monotonic())
 
+            with patch("backend.build_public_places.OFFICIAL_SEOUL_COUNT", 6):
+                with self.assertRaisesRegex(ValueError, "Incomplete Seoul business snapshot"):
+                    build(archive, "incomplete.sqlite3")
+                self.assertFalse((target / "incomplete.sqlite3").exists())
             self.assertEqual(build(archive, "first.sqlite3"), (6, digest))
             self.assertEqual(build(target / "absent.zip", "second.sqlite3"), (6, digest))
             self.assertEqual((target / "first.sqlite3").read_bytes(), (target / "second.sqlite3").read_bytes())

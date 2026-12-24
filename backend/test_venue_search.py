@@ -66,6 +66,13 @@ class VenueSearchTests(unittest.TestCase):
     def tearDownClass(cls):
         cls.temp.cleanup()
 
+    def test_saved_duplicate_still_resolves_to_one_canonical_place(self):
+        canonical = self.catalog.get("semas-T0N0")
+        self.assertEqual(canonical["id"], "semas-T0N0")
+        # Keep the caller's ID so that existing saved entries can still be removed.
+        self.assertEqual(self.catalog.get("semas-Duplicate0"), {**canonical, "id": "semas-Duplicate0"})
+        self.assertIsNone(self.catalog.get("semas-Unknown"))
+
     def test_all_districts_and_all_business_groups(self):
         for district, name in DISTRICTS.items():
             for query, group in [("합성카페", "cafe"), ("합성소품", "shop"), ("합성볼링", "experience")]:

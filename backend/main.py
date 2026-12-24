@@ -167,7 +167,8 @@ def health():
 def place_index_health():
     public = CATALOG.public
     return {"status": "ok", "osm": len(CATALOG.records), "public_places": (None if not public else
-            {"source": "SEMAS", "date": public.date, "regions": public.regions, "records": public.count})}
+            {"source": "SEMAS", "date": public.date, "regions": public.regions, "records": public.count,
+             **({"seoul_records": public.seoul_records} if getattr(public, "seoul_records", -1) >= 0 else {})})}
 
 
 async def analysis_account(request: Request) -> str:

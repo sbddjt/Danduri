@@ -129,11 +129,16 @@ function us() {
   const since = coupleStart()?.body.since;
   const milestone = connected && since && upcomingMilestone(since, seoulDay());
   const together = since ? Math.round((dayValue(seoulDay()) - dayValue(since)) / 86400_000) + 1 : 0;
+  const showPhotos = connected && couplePhotosAvailable();
+  const photos = showPhotos
+    ? '<div class="home-couple-profiles">' +
+      people.map(person => homePhotoCard(person, person.seat === coupleState.space.seat)).join("") + "</div>"
+    : "";
   const intro = connected
     ? '<section class="relationship-line"><div class="partner-line">' +
       people
         .map((person) =>
-          person.avatar ? '<img src="' + O(person.avatar) + '" alt="" referrerpolicy="no-referrer">' : "",
+          !showPhotos && person.avatar ? '<img src="' + O(person.avatar) + '" alt="" referrerpolicy="no-referrer">' : "",
         )
         .join("") +
       '<div><span class="meta">우리가 함께한 지</span><strong>' +
@@ -153,7 +158,7 @@ function us() {
       : "";
   personalPage(
     "홈",
-    intro + draftResumeButton() +
+    intro + photos + draftResumeButton() +
       (connected ? todayDateSection() : "") +
       (milestone ? '<button type="button" class="textlink wide" id="plan-milestone">' +
         S("heart",16) + h(milestone.date.slice(5).replace("-", ".") + " · 우리 " + milestone.label + " 데이트 계획하기") + "</button>" : "") +
@@ -186,6 +191,9 @@ function us() {
         : ""),
   );
   wireEventImages(Ue);
+  homePhotoObserver?.disconnect();
+  loadCoupleThumbnails(Ue);
+  Ue.querySelectorAll(".home-photo-person").forEach(card => homePhotoObserver?.observe(card));
   if (k("#plan-milestone")) k("#plan-milestone").onclick = () =>
     editCouplePlan(null, {title:"우리 " + milestone.label + " 데이트", date:milestone.date});
   if (k("#edit-home-since")) k("#edit-home-since").onclick = editRelationship;
