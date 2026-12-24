@@ -7,11 +7,11 @@ var se = "https://ohu-collect-seoul.pithyemu2.chatgpt.site",
   f = _t(),
   Hs = [
     ["home", "홈", "home"],
-    ["events", "둘러보기", "search"],
-    ["saved", "\uC800\uC7A5", "bookmark"],
-    ["plans", "\uB370\uC774\uD2B8", "route"],
+    ["explore", "둘러보기", "search"],
+    ["plans", "데이트", "calendar"],
+    ["memories", "추억", "image"],
   ],
-  Ze = ["home", "events", "map", "us", "saved", "plans", "diary"],
+  Ze = ["home", "explore", "events", "map", "us", "saved", "plans", "diary", "memories"],
   ss,
   os,
   ns = window.DanduriWeb
@@ -194,6 +194,7 @@ var Se = () => {
   },
   He = [];
 function H(e, t = !0) {
+  if (e !== n.tab) k("#toast").classList.remove("show");
   var a, s;
   if (
     (window.DanduriNative && t && e !== n.tab && (He.push(n.tab), He.length > 24 && He.shift()),

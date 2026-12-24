@@ -110,11 +110,18 @@ function Qe(e) {
   );
 }
 function Qs() {
+  const draft = pairReady() && storedDateDraft();
+  const focused = pairReady() && sharedItems("plan").find(row => row.id === n.planFocus);
+  if (!focused && draft && !draft.item && draft.body?.stops?.length)
+    return planPage({id:"",revision:0,body:draft.body});
+  const plan = focused || (pairReady() && (sharedItems("plan").find(row => row.id === draft?.item) || upcomingPlan()));
+  if (plan) return planPage(plan);
+
   personalPage(
     "데이트",
     personalSection(
       "데이트 준비",
-      draftResumeButton() + u("search", "장소 모아서 코스 만들기", "primary wide", "search") +
+      draftResumeButton() + u("explore", "장소 모아서 코스 만들기", "primary wide", "search") +
       u("recommend", "조건에 맞는 코스 추천", "secondary wide", "sparkle") +
       (pairReady() ? u('pastDates','지난 데이트와 추억','textlink wide','book') : '') +
         (pairReady()

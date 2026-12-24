@@ -115,68 +115,7 @@ async function openNearbyCourse(id) {
     };
     content.addEventListener('input',remember);
     content.addEventListener('change',remember);
-    if (form)
-      form.onsubmit = (event) => {
-        event.preventDefault();
-        const id = ++aiCourseRequest,
-          submit = form.querySelector("button"),
-          status = form.querySelector("[role=status]");
-        const fields = Object.fromEntries(new FormData(form));
-        const preferred = [
-          ...new Set([
-            ...f.saved,
-            ...accountPlaces().map((place) => place.id),
-            ...sharedPlaces().map((place) => place.id),
-          ]),
-        ]
-          .map(U)
-          .filter((place) => place && place.id !== anchor.id && Ke([anchor, place]) <= 1500)
-          .slice(0, 18);
-        submit.disabled = true;
-        status.textContent = "가까운 장소를 조합하고 있어요…";
-        window.danduriCourseResult = (responseId, raw) => {
-          if (responseId !== id || !form.isConnected) return;
-          submit.disabled = false;
-          let result;
-          try {
-            result = JSON.parse(raw);
-          } catch {
-            result = {};
-          }
-          const ids = result.ids || [];
-          const publicOptions = Array.isArray(result.places)
-            ? result.places.filter((place) => place.source === "SEMAS" && isPublicPlace(place.id))
-            : [];
-          const choices = [
-            ...new Map(
-              [...aiCandidates, ...preferred, ...publicOptions].map((place) => [place.id, place]),
-            ).values(),
-          ];
-          if (
-            result.status !== "ok" ||
-            ids[0] !== anchor.id ||
-            ids.length < 2 ||
-            ids.slice(1).some((key) => !choices.some((place) => place.id === key))
-          ) {
-            status.textContent = "추천할 주변 장소를 찾지 못했어요.";
-            return;
-          }
-          publicOptions.forEach(ta);
-          showAIPlan(anchor, choices, fields, result);
-        };
-        analysisBridge().recommendCourse(
-          id,
-          JSON.stringify({
-            ...fields,
-            minutes: Number(fields.minutes),
-            budget: Number(fields.budget),
-            anchor: anchor.id,
-            include_public: true,
-            preferred: preferred.map((place) => place.id),
-            candidates: aiCandidates.map((place) => place.id),
-          }),
-        );
-      };
+    if (form) wireCourseAI(form, anchor, aiCandidates);
     for (const group of ["food", "cafe"]) {
       const select = content.querySelector("#nearby-" + group);
       if (!select) continue;
@@ -672,4 +611,68 @@ function yt(e, t = null) {
       pose: p,
       route: a,
     })));
+}
+
+function wireCourseAI(form, anchor, aiCandidates) {
+  form.onsubmit = (event) => {
+        event.preventDefault();
+        const id = ++aiCourseRequest,
+          submit = form.querySelector("button[type=submit]"),
+          status = form.querySelector("[role=status]");
+        const fields = Object.fromEntries(new FormData(form));
+        const preferred = [
+          ...new Set([
+            ...f.saved,
+            ...accountPlaces().map((place) => place.id),
+            ...sharedPlaces().map((place) => place.id),
+          ]),
+        ]
+          .map(U)
+          .filter((place) => place && place.id !== anchor.id && Ke([anchor, place]) <= 1500)
+          .slice(0, 18);
+        submit.disabled = true;
+        status.textContent = "가까운 장소를 조합하고 있어요…";
+        window.danduriCourseResult = (responseId, raw) => {
+          if (responseId !== id || !form.isConnected) return;
+          submit.disabled = false;
+          let result;
+          try {
+            result = JSON.parse(raw);
+          } catch {
+            result = {};
+          }
+          const ids = result.ids || [];
+          const publicOptions = Array.isArray(result.places)
+            ? result.places.filter((place) => place.source === "SEMAS" && isPublicPlace(place.id))
+            : [];
+          const choices = [
+            ...new Map(
+              [...aiCandidates, ...preferred, ...publicOptions].map((place) => [place.id, place]),
+            ).values(),
+          ];
+          if (
+            result.status !== "ok" ||
+            ids[0] !== anchor.id ||
+            ids.length < 2 ||
+            ids.slice(1).some((key) => !choices.some((place) => place.id === key))
+          ) {
+            status.textContent = "추천할 주변 장소를 찾지 못했어요.";
+            return;
+          }
+          publicOptions.forEach(ta);
+          showAIPlan(anchor, choices, fields, result);
+        };
+        analysisBridge().recommendCourse(
+          id,
+          JSON.stringify({
+            ...fields,
+            minutes: Number(fields.minutes),
+            budget: Number(fields.budget),
+            anchor: anchor.id,
+            include_public: true,
+            preferred: preferred.map((place) => place.id),
+            candidates: aiCandidates.map((place) => place.id),
+          }),
+        );
+      };
 }

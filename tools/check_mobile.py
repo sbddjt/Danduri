@@ -251,7 +251,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.locator(".phone")).not_to_have_attribute("inert", "")
             expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
             page.locator(".home-search").click()
-            expect(page.locator("#place-search")).to_be_editable()
+            expect(page.locator("#j-query input")).to_be_editable()
             page.evaluate("window.danduriBack()")
             expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible(timeout=10000)
             shot("00-session")
@@ -259,7 +259,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.locator("#connection-banner")).to_contain_text("서버에 연결하지 못했어요")
             expect(page.locator(".phone")).not_to_have_attribute("inert", "")
             page.locator(".home-search").click()
-            expect(page.locator("#place-search")).to_be_editable()
+            expect(page.locator("#j-query input")).to_be_editable()
             page.evaluate("window.danduriBack()")
             server.mode = "paired"
             page.get_by_role("button", name="연결 다시 시도", exact=True).click()
@@ -360,7 +360,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     shot("14-notifications")
     page.evaluate("window.danduriBack()")
     expect(page.locator(".notice-dot")).to_be_hidden()
-    page.locator("#tabs [data-act=events]").click()
+    page.locator("#tabs [data-act=explore]").click()
+    page.locator("#j-panel [data-act=events]").click()
     expect(page.get_by_role("button", name="맛집", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="카페", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="놀거리", exact=True)).to_have_count(0)
@@ -392,7 +393,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     shot("18-movie-detail")
     page.evaluate("window.danduriBack()")
     page.get_by_role("button", name="행사", exact=True).click()
-    page.locator("#tabs [data-act=saved]").click()
+    page.locator("#tabs [data-act=explore]").click()
+    page.locator("#j-query [data-act=saved]").click()
     expect(page.get_by_role("heading", name="내 장소")).to_be_visible()
     expect(page.get_by_text(PLACE["name"], exact=True)).to_have_count(0)
     expect(page.locator("#personal-place-list").get_by_text(PRIVATE["name"], exact=True)).to_be_visible()
@@ -541,8 +543,9 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert created["start"] == "16:30" and created["note"] == "창가 자리"
     assert [place["cost"] for place in created["stops"]] == [-1, 0]
     page.goto(home)
-    expect(page.locator("#page [data-act=search]")).to_have_count(1)
+    expect(page.locator("#page .home-search[data-act=explore]")).to_have_count(1)
     page.get_by_role("button", name="어디로 데이트 갈까요?").click()
+    page.locator("#j-more").click()
     page.locator("#place-search").fill(DISCOVERY["name"])
     page.locator("#search-results .search-result").filter(has_text=DISCOVERY["name"]).click()
     detail = page.get_by_role("dialog", name=DISCOVERY["name"])
@@ -554,6 +557,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert all(row["id"] != DISCOVERY["id"] for row in server.personal)
     page.goto(home)
     page.get_by_role("button", name="어디로 데이트 갈까요?").click()
+    page.locator("#j-more").click()
     page.evaluate("""() => {
         window.locationRequests = 0;
         navigator.geolocation.getCurrentPosition = (ok, fail) => {
@@ -622,7 +626,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(detail.get_by_role("button", name="내 장소에서 빼기")).to_be_visible()
     assert next(row for row in server.personal if row["id"] == DISCOVERY["id"])["url"] == naver
     page.goto(home)
-    page.locator("#tabs [data-act=saved]").click()
+    page.locator("#tabs [data-act=explore]").click()
+    page.locator("#j-query [data-act=saved]").click()
     page.locator("#personal-place-list").get_by_role("button", name=re.compile(DISCOVERY["name"])).click()
     expect(page.get_by_role("link", name="네이버 지도 원본 열기")).to_have_attribute("href", naver)
     page.evaluate("""(name) => window.danduriReceive(

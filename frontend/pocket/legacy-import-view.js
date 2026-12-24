@@ -65,6 +65,8 @@ async function oa(e) {
     } catch (a) {}
 }
 function q() {
+  const activeTab = ["saved", "events", "map"].includes(n.tab) ? "explore" : n.tab === "diary" ? "memories" : n.tab;
+  Ue.dataset.page = n.tab;
   var e;
   ((e = n.map) == null || e.destroy(),
     (n.map = null),
@@ -72,11 +74,11 @@ function q() {
     (k("#tabs").innerHTML = Hs.map(
       ([t, a, s]) =>
         '<button type="button" class="tab ' +
-        (n.tab === t || (t === "home" && n.tab === "map") || (t === "us" && n.tab === "diary") ? "on" : "") +
+        (activeTab === t ? "on" : "") +
         '" data-act="' +
         (t === "us" ? "ourHome" : t) +
         '" aria-current="' +
-        (n.tab === t || (t === "home" && n.tab === "map") || (t === "us" && n.tab === "diary")
+        (activeTab === t
           ? "page"
           : "false") +
         '"><i>' +
@@ -85,7 +87,7 @@ function q() {
         a +
         "</button>",
     ).join("")),
-    { home: us, events: eventsPage, map: Zs, us: Js, saved: $s, plans: Qs, diary: Xs }[n.tab]());
+    { home: us, explore: explorePage, memories: memoryPage, events: eventsPage, map: Zs, us: Js, saved: $s, plans: Qs, diary: Xs }[n.tab]());
 }
 var Fe = "danduri-import-draft-v1";
 function Xe(e) {

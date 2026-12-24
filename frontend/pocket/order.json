@@ -32,5 +32,6 @@
   "legacy-courses.js",
   "legacy-diary.js",
   "legacy-actions.js",
+  "journey.js",
   "app-entry.js"
 ]

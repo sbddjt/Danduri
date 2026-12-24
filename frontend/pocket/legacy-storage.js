@@ -716,6 +716,8 @@ var Wa = {
     aim: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
     link: '<path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 1 0-6-6l-2 2m3 5a4 4 0 0 0-6 0l-3 3a4 4 0 1 0 6 6l2-2"/>',
     check: '<path d="m4 12 5 5L20 6"/>',
+    wallet: '<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18m-6 4h6v4h-6a2 2 0 0 1 0-4Z"/>',
+    experience: '<path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4ZM15 5v2m0 4v2m0 4v2"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
     camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>',
     pen: '<path d="m4 16-1 5 5-1L20 8l-4-4L4 16Zm9-9 4 4"/>',
@@ -809,6 +811,10 @@ var Fs = {
     }
     bound() {
       var a;
+      if (this.el.id === "j-map") {
+        this.area = journeyArea(this.el,this.pose);
+        this.data = window.DanduriMaps[this.area];
+      }
       let t = (a = this.data) == null ? void 0 : a.bbox;
       t &&
         ((this.pose.lng = Math.min(t[2], Math.max(t[0], this.pose.lng))),
@@ -937,7 +943,12 @@ var Fs = {
         x = (g) => m.some((A) => g[0] < A[2] && g[2] > A[0] && g[1] < A[3] && g[3] > A[1]),
         C = [];
       b.sort((g, A) => +(A.p.id === this.active) - +(g.p.id === this.active));
+      const occupied = [];
       for (let { p: g, i: A, px: L, py: V } of b) {
+        if (this.el.id === "j-map") {
+          if (occupied.some(([x,y]) => Math.hypot(x-L,y-V) < 34)) continue;
+          occupied.push([L,V]);
+        }
         let ee = g.id === this.active,
           D = g.short || g.name,
           oe = t - L >= L ? "right" : "left",

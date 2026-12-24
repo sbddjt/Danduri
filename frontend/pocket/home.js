@@ -92,8 +92,8 @@ function recommendSavedPlace(id) {
     try {
       if ((await saveSharedPlace(id, null)) && confirm.isConnected) {
         if (previous === "place:" + id) ze(place);
-        else if (previous.startsWith("event:")) openEvent(previous.slice(6));
-        else Se();
+        else if (previous?.startsWith("event:")) openEvent(previous.slice(6));
+        else { Se(); if (n.tab === "explore") showExplorerPanel(); }
       }
     } finally {
       confirm.disabled = false;
@@ -159,11 +159,13 @@ function us() {
   personalPage(
     "홈",
     intro + photos + draftResumeButton() +
-      (connected ? todayDateSection() || nextDateCard(next) : "") +
+
       (milestone ? '<button type="button" class="textlink wide" id="plan-milestone">' +
-        S("heart",16) + h(milestone.date.slice(5).replace("-", ".") + " · 우리 " + milestone.label + " 데이트 계획하기") + "</button>" : "") +
-      '<button type="button" class="home-search" data-act="search">' + S("search",22) +
+        S("heart",16) + h(milestoneMessage(milestone)) + "</button>" : "") +
+      (connected ? todayDateSection() || nextDateCard(next) : "") +
+      '<button type="button" class="home-search" data-act="explore">' + S("search",22) +
       '<span><strong>어디로 데이트 갈까요?</strong><small>서울의 가게·동네·업종 찾기</small></span>' + S("arrow",18) + '</button>' +
+      (connected ? recentMemory() : "") +
       (connected
         ? '<div class="home-room">' +
           personalRow(

@@ -4,6 +4,8 @@ function mo(e, t, a) {
     H("us");
     return;
   }
+  if (e === "viewPlan") { n.planFocus = t; H("plans"); return; }
+  if (e === "explore" && n.tab === "explore") { explorer.stage = "list"; explorePage(); return; }
   if (Ze.includes(e)) {
     H(e);
     return;

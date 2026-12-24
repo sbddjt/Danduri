@@ -44,6 +44,7 @@ window.danduriBack = () => {
       n.dialogKey === "search" && n.searchMode === "import" && n.returnImport ? me("", n.returnImport) : Se(),
       !0
     );
+  if (n.tab === "explore" && exploreBack()) return true;
   if (n.pin) return ((n.pin = null), q(), !0);
   if (He.length || n.tab !== "home") {
     let e = He.pop() || "home";
@@ -76,6 +77,13 @@ else if (de.searchParams.has("text") || de.searchParams.has("url")) {
   } catch (t) {}
   window.danduriReceive(e);
 }
+window.addEventListener("popstate", () => {
+  if (n.tab === "explore" && location.hash === "#explore") {
+    if (F.open) Se();
+    explorer.stage = history.state?.stage || "list";
+    explorePage();
+  }
+});
 window.addEventListener("hashchange", () => {
   if (consumeIncoming(location.hash)) return;
   if (location.hash.startsWith("#course=")) et(location.hash);

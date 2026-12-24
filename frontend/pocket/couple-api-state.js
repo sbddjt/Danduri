@@ -87,6 +87,10 @@ async function refreshCoupleState() {
       ].includes(n.dialogKey)
     )
       Se();
+    if (previous?.signed && (!state.signed || previous.space?.id !== state.space?.id)) {
+      resetExplorer();
+      courseBasket.clear();
+    }
     coupleState = state;
     for (const place of accountPlaces()) if (!U(place.id)) ta(place);
   }
@@ -95,6 +99,8 @@ async function refreshCoupleState() {
   if (!coupleError && F.open && n.dialogKey === "sharedCalendar") openSharedCalendar();
   syncDateDay();
   if (n.tab === "plans") Qs();
+  if (n.tab === "memories") memoryPage();
+  if (n.tab === "explore" && previous?.signed !== coupleState?.signed) explorePage();
   if (n.tab === "us") Js();
   if (n.tab === "home") us();
   updateNotifications();

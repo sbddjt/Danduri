@@ -72,8 +72,11 @@ function wirePlanCompletion(button, item, { blocked, conflict, render }) {
 function nextDateCard(plan) {
   if (!plan) return "";
   const { date, start, title, stops } = plan.body;
-  const summary = [date.slice(5).replace("-", "월 ") + "일", start, stops?.[0]?.name].filter(Boolean);
-  return personalSection("다음 데이트", personalRow("dateDay", title, summary.join(" · "), "calendar", plan.id));
+  const days = Math.round((dayValue(date) - dayValue(seoulDay())) / 86400000);
+  const summary = [shortDay(date), start, stops?.[0]?.name, stops?.length && stops.length+"곳"].filter(Boolean);
+  return '<article class="next-card"><div class="next-head"><i>'+S("calendar",24)+'</i><div>다음 데이트<strong>'+
+    h(title)+'</strong><small>'+h(summary.join(" · "))+'</small></div><b>D-'+days+'</b></div>'+
+    u("viewPlan","데이트 계획 보기","primary wide","",plan.id)+'</article>';
 }
 
 function todayDateSection() {
