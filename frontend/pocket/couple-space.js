@@ -55,18 +55,8 @@ async function openSharedSpace() {
     '<div class="room-profile">' +
       profile +
       "</div>" +
-      personalSection(
-        "다음 데이트",
-        next
-          ? personalRow(
-              "coupleEditPlan",
-              next.body.title,
-              [next.body.date, next.body.start].filter(Boolean).join(" · "),
-              "calendar",
-              next.id,
-            )
-          : '<p class="personal-empty">아직 예정된 데이트가 없어요.</p>',
-      ) +
+      (todayDateSection() || nextDateCard(next)) +
+      (space.dateExperience ? recentUnrecordedDate() : "") +
       u("proposeDate", "데이트 제안하기", "primary wide", "calendar") +
       '<div class="room-links">' +
       personalRow("sharedShelf", "함께 갈 곳", "추천한 장소와 공동 지도", "pin") +
@@ -77,4 +67,12 @@ async function openSharedSpace() {
       u("couplePartner", "커플 연결 관리", "textlink"),
     "sharedSpace",
   );
+}
+
+function recentUnrecordedDate() {
+  const today = seoulDay();
+  const plan = plansByDate().reverse().find(item =>
+    item.body.completed && item.body.date < today && !memoryForPlan(item));
+  return plan ? personalSection("지난 데이트",
+    personalRow("pastDateMemory", plan.body.title, plan.body.date + " · 추억 남기기", "book", plan.id)) : "";
 }

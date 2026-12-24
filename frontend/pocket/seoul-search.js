@@ -19,6 +19,8 @@ function ta(place) {
   if (place && place.source !== "KAKAO") Qt.set(place.id, place);
 }
 function gt(mode = "", query = "", center = null) {
+  n.venueMapOpen = false;
+  n.venueSelection = "";
   n.searchMode = mode;
   n.countedSearch = false;
   venueCenter = center;
@@ -79,6 +81,7 @@ function gt(mode = "", query = "", center = null) {
   k("#venue-links").onclick = showKakaoLinks;
   k("#venue-more").onclick = () => aa(input.value, venuePage + 1);
   input.onfocus = () => renderRecentSearches();
+  input.addEventListener("input", () => { k("#venue-recents").hidden = Boolean(input.value.trim()); });
   input.addEventListener("change", () => rememberSearch(input.value));
   renderRecentSearches();
   renderCourseBasket();
@@ -89,20 +92,111 @@ function renderRecentSearches() {
   const target = k("#venue-recents");
   if (!target) return;
   const history = readSearchList(searchHistoryKey).filter(v => typeof v === "string").slice(0,8);
+  target.hidden = Boolean(k("#place-search").value.trim());
   target.innerHTML = history.length ? '<div class="venue-history"><span class="meta">최근 검색</span><button type="button" id="venue-clear-history" class="textlink">지우기</button></div>' +
     '<div class="venue-chips">' + history.map((v,i) => '<button type="button" class="chip" data-recent="' + i + '">' + h(v) + '</button>').join("") + '</div>' : "";
   target.querySelectorAll("[data-recent]").forEach(button => button.onclick = () => {
-    const value = history[Number(button.dataset.recent)]; k("#place-search").value = value; aa(value);
+    const value = history[Number(button.dataset.recent)]; k("#place-search").value = value; target.hidden = true; aa(value);
   });
   if (k("#venue-clear-history")) k("#venue-clear-history").onclick = () => {
     try { localStorage.removeItem(searchHistoryKey); } catch {} renderRecentSearches();
   };
 }
+function toggleCoursePlace(place) {
+  if (!place) return;
+  if (courseBasket.has(place.id)) courseBasket.delete(place.id);
+  else if (courseBasket.size < 10) courseBasket.set(place.id, place);
+  else return N("한 코스에는 10곳까지 담을 수 있어요.");
+  const added = courseBasket.has(place.id);
+  for (const button of we.querySelectorAll("[data-venue-add]")) {
+    if (button.dataset.venueAdd !== place.id) continue;
+    button.textContent = added ? "코스에서 빼기" : "코스에 추가";
+    button.setAttribute("aria-label", he(place) + " " + button.textContent);
+  }
+  renderCourseBasket();
+}
+
+function showVenueMap(matches, focusId) {
+  const panel = k("#venue-map-panel");
+  const toggle = k("#venue-map-toggle");
+  if (!panel) return;
+  const points = matches.filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng)).slice(0, 65);
+  if (focusId && !points.some(p => p.id === focusId)) points.unshift(matches.find(p => p.id === focusId));
+  const selected = points.find(p => p.id === (focusId || n.venueSelection)) || points[0];
+  if (!selected) return;
+  n.venueMapOpen = true;
+  panel.hidden = false;
+  toggle.textContent = "지도 접기";
+  toggle.setAttribute("aria-expanded", "true");
+  const target = k("#venue-map-view");
+  function select(id, center = false) {
+    const place = points.find(p => p.id === id);
+    if (!place || !panel.isConnected) return;
+    n.venueSelection = id;
+    for (const row of we.querySelectorAll("[data-venue-locate]")) {
+      row.setAttribute("aria-pressed", String(row.dataset.venueLocate === id));
+    }
+    const add = courseBasket.has(id) ? "코스에서 빼기" : "코스에 추가";
+    k("#venue-map-card").innerHTML = '<div><strong>' + h(he(place)) + '</strong><small>' +
+      h(place.address || _(place.area)) + '</small></div><button type="button" class="secondary" data-venue-add="' +
+      O(id) + '" aria-label="' + O(he(place) + " " + add) + '">' + add + '</button>';
+    k("#venue-map-card button").onclick = () => toggleCoursePlace(place);
+    if (target.onclick && n.routeMap && (center || n.routeMap.active !== id)) {
+      n.routeMap.active = id;
+      if (center) n.routeMap.recenter(place);
+      else n.routeMap.paint();
+    }
+  }
+  drawPlacesMap(target, k("#venue-map-status"), points, id => select(id)).then(() => {
+    if (!target.isConnected || panel.hidden || !target.onclick) return;
+    select(selected.id, Boolean(focusId));
+    if (focusId) panel.scrollIntoView({block:"center"});
+    k("#venue-map-here").hidden = false;
+    k("#venue-map-here").onclick = () => {
+      const {lat, lng} = n.routeMap.pose;
+      venueCenter = {lat, lng};
+      k("#search-district").value = "";
+      k("#search-sort").value = "distance";
+      k("#venue-position").textContent = "지도 중심에서 5km 안 · 직선거리순";
+      aa(k("#place-search").value);
+    };
+  });
+}
+
+function scheduleBasket() {
+  if (!pairReady() || !courseBasket.size) return;
+  if (appendToDate([...courseBasket.values()], 45)) courseBasket.clear();
+}
+
+function appendToDate(places, minutes) {
+  const draft = storedDateDraft();
+  const item = draft?.item ? sharedItems("plan").find(p => p.id === draft.item) : null;
+  if (draft?.item && item?.revision !== draft.revision) return resumeDateDraft();
+  const stops = [...(draft?.body.stops || [])];
+  for (const place of places) {
+    if (!stops.some(stop => stop.id === place.id))
+      stops.push({...couplePlacePayload(place), minutes, cost:-1});
+  }
+  if (stops.length > 10) return N("작성 중인 일정을 포함해 10곳까지 담을 수 있어요.");
+  editCouplePlan(item, {...(draft?.body || {title: (stops[0].name + " 데이트").slice(0,72)}), stops, resume:true});
+  captureDateDraft();
+  const captured = storedDateDraft()?.body.stops;
+  return captured?.length === stops.length && stops.every((stop, i) => captured[i].id === stop.id);
+}
+
 function renderCourseBasket() {
   const target = k("#venue-basket");
   if (!target) return;
-  target.innerHTML = courseBasket.size ? '<div class="venue-basket"><span><strong>' + courseBasket.size + '곳</strong>을 코스로 모았어요</span>' +
-    '<button type="button" class="primary" id="venue-create-course">코스 만들기</button><button type="button" class="textlink" id="venue-clear-course">비우기</button></div>' : "";
+  const first = courseBasket.values().next().value;
+  target.innerHTML = first ? '<div class="venue-basket"><strong>' + courseBasket.size + '곳 · ' +
+    h([...courseBasket.values()].map(he).join(" → ")) + '</strong>' +
+    (pairReady() ? '<button type="button" class="primary" id="venue-schedule">' +
+      (storedDateDraft() ? "작성 중인 일정에 추가" : "데이트 일정 만들기") + '</button>' : '') +
+    '<button type="button" class="' + (pairReady() ? "textlink" : "primary") +
+    '" id="venue-create-course">코스만 저장</button>' +
+    (courseBasket.size === 1 ? u("nearbyCourse", "주변 코스 추천", "textlink", "sparkle", first.id) : "") +
+    '<button type="button" class="textlink" id="venue-clear-course">비우기</button></div>' : "";
+  if (k("#venue-schedule")) k("#venue-schedule").onclick = scheduleBasket;
   if (k("#venue-create-course")) k("#venue-create-course").onclick = createSearchCourse;
   if (k("#venue-clear-course")) k("#venue-clear-course").onclick = () => { courseBasket.clear(); aa(k("#place-search").value); };
 }
@@ -148,17 +242,25 @@ async function aa(query, page = 1) {
     output.setAttribute("aria-busy", String(state === "loading"));
     const hint = state === "loading" ? "추가 장소를 찾고 있어요. 아래 장소는 바로 선택할 수 있어요." :
       state === "offline" ? "서버에 연결하지 못했어요. 이 기기의 장소를 보여드려요." :
-      response?.kakao_status === "not_configured" ? "이름·동네·업종으로 검색해 보세요." :
+      response?.kakao_status === "not_configured" ? "" :
       ["quota_reached", "rate_limited"].includes(response?.kakao_status) ? "카카오 검색 한도에 도달했어요. 자체 장소 검색은 계속 사용할 수 있어요." :
       response?.kakao_status === "unavailable" ? "카카오 검색이 잠시 지연돼요. 자체 장소 검색은 사용할 수 있어요." :
       !active ? "가고 싶은 동네와 가게를 찾아서 우리 코스에 모아 보세요." : "";
+    if (k("#venue-map-view")?.onclick) { n.routeMap?.destroy(); n.routeMap = null; }
+    const canMap = !mode && matches.some(p => Number.isFinite(p.lat) && Number.isFinite(p.lng));
     output.innerHTML = (hint ? '<p class="meta" role="status">' + h(hint) + '</p>' : "") +
-      (matches.length && !mode ? u("searchMap", "결과를 지도에서 보기", "secondary wide", "map") : "") +
+      (canMap ? '<button id="venue-map-toggle" class="secondary wide" type="button" aria-expanded="false" aria-controls="venue-map-panel">결과를 지도에서 보기</button>' +
+        '<section id="venue-map-panel" hidden><p class="meta" id="venue-map-status" role="status"></p>' +
+        '<div class="mapbox" id="venue-map-view" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div></div>' +
+        '<div id="venue-map-card"></div><div class="venue-toolbar"><button type="button" class="textlink" id="venue-map-here" hidden>이 위치에서 재검색</button>' +
+        u("searchMap", "큰 지도", "textlink", "map") + '</div></section>' : "") +
       '<div class="venue-result-count">' + (active ? matches.length + '곳 · 내장 장소·공공 상가정보' : '먼저 가볼 만한 곳') + '</div>' +
       (matches.length ? matches.map(place => '<article class="venue-result"><button type="button" class="search-result" data-act="selectResult" data-id="' + O(place.id) + '">' +
         S(place.group,16) + '<strong>' + h(he(place)) + '</strong><small>' + h([place.categoryLabel || le[place.group], center ? Vt(Q(center,place)) : "", place.address || _(place.area)].filter(Boolean).join(" · ")) +
-        '</small></button>' + (!mode ? '<div class="venue-row-actions"><button type="button" class="textlink" data-venue-save="' + O(place.id) + '" aria-label="' + O(he(place) + ' 저장') + '">' +
-        (personalSaved(place.id) ? '저장됨' : '저장') + '</button><button type="button" class="secondary" data-venue-add="' + O(place.id) + '" aria-label="' + O(he(place) + ' 코스에 추가') + '">' +
+        '</small></button>' + (!mode ? '<div class="venue-row-actions">' +
+        (canMap && Number.isFinite(place.lat) && Number.isFinite(place.lng) ? '<button type="button" class="textlink" aria-label="' + O(he(place) + " 지도에서 보기") + '" data-venue-locate="' + O(place.id) + '">위치</button>' : "") +
+        '<button type="button" class="textlink" data-venue-save="' + O(place.id) + '" aria-label="' + O(he(place) + ' 저장') + '">' +
+        (personalSaved(place.id) ? '저장됨' : '저장') + '</button><button type="button" class="secondary" data-venue-add="' + O(place.id) + '" aria-label="' + O(he(place) + (courseBasket.has(place.id) ? ' 코스에서 빼기' : ' 코스에 추가')) + '">' +
         (courseBasket.has(place.id) ? '코스에서 빼기' : '코스에 추가') + '</button>' + (pairReady() ? u("sharePersonal", "함께 갈 곳에 담기", "textlink", "heart", place.id) : '') + '</div>' : '') + '</article>').join("") :
         (state === "loading" ? '' : '<div class="helperbox"><strong>찾은 장소가 없어요</strong><p>동네와 업종을 함께 써 보세요. 예: 연남동 파스타</p><button type="button" id="venue-reset" class="textlink">검색 조건 지우기</button></div>')) +
       (remote.length ? '<section class="venue-kakao"><h3>카카오맵에서 더 찾았어요</h3><p class="meta">장소 검색: 카카오맵 오픈 API · 방문 전 운영 여부를 확인해 주세요.</p>' +
@@ -168,13 +270,22 @@ async function aa(query, page = 1) {
       '<p class="venue-credit meta">' + T("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors") +
       (response?.source_date ? ' · 공공 상가정보 ' + h(response.source_date) : '') + ' · 현재 영업 여부는 방문 전 확인해 주세요.</p>' +
       (state === "offline" ? '<button type="button" id="venue-retry" class="secondary wide">추가 장소 다시 찾기</button>' : '');
-    output.querySelectorAll('[data-venue-add]').forEach(button => button.onclick = () => {
-      const place = U(button.dataset.venueAdd);
-      if (courseBasket.has(place.id)) courseBasket.delete(place.id);
-      else if (courseBasket.size < 10) courseBasket.set(place.id,place);
-      else return N('한 코스에는 10곳까지 담을 수 있어요.');
-      button.textContent = courseBasket.has(place.id) ? '코스에서 빼기' : '코스에 추가'; renderCourseBasket();
-    });
+    output.querySelectorAll("[data-venue-add]").forEach(button =>
+      button.onclick = () => toggleCoursePlace(U(button.dataset.venueAdd)));
+    if (canMap) {
+      const panel = k("#venue-map-panel"), toggle = k("#venue-map-toggle");
+      toggle.onclick = () => {
+        if (panel.hidden) return showVenueMap(matches);
+        n.venueMapOpen = false;
+        panel.hidden = true;
+        toggle.textContent = "결과를 지도에서 보기";
+        toggle.setAttribute("aria-expanded", "false");
+        for (const row of output.querySelectorAll("[data-venue-locate]")) row.setAttribute("aria-pressed","false");
+      };
+      output.querySelectorAll("[data-venue-locate]").forEach(button =>
+        button.onclick = () => showVenueMap(matches, button.dataset.venueLocate));
+      if (n.venueMapOpen) showVenueMap(matches);
+    }
     output.querySelectorAll('[data-venue-save]').forEach(button => button.onclick = async () => {
       button.disabled = true;
       try { await uo(button.dataset.venueSave); if (button.isConnected) button.textContent = personalSaved(button.dataset.venueSave) ? '저장됨' : '저장'; }

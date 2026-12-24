@@ -201,9 +201,11 @@ async function drawPlacesMap(target, status, places, select) {
       start: [lng, lat],
     });
     target.onclick = (event) => {
-      const id = event.target.closest("[data-id]")?.dataset.id;
+      const id = event.target.closest("[data-place]")?.dataset.place;
       if (points.some((place) => place.id === id)) {
         event.stopPropagation();
+        n.routeMap.active = id;
+        n.routeMap.paint();
         select(id);
       }
     };

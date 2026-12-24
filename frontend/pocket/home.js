@@ -125,7 +125,7 @@ function us() {
     refreshCouple();
   const people = coupleState?.space?.people || [],
     connected = people.length === 2,
-    next = upcomingPlan();
+    next = connected && upcomingPlan();
   const since = coupleStart()?.body.since;
   const milestone = connected && since && upcomingMilestone(since, seoulDay());
   const together = since ? Math.round((dayValue(seoulDay()) - dayValue(since)) / 86400_000) + 1 : 0;
@@ -159,18 +159,17 @@ function us() {
   personalPage(
     "홈",
     intro + photos + draftResumeButton() +
-      (connected ? todayDateSection() : "") +
+      (connected ? todayDateSection() || nextDateCard(next) : "") +
       (milestone ? '<button type="button" class="textlink wide" id="plan-milestone">' +
         S("heart",16) + h(milestone.date.slice(5).replace("-", ".") + " · 우리 " + milestone.label + " 데이트 계획하기") + "</button>" : "") +
       '<button type="button" class="home-search" data-act="search">' + S("search",22) +
       '<span><strong>어디로 데이트 갈까요?</strong><small>서울의 가게·동네·업종 찾기</small></span>' + S("arrow",18) + '</button>' +
-      '<div class="home-journey" aria-label="데이트 준비 순서"><span>장소 찾기</span><i>›</i><span>함께 담기</span><i>›</i><span>일정·추억</span></div>' +
       (connected
         ? '<div class="home-room">' +
           personalRow(
             "sharedSpace",
             "둘만의 공간",
-            next && next.body.date > seoulDay() ? "다음 데이트 · " + next.body.title : "함께 갈 곳, 일정, 일기",
+            "일정과 추억을 함께 보는 곳",
             "heart",
           ) +
           "</div>"

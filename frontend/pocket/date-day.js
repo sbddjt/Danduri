@@ -69,14 +69,22 @@ function wirePlanCompletion(button, item, { blocked, conflict, render }) {
   };
 }
 
+function nextDateCard(plan) {
+  if (!plan) return "";
+  const { date, start, title, stops } = plan.body;
+  const summary = [date.slice(5).replace("-", "월 ") + "일", start, stops?.[0]?.name].filter(Boolean);
+  return personalSection("다음 데이트", personalRow("dateDay", title, summary.join(" · "), "calendar", plan.id));
+}
+
 function todayDateSection() {
   const today = seoulDay();
   const plans = plansByDate().filter((plan) => plan.body.date === today);
   return plans.length ? personalSection("오늘 데이트", plans.map((plan) => {
     const { start, title, stops, completed } = plan.body;
-    const summary = [completed ? "다녀옴" : start && start + " 출발", stops?.length ? "장소 " + stops.length + "곳" : ""]
+    const summary = [completed ? (memoryForPlan(plan) ? "추억 보기" : "추억 남기기") : start && start + " 출발", stops?.length ? "장소 " + stops.length + "곳" : ""]
       .filter(Boolean).join(" · ");
-    return personalRow("dateDay", title, summary, "route", plan.id);
+    return personalRow(completed && coupleState.space.dateExperience ? "pastDateMemory" : "dateDay",
+      title, summary, completed ? "book" : "route", plan.id);
   }).join("")) : "";
 }
 
@@ -103,7 +111,7 @@ function openDateDay(id, refresh = true) {
     return;
   }
   const { title, start, date, note, completed, stops = [] } = item.body;
-  const canComplete = coupleState.space.dateExperience;
+  const canComplete = coupleState.space.dateExperience && date <= seoulDay();
   const memoryId = memoryForPlan(item)?.id || "";
   E(title,
     '<p class="meta">' + h(date + (start ? " · " + start + " 출발" : "") + (completed ? " · 다녀옴" : "")) + "</p>" +
@@ -117,7 +125,7 @@ function openDateDay(id, refresh = true) {
       ? '<button type="button" id="date-day-memory" class="primary wide">' +
         (memoryId ? "사진·추억 보기" : "추억 남기기") + "</button>"
       : '<button type="button" id="date-day-complete" class="primary wide">데이트 완료</button>' : "") +
-    '<div class="actions"><button type="button" id="date-day-edit" class="secondary">일정 편집</button>' +
+    '<div class="actions"><button type="button" id="date-day-edit" class="' + (canComplete ? "secondary" : "primary") + '">일정 편집</button>' +
     '<button type="button" id="date-day-refresh" class="textlink">새로고침</button></div>', "dateDay");
   const reload = k("#date-day-refresh");
   reload.onclick = async () => {

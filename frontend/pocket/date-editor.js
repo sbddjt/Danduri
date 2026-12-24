@@ -163,7 +163,7 @@ function editCouplePlan(item, draft) {
           "<br>일정에 넣을 장소를 골라 주세요.</p>"
         : "") +
       '<section class="date-place-picker" aria-labelledby="date-places-heading"><h3 id="date-places-heading">방문 장소</h3>' +
-      '<ol id="couple-stops" aria-label="방문 순서"></ol>' +
+      '<ol id="couple-stops" aria-label="방문 순서"></ol><div id="date-suggest"></div>' +
       '<details class="personal-options" hidden><summary>방문 정보·길찾기</summary>' +
       '<ol id="date-visit-info"></ol></details>' +
       '<div class="date-place-query"><label class="field">장소 검색<input id="date-place-query" type="search" maxlength="100" placeholder="연남동 카페, 가게 이름, 주소"></label>' +
@@ -233,6 +233,14 @@ function editCouplePlan(item, draft) {
       )
       .join("");
     drawVisitDetails(stops);
+    const anchor = stops.length === 1 && stops[0];
+    const suggest = k("#date-suggest");
+    suggest.innerHTML = "";
+    if (anchor && Number.isFinite(anchor.lat) && Number.isFinite(anchor.lng) && !item?.body.completed) {
+      const place = U(anchor.id) || anchor;
+      ta(place);
+      suggest.innerHTML = u("nearbyCourse", "이곳 주변 코스 추천", "textlink", "sparkle", anchor.id);
+    }
   };
   k("#date-budget-items").oninput = ({ target }) => {
     const stop = stops[Number(target.dataset.stopCost)];

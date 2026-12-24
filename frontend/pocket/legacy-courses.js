@@ -95,9 +95,15 @@ async function openNearbyCourse(id) {
           "</p>"
         : '<p class="helperbox">가까운 식당이나 카페가 없어요. 다른 동네에서 찾아보세요.</p>' + u("search", "서울 장소 검색", "secondary wide", "search"));
     const form = content.querySelector("#ai-course");
+    const draft = storedDateDraft()?.body;
+    const fromDate = draft?.stops.length === 1 && draft.stops[0].id === id;
     const remembered = n.nearbyDrafts?.[id] || {};
     if (form && remembered.fields) for (const [key,value] of Object.entries(remembered.fields))
       if (form.elements[key]) form.elements[key].value = value;
+    if (form && fromDate) {
+      if (draft.date) form.elements.day.value = draft.date;
+      if (draft.start) form.elements.start.value = draft.start;
+    }
     for (const group of ['food','cafe']) {
       const select = content.querySelector('#nearby-' + group);
       if (select && remembered[group] !== undefined && [...select.options].some(o => o.value === remembered[group])) select.value = remembered[group];
@@ -211,7 +217,7 @@ function showAIPlan(anchor, places, fields, result) {
       "</p>" +
       choices +
       '<p class="meta" id="course-estimate" role="status"></p><p class="meta">거리와 시간은 직선거리 기준이에요. 영업시간과 요금은 방문 전에 확인해 주세요.</p>' +
-      '<button type="button" id="ai-save" class="primary wide">공동 일정에 추가</button>',
+      '<button type="button" id="ai-save" class="primary wide">' + (storedDateDraft() ? "작성 중인 일정에 장소 추가" : "공동 일정에 추가") + '</button>',
     "aiPreview",
   );
   const selectedStops = () => [
@@ -244,6 +250,7 @@ function showAIPlan(anchor, places, fields, result) {
       N("서로 다른 방문 장소를 골라 주세요.");
       return;
     }
+    if (storedDateDraft()) return appendToDate(selected, 30);
     editCouplePlan(null, {
       title: (he(anchor) + "에서 시작하는 데이트").slice(0, 72),
       date: fields.day,
