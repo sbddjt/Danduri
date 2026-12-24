@@ -334,6 +334,8 @@ function uo(e) {
   return saveDevicePlace(e);
 }
 function saveDevicePlace(e) {
+  const candidate = U(e);
+  if (candidate?.custom && candidate.id.startsWith('pin-') && !f.pins.some(p => p.id === e)) f.pins.push(candidate);
   vt(U(e));
   let t = f.saved.indexOf(e);
   if ((t < 0 ? (f.saved.unshift(e), X("place_saved")) : f.saved.splice(t, 1), !Oe())) return;

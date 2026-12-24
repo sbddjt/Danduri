@@ -3,7 +3,11 @@ async function memoryPhoto(file) {
     image = new Image();
   try {
     image.src = url;
-    await image.decode();
+    try {
+      await image.decode();
+    } catch {
+      throw Error('사진을 읽을 수 없어요. 다른 사진을 선택한 뒤 다시 저장해 주세요.');
+    }
     const canvas = document.createElement("canvas");
     const scale = Math.min(1, 960 / Math.max(image.width, image.height));
     canvas.width = Math.max(1, Math.round(image.width * scale));

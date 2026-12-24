@@ -54,6 +54,11 @@ public final class MapActivity extends Activity {
     private FrameLayout safe;
     private final ExecutorService importRequests = Executors.newSingleThreadExecutor();
     private final ExecutorService coupleRequests = Executors.newSingleThreadExecutor();
+    // A slow search must never hold up sign-in, calendar writes, or the initial session.
+    private final ExecutorService searchRequests = new java.util.concurrent.ThreadPoolExecutor(
+        2, 2, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+        new java.util.concurrent.ArrayBlockingQueue<>(2),
+        new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
     private BetaAccess betaAccess;
     private RecordExport records;
     private String pending;
@@ -330,7 +335,23 @@ public final class MapActivity extends Activity {
         }
         @JavascriptInterface public void coupleRequest(int requestId, String payload) {
             if (!remoteAnalysisAvailable() || (payload != null && payload.length() > 450_000)
-                || importRequests.isShutdown()) return;
+                || coupleRequests.isShutdown()) return;
+            if (payload != null && payload.length() <= 4096) {
+                try {
+                    String action = new JSONObject(payload).optString("action");
+                    if ("venueSearch".equals(action) || "courseOptions".equals(action) || "searchCatalog".equals(action)) {
+                        long expires = android.os.SystemClock.elapsedRealtime() + 6500;
+                        searchRequests.execute(() -> {
+                            if (android.os.SystemClock.elapsedRealtime() < expires)
+                                sendImportRequest(requestId, payload, "search");
+                        });
+                        return;
+                    }
+                } catch (org.json.JSONException invalid) {
+                    returnAnalysisResult(requestId, "{}", "couple");
+                    return;
+                }
+            }
             coupleRequests.execute(() -> sendImportRequest(requestId, payload, "couple"));
         }
         @JavascriptInterface public void startSocial(String provider) {
@@ -413,7 +434,8 @@ public final class MapActivity extends Activity {
     @Override public void onBackPressed(){back();}
     private void sendImportRequest(int requestId, String payload, String kind) {
         boolean events = "events".equals(kind);
-        boolean couple = "couple".equals(kind);
+        boolean search = "search".equals(kind);
+        boolean couple = "couple".equals(kind) || search;
         HttpURLConnection connection = null;
         String result = "";
         try {
@@ -426,8 +448,8 @@ public final class MapActivity extends Activity {
                 : "course".equals(kind) ? "/v1/courses/recommend" : "/v1/imports/analyze"));
             connection = (HttpURLConnection) endpoint.openConnection();
             connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(host.isEmpty() ? 2000 : 7000);
-            connection.setReadTimeout(host.isEmpty() ? 45000 : 90000);
+            connection.setConnectTimeout(search ? 2000 : host.isEmpty() ? 2000 : 7000);
+            connection.setReadTimeout(search ? 4500 : host.isEmpty() ? 45000 : 90000);
             if (!code.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + code);
             if (cookie != null) connection.setRequestProperty("Cookie", cookie);
             if (payload != null) {
@@ -440,7 +462,7 @@ public final class MapActivity extends Activity {
                 try (OutputStream output = connection.getOutputStream()) { output.write(request); }
             }
             int status = connection.getResponseCode();
-            if (couple) {
+            if (couple && !search) {
                 String updated = connection.getHeaderField("Set-Cookie");
                 if (updated != null && updated.startsWith("__Host-danduri_couple=")) {
                     CookieManager.getInstance().setCookie(origin, updated);
@@ -481,7 +503,7 @@ public final class MapActivity extends Activity {
             });
             return;
         }
-        returnAnalysisResult(requestId, result, kind);
+        returnAnalysisResult(requestId, result, search ? "couple" : kind);
     }
     private void returnAnalysisResult(int requestId, String response, String kind) {
         runOnUiThread(() -> {
@@ -514,5 +536,5 @@ public final class MapActivity extends Activity {
         }));
         dialog.show();
     }
-    @Override protected void onDestroy(){importRequests.shutdownNow();coupleRequests.shutdownNow();records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){searchRequests.shutdownNow();importRequests.shutdownNow();coupleRequests.shutdownNow();records.dispose();if(files!=null){files.onReceiveValue(null);files=null;}web.removeJavascriptInterface("DanduriNative");web.destroy();super.onDestroy();}
 }

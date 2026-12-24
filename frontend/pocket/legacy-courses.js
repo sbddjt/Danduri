@@ -9,7 +9,7 @@ async function openNearbyCourse(id) {
   E("주변 데이트 코스", '<p class="helperbox" role="status">주변 장소를 찾고 있어요.</p>', view);
   const content = k(".sheet-content");
   try {
-    const directory = await ke();
+    const [directory, capability] = await Promise.all([ke(), coupleRequest({action: "courseOptions"}).catch(() => null)]);
     if (!F.open || !content.isConnected) return;
     const options = { food: [], cafe: [], activities: [] };
     for (const place of directory) {
@@ -73,7 +73,7 @@ async function openNearbyCourse(id) {
       '</strong></p><p class="meta">' +
       h(anchor.address || "직접 선택한 위치") +
       '</p><p class="helperbox">선택한 장소에서 직선 1.5km 이내예요. 실제 이동 경로와 영업 여부는 방문 전에 확인해 주세요.</p>' +
-      (typeof analysisBridge()?.recommendCourse === "function" &&
+      (capability?.allowed && typeof analysisBridge()?.recommendCourse === "function" &&
       (/^osm-[nwr]\d+$/.test(id) || isPublicPlace(id))
         ? '<form id="ai-course"><div class="date-grid"><label class="field">날짜<input name="day" type="date" required value="' +
           O(fe()) +
@@ -83,16 +83,32 @@ async function openNearbyCourse(id) {
           '<label class="field">2인 예산(원)<input name="budget" type="number" required min="0" max="10000000" value="50000"></label></div>' +
           '<button type="submit" class="primary wide">코스 추천받기</button><p role="status"></p></form>'
         : "") +
+      (capability?.allowed === false ? '<p class="meta">이 계정에서는 자동 추천을 사용할 수 없어요. 장소를 직접 고를 수 있어요.</p>' :
+        !capability?.allowed ? '<p class="meta">자동 추천 연결을 확인하지 못했어요. 직접 골라 주세요.</p>' : '') +
       (hasOptions
-        ? '<details class="personal-options"><summary>직접 고르기</summary>' +
+        ? '<details class="personal-options" open><summary>직접 고르기</summary>' +
           sections +
-          (hasOptions ? Me + u("previewNearby", "코스 미리보기", "secondary wide", "route", id) : "") +
+          Me + u("previewNearby", "코스 미리보기", "secondary wide", "route", id) +
           "</details>" +
           '<p class="meta">' +
           T("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors") +
           "</p>"
-        : "");
+        : '<p class="helperbox">가까운 식당이나 카페가 없어요. 다른 동네에서 찾아보세요.</p>' + u("search", "서울 장소 검색", "secondary wide", "search"));
     const form = content.querySelector("#ai-course");
+    const remembered = n.nearbyDrafts?.[id] || {};
+    if (form && remembered.fields) for (const [key,value] of Object.entries(remembered.fields))
+      if (form.elements[key]) form.elements[key].value = value;
+    for (const group of ['food','cafe']) {
+      const select = content.querySelector('#nearby-' + group);
+      if (select && remembered[group] !== undefined && [...select.options].some(o => o.value === remembered[group])) select.value = remembered[group];
+    }
+    const remember = () => {
+      n.nearbyDrafts ||= {};
+      n.nearbyDrafts[id] = {fields: form ? Object.fromEntries(new FormData(form)) : remembered.fields,
+        food: content.querySelector('#nearby-food')?.value || '', cafe: content.querySelector('#nearby-cafe')?.value || ''};
+    };
+    content.addEventListener('input',remember);
+    content.addEventListener('change',remember);
     if (form)
       form.onsubmit = (event) => {
         event.preventDefault();
@@ -270,7 +286,7 @@ function bt(e = "", t = {}) {
     i = t.text || "",
     r = t.count || 3;
   t.keepSkip || (n.skip = []);
-  let l = Xt(s, o).filter((p) => p.area === s);
+  let l = Le([...(a ? [a] : []), ...Xt(s, o)]).filter((p) => p.area === s || p.id === o);
   E(
     "\uB9DE\uCDA4 \uCF54\uC2A4 \uC9DC\uAE30",
     '<div class="date-grid"><label class="field">\uB3D9\uB124<select id="rec-area">' +

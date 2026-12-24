@@ -28,6 +28,7 @@ from .providers import configured_provider, shortcode
 from .posts import canonical_instagram
 from .public_places import PlaceCatalog
 from .state import StorageUnavailable, transaction
+from .venue_search import KakaoSearch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,6 +59,7 @@ CATALOG = PlaceCatalog(ROOT / "shared/together/search/index.json", PUBLIC_INDEX)
 EXTRACTOR = configured_extractor()
 CACHE = Path(os.getenv("DANDURI_CACHE_PATH", ROOT / "backend/.state/analysis.sqlite3"))
 DATABASE = os.getenv("DANDURI_DATABASE_URL", "")
+APP.state.venue_search = KakaoSearch(DATABASE or CACHE)
 PROVIDER = configured_provider(DATABASE or CACHE)
 APP.state.post_target = lambda: DATABASE or CACHE
 APP.state.post_catalog = CATALOG

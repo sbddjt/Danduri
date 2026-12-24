@@ -35,9 +35,13 @@ function At(e) {
 function Ls(e, t) {
   let a = At(e);
   if (!a || a !== At(t)) return !1;
+  const floor = place => String(place.address || "").match(/(?:지하|지상|지|B)?\s*\d{1,2}\s*층/i)?.[0]
+    .replace(/\s|지상/g, "").replace(/^(지하|지|B)/i, "-");
+  const first = floor(e), second = floor(t);
+  if (first && second && first !== second) return false;
   let s = (e.lat - t.lat) * 111200,
     o = (e.lng - t.lng) * 88500;
-  return s * s + o * o <= 5625;
+  return s * s + o * o <= 2500;
 }
 function Le(e) {
   let t = new Set(),
@@ -242,6 +246,7 @@ var he = (e) => (e.branch && !ye(e.name).includes(ye(e.branch)) ? e.name + " " +
     박물관: "culture",
     소품: "shop",
     소품샵: "shop",
+    쇼핑: "shop",
     문구: "shop",
     팝업: "popup",
     산책: "walk",
@@ -292,7 +297,7 @@ function Mt(e, t = "", a = "", s = "", o = 32) {
     let m = ye(he(b)),
       x = b.aliases || [],
       C = ye(b.address),
-      j = ye((b.neighborhood || "") + (b.district || "")),
+      j = ye((b.neighborhood || "") + (b.locality || "") + (b.district || "")),
       v = ye([b.categoryLabel, ...(b.tags || [])].join(" ")),
       I = 0,
       M = !0;

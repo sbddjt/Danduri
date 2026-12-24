@@ -100,6 +100,22 @@ function recommendSavedPlace(id) {
     }
   };
 }
+function upcomingMilestone(since, today) {
+  const start = dayValue(since), now = dayValue(today);
+  if (!Number.isFinite(start) || now < start) return null;
+  const days = Math.round((now - start) / 86400000) + 1;
+  const hundred = Math.ceil(days / 100) * 100;
+  const day = new Date(start + (hundred - 1) * 86400000).toISOString().slice(0, 10);
+  const first = new Date(start);
+  let years = Math.max(1, new Date(now).getUTCFullYear() - first.getUTCFullYear());
+  const annual = n => {
+    const year = first.getUTCFullYear() + n, month = first.getUTCMonth();
+    const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(year, month, Math.min(first.getUTCDate(), last))).toISOString().slice(0, 10);
+  };
+  if (annual(years) < today) years++;
+  return annual(years) <= day ? {date:annual(years), label:years + "주년"} : {date:day, label:hundred + "일"};
+}
 function us() {
   if (
     !coupleBusy &&
@@ -111,6 +127,7 @@ function us() {
     connected = people.length === 2,
     next = upcomingPlan();
   const since = coupleStart()?.body.since;
+  const milestone = connected && since && upcomingMilestone(since, seoulDay());
   const together = since ? Math.round((dayValue(seoulDay()) - dayValue(since)) / 86400_000) + 1 : 0;
   const intro = connected
     ? '<section class="relationship-line"><div class="partner-line">' +
@@ -136,8 +153,13 @@ function us() {
       : "";
   personalPage(
     "홈",
-    intro +
+    intro + draftResumeButton() +
       (connected ? todayDateSection() : "") +
+      (milestone ? '<button type="button" class="textlink wide" id="plan-milestone">' +
+        S("heart",16) + h(milestone.date.slice(5).replace("-", ".") + " · 우리 " + milestone.label + " 데이트 계획하기") + "</button>" : "") +
+      '<button type="button" class="home-search" data-act="search">' + S("search",22) +
+      '<span><strong>어디로 데이트 갈까요?</strong><small>서울의 가게·동네·업종 찾기</small></span>' + S("arrow",18) + '</button>' +
+      '<div class="home-journey" aria-label="데이트 준비 순서"><span>장소 찾기</span><i>›</i><span>함께 담기</span><i>›</i><span>일정·추억</span></div>' +
       (connected
         ? '<div class="home-room">' +
           personalRow(
@@ -155,15 +177,17 @@ function us() {
           "</div>"
         : "") +
       '<div class="home-actions">' +
-      u("import", "인스타에서 장소 가져오기", "home-action", "ig") +
+      u("import", "인스타에서 발견한 곳 담기", "home-action", "ig") +
       "</div>" +
-      '<div class="rowactions">' + u("search", "직접 장소 찾기", "textlink", "search") +
+      '<div class="rowactions">' +
       u("mapLinkImport", "지도 링크 가져오기", "textlink", "link") + "</div>" +
       (coupleState?.signed
         ? personalSection("이번 주 가볼 만한 곳", homeWeek(), u("events", "더 보기", "textlink"))
         : ""),
   );
   wireEventImages(Ue);
+  if (k("#plan-milestone")) k("#plan-milestone").onclick = () =>
+    editCouplePlan(null, {title:"우리 " + milestone.label + " 데이트", date:milestone.date});
   if (k("#edit-home-since")) k("#edit-home-since").onclick = editRelationship;
   if (k("#home-events-retry"))
     k("#home-events-retry").onclick = () => {

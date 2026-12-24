@@ -122,7 +122,7 @@ function Zs() {
     $e("\uB458\uC774 \uAC08 \uC9C0\uB3C4", Ys(), "\uC11C\uC6B8 " + l.district) +
     '<div class="filters" aria-label="\uC7A5\uC18C \uC885\uB958">' +
     p +
-    '</div><div class="mapwrap">' +
+    '</div><button type="button" id="map-search-here" class="secondary wide">현 지도 위치에서 다시 검색</button><div class="mapwrap">' +
     (n.pin
       ? '<div class="pin-mode"><span>\uC9C0\uB3C4\uC5D0\uC11C \uAC00\uAC8C \uC704\uCE58\uB97C \uB20C\uB7EC \uC8FC\uC138\uC694</span>' +
         u("cancelPin", "\uCDE8\uC18C", "") +
@@ -163,6 +163,10 @@ function Zs() {
     u("credits", "\uC9C0\uB3C4 \xB7 \uC0AC\uC9C4 \uCD9C\uCC98", "") +
     "</div></section>";
   let m = k("#map-view");
+  k("#map-search-here").onclick = () => {
+    const pose = n.pose || {lng: i[0], lat: i[1]};
+    gt("", "", {lat: pose.lat, lng: pose.lng});
+  };
   [
     ["plus", "\uC9C0\uB3C4 \uD655\uB300"],
     ["minus", "\uC9C0\uB3C4 \uCD95\uC18C"],

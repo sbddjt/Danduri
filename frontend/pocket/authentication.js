@@ -289,26 +289,35 @@ async function openInitialScreen() {
     showWelcome(false);
     return;
   }
-  startup.hidden = false;
+  // Local navigation must be available before the free server finishes waking up.
+  showWelcome(false);
   retry.hidden = true;
-  k(".phone").inert = true;
+  k(".phone").inert = false;
   status.textContent = "단둘이를 열고 있어요.";
-  const slow = setTimeout(() => {
-    status.textContent = "서버가 잠들어 있으면 연결에 1분 정도 걸릴 수 있어요. 먼저 둘러볼 수 있어요.";
-  }, 4000);
+  const note = document.createElement("div");
+  k("#connection-banner")?.remove();
+  note.id = "connection-banner";
+  note.className = "netnote";
+  note.setAttribute("role", "status");
+  note.textContent = "서버에 연결 중이에요. 장소 검색과 이 기기 기록은 바로 사용할 수 있어요.";
+  k(".top").after(note);
   k("#session-browse").onclick = () => showWelcome(false);
   retry.onclick = () => openInitialScreen();
   await refreshCouple();
-  clearTimeout(slow);
-  if (startup.hidden) return;
+  if (!coupleError) note.remove();
   if (coupleState?.signed) {
     showWelcome(false);
     if (coupleState.space?.people?.length !== 2) await restoreCoupleInvite();
     if (coupleInvite && !F.open) openCouplePartner(true);
   } else if (coupleError && navigator.onLine && (window.DanduriWeb || window.DanduriNative)) {
-    status.textContent = "연결을 확인해 주세요.";
-    retry.hidden = false;
-  } else showWelcome(navigator.onLine);
+    note.textContent = "서버에 연결하지 못했어요. 오프라인 모드에서 장소 검색과 이 기기 기록은 계속 사용할 수 있어요. ";
+    const again = document.createElement("button");
+    again.type = "button";
+    again.className = "textlink";
+    again.textContent = "연결 다시 시도";
+    again.onclick = () => openInitialScreen();
+    note.append(again);
+  } else if (!F.open && n.tab === "home") showWelcome(navigator.onLine);
 }
 async function initWelcome() {
   const query = new URL(location.href).searchParams;
@@ -319,6 +328,7 @@ async function initWelcome() {
     if (!coupleInvite && /^[a-f0-9]{48}$/.test(saved || "")) coupleInvite = saved;
   } catch {}
   k("#welcome-login").onclick = () => openPasswordLogin();
+  k("#welcome-browse").onclick = () => showWelcome(false);
   if (query.has("social")) {
     const state = query.get("social");
     history.replaceState(null, "", location.pathname + location.hash);
@@ -472,6 +482,7 @@ function wireCoupleForm(payload, after, onConflict) {
       if (result?.error || result?.status === "unavailable" || !result?.ok)
         throw Error(result?.error || "연결을 확인해 주세요.");
       if (request.action === "passwordLogin") eventsData = null;
+      if (request.action === "plan") clearDateDraft();
       if (request.action !== "passwordLogin") Se();
       await refreshAfterChange();
       if (request.action === "passwordLogin") {

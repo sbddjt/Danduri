@@ -147,18 +147,16 @@ function me(e = "", t = null) {
     .join("");
   E(
     "인스타에서 담기",
-    '<details class="import-options" ' +
-      (s ? "" : "open") +
-      "><summary>게시물 링크</summary>" +
+    '<div class="import-options"><p class="meta">링크를 붙여넣고 장소를 확인하면 저장할 수 있어요.</p>' +
       '<label class="field"><span class="visually-hidden">게시물 또는 지도 링크</span><textarea id="ig-url" rows="2" maxlength="3800" placeholder="복사한 링크를 붙여넣어 주세요">' +
       h(t?.raw || s || a) +
-      "</textarea></label></details>" +
+      "</textarea></label></div>" +
       (!s && window.DanduriWeb
         ? u("pasteImportLink", "복사한 링크 붙여넣기", "secondary wide", "link")
         : "") +
       '<div id="import-analysis" role="status" aria-live="polite"></div><div id="match"></div>' +
       '<details class="import-options" id="import-evidence" ' +
-      (!s || o ? "open" : "") +
+      (o ? "open" : "") +
       "><summary>캡션·스크린샷으로 장소 찾기</summary>" +
       '<label class="field">게시물 캡션 또는 장소 이름<textarea id="ig-note" rows="2" maxlength="500" placeholder="가게 이름이나 복사한 캡션을 넣어 주세요">' +
       h(o.slice(0, 500)) +

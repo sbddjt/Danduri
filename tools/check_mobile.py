@@ -163,7 +163,7 @@ class Fixtures(SimpleHTTPRequestHandler):
                 return self.respond({"ok": True}, cookie="test_session=paired; Path=/; HttpOnly")
         if payload.get("action") == "socialManage":
             return self.respond({"ok": True, "partner": {"nickname": "두리"}, "providers": ["kakao"]})
-        if payload.get("action") == "searchCatalog":
+        if payload.get("action") in {"searchCatalog", "venueSearch"}:
             records = {"연남동 카페": [SEARCH_CAFE], DISCOVERY["name"]: [DISCOVERY],
                        f"{DISCOVERY['name']} {DISCOVERY['address']}": [DISCOVERY, SEARCH_CAFE]}
             return self.respond({"candidates": records.get(payload["query"], [])})
@@ -246,24 +246,23 @@ def mobile_flow(browser, origin, server, options, shots=None):
     for mode in (("cold", "slow", "error", "guest") if shots else ("slow", "error", "guest")):
         server.mode = mode
         page.goto(home, wait_until="domcontentloaded")
-        if mode == "cold":
-            expect(page.locator("#session-startup")).to_contain_text("연결에 1분 정도", timeout=5000)
-            page.locator("#session-browse").click()
+        if mode in {"cold", "slow"}:
             expect(page.locator("#session-startup")).to_be_hidden()
-            expect(page.get_by_role("heading", name="홈")).to_be_visible()
-        elif mode == "slow":
-            expect(page.locator("#session-startup")).to_be_visible()
-            expect(page.locator("#welcome")).to_be_hidden()
-            expect(page.locator("#session-browse")).to_be_visible()
-            expect(page.locator("#session-retry")).to_be_hidden()
+            expect(page.locator(".phone")).not_to_have_attribute("inert", "")
+            expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
+            page.locator(".home-search").click()
+            expect(page.locator("#place-search")).to_be_editable()
+            page.evaluate("window.danduriBack()")
+            expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible(timeout=10000)
             shot("00-session")
-            expect(page.get_by_role("heading", name="홈")).to_be_visible()
-            expect(page.locator("#session-startup")).to_be_hidden()
         elif mode == "error":
-            expect(page.get_by_text("연결을 확인해 주세요.", exact=True)).to_be_visible()
-            expect(page.locator("#welcome")).to_be_hidden()
+            expect(page.locator("#connection-banner")).to_contain_text("서버에 연결하지 못했어요")
+            expect(page.locator(".phone")).not_to_have_attribute("inert", "")
+            page.locator(".home-search").click()
+            expect(page.locator("#place-search")).to_be_editable()
+            page.evaluate("window.danduriBack()")
             server.mode = "paired"
-            page.locator("#session-retry").click()
+            page.get_by_role("button", name="연결 다시 시도", exact=True).click()
             expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
         else:
             expect(page.locator("#welcome-login")).to_be_visible()
@@ -538,10 +537,10 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert created["start"] == "16:30" and created["note"] == "창가 자리"
     assert [place["cost"] for place in created["stops"]] == [-1, 0]
     page.goto(home)
-    page.get_by_role("button", name="직접 장소 찾기").click()
+    expect(page.locator("#page [data-act=search]")).to_have_count(1)
+    page.get_by_role("button", name="어디로 데이트 갈까요?").click()
     page.locator("#place-search").fill(DISCOVERY["name"])
-    page.locator('#sheet [data-act="publicSearch"]').click()
-    page.get_by_role("button", name=DISCOVERY["name"], exact=False).click()
+    page.locator("#search-results .search-result").filter(has_text=DISCOVERY["name"]).click()
     detail = page.get_by_role("dialog", name=DISCOVERY["name"])
     expect(detail.get_by_role("button", name="내 장소에 저장")).to_be_visible()
     expect(detail.get_by_role("button", name="함께 갈 곳에 담기")).to_be_visible()
@@ -550,7 +549,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_role("dialog", name="일정에 추가")).to_be_visible()
     assert all(row["id"] != DISCOVERY["id"] for row in server.personal)
     page.goto(home)
-    page.get_by_role("button", name="직접 장소 찾기").click()
+    page.get_by_role("button", name="어디로 데이트 갈까요?").click()
     page.evaluate("""() => {
         window.locationRequests = 0;
         navigator.geolocation.getCurrentPosition = (ok, fail) => {
@@ -777,17 +776,19 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--compare-ref", help="Git revision used to capture the previous login startup")
     parser.add_argument("--bundled-chromium", action="store_true")
+    parser.add_argument("--browser-executable")
+    parser.add_argument("--chromium-only", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     mimetypes.add_type("application/manifest+json", ".webmanifest")
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Fixtures, directory=ROOT / "shared"))
+    server = ThreadingHTTPServer(("127.0.0.1", 27862), partial(Fixtures, directory=ROOT / "shared"))
     server.mode, server.invite, server.baseline, server.expire_preview = "guest", "", {}, False
     server.shell_phase = "original"
     Thread(target=server.serve_forever, daemon=True).start()
     origin = f"http://127.0.0.1:{server.server_port}"
     try:
         with sync_playwright() as playwright:
-            chromium = playwright.chromium.launch(channel=None if args.bundled_chromium else "chrome")
+            chromium = playwright.chromium.launch(executable_path=args.browser_executable, channel=None if args.browser_executable or args.bundled_chromium else "chrome")
             for name, width, height in (("small", 320, 568), ("phone", 390, 844), ("landscape", 844, 390)):
                 mobile_flow(chromium, origin, server, {"viewport": {"width": width, "height": height},
                             "is_mobile": True, "has_touch": True}, args.output if name == "phone" else None)
@@ -829,6 +830,7 @@ def main():
             verify_shell_update(chromium, origin, server)
             print("PWA shell: refuses mixed assets, activates coherent update and retains session.", flush=True)
             chromium.close()
+            if args.chromium_only: return
             webkit = playwright.webkit.launch()
             mobile_flow(webkit, origin, server, playwright.devices["iPhone 13"])
             print("WebKit iPhone 13: signup, restore, invite, filters and navigation passed.")

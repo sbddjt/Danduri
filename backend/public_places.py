@@ -8,7 +8,7 @@ from math import hypot
 from .analysis import Catalog, PlaceEvidence, ROAD, normalize
 
 SOURCE = "SEMAS"
-VERSION = "2"
+VERSION = "3"
 FLOORS = re.compile(r"(?<!\d)(지하|지상|지|B)?\s*(\d{1,2})\s*층", re.IGNORECASE)
 BRANCH_SUFFIX = re.compile(r"(?:역점|본점|지점|점)$")
 
@@ -64,6 +64,9 @@ class PublicPlaces:
         if group:
             sql += " AND group_name = ?"
             values += (group,)
+        else:
+            # The older nearby endpoint is explicitly a restaurant/cafe picker.
+            sql += " AND group_name IN ('food', 'cafe')"
         ranked = ((hypot((row["lat"]-lat)*111200, (row["lng"]-lng)*88500), row["id"], row)
                   for row in self.query(sql, values))
         return sorted(result for result in ranked if result[0] <= radius)
@@ -71,7 +74,9 @@ class PublicPlaces:
     def nearby(self, anchor, radius=1500):
         groups = {"food": [], "cafe": []}
         for _, _, row in self.ranked_nearby(anchor, radius):
-            group = groups[row["group"]]
+            group = groups.get(row["group"])
+            if group is None:
+                continue
             if len(group) < 6:
                 group.append(row)
             if all(len(group) == 6 for group in groups.values()):

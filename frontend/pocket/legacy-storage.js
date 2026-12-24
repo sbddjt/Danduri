@@ -123,7 +123,7 @@ function Ft(e) {
         o &&
           (t === "pins" || t === "directory") &&
           (o =
-            (t === "pins" ? s.id.startsWith("pin-") : be(s.id)) &&
+            (t === "pins" ? s.id.startsWith("pin-") : be(s.id) || isPublicPlace(s.id)) &&
             Ks(s.group) &&
             ["address", "branch", "district", "neighborhood", "categoryLabel", "sourceLabel"].every(
               (i) => s[i] == null || ae(s[i], 420),

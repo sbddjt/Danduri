@@ -30,7 +30,7 @@ function coupleRequest(payload) {
       couplePending.delete(id);
       resolve(value);
     };
-    const timer = setTimeout(() => finish({ error: "연결이 지연되고 있어요." }), 90_000);
+    const timer = setTimeout(() => finish({ error: "연결이 지연되고 있어요." }), ["venueSearch","courseOptions","searchCatalog"].includes(payload?.action) ? 7000 : 90_000);
     couplePending.set(id, finish);
     window.DanduriNative.coupleRequest(id, payload ? JSON.stringify(payload) : null);
   });

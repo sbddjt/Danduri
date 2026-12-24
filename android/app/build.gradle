@@ -1,6 +1,9 @@
 plugins { id 'com.android.application' }
 
-def betaHost = providers.environmentVariable('DANDURI_RENDER_HOST').orElse('').get()
+def betaHost = providers.environmentVariable('DANDURI_RENDER_HOST').orElse('danduri-analysis-beta.onrender.com').get()
+if (!betaHost) {
+    throw new GradleException('DANDURI_RENDER_HOST cannot be empty; use the existing beta server hostname')
+}
 if (betaHost && !(betaHost ==~ /[a-z0-9-]+\.onrender\.com/)) {
     throw new GradleException('DANDURI_RENDER_HOST must be an onrender.com hostname')
 }

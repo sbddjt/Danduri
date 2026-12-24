@@ -24,7 +24,7 @@ function $s() {
     return places.filter(
       (place) =>
         (!personalCategory || personalCategory === place.group) &&
-        (!query || ye([he(place), place.address, _(place.area)].filter(Boolean).join(" ")).includes(query)),
+        (!query || ye([he(place), place.address, _(place.area), placeNote(place.id).memo, placeNote(place.id).collection, placeNote(place.id).visited ? '다녀옴' : ''].filter(Boolean).join(" ")).includes(query)),
     );
   };
   function updateList() {
@@ -42,6 +42,8 @@ function $s() {
   const linksOpen = k("#personal-posts")?.open;
   personalPage(
     "저장",
+    u('discoverySaves','관심 영화·행사','secondary wide','calendar') +
+    '<button type="button" id="saved-map-links" class="textlink wide">저장한 카카오맵 링크</button>' +
     personalSection(
       "내 장소",
       '<div class="personal-actions">' +
@@ -74,6 +76,7 @@ function $s() {
   const input = k("#personal-search"),
     category = k("#personal-category"),
     map = k("#personal-map");
+  k('#saved-map-links').onclick = showKakaoLinks;
   if (input)
     input.oninput = () => {
       personalQuery = input.value;
@@ -111,7 +114,9 @@ function Qs() {
     "데이트",
     personalSection(
       "데이트 준비",
-      u("recommend", "AI로 데이트 코스 만들기", "primary wide", "sparkle") +
+      draftResumeButton() + u("search", "장소 모아서 코스 만들기", "primary wide", "search") +
+      u("recommend", "조건에 맞는 코스 추천", "secondary wide", "sparkle") +
+      (pairReady() ? u('pastDates','지난 데이트와 추억','textlink wide','book') : '') +
         (pairReady()
           ? personalRow("sharedPlans", "우리 캘린더", "함께 잡은 일정과 지난 데이트", "calendar")
           : coupleState?.signed

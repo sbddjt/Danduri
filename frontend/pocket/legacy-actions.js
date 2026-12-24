@@ -507,6 +507,23 @@ function mo(e, t, a) {
     case "planFromPlace":
       pickPlanForPlace(U(t));
       break;
+    case "resumeDateDraft":
+      resumeDateDraft();
+      break;
+    case "placeNote":
+      openPlaceNote(t);
+      break;
+    case "discoverySaves":
+      openDiscoverySaves();
+      break;
+    case "pastDates":
+      openPastDates();
+      break;
+    case "pastDateMemory": {
+      const item = sharedItems('plan').find(p => p.id === t);
+      if (item) openMemory(item);
+      break;
+    }
     case "coupleMonth":
       changeSharedMonth(Number(t));
       break;
@@ -660,6 +677,7 @@ document.addEventListener("click", (e) => {
   s && mo(s.dataset.act, s.dataset.id || "", s);
 });
 we.addEventListener("input", (e) => {
+  if (e.isComposing && e.target.id === 'place-search') return;
   if (e.target.id === "ig-note" || e.target.id === "ig-url") {
     importRequestId++;
     n.importing.placeIds = [];
@@ -671,7 +689,7 @@ we.addEventListener("input", (e) => {
   (e.target.id === "place-search" &&
     (k("#public-search-results")?.replaceChildren(),
     clearTimeout(n.searchTimer),
-    (n.searchTimer = setTimeout(() => aa(e.target.value), 130))),
+    (n.searchTimer = setTimeout(() => aa(e.target.value), 350))),
     e.target.id === "ig-note" &&
       ((n.importing.place = ""),
       Ye(),

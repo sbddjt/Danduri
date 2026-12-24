@@ -20,7 +20,7 @@ LOGGER = logging.getLogger("uvicorn.error")
 SOCIAL_ACTIONS = {"socialOptions", "socialRedeem", "socialManage", "socialUnlink", "socialInvitePreview"}
 WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan",
                  "relationship", "completePlan", "planMemory", "contribute", "memoryPhoto",
-                 "nickname", "leave", "deleteAccount", "personal", "searchCatalog", "nearbyCatalog",
+                 "nickname", "leave", "deleteAccount", "personal", "searchCatalog", "nearbyCatalog", "venueSearch", "courseOptions",
                  posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
 router = APIRouter()
 
@@ -128,6 +128,29 @@ async def couple(request: Request):
         if confirmation and payload.get("confirm") != confirmation:
             raise HTTPException(422, "confirmation_required")
     token = session_token(request)
+    if payload and payload["action"] == "venueSearch":
+        from .venue_search import search
+        try:
+            result = await search(request.app.state.post_catalog, request.app.state.venue_search, payload)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        return Response(json.dumps(result, ensure_ascii=False), media_type="application/json",
+                        headers={"Cache-Control": "private, no-store"})
+    if payload and payload["action"] == "courseOptions":
+        from . import main
+        try:
+            await main.analysis_account(request)
+            options = {"allowed": True, "method": "gemini" if main.EXTRACTOR.key else "nearby"}
+        except HTTPException as error:
+            options = {"allowed": False, "reason": error.detail}
+        return Response(json.dumps(options), media_type="application/json", headers={"Cache-Control": "no-store"})
+    # Kakao response fields must never enter personal/shared records or plans.
+    place_payload = payload.get("place") if payload else None
+    stops_payload = payload.get("stops") if payload else None
+    if payload and (isinstance(place_payload, dict) and str(place_payload.get("id", "")).startswith("kakao-")
+                    or any(str(stop.get("id", "")).startswith("kakao-")
+                           for stop in (stops_payload if isinstance(stops_payload, list) else []) if isinstance(stop, dict))):
+        raise HTTPException(422, "transient_place_link_only")
     if payload and payload["action"] == "memoryPhoto":
         return Response(json.dumps(await memory_photo(token, payload)), media_type="application/json",
                         headers={"Cache-Control": "private, no-store"})

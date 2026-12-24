@@ -168,6 +168,7 @@ var zt = 0,
     }
   };
 function E(e, t, a = "") {
+  captureDateDraft();
   ((n.dialogKey = a),
     (we.innerHTML =
       '<div class="sheet-head"><h2 id="sheet-title">' +
@@ -188,6 +189,7 @@ function E(e, t, a = "") {
       document.activeElement.blur());
 }
 var Se = () => {
+    captureDateDraft();
     F.open && F.close();
   },
   He = [];

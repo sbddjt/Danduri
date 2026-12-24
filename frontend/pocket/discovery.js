@@ -188,10 +188,17 @@ function renderEvents() {
                     .join("") +
                   "</dl>"
                 : "") +
-              '<p class="meta">상영 시간과 예매는 극장에서 확인해 주세요.</p>',
+              '<p class="meta">상영 시간과 예매는 극장에서 확인해 주세요.</p>' +
+              '<button type="button" class="primary wide" id="movie-save">관심 영화 저장</button>' +
+              '<button type="button" class="secondary wide" id="movie-plan">영화 데이트 일정 만들기</button>',
             "movie",
           );
           wireEventImages(F);
+          k('#movie-save').onclick = () => saveDiscovery('movie',movie);
+          k('#movie-plan').onclick = () => {
+            if (!pairReady()) return coupleState?.signed ? openCouplePartner() : openCoupleLogin();
+            editCouplePlan(null,{title:(movie.title+' 영화 데이트').slice(0,72),placeHint:'관람할 영화관을 검색해 골라 주세요.'});
+          };
         }),
     );
     return;
@@ -208,6 +215,7 @@ function renderEvents() {
         : "지금은 행사 일정을 불러올 수 없어요.";
     personalPage(
       "둘러보기",
+      '<button type="button" class="home-search" data-act="search">' + S("search",22) + '<span><strong>서울 장소 찾아보기</strong><small>가게 이름이나 동네로 검색해 보세요</small></span></button>' +
       '<p class="personal-empty" role="status">' +
         message +
         "</p>" +
@@ -316,7 +324,8 @@ async function openEvent(id) {
       "</dd><dt>요금</dt><dd>" +
       h(event.price) +
       "</dd></dl>" +
-      '<div id="event-place" class="event-actions"><button type="button" id="event-plan" class="primary wide">일정에 추가</button><div id="event-nearby"></div></div>' +
+      '<div id="event-place" class="event-actions"><button type="button" id="event-plan" class="primary wide">일정에 추가</button>' +
+      '<button type="button" id="event-save" class="secondary wide">관심 행사 저장</button><div id="event-nearby"></div></div>' +
       (event.summary ? "<p>" + h(event.summary) + "</p>" : "") +
       (event.booking_url ? T(event.booking_url, "예약 페이지 열기") : "") +
       (official && official !== event.booking_url ? T(official, "공식 행사 안내") : "") +
@@ -328,7 +337,20 @@ async function openEvent(id) {
   );
   wireEventImages(F);
   const target = k("#event-nearby");
+  k('#event-save').onclick = () => saveDiscovery('event',event,place);
   let place;
+  const eventArea = Object.keys(B).find(id => B[id].name === event.district);
+  if (eventArea && Number.isFinite(event.lat) && Number.isFinite(event.lng)) {
+    // The Seoul official feed is an independent, saveable source for its own venue.
+    place = {id: 'pin-event-' + String(event.id).replace(/[^a-zA-Z0-9-]/g,'').slice(0,65),
+      name: event.venue.slice(0,45), area: eventArea, group: 'culture', lat: event.lat, lng: event.lng,
+      address: event.venue, sourceLabel: '서울 열린데이터광장', sourceUrl: event.detail_url || eventsSource, custom: true};
+    ta(place);
+    if (!f.pins.some(p => p.id === place.id)) {
+      // Keep the source in memory; persistence happens only when a user saves/creates an itinerary.
+      n.eventVenues ||= new Map(); n.eventVenues.set(place.id,place);
+    }
+  }
   k("#event-plan").onclick = () => {
     if (!coupleState?.signed) {
       openCoupleLogin();
@@ -356,11 +378,11 @@ async function openEvent(id) {
   if (Number.isFinite(event.lat) && Number.isFinite(event.lng)) {
     try {
       const directory = await ke();
-      place = Mt(directory, event.venue, event.district, "", 12).find(
+      place = Mt(directory, event.venue, "", "", 12).find(
         (candidate) =>
           (ye(candidate.name) === ye(event.venue) || ye(he(candidate)) === ye(event.venue)) &&
           Q(candidate, event) <= 250,
-      );
+      ) || place;
     } catch {
       /* The public event stays readable if the map directory is unavailable. */
     }

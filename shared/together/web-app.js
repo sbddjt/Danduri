@@ -1,9 +1,9 @@
 (() => {
   if (window.DanduriNative || !location.hostname.endsWith(".onrender.com")) return;
 
-  async function request(path, options) {
+  async function request(path, options, timeout = 90_000) {
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), 90_000);
+    const timer = setTimeout(() => abort.abort(), timeout);
     try {
       const response = await fetch(path, { ...options, cache: "no-store", credentials: "same-origin",
         redirect: "error", signal: abort.signal });
@@ -38,7 +38,7 @@
       window.danduriCourseResult?.(id, JSON.stringify(result));
     },
     coupleRequest: payload => request("/v1/couple", payload ? { method: "POST", body: JSON.stringify(payload),
-      headers: { "Content-Type": "application/json" } } : undefined),
+      headers: { "Content-Type": "application/json" } } : undefined, ["venueSearch","courseOptions","searchCatalog"].includes(payload?.action) ? 6500 : 90_000),
   };
 
   navigator.serviceWorker?.register("./web-worker.js", { updateViaCache: "none" }).catch(() => {});

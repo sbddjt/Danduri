@@ -23,7 +23,9 @@ function setupDatePlaceSearch(addPlace, stops) {
     output.textContent = "장소를 찾는 중이에요…";
     const [indexed, response] = await Promise.all([
       ke().catch(() => []),
-      coupleRequest({ action: "searchCatalog", scope: "date", query }).catch(() => null),
+      coupleRequest({ action: "venueSearch", query }).then(result =>
+        result?.detail === "invalid_action" ? coupleRequest({action:"searchCatalog", query, scope:"date"}) : result
+      ).catch(() => null),
     ]);
     if (request !== sequence || !output.isConnected) return;
     const local = Mt([...pe, ...indexed], query, "", "", 12);
@@ -125,7 +127,7 @@ function updateDateBudget(stops) {
 }
 
 function editCouplePlan(item, draft) {
-  const body = item?.body || draft;
+  const body = draft?.resume ? draft : item?.body || draft;
   const memory = memoryForPlan(item);
   const canDelete = item && coupleState.space.planDeletion === true;
   const stops = (body?.stops || []).map((place) => ({ ...place }));
@@ -154,6 +156,7 @@ function editCouplePlan(item, draft) {
       '<label class="field">출발 시간<input name="start" type="time" value="' +
       O(body?.start || "") +
       '"></label></div>' +
+      (draft?.placeHint ? '<p class="meta">' + h(draft.placeHint) + '</p>' : '') +
       (draft?.suggestedVenue
         ? '<p class="meta">공식 행사 장소 · ' +
           h(draft.suggestedVenue) +
@@ -178,7 +181,7 @@ function editCouplePlan(item, draft) {
       '<details class="personal-options" hidden><summary>두 사람 예상 비용</summary>' +
       '<p class="meta">장소별로 두 사람이 쓸 금액을 입력해요. 모르면 비워 두세요.</p>' +
       '<div id="date-budget-items"></div><p id="date-budget-total" role="status"></p></details>' +
-      '<label class="field">일정 메모<textarea name="note" maxlength="500" rows="2">' +
+      '<label class="field">일정 메모<textarea name="note" aria-label="일정 메모" maxlength="500" rows="2">' +
       h(body?.note || "") +
       "</textarea></label>" +
       '</form><div class="plan-footer"><p role="status"></p>' +
@@ -286,6 +289,12 @@ function editCouplePlan(item, draft) {
   const id = item?.id || crypto.randomUUID();
   const space = coupleState.space.id;
   const form = k("#couple-form");
+  n.captureDateDraft = () => ({item: item?.id || '', revision: item?.revision || 0,
+    body: {title: form.elements.title.value, date: form.elements.date.value, start: form.elements.start.value,
+      note: form.elements.note.value, stops: stops.map(p => ({...p}))}});
+  form.addEventListener('input', captureDateDraft);
+  form.addEventListener('change', captureDateDraft);
+  form.addEventListener('click', () => queueMicrotask(captureDateDraft));
   const reload = k("#plan-reload");
   const showConflict = () => {
     if (reload) reload.hidden = false;
@@ -350,7 +359,7 @@ function editCouplePlan(item, draft) {
   const cancel = k("#plan-delete-cancel"),
     apply = k("#plan-delete-apply");
   remove.onclick = () => {
-    if (form.querySelector("button[type=submit]").disabled) return;
+    if (form.elements.namedItem("savePlan")?.disabled) return;
     remove.setAttribute("aria-expanded", "true");
     confirm.hidden = false;
     cancel.focus();
@@ -373,6 +382,7 @@ function editCouplePlan(item, draft) {
       if (result?.conflict) showConflict();
       return;
     }
+    clearDateDraft();
     if (form.isConnected) Se();
     await refreshCouple();
     N("일정을 삭제했어요.");

@@ -25,7 +25,8 @@ function localD1() {
   const { default:worker } = globalThis.__danduriTestWorker;
   function prepare(sql) {
     const statement = db.prepare(sql);
-    function bind(...params) {
+    function bind(...values) {
+      const params = values.map(value => value instanceof ArrayBuffer ? new Uint8Array(value) : value);
       // Node's SQLite accepts numbered parameters as named bindings.
       const numbered = [...new Set(sql.match(/\?\d+/g) || [])];
       const args = numbered.length ? [Object.fromEntries(numbered.map(key => [key, params[Number(key.slice(1))-1]]))] : params;
@@ -60,7 +61,7 @@ if (sqlite) globalThis.__danduriTestWorker = await import("data:text/javascript;
   Buffer.from(source.outputFiles[0].text).toString("base64"));
 const instance = sqlite ? localD1() : new Miniflare({
   modules:true, script:source.outputFiles[0].text, compatibilityDate:"2026-05-15",
-  compatibilityFlags:["nodejs_compat"], d1Databases:["DB"]
+  compatibilityFlags:["nodejs_compat"], d1Databases:["DB"], d1Persist:process.env.DANDURI_D1_TEST_STORAGE || false
 });
 const digest = value => createHash("sha256").update(value).digest("hex");
 const origin = "https://danduri.test";

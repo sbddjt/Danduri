@@ -1,4 +1,4 @@
-"""Build the searchable food and cafe index from an official SEMAS CSV ZIP."""
+"""Build the searchable business index from an official SEMAS CSV ZIP."""
 
 import argparse
 import csv
@@ -32,6 +32,16 @@ OFFICIAL_SHA256 = "c83b30e7a1d1144864a91d0e1818abf360f565972878d6e3c88d75ceafe22
 OFFICIAL_BYTES = 349_070_686
 
 
+def business_group(code, category):
+    if code == "I2":
+        return "cafe" if "커피" in category or "카페" in category else "food"
+    if any(word in category for word in ("미술관", "박물관", "공연", "전시")):
+        return "culture"
+    if any(word in category for word in ("공방", "체험", "보드게임", "방탈출", "스포츠", "볼링", "당구", "노래")):
+        return "experience"
+    return "shop" if code == "G2" else "other"
+
+
 def checksum(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -49,12 +59,18 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None, buil
         draft = Path(temp) / "places.sqlite3"
         db = sqlite3.connect(draft)
         try:
+            # Drafts are disposable until quick_check + atomic replacement. Keep bulk
+            # ingestion fast and bounded without weakening the published read-only DB.
+            db.execute("PRAGMA journal_mode=OFF")
+            db.execute("PRAGMA synchronous=OFF")
+            db.execute("PRAGMA cache_size=-32768")
             db.executescript("""
                 CREATE TABLE place(id TEXT PRIMARY KEY, name TEXT, area TEXT, group_name TEXT,
                     lat REAL, lng REAL, address TEXT, branch TEXT, locality TEXT, district TEXT, region TEXT,
-                    category TEXT, registered_name TEXT, road TEXT);
+                    category TEXT, registered_name TEXT, road TEXT, search_text TEXT);
                 CREATE TABLE name(label TEXT, id TEXT, PRIMARY KEY (label, id)) WITHOUT ROWID;
                 CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT);
+                CREATE INDEX place_identity ON place(name, branch, address);
             """)
             csv_files = [info for info in source.infolist() if info.filename.lower().endswith(".csv")]
             selected = []
@@ -70,7 +86,7 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None, buil
                     if not REQUIRED.issubset(rows.fieldnames or ()):
                         raise ValueError("unexpected SEMAS CSV columns")
                     for row in rows:
-                        if row["시도명"] not in regions or row["상권업종대분류코드"] != "I2":
+                        if row["시도명"] not in regions:
                             continue
                         identifier, name, branch = (row[key].strip() for key in ("상가업소번호", "상호명", "지점명"))
                         address = row["도로명주소"].strip()
@@ -93,16 +109,31 @@ def compile_index(archive, output, snapshot, regions, expected_digest=None, buil
                         locality = " ".join(dict.fromkeys((row["법정동명"], row["행정동명"], alias.get("locality", "")))).strip()
                         display_name = alias.get("name", name)
                         identifier = "semas-" + identifier
-                        db.execute("INSERT INTO place VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (identifier, display_name, area,
-                                   "cafe" if "커피" in category or "카페" in category else "food", lat, lng,
-                                   address, branch, locality, district, region, category, name, key))
+                        duplicate = db.execute("SELECT lat,lng FROM place WHERE name=? AND branch=? AND address=?",
+                                               (display_name, branch, address)).fetchall()
+                        if any(((lat-a)*111200)**2 + ((lng-b)*88500)**2 < 2500 for a, b in duplicate):
+                            continue
+                        text = normalize(" ".join((display_name, name, branch, address, locality, district, category)))
+                        inserted = db.execute("INSERT OR IGNORE INTO place VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (identifier, display_name, area,
+                                   business_group(row["상권업종대분류코드"], category), lat, lng,
+                                   address, branch, locality, district, region, category, name, key, text))
+                        if not inserted.rowcount:
+                            continue
                         labels = place_names({"name": display_name, "registered_name": name, "branch": branch})
                         db.executemany("INSERT INTO name VALUES (?,?)", ((label, identifier) for label in labels))
                         count += 1
+                        if count % 100000 == 0:
+                            print(f"SEMAS: normalized {count:,} businesses", flush=True)
             if not count:
                 raise ValueError("empty SEMAS place index")
             db.execute("CREATE INDEX place_road ON place(road)")
             db.execute("CREATE INDEX place_coordinates ON place(lat, lng)")
+            db.execute("CREATE INDEX place_region_group ON place(region, district, group_name, name, id)")
+            db.execute("CREATE INDEX place_gift ON place(district, name, id) WHERE category IN "
+                       "('기념품점','기념품 소매업','문구/회화용품 소매업','액세서리/잡화 소매업') OR name LIKE '%소품%'")
+            db.execute("CREATE VIRTUAL TABLE search_fts USING fts5(search_text, content='place', "
+                       "content_rowid='rowid', tokenize='trigram', detail='none', columnsize=0)")
+            db.execute("INSERT INTO search_fts(search_fts) VALUES ('rebuild')")
             digest = hashlib.sha256(alias_data + (original + snapshot + VERSION + "|".join(sorted(regions))).encode()).hexdigest()
             db.executemany("INSERT INTO metadata VALUES (?,?)", {
                 "schema": VERSION, "date": snapshot, "digest": digest, "archive_sha256": original,

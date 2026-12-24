@@ -1,0 +1,44 @@
+function dateDraftKey() {
+  const space = coupleState?.space;
+  return space?.id && space?.seat ? 'danduri:date-draft:' + space.id + ':' + space.seat : '';
+}
+function storedDateDraft() {
+  try { return JSON.parse(sessionStorage.getItem(dateDraftKey()) || 'null'); } catch { return null; }
+}
+function captureDateDraft() {
+  if (n.dialogKey !== 'couplePlan' || !n.captureDateDraft || !k('#couple-form')) return;
+  try { sessionStorage.setItem(dateDraftKey(), JSON.stringify(n.captureDateDraft())); } catch {}
+}
+function clearDateDraft() {
+  n.captureDateDraft = null;
+  try { sessionStorage.removeItem(dateDraftKey()); } catch {}
+}
+function draftResumeButton() {
+  return storedDateDraft() ? '<button type="button" class="secondary wide" data-act="resumeDateDraft">작성 중인 일정 이어 쓰기</button>' : '';
+}
+function resumeDateDraft() {
+  const saved = storedDateDraft();
+  if (!saved || !pairReady()) return;
+  const item = saved.item ? sharedItems('plan').find(p => p.id === saved.item) : null;
+  if (saved.item && (!item || item.revision !== saved.revision)) {
+    E('작성 중인 일정', '<p>원래 일정이 수정되거나 삭제됐어요. 작성한 내용을 새 일정으로 이어 쓸 수 있어요.</p>' +
+      '<button id="draft-copy" type="button" class="primary wide">새 일정으로 이어 쓰기</button>', 'draftConflict');
+    k('#draft-copy').onclick = () => editCouplePlan(null, {...saved.body, resume:true});
+  } else editCouplePlan(item, {...saved.body, resume:true});
+}
+window.addEventListener('pagehide', captureDateDraft);
+F.addEventListener('cancel', captureDateDraft);
+function openPastDates() {
+  E('지난 데이트와 추억', '<label class="field">일정·장소·날짜 검색<input id="past-date-query" type="search" placeholder="예) 성수, 2026-11"></label>' +
+    '<div id="past-date-results" aria-live="polite"></div>', 'pastDates');
+  const plans = plansByDate().filter(p => p.body.completed || p.body.date < seoulDay()).reverse();
+  const draw = () => {
+    const query = ye(k('#past-date-query').value);
+    const found = plans.filter(p => !query || ye([p.body.title,p.body.date,...(p.body.stops||[]).map(s=>s.name)].join(' ')).includes(query));
+    k('#past-date-results').innerHTML = found.length ? found.map(p => '<div class="personal-saved-row">' +
+      personalRow('coupleEditPlan',p.body.title,p.body.date,'calendar',p.id) +
+      (memoryForPlan(p) ? u('sharedMemory','추억 보기','textlink','',memoryForPlan(p).id) : u('pastDateMemory','추억 남기기','textlink','',p.id)) + '</div>').join('') :
+      '<p class="personal-empty">찾은 지난 데이트가 없어요. 이름이나 날짜를 바꿔 보세요.</p>';
+  };
+  k('#past-date-query').oninput = draw; draw();
+}
