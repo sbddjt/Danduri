@@ -2,31 +2,8 @@ const eventsSource = "https://data.seoul.go.kr/dataList/OA-15486/A/1/datasetView
 let eventsData = null;
 let eventsDay = "";
 let eventsRequest = 0;
-let discoveryFeed = "events";
 const eventFilters = { period: "all", district: "", kind: "", free: false };
 
-function weekCards() {
-  const today = seoulDay(),
-    now = new Date(dayValue(today));
-  const sunday = new Date(now.getTime() + ((7 - now.getUTCDay()) % 7) * 86400_000).toISOString().slice(0, 10);
-  if (!eventsData || eventsDay !== fe() || eventsData.status === "loading")
-    return eventLoading("이번 주 행사를 불러오는 중이에요.");
-  if (eventsData.status !== "ok")
-    return '<p class="meta">행사 정보를 불러오지 못했어요.</p><button type="button" class="textlink" id="week-retry">다시 시도</button>';
-  const rows = orderEvents(
-    (eventsData.events || []).filter((event) => event.end >= today && event.start <= sunday),
-  ).slice(0, 2);
-  return rows.length ? eventCards(rows, today) : '<p class="meta">이번 주에 표시할 행사가 없어요.</p>';
-}
-
-function renderWeek() {
-  const section = k("#discovery-week");
-  if (!section) return;
-  section.innerHTML = personalSection("이번 주 가볼 만한 곳", weekCards(), u("events", "더 보기", "textlink"));
-  wireEventImages(section);
-  const retry = k("#week-retry");
-  if (retry) retry.onclick = loadEvents;
-}
 function discoveryPage() {
   const categories = [
     ["events", "공연·행사", "culture"], ["movies", "영화", "experience"],
@@ -38,22 +15,18 @@ function discoveryPage() {
     '<div class="discover-types">' + categories.map(([key,label,icon]) =>
       '<button type="button" data-find="'+key+'"><i>'+S(icon,23)+'</i>'+label+'</button>'
     ).join("") + '</div>' +
-    '<div id="discovery-week"></div>' +
     '<div class="discover-links">'+u("mapLinkImport","지도 링크 가져오기","textlink","link")+
       u("import","인스타에서 담기","textlink","ig")+'</div>');
   for (const button of Ue.querySelectorAll("[data-find]")) button.onclick = () => {
     const key = button.dataset.find;
     if (key === "events" || key === "movies") {
-      discoveryFeed = key;
-      H("events");
+      H(key);
     } else {
       resetExplorer();
       explorer.group = key;
       H("explore");
     }
   };
-  if (!eventsData || eventsDay !== fe()) loadEvents();
-  else renderWeek();
 }
 
 function loadEvents() {
@@ -62,8 +35,7 @@ function loadEvents() {
     typeof analysisBridge()?.loadEvents === "function"
       ? { status: "loading", events: [] }
       : { status: "not_configured", events: [] };
-  if (n.tab === "discover") renderWeek();
-  else renderEvents();
+  renderEvents();
   if (eventsData.status === "loading") analysisBridge().loadEvents(++eventsRequest);
 }
 window.danduriEventsResult = (id, raw) => {
@@ -73,8 +45,7 @@ window.danduriEventsResult = (id, raw) => {
   } catch {
     eventsData = { status: "unavailable", events: [] };
   }
-  if (n.tab === "events") renderEvents();
-  if (n.tab === "discover") renderWeek();
+  renderEvents();
 };
 function eventsPage() {
   if (!eventsData || eventsDay !== fe()) loadEvents();
@@ -124,50 +95,22 @@ function eventsInPeriod(events) {
   );
 }
 function renderEvents() {
-  if (n.tab !== "events") return;
+  if (n.tab !== "events" && n.tab !== "movies") return;
   const events = eventsData.events || [];
   const movies = Array.isArray(eventsData.movies) ? eventsData.movies : [];
   const boxOffice = eventsData.box_office;
   const recentMovies = Array.isArray(boxOffice?.movies) ? boxOffice.movies : [];
   const hasMovies = Boolean(movies.length || recentMovies.length);
   const source = '<p class="personal-empty">' + T(eventsSource, "출처 · 서울 열린데이터광장") + "</p>";
-  const showMovies = hasMovies && (discoveryFeed === "movies" || !events.length);
-  const explore =
-    hasMovies && events.length
-      ? '<div class="shelf-tabs" aria-label="탐색 종류">' +
-        [
-          ["events", "행사"],
-          ["movies", "영화"],
-        ]
-          .map(
-            ([feed, label]) =>
-              '<button type="button" class="chip" data-feed="' +
-              feed +
-              '" aria-pressed="' +
-              ((feed === "movies") === Boolean(showMovies)) +
-              '">' +
-              label +
-              "</button>",
-          )
-          .join("") +
-        "</div>"
-      : "";
-  function wireFeeds() {
-    Ue.querySelectorAll("[data-feed]").forEach(
-      (button) =>
-        (button.onclick = () => {
-          discoveryFeed = button.dataset.feed;
-          renderEvents();
-          Ue.querySelector('[aria-pressed="true"][data-feed]')?.focus();
-        }),
-    );
-  }
-  if (eventsData.status === "ok" && discoveryFeed === "movies" && !hasMovies) {
-    personalPage("영화", '<p class="personal-empty">지금은 상영 정보를 불러올 수 없어요.</p>' +
-      u("retryEvents","다시 불러오기","textlink") + u("events","공연·행사 보기","secondary wide"));
+  if (n.tab === "movies" && !hasMovies) {
+    const loading = eventsData.status === "loading";
+    personalPage("영화", loading ? eventLoading("상영 정보를 불러오는 중이에요.") :
+      '<p class="personal-empty" role="status">지금은 상영 정보를 불러올 수 없어요.</p>' +
+      u("retryEvents", "다시 불러오기", "textlink") +
+      (eventsData.reason === "beta_access_required" ? u("openCoupleLogin","로그인","textlink","lock") : ""));
     return;
   }
-  if (showMovies) {
+  if (n.tab === "movies") {
     const entries = recentMovies.length ? recentMovies : movies;
     const credit = entries.some((movie) => movie.image)
       ? '<aside class="movie-credit" aria-label="영화 데이터 출처"><img src="./tmdb-credit.svg" alt="TMDB" width="56">' +
@@ -175,11 +118,7 @@ function renderEvents() {
       : "";
     const count = (value) => (Number.isSafeInteger(value) ? value.toLocaleString("ko-KR") + "명" : "");
     personalPage(
-      "둘러보기",
-      explore +
-        "<h2>" +
-        (recentMovies.length ? "일별 박스오피스" : "국내 상영작") +
-        "</h2>" +
+      recentMovies.length ? "일별 박스오피스" : "국내 상영작",
         (recentMovies.length
           ? '<p class="meta">' + h(boxOffice.day) + " 국내 극장 관객 집계 · 영화진흥위원회 KOBIS</p>"
           : "") +
@@ -214,7 +153,6 @@ function renderEvents() {
         credit,
     );
     wireEventImages(Ue);
-    wireFeeds();
     Ue.querySelectorAll("[data-movie]").forEach(
       (button) =>
         (button.onclick = () => {
@@ -263,7 +201,7 @@ function renderEvents() {
   if (eventsData.status !== "ok") {
     const loading = eventsData.status === "loading";
     if (loading) {
-      personalPage("둘러보기", eventLoading("서울 행사 일정을 불러오는 중이에요."));
+      personalPage("공연·행사", eventLoading("서울 행사 일정을 불러오는 중이에요."));
       return;
     }
     const message =
@@ -271,7 +209,7 @@ function renderEvents() {
         ? "서울 행사 목록을 앱에서 아직 볼 수 없어요."
         : "지금은 행사 일정을 불러올 수 없어요.";
     personalPage(
-      "둘러보기",
+      "공연·행사",
       '<button type="button" class="home-search" data-act="search">' + S("search",22) + '<span><strong>서울 장소 찾아보기</strong><small>가게 이름이나 동네로 검색해 보세요</small></span></button>' +
       '<p class="personal-empty" role="status">' +
         message +
@@ -298,8 +236,7 @@ function renderEvents() {
       "에 확인한 행사예요. 방문 전 공식 안내를 확인해 주세요.</p>"
     : "";
   personalPage(
-    "둘러보기",
-    explore +
+    "공연·행사",
       '<div class="events-filters"><label class="field">기간<select id="events-period">' +
       eventOptions(
         [
@@ -356,7 +293,6 @@ function renderEvents() {
     });
   }
   showList();
-  wireFeeds();
 }
 async function openEvent(id) {
   const event = eventsData?.events?.find((item) => item.id === id);

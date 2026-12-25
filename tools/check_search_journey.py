@@ -88,7 +88,7 @@ def run(browser, origin, server, width, output):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     # Network allow-list ensures no real accounts or remote provider are contacted.
-    page.route(
+    context.route(
         "**/*", lambda route: route.continue_() if route.request.url.startswith(origin) else route.abort()
     )
     server.mode = "paired"
@@ -231,18 +231,26 @@ def run(browser, origin, server, width, output):
     expect(page.get_by_label("일정 메모", exact=True)).to_have_value("창가 자리")
     expect(page.locator('[data-stop-cost="0"]')).to_have_value("42000")
     page.screenshot(path=output / f"draft-{width}.png", full_page=True)
-    page.reload()
+    url=page.url
+    page.close()
+    page=context.new_page()
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    assert page.goto(url)
+    assert page.evaluate("sessionStorage.length===0 || !Object.keys(sessionStorage).some(k=>k.startsWith('danduri:date-draft:'))")
     expect(page.get_by_role("heading", name="사라지면 안 되는 일정", exact=True)).to_be_visible()
     expect(page.locator(".j-summary")).to_contain_text("42,000원")
     expect(page.locator(".j-timeline")).to_contain_text(PUBLIC["name"])
     page.locator("#page").get_by_role("button", name="작성 중인 일정 이어 쓰기", exact=True).click()
     expect(page.get_by_label("일정 이름", exact=True)).to_have_value("사라지면 안 되는 일정")
+    expect(page.get_by_label("일정 메모", exact=True)).to_have_value("창가 자리")
+    expect(page.get_by_label("출발 시간", exact=True)).to_have_value("16:30")
+    page.screenshot(path=output / f"restored-{width}.png")
     page.get_by_role("button", name="일정 저장", exact=True).click()
     expect(page.get_by_role("dialog", name="우리 캘린더", exact=True)).to_be_visible()
     saved = next(p for p in server.items if p.get("body", {}).get("title") == "사라지면 안 되는 일정")
     assert saved["body"]["stops"][0]["cost"] == 42000
     assert (
-        page.evaluate("Object.keys(sessionStorage).filter(k=>k.startsWith('danduri:date-draft:')).length")
+        page.evaluate("[...Object.keys(sessionStorage),...Object.keys(localStorage)].filter(k=>k.startsWith('danduri:date-draft:')).length")
         == 0
     )
     page.locator("#sheet [data-act=pastDates]").click()
@@ -302,6 +310,7 @@ def run(browser, origin, server, width, output):
     page.evaluate("window.danduriBack()")
     page.locator("#tabs [data-act=home]").click()
     page.locator("#tabs [data-act=discover]").click()
+    page.locator("[data-find=events]").click()
     page.get_by_text("진행 중인 검증 행사", exact=True).click()
     page.locator("#event-save").click()
     page.locator("#event-plan").click()
@@ -311,9 +320,9 @@ def run(browser, origin, server, width, output):
     page.evaluate("window.danduriBack()")
     context.add_cookies([{"name": "test_movies", "value": "1", "url": origin}])
     page.locator("#tabs [data-act=discover]").click()
-    page.locator("[data-find=events]").click()
+    page.locator("[data-find=movies]").click()
     page.reload()
-    page.get_by_role("button", name="영화", exact=True).click()
+    expect(page.locator("#events-period, #event-list")).to_have_count(0)
     page.get_by_role("button", name="검증용 장기 상영작", exact=False).click()
     page.locator("#movie-save").click()
     page.locator("#movie-plan").click()

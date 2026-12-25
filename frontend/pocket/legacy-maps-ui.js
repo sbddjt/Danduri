@@ -11,7 +11,7 @@ var se = "https://ohu-collect-seoul.pithyemu2.chatgpt.site",
     ["plans", "데이트", "calendar"],
     ["memories", "추억", "image"],
   ],
-  Ze = ["home", "discover", "explore", "events", "map", "us", "saved", "plans", "diary", "memories"],
+  Ze = ["home", "discover", "explore", "events", "movies", "map", "us", "saved", "plans", "diary", "memories"],
   ss,
   os,
   ns = window.DanduriWeb

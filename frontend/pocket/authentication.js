@@ -453,7 +453,7 @@ function wireCoupleForm(payload, after, onConflict) {
         showWelcome(false);
         Se();
       }
-      if (n.tab === "events" && !eventsData) loadEvents();
+      if (["events","movies"].includes(n.tab) && !eventsData) loadEvents();
       after?.();
     } catch (error) {
       status.textContent = error.message;

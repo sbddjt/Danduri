@@ -2,15 +2,42 @@ function dateDraftKey() {
   const space = coupleState?.space;
   return space?.id && space?.seat ? 'danduri:date-draft:' + space.id + ':' + space.seat : '';
 }
+function writeDateDraft(value) {
+  const key=dateDraftKey();
+  if(!key) throw Error("공간을 확인해 주세요.");
+  const raw=JSON.stringify(value);
+  try { localStorage.setItem(key, raw); }
+  catch {
+    sessionStorage.setItem(key,raw);
+    N("이 탭에서만 임시 저장돼요. 닫기 전에 일정을 저장해 주세요.");
+    return;
+  }
+  try { sessionStorage.removeItem(key); } catch {}
+}
 function storedDateDraft() {
-  try { return JSON.parse(sessionStorage.getItem(dateDraftKey()) || 'null'); } catch { return null; }
+  const key=dateDraftKey();
+  if(!key) return null;
+  for(const name of ["sessionStorage","localStorage"]) {
+    try {
+      const raw=window[name].getItem(key);
+      if(!raw) continue;
+      const draft=JSON.parse(raw);
+      if(!Array.isArray(draft?.body?.stops) || !draft.body.stops.every(p=>p && typeof p==="object")) continue;
+      if(name==="sessionStorage") {
+        try { localStorage.setItem(key,raw);sessionStorage.removeItem(key); } catch {}
+      }
+      return draft;
+    } catch {}
+  }
+  return null;
 }
 function captureDateDraft() {
   if (n.dialogKey !== 'couplePlan' || !n.captureDateDraft || !k('#couple-form')) return;
-  try { sessionStorage.setItem(dateDraftKey(), JSON.stringify(n.captureDateDraft())); } catch {}
+  try { writeDateDraft(n.captureDateDraft()); } catch { N("임시 저장에 실패했어요. 저장 공간을 확인해 주세요."); }
 }
 function clearDateDraft() {
   n.captureDateDraft = null;
+  try { localStorage.removeItem(dateDraftKey()); } catch {}
   try { sessionStorage.removeItem(dateDraftKey()); } catch {}
 }
 function draftResumeButton() {

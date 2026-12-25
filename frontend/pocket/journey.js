@@ -69,7 +69,7 @@ function explorePage() {
   const submit=()=>{
     clearTimeout(x.timer);
     if(!form.isConnected) return;
-    x.query=input.value.trim(); x.center=null; x.pose=null;
+    x.query=input.value.trim().replace(/\s+/g," "); x.center=null; x.pose=null;
     searchExplorer();
   };
   form.onsubmit=e=>{ e.preventDefault(); input.blur(); rememberSearch(input.value); submit(); };
@@ -104,7 +104,12 @@ async function searchExplorer() {
   const nearby=local.filter(hasPoint).map(p=>x.center?{...p,distance_m:Math.round(Q(p,x.center))}:p)
     .filter(p=>!x.center || p.distance_m<=5000);
   x.rows=Le([...(response?.candidates||[]),...nearby]).filter(hasPoint);
-  if(x.center) x.rows.sort((a,b)=>Q(a,x.center)-Q(b,x.center));
+  if(x.center) x.rows=x.rows.map(p=>({...p,distance_m:Math.round(Q(p,x.center))})).sort((a,b)=>a.distance_m-b.distance_m);
+  else if(x.query) {
+    const term=ye(x.query);
+    const rank=p=>{const name=ye(he(p));return name===term?0:name.startsWith(term)?1:name.includes(term)?2:3;};
+    if(term) x.rows.sort((a,b)=>rank(a)-rank(b));
+  }
   x.rows=x.rows.slice(0,40);
   x.rows.forEach(ta);
   x.remote=response?.kakao||[];
@@ -154,13 +159,14 @@ function showExplorerPanel() {
   const body=document.createElement("div");
   panel.append(body);
   if(list) {
+    const selected=new Set((storedDateDraft()?.body.stops||[]).map(p=>p.id));
     body.innerHTML='<div class="j-between"><h2>'+(x.query||x.group||x.center?"검색 결과 ":"둘이 가볼 곳 ")+x.rows.length+'곳</h2>'+
       '<div><button type="button" class="textlink" id="j-more" aria-label="지역·정렬·최근 검색">'+S("layers",18)+'</button>'+
-      u("events","영화·행사","textlink")+'</div></div>'+
+      u("discover","영화·행사","textlink")+'</div></div>'+
       (x.offline?'<p class="meta">서버 연결 실패 · 기기에 있는 장소만 표시해요.</p>':"")+
       (!x.rows.length?'<p class="personal-empty">이 지역에 맞는 장소가 없어요. 검색어나 필터를 바꿔 보세요.</p>':"")+
       x.rows.map(p=>'<article class="j-result"><button class="j-pick" data-pick="'+O(p.id)+'">'+miniArt(p)+
-        '<span><strong>'+h(he(p))+'</strong><small>'+h(placeLine(p))+'</small></span></button>'+
+        '<span><strong>'+h(he(p))+(selected.has(p.id)?'<em class="j-badge">담음</em>':'')+'</strong><small>'+h(placeLine(p))+'</small></span></button>'+
         '<button class="j-heart" aria-pressed="'+personalSaved(p.id)+'" data-private="'+O(p.id)+'" aria-label="'+O(he(p))+' 나만 보기 저장">'+S("heart",23)+'</button></article>').join("")+
       (x.remote?.length?'<h3>카카오맵에서 더 보기</h3>'+x.remote.map((p,i)=>'<div class="j-between">'+T(p.sourceUrl,p.name)+'<button class="textlink" data-link="'+i+'">링크 저장</button></div>').join(""):"")+
       '<p class="meta">하트는 나만 보는 저장이에요. 영업 여부는 방문 전에 확인해 주세요.</p>';
@@ -169,13 +175,39 @@ function showExplorerPanel() {
     k("#j-more").onclick=()=>gt("",x.query,x.center);
     panel.scrollTop=x.scroll||0;
   } else if(x.stage==="detail"){
-    body.innerHTML='<div class="j-detail">'+miniArt(place)+'<div><h2>'+h(he(place))+'</h2><small>'+h(placeLine(place))+'</small></div></div>'+
+    const inDraft=pairReady() && storedDateDraft()?.body.stops.some(stop=>stop.id===place.id);
+    body.innerHTML='<div class="j-detail">'+miniArt(place)+'<div><h2>'+h(he(place))+'</h2><small>'+h([placeLine(place),publicPlaceLabel(place)].filter(Boolean).join(" · "))+'</small></div></div>'+
       '<div class="j-buttons"><button type="button" class="secondary" data-private="'+O(place.id)+'">'+S("heart",20)+
-      (personalSaved(place.id)?"저장됨":"저장하기")+'</button><button type="button" class="primary" id="j-add">데이트에 담기</button></div>'+
+      (personalSaved(place.id)?"저장됨":"저장하기")+'</button><button type="button" class="primary" id="j-add">'+(inDraft?"담은 일정 보기":"데이트에 담기")+'</button></div>'+
       '<div class="j-between"><small>저장은 나만 봐요</small>'+
       (pairReady()?placeInterests(place.id).mine?"둘이 함께 보는 중":u("sharePersonal","둘이 함께 저장","textlink","heart",place.id):"")+
       u("detail","상세","textlink","",place.id)+'</div>';
-    k("#j-add").onclick=()=>addExplorerStop(place);
+    if(hasPoint(place)) {
+      const nearby=document.createElement("div");
+      nearby.className="j-near";
+      for(const [group,label] of [["cafe","주변 카페"],["food","맛집"],["experience","놀거리"]]) {
+        const button=document.createElement("button");
+        button.type="button";button.textContent=label;
+        button.onclick=()=>{
+          clearTimeout(x.timer);
+          x.query="";x.group=group;x.center={lat:place.lat,lng:place.lng};
+          k("#j-query input").value="";
+          searchExplorer();
+        };
+        nearby.append(button);
+      }
+      body.append(nearby);
+    }
+    if(inDraft) {
+      const next=document.createElement("button");
+      next.type="button";
+      next.id="j-next";
+      next.className="textlink";
+      next.textContent="다음 장소 찾기";
+      next.onclick=()=>changeStage("added");
+      body.querySelector(".j-detail").append(next);
+    }
+    k("#j-add").onclick=inDraft ? openExplorerDraft : ()=>addExplorerStop(place);
   } else showSuggestions(body,place);
   body.querySelectorAll("[data-private]").forEach(b=>b.onclick=async()=>{
     b.disabled=true;
@@ -186,6 +218,10 @@ function showExplorerPanel() {
     if(!list) b.innerHTML=S("heart",20)+(saved?"저장됨":"저장하기");
   });
   paintExplorer();
+}
+function openExplorerDraft() {
+  n.planFocus=storedDateDraft()?.item || "";
+  H("plans");
 }
 function addExplorerStop(place) {
   if(!pairReady()) {
@@ -203,21 +239,18 @@ function addExplorerStop(place) {
   }
   const value={item:draft?.item||"",revision:draft?.revision||0,
     body:{...(draft?.body||{title:(he(place)+" 데이트").slice(0,72),date:seoulDay(),start:"",note:""}),stops}};
-  try { sessionStorage.setItem(dateDraftKey(),JSON.stringify(value)); }
+  try { writeDateDraft(value); }
   catch { return editCouplePlan(item||null,{...value.body,resume:true}); }
   changeStage("added");
 }
 async function showSuggestions(body,place) {
   const draft=storedDateDraft()?.body;
   if(!draft) { explorer.stage="detail"; return showExplorerPanel(); }
-  body.innerHTML='<h2 class="j-done">'+S("heart",23)+' 데이트에 담았어요</h2>'+
+  body.innerHTML='<h2 class="j-done">'+S("heart",23)+' 다음은 어디로 갈까요?</h2>'+
     '<button id="j-edit" class="j-pick">'+miniArt(place)+'<span><strong>'+h(he(place))+'</strong><small>작성 중 · '+draft.stops.length+'곳 · 일정 확인</small></span>'+S("arrow",18)+'</button>'+
     '<div id="j-ai" role="status">추천 가능 여부를 확인하고 있어요.</div>'+
     '<button id="j-direct" type="button" class="textlink wide">직접 장소 고르기</button>';
-  k("#j-edit").onclick=()=>{
-    n.planFocus=storedDateDraft()?.item || "";
-    H("plans");
-  };
+  k("#j-edit").onclick=openExplorerDraft;
   k("#j-direct").onclick=()=>{
     explorer.stage="list"; explorer.id=null; showExplorerPanel();
     k("#j-query input").focus(); k("#j-query input").select();
@@ -282,6 +315,24 @@ function memoryPage() {
     personalRow("diary","이 기기 일기","기기에 보관한 추억","book"));
   loadCoupleThumbnails(Ue);
 }
+// Shortest open path with the user's first stop fixed. At most ten stops.
+function shortestDateOrder(stops) {
+  if(stops.length<3 || stops.length>10 || !stops.every(hasPoint)) return stops;
+  const costs=stops.map(a=>stops.map(b=>Q(a,b))), memo=new Map();
+  function visit(i,remaining) {
+    if(!remaining) return {length:0,path:[]};
+    const key=remaining*16+i;
+    if(memo.has(key)) return memo.get(key);
+    let best={length:Infinity};
+    for(let j=1;j<stops.length;j++) if(remaining&(1<<j)) {
+      const tail=visit(j,remaining^(1<<j)), length=costs[i][j]+tail.length;
+      if(length<best.length) best={length,path:[stops[j],...tail.path]};
+    }
+    memo.set(key,best);
+    return best;
+  }
+  return [stops[0],...visit(0,(1<<stops.length)-2).path];
+}
 function planPage(plan) {
   const draft=storedDateDraft();
   const editing=draft?.item===plan.id && draft.revision===plan.revision;
@@ -291,7 +342,7 @@ function planPage(plan) {
   const today=plan.id && body.date<=seoulDay();
   personalPage(body.title||"데이트",'<p class="j-caption">'+(editing?"작성 중 · 저장하면 둘이 함께 봐요":"둘이 함께 보는 일정")+'</p>'+
     '<div class="j-summary"><span>'+S("calendar",19)+h(shortDay(body.date))+'</span><span>'+S("wallet",18)+h(dateBudgetLabel(stops))+'</span></div>'+
-    mapFrame("j-route")+'<ol class="j-timeline" aria-label="방문 순서"></ol>'+
+    mapFrame("j-route")+'<div id="j-distance" aria-live="polite"></div><ol class="j-timeline" aria-label="방문 순서"></ol>'+
     '<button id="j-plus" class="secondary wide">＋ 장소 추가</button>'+
     '<button id="j-plan-save" class="primary wide">일정 저장하기</button>'+
     (today?u("dateDay",plan.body.completed?"추억과 방문 정보":"길찾기 · 방문 완료","secondary wide","route",plan.id):"")+
@@ -306,7 +357,7 @@ function planPage(plan) {
   };
   const storeDraft=()=>{
     const value={item:plan.id,revision:plan.revision,body:{...body,stops}};
-    try {sessionStorage.setItem(dateDraftKey(),JSON.stringify(value)); return true;}
+    try {writeDateDraft(value); return true;}
     catch { N("임시 저장 공간이 부족해요.");return false; }
   };
   const edit=()=>editCouplePlan(plan.id?plan:null,{...body,stops,resume:true});
@@ -317,8 +368,19 @@ function planPage(plan) {
     edit();
     k("#couple-form").requestSubmit(k("#sheet [name=savePlan]"));
   };
+  let undoOrder=null;
+  function applyOrder(next,undo=false) {
+    if(!canEdit()) return;
+    const previous=stops.slice();
+    stops.splice(0,stops.length,...next);
+    if(!storeDraft()){stops.splice(0,stops.length,...previous);return;}
+    undoOrder=undo?null:previous;
+    draw();
+    k(".j-caption").textContent="작성 중 · 저장하면 둘이 함께 봐요";
+  }
   function move(i,j){
     if(i===j||j<0||j>=stops.length||!canEdit())return;
+    undoOrder=null;
     stops.splice(j,0,stops.splice(i,1)[0]);
     if(!storeDraft())return edit();
     draw();
@@ -326,8 +388,21 @@ function planPage(plan) {
     k(".j-caption").textContent="방문 순서 변경 중 · 저장하면 둘 다 볼 수 있어요";
   }
   function draw(){
+    const info=k("#j-distance");
+    info.replaceChildren();
+    if(stops.length>1 && stops.every(hasPoint)) {
+      const next=shortestDateOrder(stops), distance=Ke(stops), saved=distance-Ke(next);
+      info.textContent="직선 합계 "+straightDistanceLabel(distance);
+      if(undoOrder || saved>=10) {
+        const action=document.createElement("button");
+        action.type="button";action.className="textlink";
+        action.textContent=undoOrder?"순서 되돌리기":"첫 장소 고정 · "+Vt(saved)+" 단축";
+        action.onclick=()=>applyOrder(undoOrder||next,!!undoOrder);
+        info.append(action);
+      }
+    }
     list.innerHTML=stops.map((p,i)=>'<li data-stop="'+i+'"><span class="j-time">'+h(!i&&body.start?body.start:String(i+1))+'</span>'+
-      miniArt(U(p.id)||p)+'<div><strong>'+h(p.name)+'</strong><small>'+h([le[p.group],p.minutes?p.minutes+"분":""].filter(Boolean).join(" · "))+'</small></div>'+
+      miniArt(U(p.id)||p)+'<div><strong>'+h(p.name)+'</strong><small>'+h([le[p.group],p.minutes?p.minutes+"분":"",i&&hasPoint(p)&&hasPoint(stops[i-1])?"직선 "+straightDistanceLabel(Q(stops[i-1],p)):""].filter(Boolean).join(" · "))+'</small></div>'+
       '<button type="button" class="j-grip" aria-label="'+O(p.name)+' 순서 변경" aria-expanded="false">☰</button>'+
       '<div class="j-move" hidden><button '+(i?"":"disabled")+'>위로</button><button '+(i===stops.length-1?"disabled":"")+'>아래로</button></div></li>').join("");
     list.querySelectorAll("li").forEach((row,i)=>{

@@ -2027,7 +2027,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
  .j-explore[data-stage=added] #j-panel { flex:0 1 auto; max-height:81% }
 }
 /* Keep the home heading available to screen readers without repeating the active tab. */
-#page[data-page=home] .personal-page>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#page:is([data-page=home],[data-page=discover]) .personal-page>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .discover-search,.discover-links{display:flex;align-items:center;gap:8px}
 .discover-search button,.discover-types button,.discover-types i{display:flex;align-items:center;justify-content:center;gap:6px}
 .discover-search button{min-height:48px;font-size:15px;font-weight:700;color:var(--date-accent,#762448)}
@@ -2041,10 +2041,6 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
 .discover-types button:nth-child(5) i{background:#e3f3ef;color:#276f67}
 .discover-links{justify-content:space-evenly;flex-wrap:wrap;border-top:1px solid #efe5eb;padding:12px 0;margin-top:20px}
 .discover-links .textlink{font-size:13px;min-height:44px;padding:2px}
-#discovery-week .event-cards{grid-template-columns:1fr}
-#discovery-week .event-card{flex-direction:row-reverse;align-items:center;padding:12px;gap:12px}
-#discovery-week .event-card-copy{padding:0;min-width:0}
-#discovery-week .event-card-image{width:84px;border-radius:10px}
 @media (max-height:620px) {
   #page[data-page=home] .home-couple-profiles{max-width:235px;padding-block:4px}
   #page[data-page=home] .home-photo-person+.home-photo-person{margin-top:12px}
@@ -2150,3 +2146,19 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
 }
 @keyframes home-preview{from{opacity:.5;transform:scale(.97)}}
 @keyframes home-appear{from{opacity:0;transform:translateY(3px)}}
+
+.j-detail #j-next{flex:none;margin-left:auto;min-height:44px;font-size:12px;padding:2px}
+
+.j-badge{font-weight:600;font-style:normal;font-size:11px;color:#852149;background:#fbe5ec;border-radius:8px;margin-left:5px;padding:2px 5px}
+.j-near{display:flex;gap:6px;padding:3px 0}
+.j-near button{flex:1;background:#fff6f8;border:1px solid #eedce1;color:#762a49;border-radius:14px;min-height:40px;font-size:13px}
+
+#j-distance:not(:empty){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:12px;color:#744056;margin:6px 0}
+#j-distance button{font-size:12px;min-height:42px;padding:4px}
+
+@media(max-height:690px){
+ .j-explore[data-stage=detail] .j-filters{display:none}
+ .j-explore[data-stage=detail] .j-stage{flex:1;min-height:66px}
+ .j-explore[data-stage=detail] #j-panel{flex:0 1 auto;max-height:78%}
+ .j-explore[data-stage=detail] .j-handle{height:20px}
+}
