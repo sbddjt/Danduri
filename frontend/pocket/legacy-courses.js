@@ -115,8 +115,11 @@ async function openNearbyCourse(id) {
           submit = form.querySelector("button"),
           status = form.querySelector("[role=status]");
         const fields = Object.fromEntries(new FormData(form));
+        const mutual = sharedPlaces().filter((place) => placeInterests(place.id).both &&
+          place.id !== anchor.id && Ke([anchor, place]) <= 1500).slice(0, 18);
         const preferred = [
           ...new Set([
+            ...mutual.map((place) => place.id),
             ...f.saved,
             ...accountPlaces().map((place) => place.id),
             ...sharedPlaces().map((place) => place.id),
@@ -167,6 +170,7 @@ async function openNearbyCourse(id) {
             anchor: anchor.id,
             include_public: true,
             preferred: preferred.map((place) => place.id),
+            ...(placeProposalsAvailable() ? { mutual: mutual.map((place) => place.id) } : {}),
             candidates: aiCandidates.map((place) => place.id),
           }),
         );

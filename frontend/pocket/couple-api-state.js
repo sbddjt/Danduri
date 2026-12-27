@@ -3,6 +3,7 @@ let coupleBusy = false;
 let coupleRefreshPending;
 let coupleError = false;
 let coupleLastRefresh = 0;
+let coupleLastSuccessfulRefresh = 0;
 let coupleId = 0;
 let coupleMonth = "";
 let coupleDay = "";
@@ -66,6 +67,7 @@ async function refreshCoupleState() {
   coupleLastRefresh = Date.now();
   coupleError = !state || typeof state.signed !== "boolean";
   if (!coupleError) {
+    coupleLastSuccessfulRefresh = state.signed ? coupleLastRefresh : 0;
     if (coupleState?.signed && !state.signed) {
       sharedPosts = null;
       sharedPostsSpace = "";
@@ -93,10 +95,15 @@ async function refreshCoupleState() {
         "profilePhoto",
         "pickPlan",
         "recommendSavedPlace",
+        "proposalHistory",
+        "proposalDetail",
+        "pushPreferences",
+        "profileSettings",
       ].includes(n.dialogKey)
     )
       Se();
     coupleState = state;
+    refreshPushStatus();
     for (const place of accountPlaces()) if (!U(place.id)) ta(place);
   }
   if (n.tab === "saved") $s();
@@ -106,6 +113,7 @@ async function refreshCoupleState() {
   if (n.tab === "us") Js();
   if (n.tab === "home") us();
   updateNotifications();
+  if (pushStartupReady && pendingPushProposal) openPushTarget().catch(() => {});
   if (
     awaitingPartner &&
     !coupleError &&
@@ -143,6 +151,8 @@ window.addEventListener("offline", () => {
 });
 setInterval(() => {
   if (F.open && n.dialogKey === "dateDay" && !document.hidden && navigator.onLine) refreshCouple();
+  else if (n.tab === "home" && placeProposalsAvailable() && !document.hidden && navigator.onLine) refreshCouple();
+  else if (Array.isArray(coupleState?.feedbackInbox) && !document.hidden && navigator.onLine) refreshVisibleCouple();
 }, 30_000);
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) refreshVisibleCouple();

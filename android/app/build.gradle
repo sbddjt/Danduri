@@ -1,8 +1,13 @@
 plugins { id 'com.android.application' }
 
+def firebasePath = providers.environmentVariable('DANDURI_FIREBASE_CLIENT_JSON').orElse('').get()
+def firebaseClient = firebasePath ? new groovy.json.JsonSlurper().parse(file(firebasePath)) : null
+def quote = { value -> groovy.json.JsonOutput.toJson(value?.toString() ?: '') }
+def debugSuffix = providers.environmentVariable('DANDURI_ANDROID_PUSH_QA').orElse('').get() == '1' ? '.pushqa' : '.beta'
 def betaHost = providers.environmentVariable('DANDURI_RENDER_HOST').orElse('').get()
-if (betaHost && !(betaHost ==~ /[a-z0-9-]+\.onrender\.com/)) {
-    throw new GradleException('DANDURI_RENDER_HOST must be an onrender.com hostname')
+if (betaHost && !(betaHost ==~ /[a-z0-9-]+\.onrender\.com/) &&
+        !(debugSuffix == '.pushqa' && betaHost ==~ /[a-z0-9-]+\.trycloudflare\.com/)) {
+    throw new GradleException('DANDURI_RENDER_HOST must be an allowed deployment hostname')
 }
 
 android {
@@ -12,15 +17,40 @@ android {
         applicationId 'kr.ohucollect.day'
         minSdk 26
         targetSdk 36
-        versionCode 44
-        versionName '0.7.0-rc.9'
-        buildConfigField 'String', 'BETA_ANALYSIS_HOST', '"' + betaHost + '"'
+        versionCode 51
+        versionName '0.7.0-rc.16'
     }
     buildFeatures { buildConfig true }
-    buildTypes { debug { applicationIdSuffix '.beta' } }
-    sourceSets { main.assets.srcDirs = ['../../shared'] }
+    buildTypes {
+        debug { applicationIdSuffix debugSuffix }
+        configureEach { variant ->
+            manifestPlaceholders.danduriAppLabel = variant.name == 'debug' && debugSuffix == '.pushqa' ? '단둘이 QA' : '단둘이'
+            buildConfigField 'String', 'BETA_ANALYSIS_HOST',
+                quote(variant.name != 'debug' && betaHost.endsWith('.trycloudflare.com') ? '' : betaHost)
+            def packageName = 'kr.ohucollect.day' + (variant.name == 'debug' ? debugSuffix : '')
+            def client = firebaseClient?.client?.find { it.client_info.android_client_info.package_name == packageName }
+            buildConfigField 'String', 'FIREBASE_APP_ID', quote(client?.client_info?.mobilesdk_app_id)
+            buildConfigField 'String', 'FIREBASE_API_KEY', quote(client?.api_key?.find()?.current_key)
+            buildConfigField 'String', 'FIREBASE_PROJECT', quote(firebaseClient?.project_info?.project_id)
+            buildConfigField 'String', 'FIREBASE_SENDER', quote(firebaseClient?.project_info?.project_number)
+            if (client) {
+                resValue 'string', 'google_app_id', client.client_info.mobilesdk_app_id
+                resValue 'string', 'google_api_key', client.api_key.find().current_key
+                resValue 'string', 'project_id', firebaseClient.project_info.project_id
+                resValue 'string', 'gcm_defaultSenderId', firebaseClient.project_info.project_number
+            }
+        }
+    }
+    sourceSets {
+        main.assets.srcDirs = ['../../shared']
+        main.java.srcDir(firebaseClient ? 'src/fcm/java' : 'src/noFcm/java')
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    if (firebaseClient) implementation 'com.google.firebase:firebase-messaging:25.0.2'
 }

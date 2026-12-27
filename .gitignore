@@ -19,3 +19,9 @@ local.properties
 *.mobileprovision
 /backend/d1/node_modules/
 /.wrangler/
+google-services.json
+*service-account*.json
+*firebase-adminsdk*.json
+*.pem
+*.key
+*.dpapi

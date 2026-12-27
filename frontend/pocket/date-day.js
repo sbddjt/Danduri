@@ -68,17 +68,6 @@ function wirePlanCompletion(button, item, { blocked, conflict, render }) {
   };
 }
 
-function todayDateSection(includeCompleted = true) {
-  const today = seoulDay();
-  const plans = plansByDate().filter((plan) => plan.body.date === today && (includeCompleted || !plan.body.completed));
-  return plans.length ? personalSection("오늘 데이트", plans.map((plan) => {
-    const { start, title, stops, completed } = plan.body;
-    const summary = [completed ? "다녀옴" : start && start + " 출발", stops?.length ? "장소 " + stops.length + "곳" : ""]
-      .filter(Boolean).join(" · ");
-    return personalRow("dateDay", title, summary, "route", plan.id);
-  }).join("")) : "";
-}
-
 function nextDateSection(plan) {
   if (!plan) return "";
   const { title, date, start } = plan.body;

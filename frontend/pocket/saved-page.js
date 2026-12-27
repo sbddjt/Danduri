@@ -129,20 +129,20 @@ function Qe(e) {
 }
 function Qs() {
   const connected = pairReady();
+  const nextDate = connected ? nextDateSection(upcomingPlan({ afterToday: true })) : "";
   personalPage(
     "데이트",
-    (connected ? todayDateSection() || nextDateSection(upcomingPlan()) : "") +
+    (connected
+      ? u("coupleNewPlan", "데이트 일정 만들기", "primary wide personal-primary", "calendar") +
+        (nextDate || personalSection("다가오는 데이트", '<p class="personal-empty">다가오는 데이트가 없어요. 날짜를 정하고 함께 갈 장소를 담아 보세요.</p>')) +
+        personalSection("캘린더와 추억",
+          personalRow("sharedPlans", "우리 캘린더", "날짜별로 일정 보기", "calendar") +
+          personalRow("sharedMemories", "지난 데이트와 추억", "함께 남긴 사진과 글 보기", "book"))
+      : coupleGate("공동 일정")) +
     personalSection(
-      "데이트 준비",
-      (connected ? u("coupleNewPlan", "데이트 일정 만들기", "primary wide", "calendar") : "") +
-      u("startDateCourse", "AI 코스 추천받기", "secondary wide", "sparkle") +
-        (!connected && coupleState?.signed
-            ? personalRow("couplePartner", "상대방 초대", "", "heart")
-            : ""),
+      "어디 갈지 고민될 때",
+      u("startDateCourse", "AI 코스 추천받기", "secondary wide", "sparkle"),
     ) +
-      (connected ? personalSection("우리 일정",
-        personalRow("sharedPlans", "우리 캘린더", "예정된 데이트와 지난 일정", "calendar") +
-        personalRow("sharedMemories", "지난 데이트와 추억", "", "book")) : "") +
       (f.plans.length
         ? personalSection("내가 만든 코스", f.plans.map((plan) => planRow(plan)).join(""))
         : ""),
@@ -160,8 +160,7 @@ function openDeviceRecords() {
           )
         : "") +
       personalRow("diary", "이 기기 일기", "", "book") +
-      ps("plans") +
-      personalRow("backupMenu", "개인 기록 백업·복구", "", "lock"),
+      ps("plans") + personalRow("backupMenu", "개인 기록 백업·복구", "", "lock"),
     "deviceRecords",
   );
 }

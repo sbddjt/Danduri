@@ -42,15 +42,16 @@ async function restoreCoupleInvite() {
   const saved = await inviteRequest();
   if (!coupleInvite && /^[a-f0-9]{48}$/.test(saved.invite || "")) coupleInvite = saved.invite;
 }
-function showWelcome(visible) {
+function showWelcome(visible, providersLoaded = false) {
   k("#session-startup").hidden = true;
+  k(".welcome-actions").hidden = !visible;
   k("#welcome").hidden = !visible;
   k(".phone").inert = visible;
-  k('meta[name="theme-color"]').content = "#fcfafb";
+  k('meta[name="theme-color"]').content = "#f8edee";
   window.DanduriNative?.setWelcomeChrome?.(false);
   if (visible) {
     document.body.classList.remove("auth-gate");
-    loadWelcomeProviders();
+    if (!providersLoaded) loadWelcomeProviders();
   }
 }
 function saveLoginDraft() {
@@ -280,6 +281,25 @@ async function afterSocialLogin(linking = false) {
   }
 }
 window.danduriSocialReturn = () => afterSocialLogin();
+const welcomeStartedAt = performance.now();
+async function waitForFirstScreen() {
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  await frame();
+  const images = Array.from(document.querySelectorAll("#page img")).filter(image => {
+    const rect = image.getBoundingClientRect();
+    return rect.top < innerHeight && rect.bottom > 0;
+  });
+  const ready = images.map(async image => {
+    await image.thumbnailReady;
+    if (image.src) await image.decode?.();
+  });
+  await Promise.all([
+    delay(Math.max(0, 650 - (performance.now() - welcomeStartedAt))),
+    Promise.race([Promise.allSettled([document.fonts?.ready, ...ready]), delay(1200)]),
+  ]);
+  await frame();
+}
 async function openInitialScreen() {
   const startup = k("#session-startup"),
     retry = k("#session-retry");
@@ -292,13 +312,13 @@ async function openInitialScreen() {
   startup.hidden = false;
   retry.hidden = true;
   k(".phone").inert = true;
-  status.textContent = "단둘이를 열고 있어요.";
-  const slow = setTimeout(() => {
-    status.textContent = "연결에 1분 정도 걸릴 수 있어요.";
-  }, 4000);
+  status.textContent = "";
   retry.onclick = () => openInitialScreen();
   await refreshCouple();
-  clearTimeout(slow);
+  if (!coupleError && !coupleState?.signed && navigator.onLine) {
+    await loadWelcomeProviders();
+  }
+  if (coupleState?.signed && !coupleError) await waitForFirstScreen();
   if (startup.hidden) return;
   if (coupleState?.signed) {
     showWelcome(false);
@@ -307,7 +327,9 @@ async function openInitialScreen() {
   } else if (coupleError && navigator.onLine && (window.DanduriWeb || window.DanduriNative)) {
     status.textContent = "연결을 확인해 주세요.";
     retry.hidden = false;
-  } else showWelcome(navigator.onLine);
+  } else {
+    showWelcome(navigator.onLine, true);
+  }
 }
 async function initWelcome() {
   const query = new URL(location.href).searchParams;
@@ -366,13 +388,8 @@ async function openAccountManagement() {
     .join("");
   E(
     "계정과 로그인",
-    (account?.avatar
-      ? '<img class="social-avatar" alt="" src="' + O(account.avatar) + '" referrerpolicy="no-referrer">'
-      : "") +
-      '<form id="couple-form"><label class="field">닉네임<input name="nickname" required maxlength="20" value="' +
-      O(coupleState?.nickname || "") +
-      '"></label>' +
-      '<button type="submit" class="secondary wide">닉네임 저장</button><p role="status"></p></form>' +
+    (methods.length ? '<p class="meta">' + h(methods.map((provider) => socialNames[provider]).filter(Boolean).join(" · ")) +
+      ' 계정으로 연결됨</p>' : "") +
       (account?.ok && window.DanduriWeb
         ? '<div class="social-list">' +
           socialButtons(options?.providers?.filter((p) => !methods.includes(p))) +
@@ -382,10 +399,6 @@ async function openAccountManagement() {
       '<button type="button" id="account-logout" class="textlink wide">로그아웃</button>' +
       '<button type="button" id="account-close" class="textlink wide">계정 삭제</button>',
     "accountManagement",
-  );
-  wireCoupleForm(
-    (form) => ({ action: "nickname", nickname: form.elements.nickname.value.trim() }),
-    openAccountManagement,
   );
   we.querySelectorAll("[data-social]").forEach(
     (button) => (button.onclick = () => startProvider(button.dataset.social, true)),
@@ -399,7 +412,15 @@ async function openAccountManagement() {
         else N("로그인 방법을 한 가지 이상 남겨 주세요.");
       }),
   );
-  k("#account-logout").onclick = logOutCouple;
+  k("#account-logout").onclick = () => {
+    E("로그아웃", '<p>이 기기에서 로그아웃할까요? 저장된 기록은 다음에 로그인하면 다시 볼 수 있어요.</p>' +
+      '<button class="secondary wide" type="button" id="confirm-account-logout">로그아웃</button>', "profileSettings");
+    k("#confirm-account-logout").onclick = async ({currentTarget: button}) => {
+      button.disabled = true;
+      try { await logOutCouple(); }
+      finally { button.disabled = false; }
+    };
+  };
   k("#account-close").onclick = () => accountConfirmation(true);
 }
 async function logOutCouple() {
@@ -408,6 +429,7 @@ async function logOutCouple() {
     N("로그아웃하지 못했어요.");
     return;
   }
+  stopLocalPush();
   coupleState = null;
   sharedPosts = null;
   sharedPostsSpace = "";

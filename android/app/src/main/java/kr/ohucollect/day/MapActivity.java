@@ -57,9 +57,12 @@ public final class MapActivity extends Activity {
     private BetaAccess betaAccess;
     private RecordExport records;
     private String pending;
+    private String pendingNotification;
+    private static final int PUSH_PERMISSION = 2407;
     private boolean ready;
     private ValueCallback<Uri[]> files;
     private GeolocationPermissions.Callback locationPermission;
+    private boolean askedForPreciseLocation;
     private String locationOrigin;
     private byte[] card;
     private static final int SAVE_CARD = 2406;
@@ -74,7 +77,7 @@ public final class MapActivity extends Activity {
             return insets;
         });
         web = new WebView(this);
-        setEntranceChrome(true);
+        setEntranceChrome(false);
         records = new RecordExport(this, web, HOME);
         safe.addView(web, new FrameLayout.LayoutParams(-1,-1));
         setContentView(safe);
@@ -131,13 +134,19 @@ public final class MapActivity extends Activity {
                     callback.invoke(origin, false, false);
                     return;
                 }
-                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                boolean approximate = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        == PackageManager.PERMISSION_GRANTED;
+                boolean precise = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                        == PackageManager.PERMISSION_GRANTED;
+                if (precise || (approximate && askedForPreciseLocation)) {
                     callback.invoke(origin, true, false);
                     return;
                 }
                 locationOrigin = origin;
                 locationPermission = callback;
-                requestPermissions(new String[]{ Manifest.permission.ACCESS_COARSE_LOCATION }, LOCATION);
+                askedForPreciseLocation = true;
+                requestPermissions(new String[]{ Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION }, LOCATION);
             }
 
             @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> result,FileChooserParams params){
@@ -163,8 +172,13 @@ public final class MapActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == PUSH_PERMISSION) {
+            returnPushToken();
+            return;
+        }
         if (request != LOCATION || locationPermission == null) return;
-        boolean allowed = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        boolean allowed = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         GeolocationPermissions.Callback callback = locationPermission;
         String origin = locationOrigin;
         locationPermission = null;
@@ -187,7 +201,7 @@ public final class MapActivity extends Activity {
     }
     private WebResourceResponse missing(){return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
     private void setEntranceChrome(boolean welcome) {
-        int color = welcome ? Color.rgb(33, 24, 32) : Color.rgb(255, 252, 247);
+        int color = welcome ? Color.rgb(33, 24, 32) : Color.rgb(248, 237, 238);
         safe.setBackgroundColor(color);
         web.setBackgroundColor(color);
         getWindow().setStatusBarColor(color);
@@ -243,6 +257,21 @@ public final class MapActivity extends Activity {
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);receive(intent);}
     private void receive(Intent i) {
         if(i==null)return;
+        if (PushNotifications.ACTION.equals(i.getAction())) {
+            Uri target = i.getData();
+            if (target != null && "danduri-push".equals(target.getScheme()) && "feedback".equals(target.getHost())
+                    && target.getPathSegments().isEmpty()) {
+                pendingNotification = "feedback";
+                deliver();
+            } else if (target != null && "danduri-push".equals(target.getScheme()) && "proposal".equals(target.getHost())) {
+                java.util.List<String> path = target.getPathSegments();
+                if (path.size() == 2 && path.get(0).matches("[a-zA-Z0-9-]{2,80}") && path.get(1).matches("[a-f0-9]{64}")) {
+                    pendingNotification = path.get(0) + ":" + path.get(1);
+                    deliver();
+                }
+            }
+            return;
+        }
         if (Intent.ACTION_VIEW.equals(i.getAction()) && acceptSocialReturn(i.getData())) return;
         if(Intent.ACTION_VIEW.equals(i.getAction()) && CoupleActivity.isHub(i.getData())){openCouple(i.getData(),false);return;}
         if(!Intent.ACTION_SEND.equals(i.getAction()))return;
@@ -304,7 +333,26 @@ public final class MapActivity extends Activity {
     private static int length(CharSequence value) {
         return value == null ? 0 : value.length();
     }
-    private void deliver(){if(ready && pending!=null){String s=pending;pending=null;web.evaluateJavascript("window.danduriReceive("+JSONObject.quote(s).replace("\u2028","\\u2028").replace("\u2029","\\u2029")+")",null);}}
+    private void deliver() {
+        if (!ready) return;
+        if (pendingNotification != null) {
+            String target = pendingNotification;
+            pendingNotification = null;
+            web.evaluateJavascript("window.danduriNotification?.(" + JSONObject.quote(target) + ")", null);
+        }
+        if (pending != null) {
+            String text = pending;
+            pending = null;
+            web.evaluateJavascript("window.danduriReceive(" + JSONObject.quote(text)
+                    .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")", null);
+        }
+    }
+
+    private void returnPushToken() {
+        DanduriPushService.token(this, token -> runOnUiThread(() -> {
+            if (ready && !isDestroyed()) web.evaluateJavascript("window.danduriPushToken?.(" + JSONObject.quote(token) + ")", null);
+        }));
+    }
     private void openCouple(Uri uri,boolean localAction){startActivityForResult(new Intent(this,CoupleActivity.class).setData(uri).putExtra("pickedHere",localAction),COUPLE);}
     private void launchExternal(String u){
         Uri uri=Uri.parse(u);
@@ -313,6 +361,25 @@ public final class MapActivity extends Activity {
         try {startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(ActivityNotFoundException e){Toast.makeText(this,"이 링크를 열 앱이 없어요.",Toast.LENGTH_SHORT).show();}
     }
     private final class Bridge {
+        @JavascriptInterface public String appVersion() { return BuildConfig.VERSION_NAME; }
+
+        @JavascriptInterface public String coupleWebOrigin() {
+            return BuildConfig.BETA_ANALYSIS_HOST.isEmpty() ? "" : "https://" + BuildConfig.BETA_ANALYSIS_HOST;
+        }
+        @JavascriptInterface public boolean pushAvailable() { return DanduriPushService.configured(); }
+        @JavascriptInterface public boolean pushGranted() { return PushNotifications.allowed(MapActivity.this); }
+        @JavascriptInterface public void pushToken(boolean prompt) {
+            runOnUiThread(() -> {
+                if (prompt && DanduriPushService.configured() && Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, PUSH_PERMISSION);
+                else returnPushToken();
+            });
+        }
+        @JavascriptInterface public void pushScope(String space) {
+            if (space != null && (space.isEmpty() || space.matches("[a-zA-Z0-9-]{2,80}")))
+                runOnUiThread(() -> PushNotifications.updateScope(MapActivity.this, space));
+        }
         @JavascriptInterface public boolean analysisAvailable() {
             return remoteAnalysisAvailable() || (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         }
@@ -360,6 +427,19 @@ public final class MapActivity extends Activity {
             });
         }
         @JavascriptInterface public void open(String u){if(u!=null&&u.length()<24000)runOnUiThread(()->launchExternal(u));}
+        @JavascriptInterface public void feedbackEmail(String address, String message) {
+            if (address == null || address.length() > 254 ||
+                !address.matches("[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}") ||
+                message == null || message.length() > 1200) return;
+            runOnUiThread(() -> {
+                Uri uri = Uri.parse("mailto:" + address + "?subject=" + Uri.encode("단둘이 오류 및 개선 의견")
+                    + "&body=" + Uri.encode(message));
+                try { startActivity(new Intent(Intent.ACTION_SENDTO, uri)); }
+                catch (ActivityNotFoundException error) {
+                    Toast.makeText(MapActivity.this, "메일을 보낼 앱이 없어요.", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
         @JavascriptInterface public void share(String u){
             if (u == null || u.length() >= 12000) return;
             boolean invite = u.matches(Pattern.quote("https://" + BuildConfig.BETA_ANALYSIS_HOST + "/together/#invite=") + "[a-f0-9]{48}");

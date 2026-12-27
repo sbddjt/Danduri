@@ -5,3 +5,4 @@ pillow>=11,<13
 uvicorn>=0.34,<1
 psycopg[binary]>=3.2,<4
 python-jose>=3.5,<4
+pywebpush==2.5.0

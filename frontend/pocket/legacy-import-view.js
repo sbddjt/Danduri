@@ -65,6 +65,7 @@ async function oa(e) {
     } catch (a) {}
 }
 function q() {
+  homePhotoObserver?.disconnect();
   n.map?.destroy();
   n.map = null;
   eo();

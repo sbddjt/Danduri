@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .analysis import PlaceEvidence, configured_extractor, prepare_image
 from .apify_verification import verify_once
 from .budget import NeuronLimit, Quota
-from . import couple, social
+from . import couple, push, social
 from .events import EVENT_CACHE_PREFIX, LAST_EVENT_CACHE, SOURCE as EVENTS_SOURCE, fetch_events
 from .movies import enrich_box_office, fetch_box_office, fetch_now_playing
 from .course import CourseInput, candidates_for, local_course, recommend
@@ -53,6 +53,7 @@ async def lifespan(app):
 APP = FastAPI(title="Danduri place analysis", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 APP.include_router(couple.router)
 APP.include_router(social.router)
+APP.include_router(push.router)
 PUBLIC_INDEX = Path(os.getenv("DANDURI_PUBLIC_PLACES_PATH", ROOT / "backend/.state/semas.sqlite3"))
 CATALOG = PlaceCatalog(ROOT / "shared/together/search/index.json", PUBLIC_INDEX)
 EXTRACTOR = configured_extractor()

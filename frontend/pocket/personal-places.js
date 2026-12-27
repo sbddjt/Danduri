@@ -45,6 +45,7 @@ function placeActions(place, saveLink = false) {
   const shared = placeInterests(place.id).mine;
   return (
     '<div class="place-actions">' +
+    proposalButton(place) +
     (saveLink ? '<button id="save-map-place" class="secondary" type="button">' +
       (personalSaved(place.id) ? "원본 지도 링크 저장" : "내 장소에 저장") + "</button>" : u(
       "save",
@@ -110,6 +111,8 @@ function editRelationship() {
     () => N("시작일을 저장했어요."),
   );
 }
-function upcomingPlan() {
-  return plansByDate().find((item) => !item.body.completed && item.body.date >= seoulDay());
+function upcomingPlan({ afterToday = false } = {}) {
+  const today = seoulDay();
+  return plansByDate().find((item) => !item.body.completed &&
+    (item.body.date > today || (!afterToday && item.body.date === today)));
 }

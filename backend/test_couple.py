@@ -1,4 +1,6 @@
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import AsyncMock, patch
@@ -11,6 +13,56 @@ from .budget import NeuronLimit
 
 
 class CoupleSessionTest(TestCase):
+    def test_feedback_retries_once_and_only_owner_reads_inbox(self):
+        origin = "https://danduri-test.onrender.com"
+        account = "a" * 48
+        operator = "b" * 48
+        async def upstream(token, payload=None):
+            seat = 1 if token == operator else 2
+            return httpx.Response(200, json={"signed": bool(token), "space": {"id": "test-space", "seat": seat}})
+        payload = {"action": "submitFeedback", "id": "00000000-0000-4000-a000-000000000001",
+                   "message": "가상 의견", "version": "0.7.0-rc.13"}
+        with TemporaryDirectory() as local, patch.object(main.APP.state, "post_target",
+                return_value=Path(local) / "feedback.sqlite3"), patch.object(couple, "upstream", side_effect=upstream), \
+                patch.dict("os.environ", {"DANDURI_FEEDBACK_OWNER_SPACE": "test-space",
+                                          "DANDURI_FEEDBACK_OWNER_SEAT": "1",
+                                          "DANDURI_FEEDBACK_EMAIL": "fixture@example.org"}), \
+                TestClient(main.APP, base_url=origin) as client:
+            headers = {"Origin": origin}
+            self.assertEqual(client.post("/v1/couple", json=payload, headers=headers).status_code, 401)
+            client.cookies.set(couple.COOKIE, account)
+            self.assertEqual(client.post("/v1/couple", json=payload).status_code, 403)
+            for _ in range(2):
+                self.assertEqual(client.post("/v1/couple", json=payload, headers=headers).json(), {"ok": True})
+            self.assertNotIn("feedbackInbox", client.get("/v1/couple").json())
+            client.cookies.set(couple.COOKIE, operator)
+            state = client.get("/v1/couple").json()
+            self.assertEqual(state["feedbackEmail"], "fixture@example.org")
+            self.assertEqual([entry["message"] for entry in state["feedbackInbox"]], ["가상 의견"])
+
+    def test_event_proposal_forwards_only_the_official_event_snapshot(self):
+        origin = "https://danduri-test.onrender.com"
+        event_id = "c" * 20
+        event = {"id": event_id, "title": "공식 행사", "venue": "공식 장소", "district": "종로구",
+                 "kind": "전시", "start": "2099-01-01", "end": "2099-01-02",
+                 "lat": 37.58, "lng": 126.98, "image": "https://untrusted.test/image"}
+        request = {"action": "sendProposal", "space": "paired", "eventId": event_id,
+                   "event": {"title": "변조한 제목"}}
+        bridge = AsyncMock(return_value=social.BridgeReply({"ok": True}))
+        with (
+            TestClient(main.APP, base_url=origin) as client,
+            patch.object(main, "cache_read", return_value={"events": [event]}),
+            patch.object(social, "bridge", bridge),
+        ):
+            headers = {"Origin": origin}
+            self.assertEqual(client.post("/v1/couple", json=request, headers=headers).status_code, 401)
+            client.cookies.set(couple.COOKIE, "b" * 48)
+            self.assertEqual(client.post("/v1/couple", json={**request, "eventId": "d" * 20}, headers=headers).status_code, 422)
+            self.assertEqual(client.post("/v1/couple", json=request, headers=headers).json(), {"ok": True})
+            action, values, token = bridge.call_args.args
+            self.assertEqual((action, token), ("eventProposal", "b" * 48))
+            self.assertEqual(json.loads(values["payload"])["event"], {**event, "image": ""})
+
     def test_nearby_catalog_requires_a_signed_session_and_keeps_location_private(self):
         origin = "https://danduri-test.onrender.com"
         payload = {"action": "nearbyCatalog", "lat": 37.56012, "lng": 126.92012, "group": "food"}

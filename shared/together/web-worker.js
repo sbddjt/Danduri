@@ -48,3 +48,53 @@ self.addEventListener("fetch", event => {
     return (await cache.match(url)) || verifiedAsset(url, hash);
   })().catch(() => Response.error()));
 });
+
+const notificationText = {
+  "feedback.new": "새 오류 및 개선 의견이 도착했어요",
+  "proposal.new": "함께 가고 싶은 곳이 생겼어요",
+  "proposal.accepted": "우리 둘 다 가고 싶은 곳이 생겼어요!",
+};
+
+self.addEventListener("push", event => {
+  event.waitUntil((async () => {
+    let value;
+    try { value = event.data?.json(); } catch { return; }
+    if (!value || !Object.hasOwn(notificationText, value.kind) || !/^[a-f0-9]{24}$/.test(value.id) ||
+        !/^[a-f0-9]{64}$/.test(value.proposal) || !/^[a-zA-Z0-9-]{2,80}$/.test(value.space) ||
+        !Number.isFinite(Number(value.expires)) || Number(value.expires) <= Date.now()) return;
+    const cache = await caches.open("danduri-push-receipts");
+    const receipt = new URL("./__push/" + value.id, scope).href;
+    if (await cache.match(receipt)) return;
+    await self.registration.showNotification("단둘이", {
+      body: notificationText[value.kind],
+      tag: "danduri-" + value.id,
+      icon: new URL("app-icon.png", scope).href,
+      data: { target: value.kind === "feedback.new" ? "feedback" : value.space + ":" + value.proposal },
+    });
+    await cache.put(receipt, new Response("", { headers: { "X-Expires": value.expires } }));
+    for (const key of await cache.keys()) {
+      const marked = await cache.match(key);
+      if (Number(marked?.headers.get("X-Expires")) <= Date.now()) await cache.delete(key);
+    }
+  })());
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const target = event.notification.data?.target;
+  if (target !== "feedback" && !/^[a-zA-Z0-9-]{2,80}:[a-f0-9]{64}$/.test(target || "")) return;
+  const url = new URL(scope.href);
+  url.hash = "notification=" + target;
+  event.waitUntil((async () => {
+    const tabs = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const tab = tabs.find((client) => {
+      const current = new URL(client.url);
+      return current.origin === scope.origin && current.pathname.startsWith(scope.pathname);
+    });
+    if (tab) {
+      try { const navigated = await tab.navigate(url.href); if (navigated) return navigated.focus(); }
+      catch { /* open the app if the old tab is no longer usable */ }
+    }
+    return self.clients.openWindow(url.href);
+  })());
+});

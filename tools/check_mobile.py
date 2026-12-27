@@ -1,6 +1,7 @@
 """Run the shared mobile UI against isolated HTTP fixtures with Playwright."""
 
 import argparse
+import os
 import base64
 import json
 from hashlib import sha256
@@ -66,7 +67,8 @@ class Fixtures(SimpleHTTPRequestHandler):
     @staticmethod
     def web_app():
         return (ROOT / "shared/together/web-app.js").read_bytes().replace(
-            b'location.hostname.endsWith(".onrender.com")', b'location.hostname === "127.0.0.1"')
+            b'[".onrender.com", ".trycloudflare.com"].some((suffix) => location.hostname.endsWith(suffix))',
+            b'(location.hostname === "127.0.0.1")')
 
     @staticmethod
     def updated_compat():
@@ -107,7 +109,7 @@ class Fixtures(SimpleHTTPRequestHandler):
                 return self.respond({"signed": True, "nickname": "하나", "personal": self.server.personal,
                     "courseStopLimit": 6, "profilePhotoUpload": True,
                     "space": {"id": "test-space", "seat": 2 if mode == "paired2" else 1,
-                              "planDeletion": True, "dateExperience": True, "profilePhotos": True,
+                              "planDeletion": True, "dateExperience": True, "profilePhotos": True, "placeProposals": True,
                               "people": [{"seat": 1, "nickname": "하나"}, {"seat": 2, "nickname": "두리"}],
                               "items": self.server.items}})
             self.respond({"signed": mode == "solo", "nickname": "하나", "space": None, "personal": []})
@@ -163,6 +165,28 @@ class Fixtures(SimpleHTTPRequestHandler):
             return self.respond({"status": "unavailable", "reason": "provider_disabled"})
         if payload.get("action") == "socialOptions":
             return self.respond({"providers": ["kakao"]})
+        if payload.get("action") == "sendProposal":
+            seat = 2 if self.cookie("test_session") == "paired2" else 1
+            place = payload["place"]
+            key = sha256(place["id"].encode()).hexdigest()
+            existing = next((item for item in self.server.items if item["id"] == key), None)
+            if not existing:
+                self.server.items.append({"kind": "proposal", "id": key, "revision": 1,
+                    "updated": 1796266800000, "body": {"place": place, "status": "pending",
+                    "message": payload.get("message", ""), "created": 1796266800000, "from": seat, "to": 3 - seat}})
+            return self.respond({"ok": True, "id": key, "duplicate": bool(existing)})
+        if payload.get("action") == "respondProposal":
+            item = next(item for item in self.server.items if item["id"] == payload["id"])
+            item["body"]["status"] = payload["status"]
+            item["revision"] += 1
+            if payload["status"] == "accepted":
+                place = item["body"]["place"]
+                for seat in (1, 2):
+                    key = f"{place['id']}~{seat}"
+                    if not any(row["id"] == key for row in self.server.items):
+                        self.server.items.append({"kind": "heart", "id": key, "revision": 1, "updated": item["updated"],
+                            "body": {"place": place, "seat": seat, "savedAt": item["updated"], "proposal": item["id"]}})
+            return self.respond({"ok": True})
         if payload.get("action") == "invite":
             return self.respond({"ok": True, "token": CODE})
         if payload.get("action") == "socialInvitePreview":
@@ -340,17 +364,26 @@ def mobile_flow(browser, origin, server, options, shots=None):
         if shots:
             page.screenshot(path=shots / f"{name}.png", animations="disabled")
 
+    server.mode = "paired"
+    page.goto(home, wait_until="domcontentloaded")
+    expect(page.locator("#welcome h1")).to_be_visible()
+    expect(page.locator("#welcome-login")).to_be_hidden()
+    expect(page.locator("#welcome")).to_be_hidden()
+    expect(page.locator(".home-couple-profiles")).to_be_visible()
     for mode in (("cold", "slow", "error", "guest") if shots else ("slow", "error", "guest")):
         server.mode = mode
         page.goto(home, wait_until="domcontentloaded")
         if mode == "cold":
-            expect(page.locator("#session-startup")).to_contain_text("연결에 1분 정도", timeout=5000)
+            page.wait_for_timeout(4200)
+            expect(page.locator("#welcome h1")).to_be_visible()
+            expect(page.locator("#session-startup [role=status]")).to_be_empty()
+            expect(page.locator("#welcome-login")).to_be_hidden()
             expect(page.get_by_role("button", name="일단 둘러보기", exact=True)).to_have_count(0)
             expect(page.locator("#session-startup")).to_be_hidden()
             expect(page.get_by_role("heading", name="홈")).to_be_visible()
         elif mode == "slow":
-            expect(page.locator("#session-startup")).to_be_visible()
-            expect(page.locator("#welcome")).to_be_hidden()
+            expect(page.locator("#welcome h1")).to_be_visible()
+            expect(page.locator("#welcome-login")).to_be_hidden()
             expect(page.locator("#session-browse")).to_have_count(0)
             expect(page.locator("#session-retry")).to_be_hidden()
             shot("00-session")
@@ -358,10 +391,10 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.locator("#session-startup")).to_be_hidden()
         elif mode == "error":
             expect(page.get_by_text("연결을 확인해 주세요.", exact=True)).to_be_visible()
-            expect(page.locator("#welcome")).to_be_hidden()
+            expect(page.locator("#welcome-login")).to_be_hidden()
             server.mode = "paired"
             page.locator("#session-retry").click()
-            expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리"))
+            expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리|두리.*하나"))
         else:
             expect(page.locator("#welcome-login")).to_be_visible()
             kakao = page.locator("#welcome").get_by_role("button", name="카카오 로그인")
@@ -428,18 +461,24 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.get_by_role("button", name="연결하기", exact=True).click()
     expect(page.get_by_role("heading", name="둘의 공간이 열렸어요")).to_be_visible()
     page.get_by_role("button", name="홈으로 가기").click()
-    expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리"))
+    expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리|두리.*하나"))
     expect(page.locator(".home-solo-profile")).to_have_count(0)
     server.mode = "paired"
     page.goto(home)
     expect(page.get_by_role("heading", name="홈")).to_be_visible()
     expect(page.locator(".home-together-days b")).to_have_text("1일")
-    expect(page.locator(".home-together-days small")).to_have_text("100일 기념일까지 D-99")
-    expect(page.get_by_role("button", name="인스타에서 장소 가져오기")).to_have_count(0)
-    expect(page.get_by_role("button", name="직접 장소 찾기")).to_have_count(0)
+    expect(page.locator(".home-day-unit")).to_have_text("일")
+    anniversary = page.locator(".home-anniversary-row")
+    expect(anniversary).to_have_count(1)
+    expect(anniversary.locator("time")).to_be_visible()
+    expect(page.get_by_role("button", name="인스타 가져오기", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name="장소 찾기", exact=True)).to_have_count(0)
     expect(page.get_by_text("이번 주 가볼 만한 곳", exact=True)).to_have_count(0)
     expect(page.get_by_text("진행 중인 검증 행사")).to_have_count(0)
     shot("05-home")
+    anniversary.click()
+    expect(page.get_by_role("heading", name="기념일 관리")).to_be_visible()
+    page.get_by_role("button", name="닫기", exact=True).click()
     page.locator("#tabs [data-act=events]").click()
     page.get_by_text("진행 중인 검증 행사").click()
     expect(page.get_by_role("img", name="진행 중인 검증 행사 포스터")).to_be_visible()
@@ -559,7 +598,10 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator('#sheet [data-act="close"]').click()
     page.locator("#tabs [data-act=plans]").click()
     expect(page.locator("#page")).not_to_contain_text("다음 데이트 · 우리 일정")
-    page.locator("#page [data-act=dateDay]").click()
+    expect(page.locator("#page")).not_to_contain_text("우리 일정")
+    expect(page.locator("#page").get_by_text("다가오는 데이트가 없어요.", exact=False)).to_be_visible()
+    page.locator("#page").get_by_role("button", name="우리 캘린더", exact=False).click()
+    page.locator("#sheet [data-act=dateDay]").click()
     expect(page.get_by_role("dialog", name="우리 일정")).to_be_visible()
     expect(page.locator(".date-visit-list li").first).to_contain_text(PLACE["name"])
     expect(page.get_by_role("link", name="이 장소 길찾기").first).to_have_attribute("href", re.compile("https://map.kakao.com/link/to/"))
@@ -585,7 +627,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator("#date-day-edit").click()
     expect(page.locator('input[name="start"]')).to_have_value("15:30")
     page.locator('#sheet [data-act="close"]').click()
-    page.locator("#page [data-act=dateDay]").click()
+    page.locator("#page").get_by_role("button", name="우리 캘린더", exact=False).click()
+    page.locator("#sheet [data-act=dateDay]").click()
     page.locator("#date-day-complete").click()
     page.locator("#date-day-memory").click()
     expect(page.get_by_role("heading", name="추억 기록")).to_be_visible()
@@ -602,6 +645,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_role("dialog", name="우리 일정")).to_be_visible()
     page.evaluate("window.danduriBack()")
     page.locator("#tabs [data-act=plans]").click()
+    expect(page.locator("#page .personal-page > button").first).to_have_text("데이트 일정 만들기")
+    expect(page.get_by_role("heading", name="오늘의 데이트", exact=True)).to_have_count(0)
     page.locator("#page").get_by_role("button", name="우리 캘린더", exact=False).click()
     page.get_by_role("button", name="추억 보기", exact=True).click()
     expect(page.get_by_role("img", name="공동 추억 사진")).to_be_visible()
@@ -721,6 +766,32 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(detail.get_by_role("button", name="함께 갈 곳에 담기")).to_be_visible()
     expect(detail.get_by_role("button", name="일정에 추가")).to_be_visible()
     page.evaluate("window.danduriBack()")
+    page.locator("#tabs [data-act=events]").click()
+    page.get_by_role("button", name="내 주변 공원·산책로").click()
+    page.evaluate("""() => {
+        let requests = 0;
+        navigator.geolocation.getCurrentPosition = (ok, fail, options) => {
+            window.walkHighAccuracy = options.enableHighAccuracy;
+            ok({ coords: { latitude: 37.598043, longitude: 126.919446,
+                accuracy: ++requests === 1 ? 150 : 25 } });
+        };
+    }""")
+    page.locator("#nearby-locate").click()
+    assert page.evaluate("window.walkHighAccuracy") is True
+    expect(page.locator("#nearby-status")).to_contain_text("위치 오차가 약 150m")
+    expect(page.locator("[data-nearby-index]")).to_have_count(0)
+    page.locator("#nearby-locate").click()
+    expect(page.locator("#nearby-status")).to_contain_text("직선거리순")
+    expect(page.locator("[data-nearby-index]").first).to_contain_text("역말어린이공원")
+    expect(page.locator("[data-nearby-index]").first).to_contain_text("어린이공원 · 50m 미만")
+    expect(page.locator("[data-nearby-index]")).to_have_count(24)
+    page.locator("#nearby-more").click()
+    expect(page.locator("[data-nearby-index]")).to_have_count(48)
+    expect(page.locator("[data-nearby-index]").first).to_contain_text("역말어린이공원")
+    expect(page.locator("#nearby-filter")).to_be_hidden()
+    page.locator("[data-nearby-index]").first.click()
+    expect(page.get_by_role("dialog", name="역말어린이공원")).to_be_visible()
+    page.evaluate("window.danduriBack()")
     page.goto(home)
     page.locator("#tabs [data-act=saved]").click()
     page.get_by_role("button", name="지도 링크 가져오기").click()
@@ -758,8 +829,28 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.evaluate("window.danduriBack()")
     page.locator(".profile-button").click()
     expect(page.get_by_text("커플 연결됨", exact=False)).to_be_visible()
+    profile = page.locator(".profile-page")
+    expect(profile.locator(".profile-heading button")).to_have_count(0)
+    partner = profile.locator(".profile-partner-row")
+    expect(partner).to_be_visible()
+    page.wait_for_function("""() => {
+        const row = document.querySelector('.profile-partner-row');
+        const photo = row?.querySelector('.profile-avatar')?.getBoundingClientRect();
+        const copy = row?.querySelector('.personal-row-copy')?.getBoundingClientRect();
+        return photo?.width > 0 && copy?.width > 0 &&
+            photo.right <= copy.left && photo.top < copy.bottom && copy.top < photo.bottom;
+    }""", timeout=5000)
+    expect(profile.get_by_role("heading", name="앱 설정", exact=True)).to_be_visible()
+    expect(profile.get_by_role("heading", name="서비스 관리", exact=True)).to_be_visible()
+    expect(profile.get_by_role("button", name="계정 관리", exact=True)).to_have_count(1)
+    expect(profile.get_by_role("button", name="개인정보 및 공유 범위", exact=True)).to_be_visible()
     shot("10-profile")
-    page.get_by_role("button", name="이 기기 기록", exact=False).click()
+    profile.get_by_role("button", name="계정 관리", exact=True).click()
+    account = page.get_by_role("dialog", name="계정과 로그인")
+    expect(account.get_by_role("button", name="로그아웃", exact=True)).to_have_count(1)
+    page.evaluate("window.danduriBack()")
+    page.get_by_role("button", name="데이터 동기화 및 백업", exact=True).click()
+    page.get_by_role("button", name="이 기기의 이전 기록", exact=True).click()
     page.get_by_role("button", name="이 기기 일기", exact=True).click()
     expect(page.get_by_role("heading", name="이 기기 일기")).to_be_visible()
     expect(page.get_by_role("button", name="둘만의 공간", exact=True)).to_have_count(0)
@@ -806,57 +897,83 @@ def invite_contexts(browser, origin, server, shots):
     """Use separate cookie jars to model a messenger tab and installed PWA."""
     server.mode, server.invite = "guest", ""
     home = origin + "/together/"
-    messenger, app, sender = browser.new_context(), browser.new_context(), browser.new_context()
+    def invite_context():
+        context = browser.new_context()
+        # Shell caching is tested separately. These contexts isolate cookies
+        # without concurrent WebKit service workers on the fixture origin.
+        context.add_init_script("Object.defineProperty(navigator, 'serviceWorker', { value: undefined })")
+        return context
+
+    sender = invite_context()
+    messenger = app = None
     try:
-        outside = messenger.new_page()
-        inside = app.new_page()
         waiting = sender.new_page()
         server.mode = "solo"
         waiting.goto(home)
-        waiting.get_by_role("button", name="상대방 초대", exact=False).click()
-        waiting.locator("#couple-invite").click()
-        waiting.get_by_role("button", name="연결 상태 확인", exact=True).click()
+        # This fixture exercises cookie isolation, not pointer actionability on an
+        # inactive WebKit tab. A DOM activation avoids background frame throttling.
+        waiting.get_by_role("button", name="상대방 초대", exact=False).evaluate("(button) => button.click()")
+        with waiting.expect_response(lambda response: response.url.endswith("/v1/couple")
+                                     and response.request.method == "POST"
+                                     and response.request.post_data_json.get("action") == "invite", timeout=10000):
+            waiting.locator("#couple-invite").evaluate("(button) => button.click()")
+        check = waiting.get_by_role("button", name="연결 상태 확인", exact=True)
+        expect(check).to_be_visible()
+        check.evaluate("(button) => button.click()")
         expect(waiting.get_by_text("상대방의 수락을 기다리고 있어요.")).to_be_visible()
         waiting.set_viewport_size({"width": 390, "height": 844})
-        waiting.screenshot(path=shots / "20-sent-invite.png", animations="disabled")
+        # Windows WebKit can keep its font task suspended across cookie jars.
+        # Keep screenshots out of the session assertions on that host.
+        if os.name != "nt":
+            waiting.screenshot(path=shots / "20-sent-invite.png", animations="disabled")
         waiting.clock.install()
         server.mode = "guest"
+        messenger = invite_context()
+        outside = messenger.new_page()
         outside.goto(home + "#invite=" + CODE + "&source=messenger")
         expect(outside.get_by_role("heading", name="단둘이 커플 초대")).to_be_visible()
         copied = outside.locator("#incoming-couple-code").input_value()
         assert copied == CODE
+        app = invite_context()
         app.add_cookies([{"name": "test_session", "value": "solo", "url": origin}])
+        inside = app.new_page()
         inside.goto(home)
         expect(inside.locator("#sheet")).to_be_hidden()
-        inside.get_by_role("button", name="상대방 초대", exact=False).click()
-        inside.get_by_label("초대 코드 또는 링크").fill(copied)
+        inside.get_by_role("button", name="상대방 초대", exact=False).dispatch_event("click")
+        inside.get_by_label("초대 코드 또는 링크").evaluate("(input, value) => { input.value = value; }", copied)
         server.expire_preview = True
         with inside.expect_response(lambda response: response.url.endswith("/v1/social/couple-invitation")
                                     and response.request.method == "POST"):
-            inside.get_by_role("button", name="초대 확인").click()
+            inside.get_by_role("button", name="초대 확인").dispatch_event("click")
         expect(inside.get_by_text("같은 계정으로 로그인하면 이 초대로 돌아와요.")).to_be_visible()
         # The browser-opened callback has the session cookie but no prior tab's sessionStorage.
         reopened = app.new_page()
         reopened.goto(home + "?social=done")
         expect(reopened.get_by_role("heading", name="커플 연결 확인")).to_be_visible()
         expect(reopened.get_by_text("두리님이 초대했어요.")).to_be_visible()
+        reopened.close()
         # Ordinary signed startup can recover the same invite from that context's cookie.
         inside.goto(home)
         expect(inside.get_by_role("heading", name="커플 연결 확인")).to_be_visible()
-        inside.get_by_role("button", name="연결하기", exact=True).click()
+        inside.get_by_role("button", name="연결하기", exact=True).dispatch_event("click")
         expect(inside.get_by_role("heading", name="둘의 공간이 열렸어요")).to_be_visible()
         waiting.clock.fast_forward(3000)
         waiting.evaluate("window.dispatchEvent(new Event('online'))")
         expect(waiting.get_by_role("heading", name="우리 두 사람")).to_be_visible()
         expect(waiting.get_by_role("dialog", name="우리 두 사람").get_by_text("두리", exact=True)).to_be_visible()
-        waiting.screenshot(path=shots / "21-invite-confirmed.png", animations="disabled")
-        inside.get_by_role("button", name="홈으로 가기").click()
-        expect(inside.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리"))
+        waiting.bring_to_front()
+        if os.name != "nt":
+            waiting.screenshot(path=shots / "21-invite-confirmed.png", animations="disabled")
+        inside.bring_to_front()
+        inside.get_by_role("button", name="홈으로 가기").dispatch_event("click")
+        expect(inside.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리|두리.*하나"))
         assert outside.locator("#incoming-couple-code").input_value() == CODE
     finally:
         sender.close()
-        app.close()
-        messenger.close()
+        if app:
+            app.close()
+        if messenger:
+            messenger.close()
 
 
 def verify_shell_update(browser, origin, server):
@@ -898,13 +1015,13 @@ def verify_shell_update(browser, origin, server):
         assert page.evaluate("caches.keys()") == [old_cache]
         assert update("complete") == "installed"
         page.reload()
-        expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리"))
+        expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리|두리.*하나"))
         assert page.evaluate("Boolean(window.fixtureShellUpdated)") is False
         page.close()
         page = context.new_page()
         page.goto(home)
         expect(page.locator("html")).to_have_attribute("data-fixture-shell-updated", "1")
-        expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리"))
+        expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리|두리.*하나"))
         assert page.evaluate("caches.keys()") == ["danduri-shell-v70-update-fixture"]
     finally:
         context.close()
@@ -930,9 +1047,10 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
         for page in (a, b):
             page.clock.set_fixed_time(thursday)
             page.goto(home)
-            expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리"))
+            expect(page.locator(".home-couple-profiles")).to_contain_text(re.compile("하나.*두리|두리.*하나"))
             expect(page.locator(".home-together-days b")).to_have_text("526일")
-            expect(page.locator(".home-together-days small")).to_have_text("600일 기념일까지 D-74")
+            expect(page.locator(".home-anniversary-row")).to_have_count(1)
+            expect(page.locator("[data-anniversary=christmas]")).to_contain_text("크리스마스D-22")
             expect(page.get_by_role("heading", name="다가오는 데이트")).to_be_visible()
             expect(page.get_by_role("button", name="일정 만들기", exact=True)).to_be_visible()
             expect(page.get_by_role("heading", name="우리의 추억")).to_have_count(0)
@@ -952,6 +1070,40 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
         a.locator("#import-analysis .remote-choice").click()
         a.get_by_role("button", name="1곳 함께 담기").click()
         expect(a.get_by_role("button", name=DISCOVERY["name"], exact=False)).to_be_visible()
+        a.locator("#sheet").get_by_role("button", name=DISCOVERY["name"], exact=False).click()
+        a.get_by_role("button", name="여기 갈래?", exact=True).click()
+        expect(a.get_by_role("button", name="제안 보기", exact=True)).to_be_visible()
+        b.reload()
+        expect(b.get_by_role("heading", name="여기 같이 갈래?")).to_be_visible()
+        expect(b.locator(".proposal-card")).to_contain_text(DISCOVERY["name"])
+        b.screenshot(path=output / "place-proposal-incoming.png", animations="disabled")
+        proposal_id = sha256(DISCOVERY["id"].encode()).hexdigest()
+        b.goto(home + "#notification=test-space:" + proposal_id)
+        expect(b.get_by_role("dialog", name="여기 같이 갈래?")).to_be_visible()
+        expect(b.locator("#sheet .proposal-card")).to_contain_text(DISCOVERY["name"])
+        b.evaluate("window.danduriBack()")
+        expect(b.locator("#sheet")).to_be_hidden()
+        b.locator("#page").get_by_role("button", name="다음에 가자").click()
+        expect(b.locator("#page .proposal-card")).to_have_count(0)
+        b.locator("#tabs [data-act=saved]").click()
+        b.get_by_role("button", name="함께 갈 곳", exact=False).click()
+        b.get_by_role("button", name="장소 제안 내역").click()
+        b.locator("#sheet").get_by_role("button", name=DISCOVERY["name"], exact=False).click()
+        b.get_by_role("button", name="좋아, 가자!").click()
+        expect(b.get_by_role("button", name="데이트 일정 잡기")).to_be_visible()
+        b.screenshot(path=output / "place-proposal-accepted.png", animations="disabled")
+        b.get_by_role("button", name="데이트 일정 잡기").click()
+        expect(b.locator("#couple-stops li")).to_contain_text(DISCOVERY["name"])
+        b.evaluate("window.danduriBack()")
+        a.reload()
+        a.get_by_role("button", name="알림", exact=True).click()
+        expect(a.get_by_role("button", name="우리 둘 다 가고 싶은 곳이 생겼어요!", exact=False)).to_be_visible()
+        a.evaluate("window.danduriBack()")
+        a.locator("#tabs [data-act=saved]").click()
+        a.get_by_role("button", name="함께 갈 곳", exact=False).click()
+        a.locator('[data-visit="both"]').click()
+        expect(a.locator("#shared-place-list")).to_contain_text(DISCOVERY["name"])
+        a.locator('[data-visit=""]').click()
 
         b.locator("#tabs [data-act=events]").click()
         b.locator("#events-period").select_option("weekend")
@@ -990,7 +1142,7 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
         for page in (a, b):
             page.clock.set_fixed_time(saturday)
             page.goto(home)
-            expect(page.get_by_role("heading", name="오늘 데이트")).to_be_visible()
+            expect(page.get_by_role("heading", name="오늘의 데이트")).to_be_visible()
             expect(page.locator(".home-date-copy small")).to_have_text("토요일 오후 1시 30분 · 장소 6곳")
             page.get_by_role("button", name="토요일에 둘이", exact=False).click()
             expect(page.get_by_role("dialog", name="토요일에 둘이")).to_contain_text("13:30 출발")
@@ -1035,7 +1187,7 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
             return image.toDataURL('image/jpeg');
         }""")
         with a.expect_file_chooser() as picking:
-            a.get_by_role("button", name="두리 프로필 사진 바꾸기").click()
+            a.get_by_role("button", name="상대 사진 골라주기").click()
         picking.value.set_files({"name": "test.jpg", "mimeType": "image/jpeg",
                                  "buffer": base64.b64decode(patterned_photo.split(",", 1)[1])})
         expect(a.get_by_role("img", name="선택한 사진")).to_be_visible()
@@ -1051,7 +1203,11 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
         expect(a.locator("img[data-profile-seat='2']")).to_have_attribute("src", re.compile("^data:image/jpeg;base64,"))
         b.goto(home)
         expect(b.locator("img[data-profile-seat='2']")).to_have_attribute("src", re.compile("^data:image/jpeg;base64,"))
-        expect(b.get_by_text("하나님이 고른 사진", exact=True)).to_be_visible()
+        a.get_by_role("button", name="두리 사진 크게 보기").click()
+        expect(a.locator(".home-photo-viewer img")).to_have_attribute("src", re.compile("^data:image/jpeg;base64,"))
+        expect(a.get_by_role("button", name="사진 바꾸기", exact=True)).to_be_visible()
+        a.get_by_role("button", name="닫기", exact=True).click()
+        expect(b.locator(".home-couple-profiles").get_by_text("고른 사진", exact=False)).to_have_count(0)
         expect(b.locator(".notice-dot")).to_be_visible()
         b.screenshot(path=output / "week-couple-profile.png", animations="disabled")
         tablet = webkit.new_context(viewport={"width": 820, "height": 1180}, has_touch=True, is_mobile=True)
@@ -1061,11 +1217,12 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
             tablet_page.goto(home)
             expect(tablet_page.locator("img[data-profile-seat='2']")).to_have_attribute("src", re.compile("^data:image/jpeg;base64,"))
             assert tablet_page.evaluate("""() => {
-              const avatars = Array.from(document.querySelectorAll('.home-couple-profiles .couple-avatar'), avatar => avatar.getBoundingClientRect());
-              const heart = document.querySelector('.home-couple-heart').getBoundingClientRect();
-              const card = document.querySelector('.home-relationship').getBoundingClientRect();
-              return avatars.length === 2 && avatars.every(avatar => avatar.width === avatar.height && avatar.width === avatars[0].width)
-                && Math.abs(heart.x + heart.width / 2 - (card.x + card.width / 2)) < 1;
+              const photos = [...document.querySelectorAll('.home-photo-frame')];
+              const cards = [...document.querySelectorAll('.home-polaroid')].map(card => card.getBoundingClientRect());
+              const counter = document.querySelector('.home-together-days').getBoundingClientRect();
+              return photos.length === 2 && photos[0].offsetWidth >= 72 && cards[0].left < cards[1].left && cards[0].top < cards[1].top
+                && photos.every(photo => photo.offsetHeight >= photo.offsetWidth * 1.5 && Math.abs(photo.offsetWidth - photos[0].offsetWidth) <= 1)
+                && counter.bottom <= cards[0].top && cards[0].right > cards[1].left;
             }""")
             tablet_page.screenshot(path=output / "week-couple-tablet.png", animations="disabled")
             tablet_page.locator("#tabs [data-act=saved]").click()
@@ -1078,16 +1235,89 @@ def weekly_journey(chromium, webkit, devices, origin, server, output):
             tablet.close()
         b.get_by_role("button", name="알림", exact=True).click()
         b.get_by_role("button", name="상대가 내 프로필 사진을 골라 줬어요").click()
-        b.get_by_role("button", name="기본 사진으로 되돌리기").click()
-        expect(b.locator("#reset-couple-photo")).to_have_count(0)
-        for days, label in ((74, "오늘은 600일 기념일"), (75, "700일 기념일까지 D-99")):
+        b.get_by_role("button", name="편집", exact=True).click()
+        reset_photo = b.get_by_role("button", name="기본 사진으로 되돌리기")
+        reset_photo.click()
+        expect(reset_photo).to_have_count(0)
+        for days, kind, label in ((74, "hundred", "600일 기념일오늘"),
+                                  (75, "white", "화이트데이D-26"),
+                                  (200, "year", "2주년D-5")):
             b.clock.set_fixed_time(thursday + timedelta(days=days))
             b.goto(home)
-            expect(b.locator(".home-together-days small")).to_have_text(label)
+            expect(b.locator(".home-anniversary-row")).to_have_count(1)
+            expect(b.locator(f"[data-anniversary={kind}]")).to_contain_text(label)
     finally:
         server.journey_day = None
         android.close()
         ios.close()
+
+
+def theme_accessibility(browser, origin, server, output):
+    server.mode, server.items, server.personal, server.posts = "paired", [], [], []
+    context = browser.new_context(viewport={"width": 320, "height": 568}, is_mobile=True, has_touch=True,
+                                  reduced_motion="reduce", color_scheme="dark", service_workers="block")
+    # Model Safari's visual viewport shrinking independently of the layout viewport.
+    context.add_init_script("""(() => {
+      const viewport = new EventTarget();
+      Object.assign(viewport, {height: innerHeight, offsetTop: 0, scale: 1});
+      Object.defineProperty(window, "visualViewport", {value: viewport});
+      window.setFixtureKeyboard = (height) => {
+        viewport.height = innerHeight - height;
+        viewport.dispatchEvent(new Event("resize"));
+      };
+    })()""")
+    page = context.new_page()
+
+    def profile_settings_fixture(route):
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(),
+            "profileSettings": {"revision": 1, "own": {}, "partner": {}, "media": {}}})
+
+    page.route("**/v1/couple", profile_settings_fixture)
+    page.goto(origin + "/together/", wait_until="domcontentloaded")
+    photos = page.locator(".home-polaroid")
+    expect(photos).to_have_count(2)
+    schedule = page.get_by_role("button", name="일정 만들기", exact=True)
+    expect(schedule).to_be_visible()
+    assert schedule.bounding_box()["y"] + schedule.bounding_box()["height"] < photos.first.bounding_box()["y"]
+    assert schedule.bounding_box()["height"] >= 44
+    assert photos.first.evaluate("(node) => getComputedStyle(node.parentElement).animationName") == "none"
+    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f8edee")
+    schedule.click()
+    editor = page.get_by_role("dialog", name="새 데이트 일정")
+    name = editor.get_by_label("일정 이름")
+    name.focus()
+    assert name.evaluate("(node) => parseFloat(getComputedStyle(node).fontSize)") >= 16
+    expect(name).to_be_focused()
+    expect(name).to_have_css("outline-color", "rgb(142, 54, 88)")
+    assert name.evaluate("(node) => parseFloat(getComputedStyle(node).outlineWidth)") >= 2
+    page.evaluate("setFixtureKeyboard(230)")
+    expect(page.locator("#sheet")).to_have_css("bottom", "230px")
+    assert page.locator("#sheet").evaluate("(node) => node.getBoundingClientRect().bottom <= visualViewport.height + 1")
+    expect(editor.get_by_role("button", name="우리 캘린더에 추가")).to_be_visible()
+    if output:
+        page.screenshot(path=output / "theme-keyboard-viewport.png", animations="disabled")
+    page.evaluate("setFixtureKeyboard(0)")
+    expect(page.locator("#sheet")).to_have_css("bottom", "0px")
+    editor.get_by_role("button", name="닫기").click()
+
+    page.locator("#tabs [data-act=saved]").click()
+    active = page.locator('.saved-views [aria-pressed="true"], .shelf-tabs [aria-pressed="true"]').first
+    if active.count():
+        assert active.evaluate("(node) => getComputedStyle(node).boxShadow") != "none"
+    page.get_by_role("button", name="프로필", exact=True).click()
+    expect(page.locator(".profile-page")).to_have_css("background-color", "rgb(42, 33, 41)")
+    page.get_by_role("button", name="편집", exact=True).click()
+    settings = page.get_by_role("dialog", name="프로필 편집")
+    expect(settings).to_have_css("background-color", "rgb(42, 33, 41)")
+    nickname = settings.get_by_label("이름 또는 닉네임")
+    expect(nickname).to_have_css("background-color", "rgb(59, 45, 57)")
+    expect(nickname).to_have_css("border-top-color", "rgb(170, 140, 159)")
+    nickname.focus()
+    expect(nickname).to_have_css("outline-color", "rgb(241, 167, 198)")
+    if output:
+        page.screenshot(path=output / "theme-dark-settings.png", animations="disabled")
+    context.close()
 
 
 def main():
@@ -1145,6 +1375,8 @@ def main():
                     expect(page.get_by_role("img", name="공동 추억 사진")).to_be_visible()
                 page.context.close()
                 server.baseline = {}
+            theme_accessibility(chromium, origin, server, args.output)
+            print("Chromium theme: compact home action, reduced motion, focus, dark settings and keyboard viewport passed.", flush=True)
             verify_shell_update(chromium, origin, server)
             print("PWA shell: refuses mixed assets, activates coherent update and retains session.", flush=True)
             webkit = playwright.webkit.launch()

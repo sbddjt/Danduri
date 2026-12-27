@@ -3519,6 +3519,22 @@ for (let e of Vs) {
       : e,
   );
 }
+const existingWalks = new Map();
+for (const place of Tt.values()) {
+  if (place.group !== "walk") continue;
+  const key = place.area + "|" + ye(place.name);
+  if (!existingWalks.has(key)) existingWalks.set(key, []);
+  existingWalks.get(key).push(place);
+}
+for (const [number, name, categoryLabel, lat, lng, address, asOf, area] of seoulUrbanParkRows) {
+  if (!area || existingWalks.get(area + "|" + ye(name))?.some((place) => Q(place, { lat, lng }) <= 500)) continue;
+  const id = "kr-urban-park-" + number;
+  Tt.set(id, {
+    id, name, area, district: B[area].name, group: "walk", categoryLabel, lat, lng, address, asOf,
+    sourceLabel: "공공데이터포털 · 전국도시공원정보표준데이터",
+    sourceUrl: "https://www.data.go.kr/data/15012890/standard.do",
+  });
+}
 var Ea = [...Tt.values()];
 function Va(e, t, a, s) {
   var p;

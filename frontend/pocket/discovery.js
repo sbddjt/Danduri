@@ -31,6 +31,7 @@ function eventsPage() {
 function discoveryPlaces() {
   return '<div class="discovery-places">' +
     u("search", "식당·카페 찾기", "textlink", "search") +
+    u("nearbyWalks", "내 주변 공원·산책로", "textlink", "pin") +
     (coupleState?.signed ? u("nearbyPlaces", "내 주변", "textlink", "pin") : "") + '</div>';
 }
 function eventOptions(values, selected) {
@@ -332,7 +333,13 @@ async function openEvent(id) {
       "</dd><dt>요금</dt><dd>" +
       h(event.price) +
       "</dd></dl>" +
-      '<div id="event-place" class="event-actions"><button type="button" id="event-plan" class="primary wide">일정에 추가</button><div id="event-nearby"></div></div>' +
+      '<div id="event-place" class="event-actions">' +
+      (placeProposalsAvailable() && Number.isFinite(event.lat) && Number.isFinite(event.lng)
+        ? u("sendEventProposal", "여기 갈래?", "primary wide", "", event.id) +
+          '<details class="personal-options"><summary>메시지와 함께 제안하기</summary>' +
+          '<label class="field">메시지 (선택)<input id="proposal-message" maxlength="180"></label>' +
+          u("sendEventProposalMessage", "제안 보내기", "secondary", "", event.id) + '</details>' : "") +
+      '<button type="button" id="event-plan" class="secondary wide">일정에 추가</button><div id="event-nearby"></div></div>' +
       (event.summary ? "<p>" + h(event.summary) + "</p>" : "") +
       (event.booking_url ? T(event.booking_url, "예약 페이지 열기") : "") +
       (official && official !== event.booking_url ? T(official, "공식 행사 안내") : "") +
@@ -371,7 +378,7 @@ async function openEvent(id) {
   };
   if (Number.isFinite(event.lat) && Number.isFinite(event.lng)) {
     try {
-      const directory = await ke();
+      const directory = [...pe, ...await ke()];
       place = Mt(directory, event.venue, event.district, "", 12).find(
         (candidate) =>
           (ye(candidate.name) === ye(event.venue) || ye(he(candidate)) === ye(event.venue)) &&

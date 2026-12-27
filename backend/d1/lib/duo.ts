@@ -9,6 +9,14 @@ import { seoulPlace } from "./seoul-search";
 import { emptyDraft, inspectInvite, pendingInvite, receivingDraft, sameInviteGroup, validInvite } from "../danduri-invitations";
 import districts from "../mobile/seoul-areas.json";
 import places from "../mobile/venues.json";
+import parkRows from "../mobile/seoul-urban-parks.json";
+import { changeProfileSettings, profileSettingsAvailable, readProfileSettings } from "./profile-settings";
+
+type ParkRow = [string, string, string, number, number, string, string, string];
+const urbanParks = new Map((parkRows as ParkRow[]).map(([number,name,categoryLabel,lat,lng,address,asOf,area]) => {
+  const id = "kr-urban-park-" + number;
+  return [id,{id,name,categoryLabel,lat,lng,address,asOf,area,group:"walk"}] as const;
+}));
 
 type Member = { space: string; seat: number; closed: number | null };
 type Person = { id: string; nickname: string };
@@ -154,6 +162,7 @@ async function readState(db: D1Database, u: Person, arch: string | null) {
       .bind(u.id)
       .all()
   ).results;
+  const profileSettings = await readProfileSettings(db, u, arch ? null : selected);
   if (!selected)
     return json({
       signed: true,
@@ -162,6 +171,7 @@ async function readState(db: D1Database, u: Person, arch: string | null) {
       personal,
       archives,
       space: null,
+      profileSettings,
     });
   const [participants, items] = await Promise.all([
     db
@@ -172,9 +182,9 @@ async function readState(db: D1Database, u: Person, arch: string | null) {
       .all(),
     db
       .prepare(
-        "SELECT kind,id,body,revision,updated FROM duo_items WHERE space=? AND kind<>'invite-history' ORDER BY updated DESC",
+        "SELECT kind,id,body,revision,updated FROM duo_items WHERE space=? AND kind<>'invite-history' AND (? IS NULL OR kind<>'proposal') ORDER BY updated DESC",
       )
-      .bind(selected.space)
+      .bind(selected.space, selected.closed)
       .all<StoredItem>(),
   ]);
   return json({
@@ -183,6 +193,7 @@ async function readState(db: D1Database, u: Person, arch: string | null) {
     provider: u.id.startsWith("g-") ? "chatgpt" : "key",
     personal,
     archives,
+    profileSettings,
     space: {
       id: selected.space,
       seat: selected.seat,
@@ -190,6 +201,7 @@ async function readState(db: D1Database, u: Person, arch: string | null) {
       people: participants.results,
       planDeletion: true,
       dateExperience: true,
+      placeProposals: selected.closed === null && participants.results.length === 2,
       profilePhotos: selected.closed === null && participants.results.length === 2,
       items: items.results.map((o) => ({ ...o, body: JSON.parse(o.body) })),
     },
@@ -199,6 +211,8 @@ function placeInfo(value: unknown, verified?: Record<string, unknown>) {
   if (!value || typeof value !== "object") return null;
   const p = value as Payload;
   if (!id(p.id)) return null;
+  const park = urbanParks.get(p.id);
+  if (park) return park;
   if (verified?.id === p.id && verified.source === "SEMAS")
     return { id:p.id, name:str(verified.name,120), group:str(verified.group,24),
       area:str(verified.area,24), lat:Number(verified.lat), lng:Number(verified.lng),
@@ -708,6 +722,8 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
       return json({ ok: true });
     }
     const member = await active(db, u.id);
+    if (act === "profileSettings" || act === "readProfileMedia" || act === "setProfileMedia")
+      return changeProfileSettings(db, u, member, v, (photo) => Boolean(jpeg(photo, 48_000, 768)));
     if (act === "deleteAccount") {
       if (v.confirm !== "계정 삭제" || member)
         return error("먼저 커플 연결을 해제하고 ‘계정 삭제’를 입력해 주세요.");
@@ -873,6 +889,65 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
     }
     const rev = Number(v.revision ?? 0);
     if (!rank(rev, 1e8)) return error("편집 버전을 확인해 주세요.");
+    if (act === "sendProposal" || act === "respondProposal") {
+      const paired = "EXISTS(SELECT 1 FROM duo_spaces s WHERE s.id=? AND s.closed IS NULL " +
+        "AND (SELECT count(*) FROM duo_members WHERE space=s.id AND active_person IS NOT NULL)=2)";
+      if (m.closed !== null || !(await db.prepare("SELECT 1 WHERE "+paired).bind(m.space).first()))
+        return error("파트너와 연결해 주세요.",403);
+      const now = Date.now();
+      if (act === "sendProposal") {
+        const sourceEvent = verifiedPlace?.source === "EVENT" ? verifiedPlace : null;
+        const event = sourceEvent && dates(sourceEvent.start) && dates(sourceEvent.end) &&
+          sourceEvent.end >= new Date(now+9*3600_000).toISOString().slice(0,10)
+          ? {id:str(sourceEvent.id,20),title:str(sourceEvent.title,120),start:sourceEvent.start,end:sourceEvent.end,
+            kind:str(sourceEvent.kind,24),image:str(sourceEvent.image,500)} : null;
+        const area = sourceEvent && Object.entries(districts).find(([, entry]) => entry.name === sourceEvent.district)?.[0];
+        const place = event && area ? placeInfo({
+          id:"pin-event-"+event.id,name:str(sourceEvent?.venue,45),area,group:"culture",
+          lat:sourceEvent?.lat,lng:sourceEvent?.lng,
+        }) : placeInfo(v.place, verifiedPlace);
+        if (!place) return error("장소를 확인해 주세요.");
+        const key = await digest(place.id);
+        const body = {place, from:m.seat, to:m.seat === 1 ? 2 : 1,
+          message:str(v.message,180), status:"pending", created:now, ...(event ? {event} : {})};
+        const inserted = await db.prepare("INSERT OR IGNORE INTO duo_items(space,kind,id,body,revision,updated) "+
+          "SELECT ?,'proposal',?,?,1,? WHERE "+stillMember+" AND "+paired+
+          " AND (SELECT count(*) FROM duo_items WHERE space=?)<1000")
+          .bind(m.space,key,JSON.stringify(body),now,m.space,u.id,m.space,m.space).run();
+        if (inserted.meta.changes) return json({ok:true,id:key});
+        const existing = await db.prepare("SELECT 1 FROM duo_items WHERE space=? AND kind='proposal' AND id=? AND "+
+          stillMember+" AND "+paired).bind(m.space,key,m.space,u.id,m.space).first();
+        return existing ? json({ok:true,id:key,duplicate:true}) : conflict();
+      }
+      if (!id(v.id) || !["accepted","later","cancelled"].includes(v.status))
+        return error("제안과 응답을 확인해 주세요.");
+      const row = await db.prepare("SELECT body,revision FROM duo_items WHERE space=? AND kind='proposal' AND id=?")
+        .bind(m.space,v.id).first<{body:string;revision:number}>();
+      if (!row) return error("제안을 찾을 수 없어요.",404);
+      const body = JSON.parse(row.body);
+      if (m.seat !== (v.status === "cancelled" ? body.from : body.to))
+        return error("이 제안에 응답할 수 없어요.",403);
+      if (body.status === v.status) return json({ok:true,duplicate:true});
+      if (row.revision !== rev || !(body.status === "pending" || (body.status === "later" && v.status === "accepted")))
+        return conflict();
+      const change = crypto.randomUUID();
+      const accepted = v.status === "accepted";
+      const update = db.prepare("UPDATE duo_items SET body=?,revision=revision+1,updated=? WHERE "+
+        "space=? AND kind='proposal' AND id=? AND revision=? AND "+stillMember+" AND "+paired+
+        (accepted ? " AND (SELECT count(*) FROM duo_items WHERE space=?) <= 998" : ""))
+        .bind(JSON.stringify({...body,status:v.status,responded:now,change}),now,m.space,v.id,rev,
+          m.space,u.id,m.space,...(accepted ? [m.space] : []));
+      const writes = [update];
+      if (accepted) for (const seat of [body.from,body.to]) {
+        writes.push(db.prepare("INSERT OR IGNORE INTO duo_items(space,kind,id,body,revision,updated) "+
+          "SELECT ?,'heart',?,?,1,? WHERE EXISTS(SELECT 1 FROM duo_items WHERE space=? AND kind='proposal' "+
+          "AND id=? AND json_extract(body,'$.change')=?)")
+          .bind(m.space,body.place.id+"~"+seat,JSON.stringify({place:body.place,seat,savedAt:now,proposal:v.id}),
+            now,m.space,v.id,change));
+      }
+      const [updated] = await db.batch(writes);
+      return updated.meta.changes ? json({ok:true}) : conflict();
+    }
     if (act === "completePlan" || act === "planMemory") {
       if (!id(v.id) || !rev) return error("일정을 다시 확인해 주세요.");
       const plan = await db.prepare("SELECT body,revision FROM duo_items WHERE space=? AND kind='plan' AND id=?")
@@ -914,7 +989,25 @@ export async function serveDuo(r: Request, db: D1Database, verifiedPlace?: Recor
       body: Payload = {};
     const addPhotos = new Map<string, Uint8Array>();
     let dropPhotos: string[] = [];
-    if (act === "relationship") {
+    if (act === "anniversaries") {
+      if (!await profileSettingsAvailable(db)) return error("기념일 관리를 사용할 수 없어요.", 404);
+      const people = await db.prepare("SELECT count(*) AS count FROM duo_members WHERE space=? AND active_person IS NOT NULL")
+        .bind(m.space).first<number>("count");
+      if (people !== 2) return error("파트너와 연결해 주세요.", 403);
+      if (!Array.isArray(v.entries) || v.entries.length > 30) return error("기념일은 최대 30개까지 저장할 수 있어요.");
+      const entries = [];
+      const keys = new Set();
+      for (const entry of v.entries) {
+        const title = str(entry?.title, 40);
+        if (!id(entry?.id) || !title || !dates(entry.date) || keys.has(entry.id))
+          return error("기념일 이름과 날짜를 확인해 주세요.");
+        keys.add(entry.id);
+        entries.push({id: entry.id, title, date: entry.date, annual: entry.annual === true});
+      }
+      kind = "anniversaries";
+      key = "custom";
+      body = {entries};
+    } else if (act === "relationship") {
       const since = v.since;
       if (since !== "" && (!dates(since) || since > new Date(Date.now()+9*3600_000).toISOString().slice(0,10)))
         return error("연애 시작일을 확인해 주세요.");

@@ -2,28 +2,65 @@
 
 import asyncio
 import base64
+import hashlib
 import json
 import logging
+import os
 import re
+import sqlite3
+from datetime import datetime
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
+from starlette.background import BackgroundTask
 
-from . import posts
+from . import feedback, posts
+from .events import EVENT_CACHE_PREFIX, LAST_EVENT_CACHE, poster_url
+from .state import StorageUnavailable
 
-ORIGIN = "https://ohu-collect-seoul.pithyemu2.chatgpt.site"
+ORIGIN = os.getenv("DANDURI_COUPLE_ORIGIN", "https://ohu-collect-seoul.pithyemu2.chatgpt.site").rstrip("/")
+LOCAL_PUSH_QA = os.getenv("DANDURI_PUSH_LOCAL_QA") == "1"
+LOCAL_QA_ORIGIN = re.fullmatch(r"http://127\.0\.0\.1:[0-9]{4,5}", ORIGIN)
+if not (LOCAL_PUSH_QA and LOCAL_QA_ORIGIN) and not re.fullmatch(r"https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])", ORIGIN):
+    raise RuntimeError("DANDURI_COUPLE_ORIGIN must be an HTTPS origin")
+if LOCAL_PUSH_QA and (not LOCAL_QA_ORIGIN or os.getenv("DANDURI_HOSTED") or os.getenv("DANDURI_DATABASE_URL")):
+    raise RuntimeError("Local push QA requires loopback D1 and a separate local cache")
 UPSTREAM_COOKIE = "__Host-danduri-session"
 COOKIE = "__Host-danduri_couple"
 TOKEN = re.compile(r"[a-f0-9]{48}")
 SESSION_HEADER = re.compile(r"(?:^|,)\s*" + re.escape(UPSTREAM_COOKIE) + r"=([a-f0-9]{48})(?=\s*(?:;|,|$))")
 LOGGER = logging.getLogger("uvicorn.error")
 SOCIAL_ACTIONS = {"socialOptions", "socialRedeem", "socialManage", "socialUnlink", "socialInvitePreview"}
-WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan",
+WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "deletePlan", "sendProposal", "respondProposal",
                  "relationship", "completePlan", "planMemory", "contribute", "memoryPhoto",
                  "nickname", "leave", "deleteAccount", "personal", "searchCatalog", "nearbyCatalog",
-                 "setProfilePhoto", "resetProfilePhoto", "readProfilePhoto",
-                 posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
+                 "setProfilePhoto", "resetProfilePhoto", "readProfilePhoto", "pushStatus", "pushRegister", "pushDisable",
+                 "pushRemoveDevice", "profileSettings", "readProfileMedia", "setProfileMedia", "anniversaries",
+                 "submitFeedback", posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
 router = APIRouter()
+
+
+async def deliver_feedback_notice(recipient, identifier):
+    from . import push, social
+
+    space, seat = recipient
+    try:
+        result = await social.bridge("pushFeedback", {
+            "space": space, "seat": str(seat), "subject": hashlib.sha256(identifier.encode()).hexdigest(),
+        })
+        if result.data.get("ok"):
+            await push.drain()
+    except HTTPException:
+        LOGGER.info("Feedback push unavailable")
+
+
+def proposal_delivery(payload, response):
+    if payload and payload["action"] in {"sendProposal", "respondProposal"} and response.status_code == 200:
+        from .push import client_config, drain
+        config = client_config()
+        if config["android"] or config["webKey"]:
+            response.background = BackgroundTask(drain)
+    return response
 
 
 def same_origin(request):
@@ -124,12 +161,39 @@ async def couple(request: Request):
         if not isinstance(payload, dict) or not isinstance(payload.get("action"), str) or payload["action"] not in WRITE_ACTIONS:
             raise HTTPException(422, "invalid_action")
         action = payload["action"]
-        if len(body) > {"contribute": 450_000, "setProfilePhoto": 68_000}.get(action, 32_000):
+        if len(body) > {"contribute": 450_000, "setProfilePhoto": 68_000, "setProfileMedia": 68_000}.get(action, 32_000):
             raise HTTPException(413, "input_too_large")
         confirmation = {"deleteAccount": "계정 삭제", "leave": "연결 해제"}.get(payload["action"])
         if confirmation and payload.get("confirm") != confirmation:
             raise HTTPException(422, "confirmation_required")
     token = session_token(request)
+    if payload and payload["action"] == "submitFeedback":
+        recipient = feedback.owner()
+        if not recipient:
+            raise HTTPException(503, "feedback_unavailable")
+        if not token:
+            raise HTTPException(401, "unauthorized")
+        identity = await upstream(token)
+        try:
+            state = identity.json() if identity.is_success else None
+            sender = feedback.membership(state)
+        except ValueError:
+            raise HTTPException(503, "feedback_unavailable") from None
+        if not sender:
+            raise HTTPException(403, "feedback_unavailable")
+        try:
+            result, status = await asyncio.to_thread(feedback.submit, request.app.state.post_target(),
+                                                     sender, recipient, payload, state.get("nickname"))
+        except (StorageUnavailable, sqlite3.Error):
+            raise HTTPException(503, "feedback_unavailable") from None
+        response = Response(json.dumps(result), status_code=status, media_type="application/json",
+                            headers={"Cache-Control": "private, no-store"})
+        if status == 200:
+            from .push import client_config
+            config = client_config()
+            if config["android"] or config["webKey"]:
+                response.background = BackgroundTask(deliver_feedback_notice, recipient, payload["id"])
+        return response
     if payload and payload["action"] == "memoryPhoto":
         return Response(json.dumps(await memory_photo(token, payload)), media_type="application/json",
                         headers={"Cache-Control": "private, no-store"})
@@ -158,7 +222,64 @@ async def couple(request: Request):
         page = {"candidates": places[:24], "nextOffset": offset + 24 if len(places) > 24 and offset < 48 else None}
         return Response(json.dumps(page, ensure_ascii=False), media_type="application/json",
                         headers={"Cache-Control": "private, no-store"})
-    if payload and payload["action"] in {"personal", "heart"}:
+    if payload and payload["action"] in {"pushStatus", "pushRegister", "pushDisable", "pushRemoveDevice"}:
+        if not token:
+            raise HTTPException(401, "unauthorized")
+        from . import push, social
+        config = push.client_config()
+        action = payload["action"]
+        keys = ("device", "platform", "address", "p256dh", "auth", "mode")
+        forwarded = {}
+        for key in keys:
+            if key in payload:
+                if not isinstance(payload[key], str) or len(payload[key]) > 1024:
+                    raise HTTPException(422, "invalid_subscription")
+                forwarded[key] = payload[key]
+        if action == "pushRegister":
+            provider = {"web": "webKey", "android": "android"}.get(forwarded.get("platform"))
+            if not provider:
+                raise HTTPException(422, "invalid_subscription")
+            if not config[provider]:
+                raise HTTPException(503, "push_unavailable")
+        if action == "pushStatus" and not (config["webKey"] or config["android"]):
+            return Response(json.dumps({"ok": True, **config}), media_type="application/json",
+                            headers={"Cache-Control": "private, no-store"})
+        reply = await social.bridge(action, forwarded, token)
+        data = {**reply.data, **config} if action == "pushStatus" and reply.status == 200 else reply.data
+        response = Response(json.dumps(data), media_type="application/json", headers={"Cache-Control": "private, no-store"})
+        reply.apply(response)
+        return response
+    if payload and payload["action"] == "sendProposal" and "eventId" in payload:
+        if not token:
+            raise HTTPException(401, "unauthorized")
+        event_id = payload["eventId"]
+        if not isinstance(event_id, str) or not re.fullmatch(r"[a-f0-9]{20}", event_id):
+            raise HTTPException(422, "invalid_event")
+        from .main import SEOUL_TIME, cache_read
+        today = datetime.now(SEOUL_TIME).date().isoformat()
+        try:
+            feed = await asyncio.to_thread(cache_read, EVENT_CACHE_PREFIX + today)
+            if feed is None:
+                feed = await asyncio.to_thread(cache_read, LAST_EVENT_CACHE)
+        except (StorageUnavailable, sqlite3.Error):
+            raise HTTPException(503, "events_unavailable") from None
+        event = next((row for row in (feed or {}).get("events", [])
+                      if row["id"] == event_id and row["end"] >= today and row.get("lat") is not None), None)
+        if not event:
+            raise HTTPException(422, "unknown_event")
+        from . import social
+        snapshot = {key: event[key] for key in ("id", "title", "venue", "district", "kind", "start", "end", "lat", "lng")}
+        snapshot["image"] = poster_url(event.get("image"))
+        reply = await social.bridge("eventProposal", {
+            "payload": json.dumps({"action": "sendProposal", "space": payload.get("space"),
+                                   "message": payload.get("message"), "event": snapshot},
+                                  ensure_ascii=False, separators=(",", ":"))
+        }, token)
+        response = Response(json.dumps(reply.data, ensure_ascii=False), media_type="application/json",
+                            headers={"Cache-Control": "no-store"})
+        reply.apply(response)
+        return proposal_delivery(payload, response)
+    if payload and payload["action"] in {"personal", "heart", "sendProposal"}:
         place = payload.get("place")
         place_id = place.get("id") if isinstance(place, dict) else None
         if isinstance(place_id, str) and place_id.startswith("semas-"):
@@ -174,7 +295,7 @@ async def couple(request: Request):
             response = Response(json.dumps(reply.data, ensure_ascii=False), media_type="application/json",
                                 headers={"Cache-Control": "no-store"})
             reply.apply(response)
-            return response
+            return proposal_delivery(payload, response)
     if payload and payload["action"] == "plan" and isinstance(payload.get("stops"), list):
         stops = payload["stops"]
         if not 1 <= len(stops) <= 10:
@@ -223,6 +344,17 @@ async def couple(request: Request):
         if isinstance(state, dict) and state.get("signed"):
             state["courseStopLimit"] = 6
             space = state.get("space")
+            recipient = feedback.owner()
+            member = feedback.membership(state)
+            if address := feedback.email():
+                state["feedbackEmail"] = address
+            if recipient and member:
+                state["feedbackAvailable"] = True
+                if member == recipient:
+                    try:
+                        state["feedbackInbox"] = await asyncio.to_thread(feedback.inbox, request.app.state.post_target(), recipient)
+                    except (StorageUnavailable, sqlite3.Error):
+                        pass
             if isinstance(space, dict) and space.get("profilePhotos") is True:
                 state["profilePhotoUpload"] = True
             content = json.dumps(state, ensure_ascii=False).encode()
@@ -239,4 +371,4 @@ async def couple(request: Request):
             response.set_cookie(COOKIE, session, max_age=30 * 86400, secure=True, httponly=True, samesite="strict")
         elif action in {"logout", "deleteAccount"}:
             response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
-    return response
+    return proposal_delivery(payload, response)

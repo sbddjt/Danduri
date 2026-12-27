@@ -154,6 +154,7 @@ function editCouplePlan(item, draft) {
       '<label class="field">출발 시간<input name="start" type="time" value="' +
       O(body?.start || "") +
       '"></label></div>' +
+      (!item ? '<p class="meta">이름과 날짜를 정하고 방문 장소를 한 곳 이상 추가해 주세요. 출발 시간은 비워도 돼요.</p>' : "") +
       (draft?.suggestedVenue
         ? '<p class="meta">공식 행사 장소 · ' +
           h(draft.suggestedVenue) +

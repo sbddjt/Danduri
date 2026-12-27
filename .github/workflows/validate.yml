@@ -33,6 +33,7 @@ jobs:
           python -m unittest discover -s backend -t .
       - run: python -m playwright install --with-deps chromium webkit
       - run: python tools/check_mobile.py --bundled-chromium --output "$RUNNER_TEMP/mobile"
+      - run: node tools/check_push_worker.mjs
 
   android:
     runs-on: ubuntu-24.04
@@ -60,6 +61,10 @@ jobs:
       - name: Scan Git history and tracked files
         working-directory: ${{ runner.temp }}
         run: |
+          if git -C "$GITHUB_WORKSPACE" ls-files | grep -Ei '(^|/)(google-services\.json|[^/]*firebase-adminsdk[^/]*\.json|[^/]*service-account[^/]*\.json|[^/]*\.(pem|key|dpapi))$' > /dev/null; then
+            echo 'A credential file is tracked. Remove it from Git before proceeding.'
+            exit 1
+          fi
           version=8.28.0
           base="https://github.com/gitleaks/gitleaks/releases/download/v$version"
           archive="gitleaks_${version}_linux_x64.tar.gz"

@@ -21,6 +21,7 @@ pydantic==2.14.4
 pydantic-core==2.50.5
 pyee==13.0.1
 python-jose==3.5.0
+pywebpush==2.5.0
 rsa==4.9.1
 ruff==0.14.10
 six==1.17.0

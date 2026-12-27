@@ -105,6 +105,7 @@ function sharedPlacesPage() {
   };
   return (
     staleCoupleNotice() +
+    (placeProposalsAvailable() ? u("proposalHistory", "장소 제안 내역", "textlink") : "") +
     personalSection(
       "함께 갈 곳 " + places.length + "개",
       places.length
@@ -306,6 +307,7 @@ function openSharedPlace(id) {
   E(
     saved.name,
     u("sharedShelf", "함께 갈 곳으로", "textlink") +
+      proposalButton(saved) +
       "<p>" +
       h(saved.address || _(saved.area)) +
       '</p><p class="meta">' +

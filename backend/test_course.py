@@ -16,6 +16,17 @@ class CourseTest(TestCase):
         self.assertEqual(list(allowed), ["c", "b"])
         self.assertEqual(local_course(data, anchor, allowed)["ids"], ["a", "c"])
 
+    def test_mutual_candidate_has_priority_within_distance_and_time_limits(self):
+        anchor = {"id": "a", "name": "Anchor", "group": "food", "lat": 37.58, "lng": 126.98}
+        saved = {"id": "b", "name": "Saved cafe", "group": "cafe", "lat": 37.581, "lng": 126.98}
+        mutual = {"id": "c", "name": "Mutual cafe", "group": "cafe", "lat": 37.584, "lng": 126.98}
+        far = {"id": "d", "name": "Far cafe", "group": "cafe", "lat": 37.62, "lng": 126.98}
+        data = CourseInput(anchor="a", candidates=[], preferred=["b"], mutual=["c", "d", "missing"],
+                           day="2026-12-05", start="14:00", minutes=100, budget=50000)
+        _, allowed = candidates_for(data, {p["id"]: p for p in (anchor, saved, mutual, far)}, [])
+        self.assertEqual(list(allowed), ["c", "b"])
+        self.assertEqual(local_course(data, anchor, allowed)["ids"], ["a", "c"])
+
     def test_distant_unknown_duplicate_and_over_time_ids_are_rejected(self):
         records = {"a": {"id": "a", "name": "Anchor", "lat": 37.58, "lng": 126.98},
                    "b": {"id": "b", "name": "Cafe", "lat": 37.581, "lng": 126.98},

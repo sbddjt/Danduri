@@ -9,16 +9,21 @@ function profilePhotoRecord(seat) {
   return couplePhotosAvailable() ? sharedItems("profile-photo").find((item) => item.body.seat === seat) : null;
 }
 
-function coupleProfile(person) {
+function coupleProfile(person, { showCredit = true } = {}) {
   const space = coupleState.space;
   const photo = profilePhotoRecord(person.seat);
+  const migrated = Boolean(coupleState.profileSettings);
+  const own = person.seat === space.seat;
+  if (migrated) return '<div class="couple-profile">' + (own
+    ? '<button type="button" class="couple-avatar-button" data-act="profileIdentity" aria-label="내 프로필 편집">' +
+      profileAvatar(person) + '</button>' : profileAvatar(person)) + '<strong>' + h(person.nickname) + '</strong></div>';
   const avatar = '<span class="couple-avatar" aria-hidden="true">' +
     '<span>' + h(Array.from(person.nickname || "")[0] || "") + '</span>' +
     (person.avatar || photo?.body.hasPhoto ? '<img alt="" referrerpolicy="no-referrer"' +
       (person.avatar ? ' src="' + O(person.avatar) + '"' : '') +
       (photo?.body.hasPhoto ? ' data-profile-seat="' + person.seat + '" data-photo-revision="' + photo.revision + '"' : '') + '>' : '') + '</span>';
   const change = person.nickname + " 프로필 사진 바꾸기";
-  const chosenBy = photo?.body.hasPhoto && photo.body.by !== person.seat
+  const chosenBy = showCredit && photo?.body.hasPhoto && photo.body.by !== person.seat
     ? space.people.find((record) => record.seat === photo.body.by)?.nickname : "";
   return '<div class="couple-profile">' + (couplePhotosAvailable() ?
     '<button type="button" class="couple-avatar-button" data-act="chooseProfilePhoto" data-id="' + person.seat +
@@ -45,7 +50,7 @@ function loadCoupleThumbnails(container) {
       if (sharedThumbnails.size > 8) sharedThumbnails.delete(sharedThumbnails.keys().next().value);
     }
     const pending = sharedThumbnails.get(key);
-    pending.then((result) => {
+    image.thumbnailReady = pending.then((result) => {
       if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(result?.image || "")) {
         if (image.isConnected && coupleState?.space?.id === space) image.src = result.image;
       } else if (sharedThumbnails.get(key) === pending) sharedThumbnails.delete(key);
@@ -121,5 +126,6 @@ async function resetMyCouplePhoto(button) {
     return;
   }
   await refreshAfterChange();
+  if (button.isConnected && n.dialogKey === "profileSettings") editProfileIdentity();
   N("기본 프로필 사진으로 돌아왔어요.");
 }

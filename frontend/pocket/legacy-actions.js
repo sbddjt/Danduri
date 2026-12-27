@@ -9,6 +9,84 @@ function mo(e, t, a) {
     return;
   }
   switch (e) {
+    case "profileIdentity":
+      editProfileIdentity();
+      break;
+    case "profileCouple":
+      openProfileCouple();
+      break;
+    case "profileAppearance":
+      openProfileAppearance();
+      break;
+    case "profileAnniversaries":
+      openProfileAnniversaries();
+      break;
+    case "profilePhotos":
+      openProfilePhotos();
+      break;
+    case "profileRelationship":
+      editRelationship();
+      break;
+    case "profileResetAvatar":
+      resetMyCouplePhoto(a);
+      break;
+    case "profilePhotoPick":
+    case "profilePhotoRemove":
+      profileChangeMedia(t, e === "profilePhotoRemove");
+      break;
+    case "profileData":
+      openProfileData();
+      break;
+    case "profileExport":
+      exportProfileRecords(a, t === "personal");
+      break;
+    case "profileInfo":
+      openProfileInfo();
+      break;
+    case "profileFeedback":
+      openProfileFeedback();
+      break;
+    case "readFeedback":
+      readFeedback(t);
+      break;
+    case "profilePrivacy":
+      openProfilePrivacy();
+      break;
+    case "pushPreferences":
+      refreshPushStatus(true);
+      openPushPreferences();
+      break;
+    case "enablePush":
+    case "disablePush":
+      updatePushPreference(e === "enablePush", a);
+      break;
+    case "dismissPushOffer":
+      try { localStorage.setItem(pushPreference(), "dismiss"); } catch {}
+      if (n.tab === "home") us();
+      break;
+    case "sendEventProposal":
+    case "sendEventProposalMessage":
+      sendEventProposal(t, e === "sendEventProposalMessage" ? k("#proposal-message")?.value || "" : "", a);
+      break;
+    case "sendProposal":
+    case "sendProposalMessage":
+      sendPlaceProposal(t, e === "sendProposalMessage" ? k("#proposal-message")?.value || "" : "", a);
+      break;
+    case "proposalHistory":
+      openProposalHistory();
+      break;
+    case "proposalDetail":
+      openPlaceProposal(t);
+      break;
+    case "proposalPlace":
+    case "planProposal":
+      openProposalPlace(t, e === "planProposal");
+      break;
+    case "acceptProposal":
+    case "laterProposal":
+    case "cancelProposal":
+      respondToProposal(t, {acceptProposal:"accepted", laterProposal:"later", cancelProposal:"cancelled"}[e], a);
+      break;
     case "eventDetail":
       openEvent(t);
       break;
@@ -44,6 +122,9 @@ function mo(e, t, a) {
       break;
     case "nearbyPlaces":
       openNearbyPlaces();
+      break;
+    case "nearbyWalks":
+      openNearbyPlaces({ walks: true });
       break;
     case "mapLinkImport":
       openMapLinkImport();
@@ -127,6 +208,9 @@ function mo(e, t, a) {
       if (record) openMemory(null, record);
       break;
     }
+    case "homePhoto":
+      openHomePhoto(Number(t), a);
+      break;
     case "chooseProfilePhoto":
       chooseCouplePhoto(Number(t));
       break;

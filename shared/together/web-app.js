@@ -1,5 +1,5 @@
 (() => {
-  if (window.DanduriNative || !location.hostname.endsWith(".onrender.com")) return;
+  if (window.DanduriNative || ![".onrender.com", ".trycloudflare.com"].some((suffix) => location.hostname.endsWith(suffix))) return;
 
   async function request(path, options) {
     const abort = new AbortController();

@@ -28,39 +28,7 @@ function qs(e) {
   );
 }
 function Js() {
-  const other = coupleState?.space?.people?.find((user) => user.seat !== coupleState.space?.seat);
-  const own = couplePhotosAvailable() && coupleState.space.people.find((user) => user.seat === coupleState.space.seat);
-  personalPage(
-    "프로필",
-    (own ? '<div class="own-couple-profile">' + coupleProfile(own) +
-      (profilePhotoRecord(own.seat)?.body.hasPhoto
-        ? '<button type="button" id="reset-couple-photo" class="textlink">기본 사진으로 되돌리기</button>' : '') + '</div>' : '') +
-    (coupleState?.signed
-      ? personalRow(
-          "couplePartner",
-          other ? "커플 연결 관리" : "커플 연결",
-          other ? other.nickname + " · 커플 연결됨" : "상대방 초대",
-          "heart",
-        )
-      : coupleGate("프로필")) +
-      (coupleState?.signed ? personalRow("accountSettings", "계정 관리", coupleState.nickname, "lock") : "") +
-      (coupleState?.space?.dateExperience && other
-        ? '<button type="button" id="profile-start-date" class="secondary wide">연애 시작일' +
-          (coupleStart()?.body.since ? " · " + h(coupleStart().body.since) : " 설정") +
-          "</button>"
-        : "") +
-      personalRow("deviceRecords", "이 기기 기록", "예전에 저장한 코스, 일기, 백업", "book") +
-      personalOptions(
-        "도움말 및 출처",
-        personalRow("credits", "장소·지도 출처", "", "map") +
-          (window.DanduriWeb ? personalRow("iphoneHelp", "iPhone 설치와 공유", "", "ig") : "") +
-          "",
-      ),
-  );
-  loadCoupleThumbnails(Ue);
-  const reset = k("#reset-couple-photo");
-  if (reset) reset.onclick = () => resetMyCouplePhoto(reset);
-  if (k("#profile-start-date")) k("#profile-start-date").onclick = editRelationship;
+  renderProfileSettings();
 }
 
 function Zs() {

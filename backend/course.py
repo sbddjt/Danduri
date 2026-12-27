@@ -15,6 +15,7 @@ class CourseInput(BaseModel):
     anchor: str = Field(max_length=40)
     candidates: list[str] = Field(max_length=18)
     preferred: list[str] = Field(default_factory=list, max_length=18)
+    mutual: list[str] = Field(default_factory=list, max_length=18)
     include_public: bool = False
     day: date
     start: time
@@ -43,7 +44,8 @@ def candidates_for(data, records, events):
     allowed = {}
     nearby = records.nearby(anchor) if data.include_public and hasattr(records, "nearby") else []
     wanted = set(data.preferred)
-    explicit = [records.get(identifier) for identifier in dict.fromkeys([*data.preferred, *data.candidates])]
+    mutual = set(data.mutual)
+    explicit = [records.get(identifier) for identifier in dict.fromkeys([*data.mutual, *data.preferred, *data.candidates])]
     pool = [*explicit, *nearby]
     seen = {place_identity(anchor)}
     for place in pool:
@@ -56,6 +58,8 @@ def candidates_for(data, records, events):
             row = {**place, "from_anchor_m": distance(anchor, place)}
             if identifier in wanted:
                 row["saved"] = True
+            if identifier in mutual:
+                row["mutual"] = True
             for event in events:
                 if (event["start"] <= data.day.isoformat() <= event["end"] and
                         event.get("lat") is not None and event.get("lng") is not None and
@@ -64,7 +68,7 @@ def candidates_for(data, records, events):
                     break
             allowed[identifier] = row
     return anchor, dict(sorted(allowed.items(), key=lambda item: (
-        not item[1].get("saved", False), item[1]["from_anchor_m"], item[0]))[:24])
+        not item[1].get("mutual", False), not item[1].get("saved", False), item[1]["from_anchor_m"], item[0]))[:24])
 
 
 def place_identity(place):
@@ -114,11 +118,12 @@ def local_course(data, anchor, allowed):
                 continue
             event = any("event" in allowed[i] for i in order)
             saved = sum(allowed[i].get("saved", False) for i in order)
-            ranked.append((-(len(groups) - (None in groups)), -saved, -event, -length, metres, order))
+            mutual = sum(allowed[i].get("mutual", False) for i in order)
+            ranked.append((-(len(groups) - (None in groups)), -mutual, -saved, -event, -length, metres, order))
     if not ranked:
         return None
     best = min(ranked)
-    return validate_order({"ids": list(best[-1]), "reason": "event" if best[2] else "short_route"},
+    return validate_order({"ids": list(best[-1]), "reason": "event" if best[3] else "short_route"},
                           anchor, allowed, data.minutes)
 
 
@@ -128,7 +133,8 @@ def requested_course(data, anchor, allowed):
     best = None
     def rank(route):
         order, metres, groups, saved, event = route
-        return (-len(groups), -saved, -event, metres, order)
+        mutual = sum(allowed[i].get("mutual", False) for i in order)
+        return (-len(groups), -mutual, -saved, -event, metres, order)
 
     for _ in range(data.stop_count - 1):
         next_routes = []
@@ -158,7 +164,7 @@ async def recommend(extractor, data, anchor, allowed, feasible_count=None):
     identifiers = list(allowed)
 
     def prompt_place(place):
-        keys = ("name", "group", "lat", "lng", "from_anchor_m", "saved", "event")
+        keys = ("name", "group", "lat", "lng", "from_anchor_m", "saved", "mutual", "event")
         return {key: place[key] for key in keys if key in place}
 
     prompt = {"day": str(data.day), "start": str(data.start), "minutes": data.minutes,
@@ -169,7 +175,7 @@ async def recommend(extractor, data, anchor, allowed, feasible_count=None):
     answer = await extractor.course_text(
         f"{instruction} for stops after the fixed anchor. List unique numbers in walking order. Use only supplied facts. "
         "Allow 30 minutes per stop, assume 65 metres per minute between stops, and limit total distance to 3 km. "
-        "Prefer varied types and saved candidates where feasible. Treat unavailable opening hours and costs as unknown. "
+        "Prefer varied types and nearby mutual candidates when they fit a short route. Treat unavailable opening hours and costs as unknown. "
         'Use the total budget for two as a preference. Never invent places, hours, or prices. '
         'Return only a JSON object with a stops array of integers, for example {"stops":[2,3,1]}.\n' +
         json.dumps(prompt, ensure_ascii=False))

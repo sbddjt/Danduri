@@ -1,6 +1,9 @@
 function noticesForAccount() {
   const space = coupleState?.space,
-    notices = [];
+    notices = (coupleState?.feedbackInbox || []).map((entry) => ({
+      id: "feedback:" + entry.id, title: "새 오류 및 개선 의견", act: "readFeedback",
+      detail: entry.sender ? entry.sender + "님이 보낸 의견" : "", key: entry.id, time: entry.created,
+    }));
   if (coupleState?.signed && coupleInvite && space?.people?.length !== 2)
     notices.push({
       id: "pending-invite",
@@ -22,7 +25,17 @@ function noticesForAccount() {
         act: "couplePartner",
         time: updated,
       });
-    if (kind === "heart" && body.seat !== space.seat && body.savedAt >= cutoff)
+    if (kind === "proposal" && space.placeProposals && updated >= cutoff) {
+      const incoming = body.status === "pending" && body.to === space.seat;
+      const response = body.from === space.seat && ["accepted", "later"].includes(body.status);
+      if (incoming || response) notices.push({
+        id: "proposal:" + id + ":" + revision,
+        title: incoming ? "함께 가고 싶은 곳이 생겼어요"
+          : body.status === "accepted" ? "우리 둘 다 가고 싶은 곳이 생겼어요!" : "다음에 가기로 했어요",
+        detail: body.place.name, act: "proposalDetail", key: id, time: updated,
+      });
+    }
+    if (kind === "heart" && !body.proposal && body.seat !== space.seat && body.savedAt >= cutoff)
       notices.push({
         id: "place:" + id + ":" + body.savedAt,
         title: "상대가 장소를 저장했어요",
@@ -85,6 +98,7 @@ async function openNotifications() {
   E(
     "알림",
     staleCoupleNotice() +
+      (placeProposalsAvailable() ? u("pushPreferences", "백그라운드 알림 설정", "textlink") : "") +
       (items.length
         ? items
             .map((item) => personalRow(item.act, item.title, item.detail || "", "calendar", item.key))
@@ -94,3 +108,9 @@ async function openNotifications() {
   );
 }
 k("#notification-toggle").onclick = openNotifications;
+function readFeedback(id) {
+  const entry = coupleState?.feedbackInbox?.find((item) => item.id === id);
+  if (entry) E("오류 및 개선 의견", '<p class="meta">' +
+    (entry.sender ? h(entry.sender) + " · " : "") + h(new Date(entry.created).toLocaleString("ko-KR")) + (entry.version ? " · 단둘이 " + h(entry.version) : "") +
+    '</p><p class="shared-note">' + h(entry.message).replace(/\n/g, "<br>") + '</p>', "feedbackNotice");
+}

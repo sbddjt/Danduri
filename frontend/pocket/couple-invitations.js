@@ -81,8 +81,7 @@ function openCouplePartner(autoPreview = false) {
         '<form id="couple-form" class="invite-receive"><label class="field">받은 초대 코드 또는 링크<textarea name="invite" rows="2" required maxlength="1000" autocapitalize="none" spellcheck="false" placeholder="받은 메시지를 붙여넣어 주세요"></textarea></label>' +
         '<button type="button" id="paste-couple-invite" class="textlink wide">복사한 초대 붙여넣기</button>' +
         '<button type="submit" class="secondary wide">초대 확인</button><p role="status"></p></form>') +
-      (connected ? '<button type="button" class="textlink" id="couple-leave">연결 해제</button>' : "") +
-      '<button type="button" id="couple-logout" class="textlink">로그아웃</button>',
+      (connected ? '<button type="button" class="textlink" id="couple-leave">연결 해제</button>' : ""),
     "couplePartner",
   );
   if (connected) {
@@ -145,7 +144,9 @@ function openCouplePartner(autoPreview = false) {
         N(result?.error || "초대를 만들 수 없어요.");
         return;
       }
-      const link = "https://danduri-analysis-beta.onrender.com/together/#invite=" + token;
+      const origin = window.DanduriNative?.coupleWebOrigin?.() ||
+        (window.DanduriWeb ? location.origin : "https://danduri-analysis-beta.onrender.com");
+      const link = origin + "/together/#invite=" + token;
       const message = inviteMessage(link, token);
       const deadline = Number.isFinite(result.deadline)
         ? new Intl.DateTimeFormat("ko-KR", {
@@ -202,8 +203,6 @@ function openCouplePartner(autoPreview = false) {
         }
       };
     };
-  const logout = k("#couple-logout");
-  logout.onclick = logOutCouple;
 }
 function inviteNeedsLogin(reply) {
   return ["unauthorized", "먼저 로그인해 주세요.", "로그인이 필요해요."].includes(reply?.error);
