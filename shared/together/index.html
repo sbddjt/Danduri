@@ -28,14 +28,7 @@
     <script src="./pocket.js" defer></script>
   </head>
   <body>
-    <div id="session-startup" class="session-startup">
-      <img src="./brand.svg" width="112" height="38" alt="단둘이" />
-      <p role="status">단둘이를 열고 있어요.</p>
-      <div class="session-retry">
-        <button type="button" id="session-retry" class="primary wide" hidden>다시 시도</button>
-      </div>
-    </div>
-    <div id="welcome" class="welcome" role="region" aria-label="단둘이 시작" hidden>
+    <div id="welcome" class="welcome" role="region" aria-label="단둘이 시작">
       <img class="welcome-wordmark" src="./brand.svg" width="112" height="38" alt="단둘이" />
       <div class="welcome-copy">
         <h1>가고 싶은 곳부터,<br />함께하는 순간까지.</h1>
@@ -75,7 +68,7 @@
             <path fill="#fff" d="M67 62l2 8 7 2-7 2-2 8-2-8-7-2 7-2zm177-30 2 7 6 2-6 2-2 7-2-7-6-2 6-2zm79 74 2 8 7 2-7 2-2 8-2-8-7-2 7-2z"/>
           </svg>
         </div>
-        <div class="welcome-actions">
+        <div class="welcome-actions" inert>
           <div id="welcome-providers" class="social-list" aria-live="polite"></div>
         </div>
       </div>
@@ -97,6 +90,6 @@
       <div id="sheet-body"></div>
     </dialog>
     <div id="toast" role="status"></div>
-    <noscript><style>#session-startup { display:none }</style>단둘이를 사용하려면 자바스크립트를 켜 주세요.</noscript>
+    <noscript><style>#welcome { display:none }</style>단둘이를 사용하려면 자바스크립트를 켜 주세요.</noscript>
   </body>
 </html>

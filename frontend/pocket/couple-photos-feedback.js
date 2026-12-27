@@ -102,7 +102,7 @@ function loadCoupleThumbnails(container) {
       if (sharedThumbnails.size > 8) sharedThumbnails.delete(sharedThumbnails.keys().next().value);
     }
     const pending = sharedThumbnails.get(key);
-    pending.then((result) => {
+    image.thumbnailReady = pending.then((result) => {
       if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(result?.image || "")) {
         if (image.isConnected && coupleState?.space?.id === space) image.src = result.image;
       } else if (sharedThumbnails.get(key) === pending) sharedThumbnails.delete(key);

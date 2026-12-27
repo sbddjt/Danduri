@@ -1620,22 +1620,7 @@ button:focus,a:focus { outline-offset: 2px; }
 #plan-delete-confirm p { margin: 0 0 .75rem; }
 #plan-delete-confirm [role="status"]:empty { display: none; }
 
-.session-startup {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: .75rem;
-  padding: 1rem;
-  background: #fffcf7;
-  text-align: center;
-}
-.session-startup[hidden], .session-retry[hidden] { display: none; }
-.session-startup p { margin: 0; }
-.session-retry { width: min(18rem, 85vw); }
-.session-retry button { min-height: 44px; }
+.welcome-actions[inert] { visibility: hidden; min-height: 54px; }
 body.auth-gate .phone { visibility: hidden; }
 .welcome[hidden] { display: none; }
 .welcome-actions { display: grid; gap: .35rem; }
@@ -1671,7 +1656,7 @@ body.auth-gate .phone { visibility: hidden; }
   --date-soft: #f3eaf1;
   --date-canvas: #fcfafb;
 }
-.phone, .session-startup { background: var(--date-canvas); }
+.phone { background: var(--date-canvas); }
 .top-actions { display: flex; align-items: center; }
 .header-icon { width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; position: relative; color: var(--date-accent); border: none; background: transparent; }
 .header-icon[hidden], .notice-dot[hidden] { display: none; }

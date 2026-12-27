@@ -43,14 +43,14 @@ async function restoreCoupleInvite() {
   if (!coupleInvite && /^[a-f0-9]{48}$/.test(saved.invite || "")) coupleInvite = saved.invite;
 }
 function showWelcome(visible) {
-  k("#session-startup").hidden = true;
+  k(".welcome-actions").inert = true;
   k("#welcome").hidden = !visible;
   k(".phone").inert = visible;
   k('meta[name="theme-color"]').content = "#fcfafb";
   window.DanduriNative?.setWelcomeChrome?.(false);
   if (visible) {
     document.body.classList.remove("auth-gate");
-    loadWelcomeProviders();
+    loadWelcomeProviders().finally(() => { k(".welcome-actions").inert = k("#welcome").hidden; });
   }
 }
 function saveLoginDraft() {
@@ -245,35 +245,45 @@ async function afterSocialLogin(linking = false) {
   }
 }
 window.danduriSocialReturn = () => afterSocialLogin();
+const welcomeStartedAt = performance.now();
+async function waitForFirstScreen() {
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  await frame();
+  const images = Array.from(document.querySelectorAll("#page img")).filter(image => {
+    const rect = image.getBoundingClientRect();
+    return rect.top < innerHeight && rect.bottom > 0;
+  });
+  const ready = images.map(async image => {
+    await image.thumbnailReady;
+    if (image.src) await image.decode?.();
+  });
+  await Promise.all([
+    delay(Math.max(0, 650 - (performance.now() - welcomeStartedAt))),
+    Promise.race([Promise.allSettled([document.fonts?.ready, ...ready]), delay(1200)]),
+  ]);
+  await frame();
+}
 async function openInitialScreen() {
-  const startup = k("#session-startup"),
-    retry = k("#session-retry");
-  const status = startup.querySelector("[role=status]");
+  k("#connection-banner")?.remove();
   if (!navigator.onLine) {
     coupleError = true;
     showWelcome(false);
     return;
   }
-  // Local navigation must be available before the free server finishes waking up.
-  showWelcome(false);
-  retry.hidden = true;
-  k(".phone").inert = false;
-  status.textContent = "단둘이를 열고 있어요.";
-  const note = document.createElement("div");
-  k("#connection-banner")?.remove();
-  note.id = "connection-banner";
-  note.className = "netnote";
-  note.setAttribute("role", "status");
-  note.textContent = "서버에 연결 중이에요. 장소 검색과 이 기기 기록은 바로 사용할 수 있어요.";
-  k(".top").after(note);
-  retry.onclick = () => openInitialScreen();
   await refreshCouple();
-  if (!coupleError) note.remove();
   if (coupleState?.signed) {
+    if (!k("#welcome").hidden) await waitForFirstScreen();
     showWelcome(false);
     if (coupleState.space?.people?.length !== 2) await restoreCoupleInvite();
     if (coupleInvite && !F.open) openCouplePartner(true);
   } else if (coupleError && navigator.onLine && (window.DanduriWeb || window.DanduriNative)) {
+    showWelcome(false);
+    const note = document.createElement("div");
+    note.id = "connection-banner";
+    note.className = "netnote";
+    note.setAttribute("role", "status");
+    k(".top").after(note);
     note.textContent = "서버에 연결하지 못했어요. 오프라인 모드에서 장소 검색과 이 기기 기록은 계속 사용할 수 있어요. ";
     const again = document.createElement("button");
     again.type = "button";
@@ -281,7 +291,7 @@ async function openInitialScreen() {
     again.textContent = "연결 다시 시도";
     again.onclick = () => openInitialScreen();
     note.append(again);
-  } else if (!F.open && n.tab === "home") showWelcome(navigator.onLine);
+  } else showWelcome(!F.open && n.tab === "home" && navigator.onLine);
 }
 async function initWelcome() {
   const query = new URL(location.href).searchParams;

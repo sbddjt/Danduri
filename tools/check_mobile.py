@@ -247,7 +247,11 @@ def mobile_flow(browser, origin, server, options, shots=None):
         server.mode = mode
         page.goto(home, wait_until="domcontentloaded")
         if mode in {"cold", "slow"}:
-            expect(page.locator("#session-startup")).to_be_hidden()
+            expect(page.locator(".welcome-art svg")).to_be_visible()
+            expect(page.locator(".welcome-actions")).to_be_hidden()
+            expect(page.locator("#connection-banner")).to_have_count(0)
+            shot("00-startup")
+            expect(page.locator("#welcome")).to_be_hidden(timeout=10000)
             expect(page.locator(".phone")).not_to_have_attribute("inert", "")
             expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
             page.locator("#tabs [data-act=discover]").click()
