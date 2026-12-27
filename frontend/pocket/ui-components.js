@@ -1,3 +1,14 @@
+// Keep application error codes available to callers, but out of visible messages.
+function userFacingError(message, fallback) {
+  if (message === "unauthorized") return "로그인한 뒤 다시 시도해 주세요.";
+  if (message === "편집 버전을 확인해 주세요.") return "최신 내용을 확인한 뒤 다시 시도해 주세요.";
+  if (typeof message !== "string" || !/[가-힣]/.test(message) ||
+      /JSON|HTTP|서버|요청|[{}<>]|[a-z]+_[a-z]+/i.test(message)) return fallback;
+  return message;
+}
+function waitingRows(label) {
+  return '<div class="wait-rows" role="status" aria-label="' + O(label) + '"><i></i><i></i><i></i></div>';
+}
 function personalPage(title, sections) {
   Ue.innerHTML = '<div class="personal-page"><h1>' + h(title) + "</h1>" + sections + "</div>";
 }

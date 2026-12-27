@@ -91,6 +91,7 @@ async function refreshCoupleState() {
       resetExplorer();
       courseBasket.clear();
     }
+    k("#connection-banner")?.remove();
     coupleState = state;
     for (const place of accountPlaces()) if (!U(place.id)) ta(place);
   }
@@ -151,16 +152,12 @@ function coupleGate(label) {
   if (coupleState?.space?.people?.length === 2) return "";
   if (coupleError)
     return (
-      '<p role="status" class="personal-empty">공동 정보를 불러오지 못했어요.</p>' +
+      '<p role="status" class="personal-empty">함께 저장한 내용을 확인할 수 없어요.</p>' +
       u("coupleRefresh", "다시 시도", "textlink")
     );
   if (!coupleState) {
     if (!coupleBusy) refreshCouple();
-    return (
-      '<p role="status" class="personal-empty">' +
-      h(label) +
-      "을 불러오는 중이에요. 처음에는 조금 걸릴 수 있어요.</p>"
-    );
+    return waitingRows(label + " 확인 중");
   }
   return coupleState.signed
     ? u("couplePartner", "연인 연결하기", "secondary wide", "heart")

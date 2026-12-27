@@ -66,7 +66,7 @@ function requestPublicSearch() {
     output = k("#public-search-results");
   if (!input?.value.trim() || !output) return;
   output.dataset.query = input.value;
-  output.textContent = "공공 상가정보에서 찾는 중이에요…";
+  output.innerHTML = waitingRows("장소 검색 중");
   const id = --publicSearchRequest;
   coupleRequest({ action: "searchCatalog", query: input.value.trim(), scope: n.searchMode ? undefined : "date" }).then((result) =>
     renderPublicSearch(id, result || {}),
@@ -95,10 +95,10 @@ function renderPublicSearch(id, result) {
         .join("")
     : '<p class="meta">' +
       (result.reason === "beta_access_required" || result.detail === "unauthorized"
-        ? "로그인하면 공공 상가 검색을 쓸 수 있어요."
+        ? "로그인하면 더 많은 장소를 찾을 수 있어요."
         : result.status === "unavailable"
-          ? "공공 상가 검색에 연결하지 못했어요."
-          : "공공 상가정보에서 일치하는 곳을 찾지 못했어요.") +
+          ? "지금은 검색할 수 없어요. 잠시 뒤 다시 시도해 주세요."
+          : "일치하는 장소가 없어요. 가게 이름이나 주소로 다시 찾아보세요.") +
       "</p>";
 }
 function importAnalysisControls() {
@@ -197,13 +197,13 @@ window.danduriImportResult = async (id, raw) => {
     if (recovery) recovery.open = true;
     const reasons = {
       provider_disabled: "링크의 내용을 가져올 수 없어요. 캡션, 스크린샷, 직접 검색으로 이어갈 수 있어요.",
-      url_not_authorized: "이 링크는 자동 수집 대상이 아니에요. 캡션을 붙여넣거나 장소를 직접 찾아 주세요.",
+      url_not_authorized: "이 링크는 바로 읽을 수 없어요. 캡션을 붙여넣거나 장소를 직접 찾아 주세요.",
       image_analysis_not_configured:
         "지금은 스크린샷을 분석할 수 없어요. 가게 이름이나 주소를 검색해 주세요.",
       analysis_unavailable: "분석을 끝내지 못했어요. 잠시 뒤 다시 시도하거나 장소를 직접 검색해 주세요.",
       couple_not_enabled: "이 커플 공간에서 아직 분석을 사용할 수 없어요.",
-      ai_quota_reached: "오늘의 분석 한도 또는 제공사 한도에 도달했어요. 직접 검색으로 계속할 수 있어요.",
-      quota_unavailable: "분석 한도를 확인할 수 없어요. 직접 검색으로 계속할 수 있어요.",
+      ai_quota_reached: "오늘은 자동 분석을 더 사용할 수 없어요. 장소를 직접 찾아 주세요.",
+      quota_unavailable: "지금은 자동 분석을 쓸 수 없어요. 장소를 직접 찾아 주세요.",
       provider_unavailable:
         "자동 분석에 연결하지 못했어요. 캡션 붙여넣기와 직접 검색은 계속 사용할 수 있어요.",
       provider_quota_reached:

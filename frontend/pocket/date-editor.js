@@ -394,7 +394,7 @@ function editCouplePlan(item, draft) {
     const result = await coupleRequest({ action: "deletePlan", space, id, revision: item.revision });
     apply.disabled = cancel.disabled = save.disabled = false;
     if (!result?.ok) {
-      status.textContent = result?.error || "삭제를 확인하지 못했어요. 다시 시도해 주세요.";
+      status.textContent = userFacingError(result?.error, "삭제를 확인하지 못했어요. 다시 시도해 주세요.");
       if (result?.conflict) showConflict();
       return;
     }

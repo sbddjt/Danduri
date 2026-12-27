@@ -150,7 +150,7 @@ async function openSavedMap(places, shared = true) {
   E(
     shared ? "공동 지도" : "내 장소 지도",
     (shared ? u("sharedShelf", "함께 갈 곳으로", "textlink") : "") +
-      '<p id="saved-map-status" class="meta" role="status">지도를 불러오는 중이에요.</p>' +
+      '<p id="saved-map-status" class="meta" role="status"></p>' +
       '<div id="saved-map-view" class="mapbox" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div></div>' +
       '<div class="rowactions"><a class="textlink" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div>' +
       points
@@ -173,7 +173,10 @@ async function openSavedMap(places, shared = true) {
 }
 async function drawPlacesMap(target, status, places, select) {
   const points = places.filter((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
-  status.textContent = "지도를 불러오는 중이에요.";
+  status.textContent = "";
+  if (!points.length) return;
+  target.hidden = false;
+  target.setAttribute("aria-busy", "true");
   try {
     await ls(true);
     if (!F.open || !target.isConnected || !points.length) return;
@@ -210,8 +213,10 @@ async function drawPlacesMap(target, status, places, select) {
       }
     };
   } catch {
-    if (status.isConnected)
-      status.textContent = "지도 배경을 불러오지 못했어요. 아래 목록에서 장소를 확인할 수 있어요.";
+    target.hidden = true;
+    if (status.isConnected) status.textContent = "지금은 지도를 볼 수 없어요. 목록에서 장소를 골라 주세요.";
+  } finally {
+    target.removeAttribute("aria-busy");
   }
 }
 function pickPlanForPlace(place, event) {
@@ -380,7 +385,7 @@ function openSharedPlace(id) {
       const result = await coupleRequest({ ...base, remove: true });
       remove.disabled = false;
       if (!result?.ok) {
-        N(result?.error || "저장을 취소하지 못했어요.");
+        N(userFacingError(result?.error, "저장을 취소하지 못했어요."));
         return;
       }
       Se();
@@ -424,7 +429,7 @@ async function writeSharedPlace(id, sourceUrl) {
     url: sourceUrl === null ? "" : sourceUrl || f.imports.find((entry) => entry.place === id && !mapSavedUrl(entry.url))?.url || "",
   });
   if (!result?.ok) {
-    N(result?.error || "공동 저장을 확인하지 못했어요.");
+    N(userFacingError(result?.error, "공동 저장을 확인하지 못했어요."));
     return;
   }
   N("둘만의 공간에 올렸어요.");

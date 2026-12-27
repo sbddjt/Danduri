@@ -142,7 +142,7 @@ function openCouplePartner(autoPreview = false) {
       if (!options || !inviteButton.isConnected) return;
       const token = result?.token || result?.invite;
       if (!/^[a-f0-9]{48}$/.test(token || "")) {
-        N(result?.error || "초대를 만들 수 없어요.");
+        N(userFacingError(result?.error, "초대를 만들 수 없어요."));
         return;
       }
       const link = "https://danduri-analysis-beta.onrender.com/together/#invite=" + token;

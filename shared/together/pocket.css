@@ -1553,6 +1553,36 @@ button:focus,a:focus { outline-offset: 2px; }
 .event-details dd { margin: 0; overflow-wrap: anywhere; }
 .event-poster { display: block; width: 100%; max-height: min(27dvh, 14rem); object-fit: contain; }
 .event-cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .625rem; }
+/* Reserve space immediately. Only show placeholders on slower requests. */
+.wait-rows, .wait-cards, .mapbox[aria-busy="true"]::after {
+  animation: reveal-wait 0s .3s both;
+  pointer-events: none;
+}
+@keyframes reveal-wait { from { opacity: 0; } to { opacity: 1; } }
+.wait-rows { display: grid; gap: 16px; padding: 16px 0; }
+.wait-rows i {
+  display: block; height: 44px; border-radius: 12px;
+  background: linear-gradient(var(--date-soft) 0 0) left center / 44px 44px,
+    linear-gradient(var(--date-soft) 0 0) 58px 5px / 38% 14px,
+    linear-gradient(var(--date-soft) 0 0) 58px 27px / 58% 10px;
+  background-repeat: no-repeat;
+}
+#j-ai .wait-rows i:not(:first-child) { display: none; }
+.mapbox[aria-busy="true"]::after {
+  content: ""; position: absolute; inset: 0; border-radius: 14px;
+  background: var(--date-soft);
+}
+.j-progress[hidden] { display: none; }
+.j-progress { min-height: 44px; }
+#sheet button[aria-busy="true"]::after {
+  content: ""; display: inline-block; margin-left: 6px; vertical-align: middle;
+  width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #sheet button[aria-busy="true"]::after { animation: saving-turn .9s linear infinite; }
+}
+@keyframes saving-turn { to { transform: rotate(360deg); } }
 .event-placeholder { height: 7.5rem; border-radius: .875rem; background: var(--date-soft); animation: event-loading 1.35s ease-in-out infinite alternate; }
 @keyframes event-loading { from { opacity: .55; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .event-placeholder { animation: none; } }

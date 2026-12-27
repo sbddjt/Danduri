@@ -6,7 +6,7 @@ function openNearbyPlaces() {
     '<button type="button" id="nearby-region" class="secondary">지역으로 찾기</button></div>' +
     '<label class="field" id="nearby-filter" hidden>장소 종류<select id="nearby-group">' +
     '<option value="">전체</option><option value="food">식당</option><option value="cafe">카페</option>' +
-    '</select></label><p class="meta" role="status" id="nearby-status"></p>' +
+    '</select></label><div class="meta" role="status" id="nearby-status"></div>' +
     '<button type="button" id="nearby-use-approximate" class="secondary wide" hidden>이 위치로 검색</button>' +
     '<div id="nearby-results"></div><button type="button" id="nearby-more" class="secondary wide" hidden>더 보기</button>' +
     '<button type="button" id="nearby-retry" class="textlink" hidden>다시 시도</button>', "nearbyPlaces");
@@ -65,11 +65,11 @@ function openNearbyPlaces() {
       nextOffset = null;
       clearResults();
     }
-    status.textContent = "주변 장소를 찾는 중이에요.";
+    status.innerHTML = offset ? "" : waitingRows("주변 장소 검색 중");
     const result = await coupleRequest({ action: "nearbyCatalog", ...position, group: group.value, offset }).catch(() => null);
     if (current !== sequence || !results.isConnected) return;
     if (!Array.isArray(result?.candidates)) {
-      status.textContent = navigator.onLine ? "주변 검색에 연결하지 못했어요. 다시 시도하거나 지역으로 찾아보세요."
+      status.textContent = navigator.onLine ? "주변 장소를 찾지 못했어요. 다시 시도하거나 지역으로 찾아보세요."
         : "오프라인 상태예요. 인터넷에 연결한 뒤 다시 시도해 주세요.";
       failedOffset = offset;
       retry.hidden = false;

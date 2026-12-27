@@ -51,9 +51,7 @@ function moviePosterPlaceholder() {
 }
 function eventLoading(label) {
   return (
-    '<div role="status"><p class="meta">' +
-    h(label) +
-    "</p>" +
+    '<div role="status" class="wait-cards" aria-label="' + O(label) + '">' +
     '<div class="event-cards" aria-hidden="true"><div class="event-placeholder"></div>' +
     '<div class="event-placeholder"></div></div></div>'
   );

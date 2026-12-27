@@ -82,7 +82,7 @@ function mo(e, t, a) {
               "\uBC31\uC5C5 \uD30C\uC77C\uC758 \uC800\uC7A5 \uC704\uCE58\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694.",
             ),
           )
-          .catch((r) => z(r.message))
+          .catch((r) => z(userFacingError(r.message, "백업 파일을 저장하지 못했어요. 저장 공간을 확인해 주세요.")))
           .finally(() => (a.disabled = !1)));
       break;
     case "restorePocket": {
@@ -97,7 +97,7 @@ function mo(e, t, a) {
                 "\uAE30\uC874 \uAE30\uB85D\uC744 \uC720\uC9C0\uD558\uACE0 \uBC31\uC5C5\uC744 \uD569\uCCE4\uC5B4\uC694.",
               ));
           })
-          .catch((l) => z(l.message))
+          .catch((l) => z(userFacingError(l.message, "기록을 복구하지 못했어요. 백업 파일을 확인해 주세요.")))
           .finally(() => (a.disabled = !1)));
       break;
     }

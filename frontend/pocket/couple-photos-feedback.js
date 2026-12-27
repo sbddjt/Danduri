@@ -143,7 +143,7 @@ function chooseCouplePhoto(seat) {
         const result = await coupleRequest({ action: "setProfilePhoto", space: space.id, seat, revision, photo }).catch(() => null);
         if (!button.isConnected) return;
         if (!result?.ok) {
-          status.textContent = result?.conflict ? "사진이 먼저 바뀌었어요. 화면을 닫고 새로 골라 주세요." : result?.error || "사진을 저장하지 못했어요. 다시 시도해 주세요.";
+          status.textContent = result?.conflict ? "사진이 먼저 바뀌었어요. 화면을 닫고 새로 골라 주세요." : userFacingError(result?.error, "사진을 저장하지 못했어요. 다시 시도해 주세요.");
           button.disabled = Boolean(result?.conflict);
           if (result?.conflict) refreshCouple();
           return;
@@ -167,7 +167,7 @@ async function resetMyCouplePhoto(button) {
   if (button.isConnected) button.disabled = false;
   if (!result?.ok) {
     if (result?.conflict) refreshCouple();
-    N(result?.error || "기본 사진으로 되돌리지 못했어요.");
+    N(userFacingError(result?.error, "기본 사진으로 되돌리지 못했어요."));
     return;
   }
   await refreshAfterChange();

@@ -53,9 +53,8 @@ function sharedPostsPage() {
             ),
           )
           .join("")
-      : '<p class="personal-empty">' +
-        (posts ? "함께 담은 게시물이 없어요." : sharedPostsError ? "" : "게시물을 불러오는 중이에요…") +
-        "</p>")
+      : posts ? '<p class="personal-empty">함께 담은 게시물이 없어요.</p>' :
+        sharedPostsError ? "" : waitingRows("함께 담은 게시물 확인 중"))
   );
 }
 function instagramLabel(url) {

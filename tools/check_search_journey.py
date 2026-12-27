@@ -343,7 +343,7 @@ def run(browser, origin, server, width, output):
     # A failed connection must leave local navigation and search usable.
     server.mode = "error"
     page.goto(origin + "/together/")
-    expect(page.locator("#connection-banner")).to_contain_text("서버에 연결하지 못했어요")
+    expect(page.locator("#connection-banner")).to_contain_text("지금은 함께 저장한 내용을 볼 수 없어요")
     page.locator("#tabs [data-act=discover]").click()
     page.locator(".discover-search [data-act=explore]").click()
     page.locator("#j-more").click()

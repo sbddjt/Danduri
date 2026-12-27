@@ -147,6 +147,8 @@ class Fixtures(SimpleHTTPRequestHandler):
             self.server.mode = "solo"
         if self.path == "/v1/social/couple-invitation":
             return self.respond({"ok": True}, cookie=f"test_invite={payload['invite']}; Path=/; HttpOnly; SameSite=Lax")
+        if payload.get("action") == "passwordLogin" and self.server.mode == "guest":
+            return self.respond({"error": "internal_request_error"}, 503)
         if payload.get("action") == "socialOptions":
             return self.respond({"providers": ["kakao"]})
         if payload.get("action") == "invite":
@@ -250,6 +252,12 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.locator(".welcome-art svg")).to_be_visible()
             expect(page.locator(".welcome-actions")).to_be_hidden()
             expect(page.locator("#connection-banner")).to_have_count(0)
+            if mode == "cold":
+                page.wait_for_timeout(3000)
+                expect(page.locator(".welcome-art svg")).to_be_visible()
+                expect(page.locator("#welcome button:visible")).to_have_count(0)
+                expect(page.locator(".phone")).to_have_attribute("inert", "")
+                expect(page.locator("#welcome")).not_to_contain_text("서버")
             shot("00-startup")
             expect(page.locator("#welcome")).to_be_hidden(timeout=10000)
             expect(page.locator(".phone")).not_to_have_attribute("inert", "")
@@ -263,7 +271,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible(timeout=10000)
             shot("00-session")
         elif mode == "error":
-            expect(page.locator("#connection-banner")).to_contain_text("서버에 연결하지 못했어요")
+            expect(page.locator("#connection-banner")).to_contain_text("지금은 함께 저장한 내용을 볼 수 없어요")
             expect(page.locator(".phone")).not_to_have_attribute("inert", "")
             page.locator("#tabs [data-act=discover]").click()
             page.locator(".discover-search [data-act=explore]").click()
@@ -290,6 +298,10 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.get_by_label("비밀번호")).to_be_visible()
             expect(page.locator(".phone")).to_be_hidden()
             shot("02-login")
+            page.locator('#couple-form [name="username"]').fill("testuser")
+            page.locator('#couple-form [name="password"]').fill("fixture-login")
+            page.locator('#couple-form [type="submit"]').click()
+            expect(page.locator("#couple-form [role=status]")).to_have_text("로그인하지 못했어요. 다시 시도해 주세요.")
 
     page.goto(home + "?social=canceled")
     expect(page.get_by_text("로그인이 취소됐어요.", exact=True)).to_be_visible()
@@ -606,7 +618,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(items).to_have_count(2)
     expect(items.first).to_contain_text("90m")
     page.locator("#nearby-more").click()
-    expect(page.locator("#nearby-status")).to_contain_text("연결하지 못했어요")
+    expect(page.locator("#nearby-status")).to_contain_text("주변 장소를 찾지 못했어요")
     expect(items).to_have_count(2)
     page.locator("#nearby-retry").click()
     expect(items).to_have_count(3)

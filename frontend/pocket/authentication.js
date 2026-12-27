@@ -185,7 +185,8 @@ async function finishSocial() {
     const button = form.querySelector("button"),
       status = form.querySelector("[role=status]");
     button.disabled = true;
-    status.textContent = "확인하고 있어요…";
+    status.textContent = "";
+    const progress = setTimeout(() => { status.textContent = "계정을 확인하고 있어요."; }, 300);
     try {
       const response = await fetch("/v1/social/finish", {
         method: "POST",
@@ -220,8 +221,9 @@ async function finishSocial() {
       }
       await afterSocialLogin(linking);
     } catch (error) {
-      status.textContent = error.message;
+      status.textContent = userFacingError(error?.message, "로그인을 마치지 못했어요. 다시 시도해 주세요.");
     } finally {
+      clearTimeout(progress);
       button.disabled = false;
     }
   };
@@ -284,7 +286,7 @@ async function openInitialScreen() {
     note.className = "netnote";
     note.setAttribute("role", "status");
     k(".top").after(note);
-    note.textContent = "서버에 연결하지 못했어요. 오프라인 모드에서 장소 검색과 이 기기 기록은 계속 사용할 수 있어요. ";
+    note.textContent = "지금은 함께 저장한 내용을 볼 수 없어요. ";
     const again = document.createElement("button");
     again.type = "button";
     again.className = "textlink";
@@ -330,7 +332,7 @@ F.addEventListener("close", () => {
   if (!coupleState?.signed) showWelcome(true);
 });
 async function openAccountManagement() {
-  E("계정과 로그인", '<p id="account-status" role="status">계정을 확인하고 있어요.</p>', "accountManagement");
+  E("계정과 로그인", waitingRows("계정 확인 중"), "accountManagement");
   const [account, options] = await Promise.all([
     coupleRequest({ action: "socialManage" }),
     coupleRequest({ action: "socialOptions" }),
@@ -442,7 +444,8 @@ function wireCoupleForm(payload, after, onConflict) {
     const button = form.elements.namedItem("savePlan") || form.querySelector("button[type=submit]"),
       status = F.querySelector(".plan-footer [role=status]") || form.querySelector("[role=status]");
     button.disabled = true;
-    status.textContent = "처리 중이에요…";
+    status.textContent = "";
+    const progress = setTimeout(() => button.setAttribute("aria-busy", "true"), 300);
     try {
       const request = await payload(form);
       const result = await coupleRequest(request);
@@ -466,8 +469,12 @@ function wireCoupleForm(payload, after, onConflict) {
       if (["events","movies"].includes(n.tab) && !eventsData) loadEvents();
       after?.();
     } catch (error) {
-      status.textContent = error.message;
+      status.textContent = userFacingError(error?.message, form.elements.username
+        ? "로그인하지 못했어요. 다시 시도해 주세요."
+        : "완료하지 못했어요. 다시 시도해 주세요.");
     } finally {
+      clearTimeout(progress);
+      button.removeAttribute("aria-busy");
       button.disabled = false;
     }
   });

@@ -19,12 +19,20 @@ function openSharedMemories() {
   );
 }
 async function openSharedSpace() {
-  E("둘만의 공간", '<p role="status">우리 공간을 확인하고 있어요.</p>', "sharedSpace");
+  const cached = coupleState?.signed && coupleState.space?.people?.length === 2;
+  const initial = cached ? sharedSpaceContent(coupleState.space) : waitingRows("둘만의 공간 확인 중");
+  E("둘만의 공간", initial, "sharedSpace");
   const view = we.firstElementChild;
   await refreshCouple();
   if (!F.open || n.dialogKey !== "sharedSpace" || we.firstElementChild !== view) return;
   const space = coupleState?.space;
   if (coupleError) {
+    if (cached) {
+      k(".sheet-content").insertAdjacentHTML("afterbegin",
+        '<p class="meta" role="status">마지막으로 확인한 내용이에요.</p>' +
+        u("sharedSpace", "다시 시도", "textlink"));
+      return;
+    }
     E(
       "둘만의 공간",
       '<p role="status">공간을 불러오지 못했어요. 연결을 확인해 주세요.</p>' +
@@ -35,6 +43,10 @@ async function openSharedSpace() {
   }
   if (!coupleState?.signed) return openCoupleLogin();
   if (space?.people?.length !== 2) return openCouplePartner();
+  const updated = sharedSpaceContent(space);
+  if (updated !== initial) k(".sheet-content").innerHTML = updated;
+}
+function sharedSpaceContent(space) {
   const profile = space.people
     .map(
       (person) =>
@@ -50,9 +62,7 @@ async function openSharedSpace() {
     )
     .join("");
   const next = upcomingPlan();
-  E(
-    "둘만의 공간",
-    '<div class="room-profile">' +
+  return '<div class="room-profile">' +
       profile +
       "</div>" +
       (todayDateSection() || nextDateCard(next)) +
@@ -64,9 +74,7 @@ async function openSharedSpace() {
       personalRow("sharedMemories", "둘의 일기", "다녀온 날에 남긴 글과 사진", "book") +
       personalRow("sharedPosts", "함께 담은 게시물", "저장한 인스타 게시물", "ig") +
       "</div>" +
-      u("couplePartner", "커플 연결 관리", "textlink"),
-    "sharedSpace",
-  );
+      u("couplePartner", "커플 연결 관리", "textlink");
 }
 
 function recentUnrecordedDate() {

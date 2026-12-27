@@ -53,7 +53,7 @@ function wirePlanCompletion(button, item, { blocked, conflict, render }) {
       if (!button.isConnected) return;
       button.disabled = false;
       if (response?.conflict) await conflict?.();
-      else N(response?.error || "방문 상태를 바꾸지 못했어요.");
+      else N(userFacingError(response?.error, "방문 상태를 바꾸지 못했어요."));
       return;
     }
     await refreshAfterChange();
@@ -170,9 +170,16 @@ function openDateDay(id, refresh = true) {
       reload.disabled = false;
       return;
     }
-    k("#date-day-status").textContent = "최신 일정을 확인하고 있어요.";
-    await refreshCouple();
-    reload.disabled = false;
+    const timer = setTimeout(() => {
+      if (reload.isConnected) reload.textContent = "확인 중…";
+    }, 300);
+    try {
+      await refreshCouple();
+    } finally {
+      clearTimeout(timer);
+      reload.textContent = "새로고침";
+      reload.disabled = false;
+    }
   };
   k("#date-day-edit").onclick = () => editCouplePlan(item);
   const memory = k("#date-day-memory");

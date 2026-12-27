@@ -31,7 +31,7 @@ async function saveAccountPlace(id, copyFromDevice = false, mapLink = "") {
     const result = await coupleRequest({ action: "personal", place: couplePlacePayload(place), remove,
       ...(url ? { url } : {}) });
     if (!result?.ok) {
-      N(result?.error || "내 보관함에 저장하지 못했어요. 연결을 확인해 주세요.");
+      N(userFacingError(result?.error, "내 보관함에 저장하지 못했어요. 연결을 확인해 주세요."));
       return;
     }
     N(remove ? "내 보관함에서 뺐어요." : "내 보관함에 담았어요.");

@@ -6,10 +6,11 @@ async function openNearbyCourse(id) {
     return;
   }
   const view = "nearby:" + id;
-  E("주변 데이트 코스", '<p class="helperbox" role="status">주변 장소를 찾고 있어요.</p>', view);
+  E("주변 데이트 코스", waitingRows("주변 장소 검색 중"), view);
   const content = k(".sheet-content");
   try {
-    const [directory, capability] = await Promise.all([ke(), coupleRequest({action: "courseOptions"}).catch(() => null)]);
+    const permissions = coupleRequest({action: "courseOptions"}).catch(() => null);
+    const directory = await ke();
     if (!F.open || !content.isConnected) return;
     const options = { food: [], cafe: [], activities: [] };
     for (const place of directory) {
@@ -73,18 +74,6 @@ async function openNearbyCourse(id) {
       '</strong></p><p class="meta">' +
       h(anchor.address || "직접 선택한 위치") +
       '</p><p class="helperbox">선택한 장소에서 직선 1.5km 이내예요. 실제 이동 경로와 영업 여부는 방문 전에 확인해 주세요.</p>' +
-      (capability?.allowed && typeof analysisBridge()?.recommendCourse === "function" &&
-      (/^osm-[nwr]\d+$/.test(id) || isPublicPlace(id))
-        ? '<form id="ai-course"><div class="date-grid"><label class="field">날짜<input name="day" type="date" required value="' +
-          O(fe()) +
-          '"></label>' +
-          '<label class="field">출발<input name="start" type="time" required value="14:00"></label>' +
-          '<label class="field">시간(분)<input name="minutes" type="number" required min="45" max="720" value="180"></label>' +
-          '<label class="field">2인 예산(원)<input name="budget" type="number" required min="0" max="10000000" value="50000"></label></div>' +
-          '<button type="submit" class="primary wide">코스 추천받기</button><p role="status"></p></form>'
-        : "") +
-      (capability?.allowed === false ? '<p class="meta">이 계정에서는 자동 추천을 사용할 수 없어요. 장소를 직접 고를 수 있어요.</p>' :
-        !capability?.allowed ? '<p class="meta">자동 추천 연결을 확인하지 못했어요. 직접 골라 주세요.</p>' : '') +
       (hasOptions
         ? '<details class="personal-options" open><summary>직접 고르기</summary>' +
           sections +
@@ -94,16 +83,8 @@ async function openNearbyCourse(id) {
           T("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors") +
           "</p>"
         : '<p class="helperbox">가까운 식당이나 카페가 없어요. 다른 동네에서 찾아보세요.</p>' + u("search", "서울 장소 검색", "secondary wide", "search"));
-    const form = content.querySelector("#ai-course");
-    const draft = storedDateDraft()?.body;
-    const fromDate = draft?.stops.length === 1 && draft.stops[0].id === id;
     const remembered = n.nearbyDrafts?.[id] || {};
-    if (form && remembered.fields) for (const [key,value] of Object.entries(remembered.fields))
-      if (form.elements[key]) form.elements[key].value = value;
-    if (form && fromDate) {
-      if (draft.date) form.elements.day.value = draft.date;
-      if (draft.start) form.elements.start.value = draft.start;
-    }
+    let form;
     for (const group of ['food','cafe']) {
       const select = content.querySelector('#nearby-' + group);
       if (select && remembered[group] !== undefined && [...select.options].some(o => o.value === remembered[group])) select.value = remembered[group];
@@ -115,7 +96,6 @@ async function openNearbyCourse(id) {
     };
     content.addEventListener('input',remember);
     content.addEventListener('change',remember);
-    if (form) wireCourseAI(form, anchor, aiCandidates);
     for (const group of ["food", "cafe"]) {
       const select = content.querySelector("#nearby-" + group);
       if (!select) continue;
@@ -126,6 +106,33 @@ async function openNearbyCourse(id) {
       select.addEventListener("change", showAddress);
       showAddress();
     }
+    // A late recommendation response must not reset the user's manual choices.
+    const capability = await permissions;
+    if (!F.open || !content.isConnected) return;
+    const recommendation =
+      (capability?.allowed && typeof analysisBridge()?.recommendCourse === "function" &&
+      (/^osm-[nwr]\d+$/.test(id) || isPublicPlace(id))
+        ? '<form id="ai-course"><div class="date-grid"><label class="field">날짜<input name="day" type="date" required value="' +
+          O(fe()) +
+          '"></label>' +
+          '<label class="field">출발<input name="start" type="time" required value="14:00"></label>' +
+          '<label class="field">시간(분)<input name="minutes" type="number" required min="45" max="720" value="180"></label>' +
+          '<label class="field">2인 예산(원)<input name="budget" type="number" required min="0" max="10000000" value="50000"></label></div>' +
+          '<button type="submit" class="primary wide">코스 추천받기</button><p role="status"></p></form>'
+        : "") +
+      (capability?.allowed === false ? '<p class="meta">이 계정에서는 자동 추천을 사용할 수 없어요. 장소를 직접 고를 수 있어요.</p>' :
+        !capability?.allowed ? '<p class="meta">지금은 자동 추천을 쓸 수 없어요. 직접 골라 주세요.</p>' : '');
+    content.insertAdjacentHTML("beforeend", recommendation);
+    form = content.querySelector("#ai-course");
+    const draft = storedDateDraft()?.body;
+    const fromDate = draft?.stops.length === 1 && draft.stops[0].id === id;
+    if (form && remembered.fields) for (const [key,value] of Object.entries(remembered.fields))
+      if (form.elements[key]) form.elements[key].value = value;
+    if (form && fromDate) {
+      if (draft.date) form.elements.day.value = draft.date;
+      if (draft.start) form.elements.start.value = draft.start;
+    }
+    if (form) wireCourseAI(form, anchor, aiCandidates);
   } catch {
     if (F.open && content.isConnected) {
       content.innerHTML =
@@ -567,15 +574,18 @@ function yt(e, t = null) {
     let b = ++zt;
     (E(
       "\uB370\uC774\uD2B8 \uC9C0\uB3C4",
-      '<p class="helperbox" role="status">\uC9C0\uB3C4 \uBC14\uD0D5\uC744 \uBD88\uB7EC\uC624\uACE0 \uC788\uC5B4\uC694.</p>',
+      waitingRows("데이트 지도 준비 중"),
       "loadingMap",
     ),
       ls(o)
         .then(() => {
           b === zt && F.open && n.dialogKey === "loadingMap" && yt(e, t);
         })
-        .catch((m) => {
-          b === zt && n.dialogKey === "loadingMap" && N(m.message);
+        .catch(() => {
+          if (b === zt && F.open && n.dialogKey === "loadingMap") {
+            k(".sheet-content").innerHTML = '<p role="status">지도를 열 수 없어요.</p><button type="button" class="secondary wide">다시 시도</button>';
+            k(".sheet-content button").onclick = () => yt(e, t);
+          }
         }));
     return;
   }
