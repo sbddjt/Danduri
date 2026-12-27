@@ -799,6 +799,14 @@ def verify_shell_update(browser, origin, server):
         expect(page.locator("html")).to_have_attribute("data-fixture-shell-updated", "1")
         expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
         assert page.evaluate("caches.keys()") == ["danduri-shell-v70-update-fixture"]
+        assets=["maps.js","search/seoul-map.js","search/index.json"]
+        sizes = "names=>Promise.all(names.map(async n=>(await (await fetch(n)).arrayBuffer()).byteLength))"
+        expected=[(ROOT/"shared/together"/name).stat().st_size for name in assets]
+        assert page.evaluate(sizes,assets)==expected
+        context.set_offline(True)
+        assert page.evaluate(sizes,assets)==expected
+        context.set_offline(False)
+        print("PASS offline map and index cache",flush=True)
     finally:
         context.close()
         server.shell_phase = "original"

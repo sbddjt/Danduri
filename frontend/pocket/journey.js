@@ -1,7 +1,7 @@
 // The map and its bottom panel share a selection. Only public catalog places can become stops.
 const explorer = { query:"", group:"", stage:"list", rows:[], sequence:0, paint:0 };
 function resetExplorer() {
-  Object.assign(explorer,{preferences:null,listPose:null,remote:[],scroll:0,query:"",group:"",stage:"list",rows:[],center:null,pose:null,id:null,loaded:false,sequence:explorer.sequence+1});
+  Object.assign(explorer,{pendingResults:null,partial:false,preferences:null,listPose:null,remote:[],scroll:0,query:"",group:"",stage:"list",rows:[],center:null,pose:null,id:null,loaded:false,sequence:explorer.sequence+1});
 }
 function shortDay(date) {
   if (!date) return "날짜 선택";
@@ -73,6 +73,7 @@ function explorePage() {
     searchExplorer();
   };
   form.onsubmit=e=>{ e.preventDefault(); input.blur(); rememberSearch(input.value); submit(); };
+  input.addEventListener("focus",()=>ke().catch(()=>[]),{once:true});
   input.oninput=e=>{
     clearTimeout(x.timer);x.sequence++;x.loaded=false;x.query=input.value;
     if(!e.isComposing) x.timer=setTimeout(submit,420);
@@ -87,7 +88,7 @@ function explorePage() {
     if(!x.pose) return;
     clearTimeout(x.timer); x.center={lat:x.pose.lat,lng:x.pose.lng};searchExplorer();
   };
-  if(x.loaded && !x.busy) showExplorerPanel(); else searchExplorer();
+  if(x.loaded && !x.busy && (!x.partial || x.stage!=="list" || x.pendingResults)) showExplorerPanel(); else searchExplorer();
 }
 async function searchExplorer() {
   const x=explorer, seq=++x.sequence, panel=k("#j-panel");
@@ -97,25 +98,49 @@ async function searchExplorer() {
   for(const button of Ue.querySelectorAll("[data-group]")) button.setAttribute("aria-pressed",String(x.group===button.dataset.group));
   panel.innerHTML='<p role="status" class="meta">장소를 찾고 있어요…</p>';
   const active=Boolean(x.query||x.group||x.center);
-  const [index,response]=await Promise.all([ke().catch(()=>[]),active ?
-    coupleRequest({action:"venueSearch",query:x.query,group:x.group,...(x.center||{}),sort:x.center?"distance":"relevance"}).catch(()=>null):null]);
-  if(seq!==x.sequence || !panel.isConnected) return;
-  const local=active ? Mt([...pe,...index],x.query,"",x.group,x.center?300:24) : pe.slice(0,16);
-  const nearby=local.filter(hasPoint).map(p=>x.center?{...p,distance_m:Math.round(Q(p,x.center))}:p)
-    .filter(p=>!x.center || p.distance_m<=5000);
-  x.rows=Le([...(response?.candidates||[]),...nearby]).filter(hasPoint);
-  if(x.center) x.rows=x.rows.map(p=>({...p,distance_m:Math.round(Q(p,x.center))})).sort((a,b)=>a.distance_m-b.distance_m);
-  else if(x.query) {
-    const term=ye(x.query);
-    const rank=p=>{const name=ye(he(p));return name===term?0:name.startsWith(term)?1:name.includes(term)?2:3;};
-    if(term) x.rows.sort((a,b)=>rank(a)-rank(b));
+  x.pendingResults=null;
+  let nearby=active?[]:pe.slice(0,16), response=null, localDone=!active, serverDone=!active||!navigator.onLine;
+  const current=()=>seq===x.sequence;
+  function render() {
+    if(!current()) return;
+    const partial=!localDone || !serverDone;
+    let rows=Le([...(response?.candidates||[]),...nearby]).filter(hasPoint);
+    if(x.center) rows=rows.map(p=>({...p,distance_m:Math.round(Q(p,x.center))})).sort((a,b)=>a.distance_m-b.distance_m);
+    else if(x.query) {
+      const term=ye(x.query);
+      const rank=p=>{const name=ye(he(p));return name===term?0:name.startsWith(term)?1:name.includes(term)?2:3;};
+      if(term) rows.sort((a,b)=>rank(a)-rank(b));
+    }
+    rows=rows.slice(0,40);
+    if(partial && !rows.length) return;
+    const results={rows,remote:response?.kakao||[],offline:active&&serverDone&&!Array.isArray(response?.candidates),partial};
+    const live=k("#j-panel");
+    if(x.loaded && (x.stage!=="list" || live?.scrollTop>0 || live?.contains(document.activeElement))) {
+      x.pendingResults=results;
+      const status=live?.querySelector(".j-progress");
+      if(status) {
+        status.disabled=false;
+        status.textContent="결과 업데이트 보기";
+        status.onclick=()=>{if(current()) {x.scroll=0;showExplorerPanel();}};
+      }
+      return;
+    }
+    Object.assign(x,results,{loaded:true,busy:false});
+    rows.forEach(ta);
+    showExplorerPanel();
   }
-  x.rows=x.rows.slice(0,40);
-  x.rows.forEach(ta);
-  x.remote=response?.kakao||[];
-  x.offline=active&&!Array.isArray(response?.candidates);
-  x.loaded=true; x.busy=false;
-  showExplorerPanel();
+  if(!active) {render();return;}
+  if(!serverDone) {
+    coupleRequest({action:"venueSearch",query:x.query,group:x.group,...(x.center||{}),sort:x.center?"distance":"relevance"})
+      .catch(()=>null).then(value=>{response=value;serverDone=true;render();});
+  }
+  const index=await ke().catch(()=>[]);
+  if(!current()) return;
+  const local=Mt([...pe,...index],x.query,"",x.group,x.center?300:24);
+  nearby=local.filter(hasPoint).map(p=>x.center?{...p,distance_m:Math.round(Q(p,x.center))}:p)
+    .filter(p=>!x.center || p.distance_m<=5000);
+  localDone=true;
+  render();
 }
 function selectExplorer(id) {
   const x=explorer, p=x.rows.find(row=>row.id===id);
@@ -141,6 +166,10 @@ async function paintExplorer() {
 function showExplorerPanel() {
   const panel=k("#j-panel"), x=explorer;
   if(!panel) return;
+  if(x.stage==="list" && x.pendingResults) {
+    Object.assign(x,x.pendingResults,{pendingResults:null});
+    x.rows.forEach(ta);
+  }
   const place=x.rows.find(p=>p.id===x.id);
   if(!place) x.stage="list";
   const list=x.stage==="list";
@@ -163,6 +192,7 @@ function showExplorerPanel() {
     body.innerHTML='<div class="j-between"><h2>'+(x.query||x.group||x.center?"검색 결과 ":"둘이 가볼 곳 ")+x.rows.length+'곳</h2>'+
       '<div><button type="button" class="textlink" id="j-more" aria-label="지역·정렬·최근 검색">'+S("layers",18)+'</button>'+
       u("discover","영화·행사","textlink")+'</div></div>'+
+      (x.partial?'<button type="button" class="meta j-progress" disabled>다른 장소도 찾고 있어요…</button>':"")+
       (x.offline?'<p class="meta">서버 연결 실패 · 기기에 있는 장소만 표시해요.</p>':"")+
       (!x.rows.length?'<p class="personal-empty">이 지역에 맞는 장소가 없어요. 검색어나 필터를 바꿔 보세요.</p>':"")+
       x.rows.map(p=>'<article class="j-result"><button class="j-pick" data-pick="'+O(p.id)+'">'+miniArt(p)+

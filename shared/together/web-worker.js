@@ -6,6 +6,8 @@ const scope = new URL(self.registration.scope);
 const urls = new Map(Object.entries(assets).map(([name, digest]) => [
   new URL(name, scope).href, digest,
 ]));
+const lazyUrls = new Map(Object.entries(self.DANDURI_SHELL.lazy || {}).map(([name, hash]) =>
+  [new URL(name,scope).href,hash]));
 const indexUrl = new URL("index.html", scope).href;
 
 async function verifiedAsset(url, expectedHash) {
@@ -41,6 +43,18 @@ self.addEventListener("fetch", event => {
     requestUrl.origin === scope.origin &&
     (requestUrl.pathname === scope.pathname || requestUrl.pathname === new URL(indexUrl).pathname);
   const url = appNavigation ? indexUrl : requestUrl.href;
+  const lazyHash=lazyUrls.get(url);
+  if(lazyHash) {
+    event.respondWith((async()=>{
+      const cache=await caches.open(cacheName).catch(()=>null);
+      const saved=await cache?.match(url).catch(()=>null);
+      if(saved) return saved;
+      const response=await verifiedAsset(url,lazyHash);
+      if(cache) await cache.put(url,response.clone()).catch(()=>{});
+      return response;
+    })());
+    return;
+  }
   const hash = urls.get(url);
   if (!hash) return;
   event.respondWith((async () => {
