@@ -26,16 +26,15 @@ function personalSection(title, content, headingAction = "") {
     "</section>"
   );
 }
-function personalRow(action, title, description, icon, id = "") {
+function personalRow(action, title, description, icon, id = "", place = null) {
   return (
-    '<button type="button" class="personal-row" data-act="' +
+    '<button type="button" class="personal-row' + (place ? ' place-personal-row' : '') + '" data-act="' +
     O(action) +
     '" data-id="' +
     O(id) +
     '">' +
-    '<span class="personal-row-icon">' +
-    S(icon, 19) +
-    '</span><span class="personal-row-copy"><strong>' +
+    (place ? placeThumbnail(place) : '<span class="personal-row-icon">' + S(icon,19) + '</span>') +
+    '<span class="personal-row-copy"><strong>' +
     h(title) +
     "</strong>" +
     (description ? "<small>" + h(description) + "</small>" : "") +

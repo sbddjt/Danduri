@@ -11,12 +11,7 @@ function milestoneMessage(event) {
   const days = Math.round((dayValue(event.date)-dayValue(seoulDay()))/86400000);
   return days ? "우리의 "+event.label+"이 "+(days===2?"이틀":days+"일")+" 남았어요" : "오늘은 우리 "+event.label+"이에요";
 }
-function miniArt(place) {
-  const file = place?.name && ea(place)?.file;
-  if (file && /^[\w.-]+\.(jpg|webp|png)$/i.test(file))
-    return '<img class="j-art" alt="" src="./photos/'+O(file)+'">';
-  return '<i class="j-art">'+S(({food:"food",cafe:"cafe",walk:"walk",culture:"culture"})[place?.group] || "pin",23)+'</i>';
-}
+function miniArt(place) { return placeThumbnail(place,"j-art"); }
 function placeLine(place) {
   return [place.categoryLabel || place.category || le[place.group],place.address || place.district || _(place.area),
     Number.isFinite(place.distance_m) && straightDistanceLabel(place.distance_m)].filter(Boolean).join(" · ");
@@ -246,11 +241,13 @@ function showExplorerPanel() {
   } else if(x.stage==="detail"){
     const inDraft=pairReady() && storedDateDraft()?.body.stops.some(stop=>stop.id===place.id);
     body.innerHTML='<div class="j-detail">'+miniArt(place)+'<div><h2>'+h(he(place))+'</h2><small>'+h([placeLine(place),publicPlaceLabel(place)].filter(Boolean).join(" · "))+'</small></div></div>'+
-      '<div class="j-buttons"><button type="button" class="secondary" data-private="'+O(place.id)+'">'+S("heart",20)+
-      (personalSaved(place.id)?"저장됨":"저장하기")+'</button><button type="button" class="primary" id="j-add">'+(inDraft?"담은 일정 보기":"데이트에 담기")+'</button></div>'+
-      '<div class="j-between"><small>저장은 나만 봐요</small>'+
-      (pairReady()?placeInterests(place.id).mine?"둘이 함께 보는 중":u("sharePersonal","둘이 함께 저장","textlink","heart",place.id):"")+
-      u("detail","상세","textlink","",place.id)+'</div>';
+      '<div class="j-place-actions"><button type="button" class="primary" id="j-add">'+
+      (inDraft?"담은 일정 보기":"데이트에 담기")+'</button>'+
+      '<div class="j-place-secondary"><button type="button" class="secondary" data-private="'+O(place.id)+
+      '" aria-pressed="'+personalSaved(place.id)+'">'+S("bookmark",19)+(personalSaved(place.id)?"나만 저장됨":"나만 저장")+'</button>'+
+      (pairReady()?placeInterests(place.id).mine?'<span class="j-shared-state">'+S("check",18)+'함께 담음</span>':
+      u("sharePersonal","함께 담기","secondary","heart",place.id):"")+
+      u("detail","상세 정보","secondary","chevron",place.id)+'</div></div>';
     if(hasPoint(place)) {
       const nearby=document.createElement("div");
       nearby.className="j-near";
@@ -284,7 +281,7 @@ function showExplorerPanel() {
     if(!b.isConnected) return;
     const saved=personalSaved(b.dataset.private);
     b.setAttribute("aria-pressed",String(saved));
-    if(!list) b.innerHTML=S("heart",20)+(saved?"저장됨":"저장하기");
+    if(!list) b.innerHTML=S("bookmark",19)+(saved?"나만 저장됨":"나만 저장");
   });
   paintExplorer();
 }

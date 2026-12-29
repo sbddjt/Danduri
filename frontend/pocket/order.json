@@ -1,6 +1,7 @@
 [
   "legacy-core.js",
   "legacy-storage.js",
+  "place-photos.js",
   "legacy-maps-ui.js",
   "couple-api-state.js",
   "authentication.js",

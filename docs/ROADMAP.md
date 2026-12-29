@@ -100,3 +100,9 @@ Android 0.5.0 네이티브 소스와 0.5.3 웹 리소스를 복원했다. 정적
 
 
 - 2026-12-25 저속 검색 개선 완료. 후속 실기기 점검은 콜드 스타트, 기기 결과가 없는 질의와 로그인 응답 시간을 분리해 측정한다.
+
+### Exact place-photo display and compact search actions
+- Place photos are static, locally bundled and lazily loaded by exact reviewed public catalog ID. Unknown IDs, inconsistent category/name, manually pinned/Kakao places and failed image loads use the same stable-size category icon. Never infer a place image from a neighborhood, name substring or arbitrary `photoFile` field. Editorial neighborhood/course photos remain credited separately.
+- Two added files are licensed Commons photos by Seefooddiet (CC BY-SA 4.0): 학림다방 `osm-w357948956` (2025-01-10 exterior, 대학로 119) and 이문설농탕 `osm-n4459966889` (2024-07-16 meal, 우정국로 38-13). Matched existing OSM rows to VisitKorea official place addresses, inspected the official images, used 500px Commons thumbnails and WebP conversion under the same license; restaurant exterior showing an identifiable person was not used. Original links, dates, authors and modifications are in `photos/photo-credits.json` and in-app credits/details. No runtime external photo service, API, scraping, or paid request.
+- Search basket: 52px primary plus 48px selected-count disclosure; optional local course save, one-stop recommendation and clearing remain in the scrollable options panel. Clear updates current controls without repeating search. Explore detail: primary date action then distinctly labeled private/shared/detail actions; valid external detail links have 44px touch rows.
+- `node tools/check_place_photos.mjs` checks exact identity, local asset/credit manifest, fallback and basket logic. `tools/check_place_visual.py` is the isolated Chromium fixture for photo success/failure, compact 320/360/390 viewports and actual action paths. Physical-device verification remains separate.

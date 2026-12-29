@@ -1,3 +1,4 @@
+bindPlacePhotos();
 function consumeIncoming(hash) {
   const codes = new URLSearchParams(hash.slice(1)).getAll("invite");
   if (codes.length === 1 && /^[a-f0-9]{48}$/i.test(codes[0])) {

@@ -235,28 +235,8 @@ function cs(e) {
   return e.event && e.event.start <= fe() && fe() <= e.event.end ? e.event : null;
 }
 var ds = (e, t) => st(e, t, fe());
-function ea(e) {
-  return e.photoFile
-    ? Ge.find((t) => t.file === e.photoFile)
-    : Ge.find(
-        (t) =>
-          t.file.startsWith(e.area === "seongsu" ? "seongsu" : e.area === "hongdae" ? "yeonnam" : "anguk") &&
-          ((e.name === "\uC11C\uC6B8\uC232" && t.place === "\uC11C\uC6B8\uC232") ||
-            (e.name.includes("\uACBD\uC758\uC120\uC232\uAE38") &&
-              t.place.includes("\uACBD\uC758\uC120\uC232\uAE38")) ||
-            (e.name === "\uC11C\uC6B8\uACF5\uC608\uBC15\uBB3C\uAD00" &&
-              t.place === "\uC11C\uC6B8\uACF5\uC608\uBC15\uBB3C\uAD00")),
-      );
-}
 function Ws(e) {
-  let t = ea(e);
-  return (
-    '<span class="tile ' +
-    O(e.group) +
-    '">' +
-    (t ? '<img src="./photos/' + O(t.file) + '" alt="' + O(t.caption) + '">' : S(e.group, 23)) +
-    "</span>"
-  );
+  return placeThumbnail(e, "tile "+(Object.hasOwn(le,e.group) ? e.group : "other"));
 }
 function wt(e) {
   let t = f.saved.includes(e.id),

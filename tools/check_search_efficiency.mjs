@@ -31,7 +31,7 @@ function setup(native) {
     k:el,document:{addEventListener(){},activeElement:null},history:{state:null},location:{href:""},navigator:{onLine:true},
     setTimeout:(fn,delay)=>{timers.set(++tid,{fn,at:now+delay});return tid;},clearTimeout:id=>timers.delete(id),setInterval:()=>0,
     pe:[],f:{pins:[],directory:[]},$:()=>[],Qt:new Map(),localStorage:{getItem:()=>null,setItem(){}},
-    h:String,O:String,S:()=>"",u:()=>"",T:()=>"",_:()=>"",waitingRows:()=>"",personalSaved:()=>false,pairReady:()=>false,
+    h:String,O:String,S:()=>"",placeThumbnail:()=>"",u:()=>"",T:()=>"",_:()=>"",waitingRows:()=>"",personalSaved:()=>false,pairReady:()=>false,
     storedDateDraft:()=>null,captureDateDraft(){},
     E(_title,html,key){
       const old=elements.get("#place-search");if(old) old.isConnected=false;elements.delete("#place-search");

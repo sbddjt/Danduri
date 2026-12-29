@@ -136,5 +136,39 @@
     "changes": "원본을 가로 1200px로 축소하고 WebP로 변환",
     "width": 1200,
     "height": 900
+  },
+  {
+    "file": "hakrim-dabang.webp",
+    "region": "종로",
+    "place": "학림다방",
+    "caption": "2025년 촬영한 대학로 학림다방 입구",
+    "title": "Hakrim Dabang 01.jpg",
+    "author": "Seefooddiet",
+    "credit": "Seefooddiet / Wikimedia Commons",
+    "dateTaken": "2025-01-10",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Hakrim_Dabang_01.jpg",
+    "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/4/46/Hakrim_Dabang_01.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "공식 가로 500px 썸네일을 WebP로 변환. 파생 파일에도 CC BY-SA 4.0 적용",
+    "width": 500,
+    "height": 667
+  },
+  {
+    "file": "imun-seolnongtang.webp",
+    "region": "종로",
+    "place": "이문설농탕",
+    "caption": "2024년 이문설농탕에서 촬영한 설농탕과 반찬",
+    "title": "Imun Seolnongtang 02.jpg",
+    "author": "Seefooddiet",
+    "credit": "Seefooddiet / Wikimedia Commons",
+    "dateTaken": "2024-07-16",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Imun_Seolnongtang_02.jpg",
+    "originalUrl": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Imun_Seolnongtang_02.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "공식 가로 500px 썸네일을 WebP로 변환. 파생 파일에도 CC BY-SA 4.0 적용",
+    "width": 500,
+    "height": 667
   }
 ]

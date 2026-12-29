@@ -223,6 +223,8 @@ def run(browser, origin, server, width, output):
     page.locator("#venue-form").get_by_role("button", name="검색", exact=True).click()
     page.get_by_role("button", name="합성 카페 코스에 추가", exact=True).click()
     page.screenshot(path=output / f"search-{width}.png", full_page=True)
+    page.locator("#venue-basket-toggle").click()
+    expect(page.locator("#venue-basket-options")).to_be_visible()
     page.locator("#venue-create-course").click()
     page.locator("#venue-course-title").fill("둘만의 합성 코스")
     page.locator("#venue-save-course").click()

@@ -49,6 +49,7 @@ function sharedPlaceRows(places) {
               .join(" · "),
             place.group,
             place.id,
+            place,
           ),
         )
         .join("")
@@ -331,7 +332,7 @@ function openSharedPlace(id) {
         "https://map.naver.com/p/search/" + encodeURIComponent(place.name + " " + (place.address || "")),
         "지도에서 보기",
       ) +
-      publicPlaceCredit(place) +
+      publicPlaceCredit(place) + placePhotoDetail(place) +
       sources
         .map((url, index) =>
           T(url, sources.length === 1 ? "원본 게시물 열기" : "원본 게시물 " + (index + 1) + " 열기"),

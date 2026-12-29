@@ -45,7 +45,7 @@ function setupDatePlaceSearch(addPlace, stops) {
         ? places
             .map(
               (place, index) =>
-                '<div class="date-search-result">' +
+                '<div class="date-search-result">' + placeThumbnail(place) +
                 "<div><strong>" +
                 h(he(place)) +
                 "</strong><small>" +

@@ -4,6 +4,7 @@ let venuePage = 1;
 let venueRows = [];
 let venueRemote = [];
 const courseBasket = new Map();
+let courseBasketExpanded = false;
 const searchHistoryKey = "danduri:recent-searches:v1";
 const kakaoLinksKey = "danduri:kakao-links:v1";
 function cancelVenueSearchTimer() {
@@ -50,6 +51,7 @@ function gt(mode = "", query = "", center = null, group = "") {
   venuePage = 1;
   venueRows = [];
   venueRemote = [];
+  courseBasketExpanded = false;
   E(mode === "import" ? "게시물에 나온 장소 찾기" : mode === "saved" ? "저장한 장소 찾기" : "서울 장소 검색",
     '<form id="venue-form"><label class="field">장소·지점·주소<input id="place-search" type="search" maxlength="85" ' +
     'autocomplete="off" list="venue-suggestions" placeholder="예) 연남동 파스타, 성수 소품샵" value="' + O(query) + '"></label>' +
@@ -64,7 +66,7 @@ function gt(mode = "", query = "", center = null, group = "") {
     '<button type="button" id="venue-links" class="textlink">저장한 지도 링크</button></div></form>' +
     '<div class="j-scope"><p id="venue-position" class="meta" role="status"></p>' +
     '<button type="button" id="venue-scope-clear" class="textlink" hidden>지도 범위 해제</button></div>' +
-    '<div id="venue-recents"></div><div id="venue-basket"></div><div id="search-results" aria-live="polite"></div>' +
+    '<div id="venue-recents"></div><div id="venue-basket-options" hidden></div><div id="venue-basket"></div><div id="search-results" aria-live="polite"></div>' +
     '<button id="venue-more" type="button" class="secondary wide" hidden>더 보기</button>' +
     (mode === "import" ? u("backImport", "원본 링크로 돌아가기", "textlink") : ""), "search");
   const input = k("#place-search"), form = k("#venue-form");
@@ -145,13 +147,17 @@ function toggleCoursePlace(place) {
   if (courseBasket.has(place.id)) courseBasket.delete(place.id);
   else if (courseBasket.size < 10) courseBasket.set(place.id, place);
   else return N("한 코스에는 10곳까지 담을 수 있어요.");
-  const added = courseBasket.has(place.id);
+  syncCourseButtons();
+  renderCourseBasket();
+}
+function syncCourseButtons() {
   for (const button of we.querySelectorAll("[data-venue-add]")) {
-    if (button.dataset.venueAdd !== place.id) continue;
+    const place = U(button.dataset.venueAdd);
+    if (!place) continue;
+    const added = courseBasket.has(place.id);
     button.textContent = added ? "코스에서 빼기" : "코스에 추가";
     button.setAttribute("aria-label", he(place) + " " + button.textContent);
   }
-  renderCourseBasket();
 }
 
 function showVenueMap(matches, focusId) {
@@ -222,20 +228,46 @@ function appendToDate(places, minutes) {
 }
 
 function renderCourseBasket() {
-  const target = k("#venue-basket");
-  if (!target) return;
+  const target = k("#venue-basket"), options = k("#venue-basket-options");
+  if (!target || !options) return;
   const first = courseBasket.values().next().value;
-  target.innerHTML = first ? '<div class="venue-basket"><strong>' + courseBasket.size + '곳 · ' +
-    h([...courseBasket.values()].map(he).join(" → ")) + '</strong>' +
-    (pairReady() ? '<button type="button" class="primary" id="venue-schedule">' +
-      (storedDateDraft() ? "작성 중인 일정에 추가" : "데이트 일정 만들기") + '</button>' : '') +
-    '<button type="button" class="' + (pairReady() ? "textlink" : "primary") +
-    '" id="venue-create-course">코스만 저장</button>' +
-    (courseBasket.size === 1 ? u("nearbyCourse", "주변 코스 추천", "textlink", "sparkle", first.id) : "") +
-    '<button type="button" class="textlink" id="venue-clear-course">비우기</button></div>' : "";
+  if (!first) {
+    courseBasketExpanded = false;
+    target.basketSignature = null;
+    target.innerHTML = options.innerHTML = "";
+    options.hidden = true;
+    return;
+  }
+  const paired = pairReady(), hasDraft = Boolean(paired && storedDateDraft());
+  const signature = JSON.stringify([paired,hasDraft,courseBasketExpanded,[...courseBasket].map(([id,place])=>[id,he(place)])]);
+  // An identical local/server paint must not replace the focused disclosure or choice.
+  if (target.basketSignature === signature) return;
+  target.basketSignature = signature;
+  target.innerHTML = '<div class="venue-basket"><button type="button" id="venue-basket-toggle" aria-expanded="'+
+    courseBasketExpanded+'" aria-controls="venue-basket-options" aria-label="담은 '+courseBasket.size+'곳과 코스 옵션">'+
+    S("route",18)+'<strong>'+courseBasket.size+'곳</strong>'+S(courseBasketExpanded?"down":"chevron",14)+'</button>'+
+    '<button type="button" class="primary" id="'+(paired?"venue-schedule":"venue-create-course")+'">'+
+    (paired?(hasDraft?"작성 중인 일정에 추가":"데이트 일정 만들기"):"코스만 저장")+'</button></div>';
+  options.hidden = !courseBasketExpanded;
+  options.innerHTML = courseBasketExpanded ? '<section class="venue-basket-options"><h3>담은 장소 '+courseBasket.size+'곳</h3>'+
+    '<ol>'+[...courseBasket.values()].map(place=>'<li>'+h(he(place))+'</li>').join("")+'</ol>'+
+    (paired?'<button type="button" class="secondary wide" id="venue-create-course">코스만 저장</button>':"")+
+    (courseBasket.size===1?u("nearbyCourse","주변 코스 추천","secondary wide","sparkle",first.id):"")+
+    '<button type="button" class="textlink" id="venue-clear-course">담은 장소 비우기</button></section>' : "";
+  k("#venue-basket-toggle").onclick = () => {
+    courseBasketExpanded = !courseBasketExpanded;
+    renderCourseBasket();
+    k("#venue-basket-toggle").focus({preventScroll:true});
+    if(courseBasketExpanded) options.scrollIntoView({block:"nearest"});
+  };
   if (k("#venue-schedule")) k("#venue-schedule").onclick = scheduleBasket;
   if (k("#venue-create-course")) k("#venue-create-course").onclick = createSearchCourse;
-  if (k("#venue-clear-course")) k("#venue-clear-course").onclick = () => { courseBasket.clear(); aa(k("#place-search").value); };
+  if (k("#venue-clear-course")) k("#venue-clear-course").onclick = () => {
+    courseBasket.clear();
+    syncCourseButtons();
+    renderCourseBasket();
+    k("#place-search")?.focus({preventScroll:true});
+  };
 }
 function createSearchCourse() {
   const places = [...courseBasket.values()];
@@ -300,7 +332,7 @@ async function aa(query, page = 1) {
         u("searchMap", "큰 지도", "textlink", "map") + '</div></section>' : "") +
       '<div class="venue-result-count">' + (active ? matches.length + '곳' : '먼저 가볼 만한 곳') + '</div>' +
       (matches.length ? matches.map(place => '<article class="venue-result"><button type="button" class="search-result" data-act="selectResult" data-id="' + O(place.id) + '">' +
-        S(place.group,16) + '<strong>' + h(he(place)) + '</strong><small>' + h([place.categoryLabel || le[place.group], center ? Vt(Q(center,place)) : "", place.address || _(place.area)].filter(Boolean).join(" · ")) +
+        placeThumbnail(place) + '<strong>' + h(he(place)) + '</strong><small>' + h([place.categoryLabel || le[place.group], center ? Vt(Q(center,place)) : "", place.address || _(place.area)].filter(Boolean).join(" · ")) +
         '</small></button>' + (!mode ? '<div class="venue-row-actions">' +
         (canMap && Number.isFinite(place.lat) && Number.isFinite(place.lng) ? '<button type="button" class="textlink" aria-label="' + O(he(place) + " 지도에서 보기") + '" data-venue-locate="' + O(place.id) + '">위치</button>' : "") +
         '<button type="button" class="textlink" data-venue-save="' + O(place.id) + '" aria-label="' + O(he(place) + ' 저장') + '">' +

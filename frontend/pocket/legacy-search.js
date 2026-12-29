@@ -27,8 +27,7 @@ function ze(e, incomingMapUrl = "") {
   const saveLink = Boolean(mapLink && mapLink !== previousMapLink);
   let t = cs(e),
     a = e.booking,
-    s = e.sourceUrl,
-    o = ea(e);
+    s = e.sourceUrl;
   E(
     he(e),
     '<div class="actions"><span class="tag">' +
@@ -43,10 +42,10 @@ function ze(e, incomingMapUrl = "") {
       "</p>" +
       publicPlaceCredit(e) +
       placeActions(e, saveLink) +
-      u('placeNote', '메모·분류·방문 기록', 'textlink wide', 'pen', e.id) +
+      u('placeNote', '메모·분류·방문 기록', 'secondary wide', 'pen', e.id) +
       (placeNote(e.id).memo ? '<p class="helperbox">' + h(placeNote(e.id).memo) + '</p>' : '') +
       (mapLink ? T(mapLink, mapProviders[new URL(mapLink).hostname] + " 원본 열기") : "") +
-      (o ? '<img class="record-image" src="./photos/' + O(o.file) + '" alt="' + O(o.caption) + '">' : "") +
+      placePhotoDetail(e) +
       (e.description || e.civicId || e.custom
         ? "<p>" +
           h(
@@ -76,7 +75,7 @@ function ze(e, incomingMapUrl = "") {
         : e.popupKind === "venue"
           ? '<div class="helperbox">\uD31D\uC5C5\uC774 \uC5F4\uB9AC\uB294 \uACF5\uAC04\uC774\uC5D0\uC694. \uBC29\uBB38\uD560 \uB0A0\uC758 \uD589\uC0AC \uC77C\uC815\uC740 \uC6B4\uC601\uCC98\uC5D0\uC11C \uD655\uC778\uD574 \uC8FC\uC138\uC694.</div>'
           : "") +
-      '<div class="rowactions">' +
+      '<div class="place-detail-links">' +
       T(
         "https://map.naver.com/p/search/" + encodeURIComponent(e.address ? e.name + " " + e.address : e.name),
         "\uB124\uC774\uBC84\uC9C0\uB3C4 \uC5F4\uAE30",

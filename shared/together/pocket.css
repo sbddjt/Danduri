@@ -2635,3 +2635,58 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
   min-height: 44px;
   font-weight: 700;
 }
+
+/* Verified public place thumbnails. The locally rendered category icon is
+   always present; loading/error never leaves a broken image or shifts rows. */
+.place-thumb { display:grid; place-items:center; flex:none; position:relative; overflow:hidden;
+  width:56px; height:56px; border-radius:12px; background:#f8e9ed; color:#94516b; }
+.place-thumb-icon { display:grid; place-items:center; }
+.place-thumb img[data-place-photo] { position:absolute; inset:0; width:100%; height:100%;
+  object-fit:cover; opacity:0; }
+.place-thumb img[data-place-photo].loaded { opacity:1; }
+.place-thumb.j-art { width:66px; height:60px; }
+.j-detail .place-thumb.j-art { width:76px; height:76px; }
+.place-thumb.tile { width:54px; height:54px; }
+.venue-result .search-result .place-thumb { grid-row:1 / span 2; }
+.venue-result .search-result { align-items:center; gap:2px 12px; }
+.date-search-result { grid-template-columns: 48px minmax(0,1fr) auto; }
+.date-search-result .place-thumb { width:48px; height:48px; }
+.personal-row.place-personal-row { grid-template-columns: 52px minmax(0,1fr) 1rem; }
+.place-personal-row .place-thumb { width:52px; height:52px; }
+.place-photo-detail { margin:12px 0; }
+.place-photo-detail .place-photo-large { width:100%; height:clamp(160px,42vw,260px); }
+.place-photo-detail figcaption { font-size:12px; color:var(--muted); line-height:1.65; overflow-wrap:anywhere; }
+.place-photo-detail figcaption a { display:inline-flex; align-items:center; min-height:32px; }
+
+/* Place search: one persistent action, optional choices inside normal scroll. */
+#venue-basket .venue-basket { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center;
+  gap:8px; padding:6px; border:0; background:transparent; }
+#venue-basket .primary { min-height:52px; padding:8px 6px; font-weight:700; line-height:1.3; }
+#venue-basket-toggle { display:flex; align-items:center; justify-content:center; gap:3px;
+  min-height:48px; min-width:70px; border-radius:14px; padding:4px 6px; background:#f8e9ed; color:#94516b; }
+#venue-basket-toggle svg { flex:none; }
+#venue-basket-options[hidden] { display:none; }
+.venue-basket-options { border:1px solid var(--line); background:#fff6f8; border-radius:18px; padding:14px; }
+.venue-basket-options h3 { margin:0 0 6px; font-size:16px; }
+.venue-basket-options ol { margin:0 0 10px; padding-left:1.5rem; overflow-wrap:anywhere; }
+.venue-basket-options li { padding:4px 0; }
+.venue-basket-options button { min-height:44px; margin-top:5px; }
+.j-place-actions { display:grid; gap:8px; }
+.j-place-actions #j-add { min-height:52px; }
+.j-place-secondary { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:6px; }
+.j-place-secondary button,.j-shared-state { display:flex; align-items:center; justify-content:center;
+  gap:3px; flex-wrap:wrap; min-width:0; min-height:48px; padding:5px 3px; font-size:12px; text-align:center; }
+.j-shared-state { color:var(--muted); }
+.j-place-secondary [aria-pressed=true] { color:var(--j-pink); background:var(--j-soft); }
+#sheet[data-view^="place:"] .place-actions button { min-height:48px; }
+#sheet[data-view^="place:"] .place-actions .primary { min-height:52px; }
+.place-detail-links { display:grid; gap:4px; padding:8px 0; }
+.place-detail-links a { display:flex; justify-content:space-between; align-items:center; text-align:left;
+  min-height:44px; padding:8px 10px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; }
+.personal-saved-row > .secondary { min-height:44px; padding:6px; font-size:12px; }
+.spotlight .spotlight-art { position:absolute; inset:0; width:100%; height:100%; border-radius:inherit; }
+.spotlight .spotlight-art .place-thumb-icon { color:#94516b; }
+.j-pick > .place-thumb,.j-memory > .place-thumb { flex:none; }
+.spotlight .spotlight-art { z-index:-2; background:#483c36; }
+.venue-row-actions button,.j-place-secondary button { min-width:44px; min-height:44px; }
+.venue-row-actions button.textlink { padding-inline:8px; border-radius:10px; background:#fbf4f6; }
