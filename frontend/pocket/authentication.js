@@ -184,7 +184,6 @@ async function finishSocial() {
     event.preventDefault();
     const button = form.querySelector("button"),
       status = form.querySelector("[role=status]");
-    if (editorKey !== null && button.disabled) return;
     button.disabled = true;
     status.textContent = "";
     const progress = setTimeout(() => { status.textContent = "계정을 확인하고 있어요."; }, 300);

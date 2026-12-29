@@ -312,4 +312,28 @@ assert.equal(clears,2);assert.equal(closes,2);assert.equal(wireContext.F.open,fa
 currentForm={...formDouble};wireContext.F.open=true;
 resolveRefresh();await delayedNavigation;
 assert.equal(afters,1);assert.equal(refreshes,2);assert.equal(wireContext.F.open,true);
+// Source-level synthetic social signup and account linking preserve their own
+// submit path (which must not depend on date-editor state).
+const socialSource=readFileSync(new URL("../frontend/pocket/authentication.js",import.meta.url),"utf8")
+  .split("async function finishSocial()")[1].split("async function afterSocialLogin(")[0];
+for(const existing of [false,true]) {
+  const socialButton={disabled:false}, socialStatus={textContent:""}, calls=[];
+  const socialForm={querySelector:sel=>sel==="button"?socialButton:socialStatus,
+    elements:{nickname:{value:"  가상 사용자  "},avatar:{checked:false}}};
+  let afterLinking;
+  const socialContext=vm.createContext({
+    coupleState:{signed:existing},document:{body:{classList:{add(){}}}},showWelcome(){},
+    socialNames:{kakao:"카카오"},h:String,O:String,E(){},k:sel=>sel==="#social-finish"?socialForm:{},
+    fetch:async (path,options)=>{calls.push({path,options});return {status:200,json:async()=>
+      path==="/v1/social/profile"?{provider:"kakao",nickname:"가상 사용자",existing}:{ok:true}};},
+    afterSocialLogin:async linking=>{afterLinking=linking;},setTimeout,clearTimeout,
+    userFacingError:e=>e,
+  });
+  vm.runInContext("async function finishSocial()"+socialSource,socialContext);
+  await socialContext.finishSocial();
+  await socialForm.onsubmit({preventDefault(){}});
+  assert.equal(calls.length,2);assert.equal(calls[1].path,"/v1/social/finish");
+  assert.deepEqual(JSON.parse(calls[1].options.body),{consent:"2026-12-social-v1",nickname:"가상 사용자",useAvatar:false});
+  assert.equal(afterLinking,existing);assert.equal(socialButton.disabled,false);assert.equal(socialStatus.textContent,"");
+}
 console.log("Date flow runtime: calendar selection/count, origin-aware Back, draft preservation/resume/discard, detached calendar/editor footer, no-place focus, deletion, review before sharing passed.");
