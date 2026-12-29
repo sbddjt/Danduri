@@ -949,7 +949,7 @@ var Fs = {
       const occupied = [];
       for (let { p: g, i: A, px: L, py: V } of b) {
         if (this.el.id === "j-map") {
-          if (occupied.some(([x,y]) => Math.hypot(x-L,y-V) < 34)) continue;
+          if (occupied.some(([x,y]) => Math.abs(x-L) < 44 && Math.abs(y-V) < 44)) continue;
           occupied.push([L,V]);
         }
         let ee = g.id === this.active,

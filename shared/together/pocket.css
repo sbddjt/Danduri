@@ -1930,6 +1930,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
 .j-stage{position:relative;flex:1;min-height:96px}
 #j-map{position:absolute;inset:0;height:calc(100% + 16px);border:0;border-radius:0}
 .j-map .marker{width:36px;height:38px}
+#j-map .marker { width: 44px; height: 44px; transform: translate(-50%, calc(-50% - 7.6px)); }
 .j-map .marker i{--pin:white;color:#663c37;border:1.5px solid #865f56;background:white}
 .j-map .marker:not(.chosen) span,.j-explore[data-stage=list] .marker span,#j-route .marker span{display:none}
 .j-map .marker.chosen i,#j-route .marker i{--pin:#b62b54;background:var(--pin);color:white;border:2px solid white}
