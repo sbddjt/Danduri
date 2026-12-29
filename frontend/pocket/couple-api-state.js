@@ -11,6 +11,34 @@ let sharedPostsError = false;
 let sharedPostsRequest = 0;
 const couplePending = new Map();
 const placesBeingSaved = new Set();
+// Only identical, still-pending venue reads share transport. Never retain a
+// completed Kakao response, or reuse a pending request across account scopes.
+const venueRequests = new Map();
+let venueScope = null, venueEpoch = 0;
+function invalidateVenueSearch() {
+  venueRequests.clear();
+  venueEpoch++;
+}
+function venueSearchContext() {
+  const scope = JSON.stringify([coupleState?.signed ?? null, coupleState?.space?.id ?? null,
+    coupleState?.space?.seat ?? null]);
+  if (scope !== venueScope) {
+    venueScope = scope;
+    invalidateVenueSearch();
+  }
+  return venueEpoch;
+}
+function venueRequestKey(payload) {
+  // Unknown/future parameters and malformed requests keep their normal
+  // validation path rather than sharing an ambiguously equivalent read.
+  const fields = ["action","query","district","group","sort","page","lat","lng"];
+  if (Object.keys(payload).some(key => !fields.includes(key))) return null;
+  const {query="",district="",group="",sort="relevance",page=1,lat=null,lng=null}=payload;
+  if (![query,district,group,sort].every(value=>typeof value==="string") ||
+      !Number.isInteger(page) || !((lat===null && lng===null) ||
+      (Number.isFinite(lat) && Number.isFinite(lng)))) return null;
+  return JSON.stringify([query.trim().replace(/\s+/g," "),district,group,sort,page,lat,lng]);
+}
 window.danduriCoupleResult = (id, raw) => {
   try {
     couplePending.get(id)?.(JSON.parse(raw));
@@ -19,6 +47,23 @@ window.danduriCoupleResult = (id, raw) => {
   }
 };
 function coupleRequest(payload) {
+  if (["logout","passwordLogin","join","leave","deleteAccount","socialUnlink"].includes(payload?.action))
+    invalidateVenueSearch();
+  if (payload?.action !== "venueSearch") return sendCoupleRequest(payload);
+  const epoch=venueSearchContext(), key=venueRequestKey(payload);
+  if (key===null) return sendCoupleRequest(payload);
+  const existing=venueRequests.get(key);
+  if (existing) return existing;
+  const pending=Promise.resolve().then(()=> {
+    if (epoch!==venueSearchContext()) return null;
+    return sendCoupleRequest(payload);
+  }).then(result=>epoch===venueSearchContext() ? result : null).finally(()=>{
+    if (venueRequests.get(key)===pending) venueRequests.delete(key);
+  });
+  venueRequests.set(key,pending);
+  return pending;
+}
+function sendCoupleRequest(payload) {
   if (window.DanduriWeb) return window.DanduriWeb.coupleRequest(payload);
   if (!window.DanduriNative?.coupleRequest || !window.DanduriNative.remoteAnalysisAvailable()) {
     return Promise.resolve({ error: "공동 공간은 연결된 앱에서 사용할 수 있어요." });
@@ -98,6 +143,7 @@ async function refreshCoupleState() {
     }
     k("#connection-banner")?.remove();
     coupleState = state;
+    venueSearchContext();
     for (const place of accountPlaces()) if (!U(place.id)) ta(place);
   }
   if (n.tab === "saved") $s();

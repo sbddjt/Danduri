@@ -92,7 +92,7 @@ function explorePage() {
   if(x.loaded && !x.busy && (!x.partial || x.stage!=="list" || x.pendingResults)) showExplorerPanel(); else searchExplorer();
 }
 async function searchExplorer() {
-  const x=explorer, seq=++x.sequence, panel=k("#j-panel");
+  const x=explorer, seq=++x.sequence, panel=k("#j-panel"), scope=venueSearchContext();
   if(!panel) return;
   if (history.state?.stage) history.replaceState(null,"",location.href);
   x.busy=true; x.listPose=null; x.scroll=0; x.stage="list"; x.loaded=false; x.id=null;
@@ -102,7 +102,7 @@ async function searchExplorer() {
   const active=Boolean(x.query||x.group||center);
   x.pendingResults=null;
   let nearby=active?[]:pe.slice(0,16), response=null, localDone=!active, serverDone=!active||!navigator.onLine;
-  const current=()=>seq===x.sequence;
+  const current=()=>seq===x.sequence && scope===venueSearchContext();
   function render() {
     if(!current()) return;
     const partial=!localDone || !serverDone;

@@ -708,8 +708,7 @@ we.addEventListener("input", (e) => {
   }
   (e.target.id === "place-search" &&
     (k("#public-search-results")?.replaceChildren(),
-    clearTimeout(n.searchTimer),
-    (n.searchTimer = setTimeout(() => aa(e.target.value), 350))),
+    queueVenueSearch(e.target)),
     e.target.id === "ig-note" &&
       ((n.importing.place = ""),
       Ye(),

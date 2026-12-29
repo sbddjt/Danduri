@@ -6,6 +6,21 @@ let venueRemote = [];
 const courseBasket = new Map();
 const searchHistoryKey = "danduri:recent-searches:v1";
 const kakaoLinksKey = "danduri:kakao-links:v1";
+function cancelVenueSearchTimer() {
+  clearTimeout(n.searchTimer);
+  n.searchTimer = null;
+}
+function queueVenueSearch(input) {
+  if (!F.open || !input.isConnected || input !== k("#place-search") || n.dialogKey !== "search") return;
+  cancelVenueSearchTimer();
+  Ja++;
+  const query = input.value, scope = venueSearchContext();
+  n.searchTimer = setTimeout(() => {
+    n.searchTimer = null;
+    if (F.open && input.isConnected && input === k("#place-search") && n.dialogKey === "search" &&
+        input.value === query && scope === venueSearchContext()) aa(query);
+  },350);
+}
 function readSearchList(key) {
   try { const value = JSON.parse(localStorage.getItem(key)); return Array.isArray(value) ? value : []; }
   catch { return []; }
@@ -26,6 +41,7 @@ function updateVenueScope(center, label) {
   if (all) all.textContent = center ? "지도 범위 안" : "서울 전체";
 }
 function gt(mode = "", query = "", center = null, group = "") {
+  cancelVenueSearchTimer();
   n.venueMapOpen = false;
   n.venueSelection = "";
   n.searchMode = mode;
@@ -238,14 +254,16 @@ function createSearchCourse() {
   };
 }
 async function aa(query, page = 1) {
-  const id = ++Ja, output = k("#search-results");
+  cancelVenueSearchTimer();
+  const id = ++Ja, output = k("#search-results"), scope = venueSearchContext();
   if (!output) return;
   const district = k("#search-district")?.value || "", group = k("#search-category")?.value || "";
   const sort = k("#search-sort")?.value || "relevance", center = venueCenter;
   const active = Boolean(query.trim() || district || group || center || n.searchMode === "saved");
   const mode = n.searchMode;
   if (page === 1) { venueRows = []; venueRemote = []; venuePage = 1; }
-  const current = () => id === Ja && output.isConnected && n.dialogKey === "search";
+  const current = () => id === Ja && F.open && output.isConnected && n.dialogKey === "search" &&
+    scope === venueSearchContext();
   let selectedMap = null, afterMap = null;
   function render(rows, state = "", remote = [], response = null) {
     if (!current()) return;
@@ -339,7 +357,7 @@ async function aa(query, page = 1) {
   const remotePromise = active && navigator.onLine ? (async () => {
     const result = await coupleRequest({action:'venueSearch',query,district,group,sort,page,...(center || {})}).catch(() => null);
     // Keep the existing beta server useful until the new server is approved for deployment.
-    if (result?.detail === 'invalid_action' && query.trim() && coupleState?.signed)
+    if (current() && result?.detail === 'invalid_action' && query.trim() && coupleState?.signed)
       return coupleRequest({action:'searchCatalog',query,scope:'date'}).catch(() => null);
     return result;
   })() : Promise.resolve(null);

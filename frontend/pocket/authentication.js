@@ -93,6 +93,7 @@ function loadWelcomeProviders() {
   return loadKakaoLogin(k("#welcome-providers"));
 }
 async function startProvider(provider, link) {
+  invalidateVenueSearch();
   if (coupleInviteSync) await coupleInviteSync;
   if (window.DanduriNative) {
     if (link) {
@@ -229,6 +230,7 @@ async function finishSocial() {
   };
 }
 async function afterSocialLogin(linking = false) {
+  invalidateVenueSearch();
   await refreshAfterChange();
   if (!coupleState?.signed || coupleError)
     return openCoupleLogin("로그인 연결을 확인하지 못했어요. 다시 시도해 주세요.");

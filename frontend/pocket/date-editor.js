@@ -14,7 +14,9 @@ function setupDatePlaceSearch(addPlace, stops) {
       input.focus();
       return;
     }
-    const request = ++sequence;
+    const request = ++sequence, scope = venueSearchContext();
+    const current = () => request === sequence && F.open && output.isConnected &&
+      n.dialogKey === "couplePlan" && scope === venueSearchContext();
     input.blur();
     if (k("#date-map-view")?.onclick) {
       n.routeMap?.destroy();
@@ -24,10 +26,10 @@ function setupDatePlaceSearch(addPlace, stops) {
     const [indexed, response] = await Promise.all([
       ke().catch(() => []),
       coupleRequest({ action: "venueSearch", query }).then(result =>
-        result?.detail === "invalid_action" ? coupleRequest({action:"searchCatalog", query, scope:"date"}) : result
+        current() && result?.detail === "invalid_action" ? coupleRequest({action:"searchCatalog", query, scope:"date"}) : result
       ).catch(() => null),
     ]);
-    if (request !== sequence || !output.isConnected) return;
+    if (!current()) return;
     const local = Mt([...pe, ...indexed], query, "", "", 12);
     const candidates = Array.isArray(response?.candidates) ? response.candidates : [];
     const places = Le([...candidates, ...local]).slice(0, 16);

@@ -231,7 +231,7 @@ for(const [dialogKey,newSpace,shouldClose] of [
   const scope=vm.createContext({
     coupleState:{signed:true,space:{id:"same",seat:1}},n:{dialogKey,tab:"explore",planFocus:"old"},
     F:{open:true},coupleBusy:false,coupleError:false,coupleLastRefresh:0,k:()=>null,
-    coupleRequest:async()=>({signed:true,space:newSpace}),
+    coupleRequest:async()=>({signed:true,space:newSpace}),venueSearchContext:()=>0,
     Se(){assert.equal(scope.coupleState.space.id,"same");assert.equal(scope.coupleState.space.seat,1);
       closes++;scope.F.open=false;},resetExplorer(){resets++;},
     courseBasket:{clear(){baskets++;}},accountPlaces:()=>[],syncDateDay(){},updateNotifications(){},

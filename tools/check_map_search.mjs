@@ -81,10 +81,10 @@ Object.assign(ctx,{
   document:{activeElement:null,createElement:()=>element("panel-body")},
   h:String,O:String,S:()=>"",u:()=>"",T:()=>"",_:()=>"",
   k:element,waitingRows:()=>"",personalSaved:()=>false,pairReady:()=>false,storedDateDraft:()=>null,
-  ke:()=>Promise.resolve(records),clearTimeout,setTimeout,
+  ke:()=>Promise.resolve(records),clearTimeout,setTimeout,venueSearchContext:()=>0,F:{open:true},
   localStorage:{getItem:()=>null,setItem(){}},coupleState:{signed:true},
   coupleRequest:payload=>new Promise(resolve=>requests.push({payload,resolve})),
-  E(_title,html,key){n.dialogKey=key;element("#search-sort").value="relevance";element("#search-district").value="";
+  E(_title,html,key){n.dialogKey=key;ctx.F.open=true;element("#search-sort").value="relevance";element("#search-district").value="";
     element("#place-search").value=html.match(/id="place-search"[^>]*value="([^"]*)"/)?.[1]||"";},
 });
 load(ctx,"frontend/pocket/journey.js");

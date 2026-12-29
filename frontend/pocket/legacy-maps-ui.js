@@ -168,6 +168,7 @@ var zt = 0,
     }
   };
 function E(e, t, a = "", calendarOrigin = null) {
+  if (n.dialogKey === "search" || a === "search") cancelVenueSearchTimer();
   captureDateDraft();
   const dateEditor = a === "couplePlan";
   ((n.dialogKey = a),
@@ -194,6 +195,7 @@ function E(e, t, a = "", calendarOrigin = null) {
       document.activeElement.blur());
 }
 var Se = () => {
+    if (n.dialogKey === "search") cancelVenueSearchTimer();
     captureDateDraft();
     F.open && F.close();
     n.dateCalendarReturn = null;

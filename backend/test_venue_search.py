@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from contextlib import closing
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from zipfile import ZipFile
 
@@ -203,6 +204,41 @@ class VenueSearchTests(unittest.TestCase):
             self.assertEqual(
                 db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").fetchone()[0], 1
             )
+
+    def test_quota_denial_never_spends_other_buckets(self):
+        # Fixed minute means the counters cannot cross a minute boundary while testing.
+        for index, (day, month, attempts, allowed) in enumerate([
+            (1000, 20000, 35, 30), (2, 20000, 5, 2), (1000, 1, 5, 1),
+            (0, 20000, 3, 0), (1000, 0, 3, 0),
+        ]):
+            with self.subTest(day=day, month=month):
+                target = Path(self.temp.name) / f"atomic-quota-{index}.sqlite3"
+                remote = KakaoSearch(target)
+                with (patch.dict("os.environ", {
+                    "DANDURI_KAKAO_DAILY_LIMIT": str(day),
+                    "DANDURI_KAKAO_MONTHLY_LIMIT": str(month),
+                }), patch("backend.venue_search.time.time", return_value=1700000000)):
+                    accepted = sum(remote.reserve("keyword") for _ in range(attempts))
+                self.assertEqual(accepted, allowed)
+                with closing(sqlite3.connect(target)) as db:
+                    counters = {key.split(":")[0]: count for key, count in
+                                db.execute("SELECT bucket, used FROM local_search_quota")}
+                self.assertEqual(counters, {"day": allowed, "month": allowed, "minute": allowed})
+
+    def test_quota_parallel_reservations_are_atomic(self):
+        target = Path(self.temp.name) / "parallel-quota.sqlite3"
+        with (patch.dict("os.environ", {
+            "DANDURI_KAKAO_DAILY_LIMIT": "1000", "DANDURI_KAKAO_MONTHLY_LIMIT": "20000",
+        }), patch("backend.venue_search.time.time", return_value=1700000000),
+              ThreadPoolExecutor(max_workers=8) as pool):
+            # Independent instances exercise the shared database transaction, not
+            # the per-instance async lock used around outbound calls.
+            accepted = sum(pool.map(lambda _: KakaoSearch(target).reserve("keyword"), range(50)))
+        self.assertEqual(accepted, 30)
+        with closing(sqlite3.connect(target)) as db:
+            counters = {key.split(":")[0]: count for key, count in
+                        db.execute("SELECT bucket, used FROM local_search_quota")}
+        self.assertEqual(counters, {"day": 30, "month": 30, "minute": 30})
 
     def test_rate_limit_and_network_error_are_fallbacks(self):
         original = httpx.AsyncClient
