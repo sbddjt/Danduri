@@ -278,7 +278,28 @@ function st(e, t, a = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/S
         ? e.group === "experience" || /체험|공방|워크숍|만들기/.test(s)
         : e.group === t || ((l = e.secondaryGroups) == null ? void 0 : l.includes(t));
 }
-function Mt(e, t = "", a = "", s = "", o = 32) {
+const venueRadiusMeters = 5000;
+function venueDistance(center, place) {
+  if (!Number.isFinite(place?.lat) || !Number.isFinite(place?.lng) ||
+      Math.abs(place.lat) > 90 || Math.abs(place.lng) > 180) return Infinity;
+  const distance = Q(center, place);
+  return Number.isFinite(distance) ? distance : Infinity;
+}
+// Filter before merging so a duplicate outside the selected area cannot hide an in-area result.
+function venueRadiusResults(rows, center, sort = "distance", deduplicate = true) {
+  if (!center) return deduplicate ? Le(rows) : rows;
+  const distances = new Map();
+  const scoped = rows.filter(place => {
+    const meters = venueDistance(center, place);
+    if (meters > venueRadiusMeters) return false;
+    distances.set(place, meters);
+    return true;
+  });
+  const unique = deduplicate ? Le(scoped) : scoped;
+  if (sort === "distance") unique.sort((a,b) => distances.get(a) - distances.get(b));
+  return unique.map(place => ({...place, distance_m: Math.round(distances.get(place))}));
+}
+function Mt(e, t = "", a = "", s = "", o = 32, {center = null, sort = "relevance"} = {}) {
   var d, y;
   let i = String(t)
       .trim()
@@ -294,6 +315,13 @@ function Mt(e, t = "", a = "", s = "", o = 32) {
   for (let b of e) {
     if ((a && b.district !== c && b.area !== a && !String(b.address || "").includes(c)) || !st(b, s, p))
       continue;
+    const meters = center ? venueDistance(center, b) : 0;
+    if (center && meters > venueRadiusMeters) continue;
+    // With no search terms, skip string normalization entirely.
+    if (!i.length) {
+      l.push({p: b, score: be(b.id) ? 0 : 6, meters});
+      continue;
+    }
     let m = ye(he(b)),
       x = b.aliases || [],
       C = ye(b.address),
@@ -326,10 +354,11 @@ function Mt(e, t = "", a = "", s = "", o = 32) {
       }
       I += A;
     }
-    M && l.push({ p: b, score: I + (be(b.id) ? 0 : 6) });
+    M && l.push({ p: b, score: I + (be(b.id) ? 0 : 6), meters });
   }
   return Le(
-    l.sort((b, m) => m.score - b.score || b.p.name.localeCompare(m.p.name, "ko")).map((b) => b.p),
+    l.sort((b, m) => (center && sort === "distance" ? b.meters - m.meters : 0) ||
+      m.score - b.score || b.p.name.localeCompare(m.p.name, "ko")).map((b) => b.p),
   ).slice(0, o);
 }
 var at,

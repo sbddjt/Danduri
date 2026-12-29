@@ -18,7 +18,14 @@ function rememberSearch(value) {
 function ta(place) {
   if (place && place.source !== "KAKAO") Qt.set(place.id, place);
 }
-function gt(mode = "", query = "", center = null) {
+function updateVenueScope(center, label) {
+  venueCenter = center;
+  k("#venue-position").textContent = label || (center ? "선택한 위치에서 5km 안을 검색해요." : "서울 25개 자치구에서 찾아요.");
+  k("#venue-scope-clear").hidden = !center;
+  const all = k("#search-district").querySelector('option[value=""]');
+  if (all) all.textContent = center ? "지도 범위 안" : "서울 전체";
+}
+function gt(mode = "", query = "", center = null, group = "") {
   n.venueMapOpen = false;
   n.venueSelection = "";
   n.searchMode = mode;
@@ -39,11 +46,26 @@ function gt(mode = "", query = "", center = null) {
     '<div class="venue-toolbar"><button type="submit" class="primary">검색</button><button type="button" id="venue-locate" class="secondary"' +
     (coupleState?.signed ? ' data-act="nearbyPlaces"' : '') + '>내 주변</button>' +
     '<button type="button" id="venue-links" class="textlink">저장한 지도 링크</button></div></form>' +
-    '<p id="venue-position" class="meta" role="status">' + (center ? "지도의 중심에서 5km 안을 검색해요." : "서울 25개 자치구에서 찾아요.") + '</p>' +
+    '<div class="j-scope"><p id="venue-position" class="meta" role="status"></p>' +
+    '<button type="button" id="venue-scope-clear" class="textlink" hidden>지도 범위 해제</button></div>' +
     '<div id="venue-recents"></div><div id="venue-basket"></div><div id="search-results" aria-live="polite"></div>' +
     '<button id="venue-more" type="button" class="secondary wide" hidden>더 보기</button>' +
     (mode === "import" ? u("backImport", "원본 링크로 돌아가기", "textlink") : ""), "search");
   const input = k("#place-search"), form = k("#venue-form");
+  k("#search-category").value = Object.hasOwn(Ut,group) ? group : "";
+  if (center) k("#search-sort").value = "distance";
+  updateVenueScope(center);
+  // Choosing a district explicitly replaces the map radius; the delegated change handler runs the search.
+  k("#search-district").onchange = () => {
+    if (venueCenter) k("#search-sort").value = "relevance";
+    updateVenueScope(null, k("#search-district").value ? "선택한 자치구에서 찾아요." : undefined);
+  };
+  k("#venue-scope-clear").onclick = () => {
+    updateVenueScope(null);
+    k("#search-district").value = "";
+    k("#search-sort").value = "relevance";
+    aa(input.value);
+  };
   form.onsubmit = event => { event.preventDefault(); clearTimeout(n.searchTimer); rememberSearch(input.value); input.blur(); aa(input.value); };
   k("#search-sort").onchange = () => {
     if (k("#search-sort").value === "distance" && !venueCenter) locate();
@@ -64,11 +86,11 @@ function gt(mode = "", query = "", center = null) {
       if (!status.isConnected) return;
       if (coords.latitude < 37.4 || coords.latitude > 37.72 || coords.longitude < 126.75 || coords.longitude > 127.2)
         return reset("서울 밖에서는 지역을 선택해 검색해 주세요.");
-      venueCenter = {lat: Number(coords.latitude.toFixed(3)), lng: Number(coords.longitude.toFixed(3))};
+      updateVenueScope({lat: Number(coords.latitude.toFixed(3)), lng: Number(coords.longitude.toFixed(3))},
+        "현재 위치에서 5km 안 · 직선거리 기준" + (coords.accuracy > 300 ? " · 대략적인 위치예요." : ""));
       button.disabled = false;
       k("#search-sort").value = "distance";
       k("#search-district").value = "";
-      status.textContent = "현재 위치에서 5km 안 · 직선거리 기준" + (coords.accuracy > 300 ? " · 대략적인 위치예요." : "");
       aa(input.value);
     }, error => reset(error?.code === 1 ? "위치 권한이 꺼져 있어요. 지역을 선택해 검색할 수 있어요." : "위치를 확인하지 못했어요. 지역을 선택해 주세요."),
     {enableHighAccuracy: false, timeout: 7000, maximumAge: 60000});
@@ -154,10 +176,9 @@ function showVenueMap(matches, focusId) {
     k("#venue-map-here").hidden = false;
     k("#venue-map-here").onclick = () => {
       const {lat, lng} = n.routeMap.pose;
-      venueCenter = {lat, lng};
+      updateVenueScope({lat, lng}, "지도 중심에서 5km 안 · 직선거리순");
       k("#search-district").value = "";
       k("#search-sort").value = "distance";
-      k("#venue-position").textContent = "지도 중심에서 5km 안 · 직선거리순";
       aa(k("#place-search").value);
     };
   });
@@ -233,16 +254,15 @@ async function aa(query, page = 1) {
       afterMap = () => render(rows, state, remote, response);
       return;
     }
-    let matches = active ? Mt(rows, query, district, group, 150) : pe.slice(0,5);
+    let matches = active ? Mt(rows, query, district, group, 150, {center,sort}) : pe.slice(0,5);
     // The server also matches registered names and neighbourhood aliases that
     // are absent from the display label. Keep these verified results available.
     if (active && mode !== "saved" && venueRows.length) {
-      const verified = venueRows.filter(p => (!district || p.area === district) && (!group || p.group === group));
-      matches = Le([...verified, ...matches]);
+      const verified = venueRows.filter(p => (!district || p.area === district) && (!group || st(p,group)));
+      matches = [...verified, ...matches];
     }
-    if (center) matches = matches.filter(p => Q(center,p) <= 5000);
-    if (sort === "distance" && center) matches.sort((a,b) => Q(center,a)-Q(center,b));
-    matches = Le(matches).slice(0,75);
+    matches = venueRadiusResults(matches, center, sort).slice(0,75);
+    remote = venueRadiusResults(remote, center, sort, false);
     matches.forEach(ta);
     n.lastResults = matches;
     output.setAttribute("aria-busy", String(state === "loading"));
@@ -330,8 +350,9 @@ async function aa(query, page = 1) {
   const response = await remotePromise;
   if (!current()) return;
   if (Array.isArray(response?.candidates)) {
-    venueRows = Le([...venueRows,...response.candidates]);
-    venueRemote = page === 1 ? (response.kakao || []) : [...venueRemote, ...(response.kakao || [])].filter((p,i,a) => a.findIndex(v => v.id === p.id) === i);
+    venueRows = Le([...venueRows,...venueRadiusResults(response.candidates,center,"relevance",false)]);
+    const kakao = venueRadiusResults(response.kakao||[],center,sort,false);
+    venueRemote = page === 1 ? kakao : [...venueRemote,...kakao].filter((p,i,a) => a.findIndex(v => v.id === p.id) === i);
     venuePage = page;
   }
   render([...own,...indexed], active && !Array.isArray(response?.candidates) ? 'offline' : '', venueRemote, response);

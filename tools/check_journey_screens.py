@@ -299,10 +299,41 @@ def run(browser,server,width,height,output):
     l(".discover-search [data-act=explore]").click()
     l("#j-reset").click()
     l(".j-result .j-pick").first.click()
-    l(".j-near button").first.click()
+    def venue_request(request):
+        return request.url.endswith("/v1/couple") and request.method == "POST" and request.post_data_json.get("action") == "venueSearch"
+    with page.expect_request(venue_request) as initial:
+        l(".j-near button").first.click()
     expect(l("[data-group=cafe]")).to_have_attribute("aria-pressed","true")
     expect(l("#j-panel h2")).to_contain_text("검색 결과")
+    expect(l(".j-scope")).to_contain_text("5km")
+    first_scope = initial.value.post_data_json
     shot("14-nearby")
+    with page.expect_request(venue_request) as filtered:
+        l("[data-group=food]").click()
+    scope = filtered.value.post_data_json
+    assert scope["group"] == "food" and scope["sort"] == "distance"
+    assert (scope["lat"], scope["lng"]) == (first_scope["lat"], first_scope["lng"])
+    expect(l(".j-scope")).to_contain_text("5km")
+    with page.expect_request(venue_request) as advanced:
+        l("#j-more").click()
+    assert advanced.value.post_data_json["group"] == "food"
+    assert advanced.value.post_data_json["sort"] == "distance"
+    expect(l("#search-category")).to_have_value("food")
+    expect(l("#search-sort")).to_have_value("distance")
+    expect(l("#venue-scope-clear")).to_be_visible()
+    with page.expect_request(venue_request) as released:
+        l("#venue-scope-clear").click()
+    assert released.value.post_data_json["group"] == "food"
+    assert released.value.post_data_json["sort"] == "relevance"
+    assert "lat" not in released.value.post_data_json
+    expect(l("#venue-scope-clear")).to_be_hidden()
+    page.evaluate("window.danduriBack()")
+    expect(l(".j-scope")).to_contain_text("5km")
+    with page.expect_request(venue_request) as all_seoul:
+        l("#j-all").click()
+    assert "lat" not in all_seoul.value.post_data_json
+    expect(l("[data-group=food]")).to_have_attribute("aria-pressed","true")
+    expect(l(".j-scope")).to_have_count(0)
     print("PASS",width,flush=True)
     page.context.close()
 

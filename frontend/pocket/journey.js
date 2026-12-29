@@ -59,7 +59,7 @@ function explorePage() {
   Ue.innerHTML='<section class="j-explore"><form id="j-query" role="search">'+
     '<div class="j-input"><button type="submit" aria-label="검색">'+S("search",21)+'</button>'+
     '<input aria-label="장소 검색" type="search" maxlength="85" autocomplete="off" placeholder="동네, 장소, 업종 검색" value="'+O(x.query)+'">'+
-    '<button id="j-reset" type="button" aria-label="검색 지우기">'+S("x",19)+'</button></div>'+
+    '<button id="j-reset" type="button" aria-label="검색 조건 모두 지우기">'+S("x",19)+'</button></div>'+
     '<div class="j-filters">'+[["cafe","카페"],["food","맛집"],["experience","놀거리"]].map(([key,label])=>
     '<button type="button" data-group="'+key+'" aria-pressed="'+(x.group===key)+'">'+S(key,16)+label+'</button>').join("")+
     u("saved","저장","","bookmark")+'</div></form>'+
@@ -69,7 +69,8 @@ function explorePage() {
   const submit=()=>{
     clearTimeout(x.timer);
     if(!form.isConnected) return;
-    x.query=input.value.trim().replace(/\s+/g," "); x.center=null; x.pose=null;
+    x.query=input.value.trim().replace(/\s+/g," ");
+    if (!x.center) x.pose=null;
     searchExplorer();
   };
   form.onsubmit=e=>{ e.preventDefault(); input.blur(); rememberSearch(input.value); submit(); };
@@ -83,7 +84,7 @@ function explorePage() {
     x.group=x.group===button.dataset.group?"":button.dataset.group;
     input.blur(); submit();
   });
-  k("#j-reset").onclick=()=>{ input.value=""; x.group=""; submit(); input.focus(); };
+  k("#j-reset").onclick=()=>{ input.value=""; x.group=""; x.center=null; x.pose=null; submit(); input.focus(); };
   k("#j-here").onclick=()=>{
     if(!x.pose) return;
     clearTimeout(x.timer); x.center={lat:x.pose.lat,lng:x.pose.lng};searchExplorer();
@@ -97,23 +98,24 @@ async function searchExplorer() {
   x.busy=true; x.listPose=null; x.scroll=0; x.stage="list"; x.loaded=false; x.id=null;
   for(const button of Ue.querySelectorAll("[data-group]")) button.setAttribute("aria-pressed",String(x.group===button.dataset.group));
   panel.innerHTML=waitingRows("장소 검색 중");
-  const active=Boolean(x.query||x.group||x.center);
+  const center=x.center;
+  const active=Boolean(x.query||x.group||center);
   x.pendingResults=null;
   let nearby=active?[]:pe.slice(0,16), response=null, localDone=!active, serverDone=!active||!navigator.onLine;
   const current=()=>seq===x.sequence;
   function render() {
     if(!current()) return;
     const partial=!localDone || !serverDone;
-    let rows=Le([...(response?.candidates||[]),...nearby]).filter(hasPoint);
-    if(x.center) rows=rows.map(p=>({...p,distance_m:Math.round(Q(p,x.center))})).sort((a,b)=>a.distance_m-b.distance_m);
-    else if(x.query) {
+    let rows=venueRadiusResults([...(response?.candidates||[]),...nearby].filter(hasPoint),center);
+    if(!center && x.query) {
       const term=ye(x.query);
       const rank=p=>{const name=ye(he(p));return name===term?0:name.startsWith(term)?1:name.includes(term)?2:3;};
       if(term) rows.sort((a,b)=>rank(a)-rank(b));
     }
     rows=rows.slice(0,40);
     if(partial && !rows.length) return;
-    const results={rows,remote:response?.kakao||[],offline:active&&serverDone&&!Array.isArray(response?.candidates),partial};
+    const results={rows,remote:venueRadiusResults(response?.kakao||[],center,"distance",false),
+      offline:active&&serverDone&&!Array.isArray(response?.candidates),partial};
     const live=k("#j-panel");
     // A slow reply with no additional places shouldn't repaint the list or map.
     if (x.loaded && !partial && rows.length === x.rows.length &&
@@ -121,7 +123,14 @@ async function searchExplorer() {
         results.remote.length === x.remote.length && results.remote.every((row, i) => row.id === x.remote[i].id)) {
       x.partial = false;
       x.offline = results.offline;
-      live?.querySelector(".j-progress")?.remove();
+      const status=live?.querySelector(".j-progress");
+      if (results.offline && rows.length && status) {
+        status.hidden=false;
+        const heading=live.querySelector(".j-between h2");
+        if (heading) heading.textContent="검색 결과 "+rows.length+"곳 (일부)";
+        status.textContent="일부 장소만 보여요 · 다시 검색";
+        status.onclick=searchExplorer;
+      } else status?.remove();
       return;
     }
     if(x.loaded && (x.stage!=="list" || live?.scrollTop>0 || live?.contains(document.activeElement))) {
@@ -140,14 +149,13 @@ async function searchExplorer() {
   }
   if(!active) {render();return;}
   if(!serverDone) {
-    coupleRequest({action:"venueSearch",query:x.query,group:x.group,...(x.center||{}),sort:x.center?"distance":"relevance"})
+    coupleRequest({action:"venueSearch",query:x.query,group:x.group,...(center||{}),sort:center?"distance":"relevance"})
       .catch(()=>null).then(value=>{response=value;serverDone=true;render();});
   }
   const index=await ke().catch(()=>[]);
   if(!current()) return;
-  const local=Mt([...pe,...index],x.query,"",x.group,x.center?300:24);
-  nearby=local.filter(hasPoint).map(p=>x.center?{...p,distance_m:Math.round(Q(p,x.center))}:p)
-    .filter(p=>!x.center || p.distance_m<=5000);
+  nearby=Mt([...pe,...index].filter(hasPoint),x.query,"",x.group,center?40:24,
+    {center,sort:center?"distance":"relevance"});
   localDone=true;
   render();
 }
@@ -198,9 +206,10 @@ function showExplorerPanel() {
   panel.append(body);
   if(list) {
     const selected=new Set((storedDateDraft()?.body.stops||[]).map(p=>p.id));
-    body.innerHTML='<div class="j-between"><h2>'+(x.query||x.group||x.center?"검색 결과 ":"둘이 가볼 곳 ")+x.rows.length+'곳</h2>'+
+    body.innerHTML='<div class="j-between"><h2>'+(x.query||x.group||x.center?"검색 결과 ":"둘이 가볼 곳 ")+x.rows.length+'곳'+(x.offline&&x.rows.length?' (일부)':'')+'</h2>'+
       '<div><button type="button" class="textlink" id="j-more" aria-label="지역·정렬·최근 검색">'+S("layers",18)+'</button>'+
       u("discover","영화·행사","textlink")+'</div></div>'+
+      (x.center?'<div class="j-scope"><small>선택한 위치에서 5km · 직선거리순</small><button type="button" id="j-all" class="textlink">서울 전체</button></div>':"")+
       (!x.rows.length && !x.remote?.length ? (x.offline ?
         '<p class="personal-empty">지금은 이 장소를 찾을 수 없어요.</p><button type="button" class="secondary wide" id="j-retry">다시 검색하기</button>' :
         '<p class="personal-empty">이 지역에 맞는 장소가 없어요. 검색어나 필터를 바꿔 보세요.</p>'):"")+
@@ -208,13 +217,20 @@ function showExplorerPanel() {
         '<span><strong>'+h(he(p))+(selected.has(p.id)?'<em class="j-badge">담음</em>':'')+'</strong><small>'+h(placeLine(p))+'</small></span></button>'+
         '<button class="j-heart" aria-pressed="'+personalSaved(p.id)+'" data-private="'+O(p.id)+'" aria-label="'+O(he(p))+' 나만 보기 저장">'+S("heart",23)+'</button></article>').join("")+
       (x.remote?.length?'<h3>카카오맵에서 더 보기</h3>'+x.remote.map((p,i)=>'<div class="j-between">'+T(p.sourceUrl,p.name)+'<button class="textlink" data-link="'+i+'">링크 저장</button></div>').join(""):"")+
-      (x.partial?'<button type="button" class="textlink wide j-progress" hidden></button>':"")+
+      (x.partial?'<button type="button" class="textlink wide j-progress" hidden></button>':
+        x.offline&&x.rows.length?'<button type="button" class="textlink wide j-progress">일부 장소만 보여요 · 다시 검색</button>':"")+
       '<p class="meta">하트는 나만 보는 저장이에요. 영업 여부는 방문 전에 확인해 주세요.</p>';
     body.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>{x.scroll=panel.scrollTop;selectExplorer(b.dataset.pick);});
     body.querySelectorAll("[data-link]").forEach(b=>b.onclick=()=>saveKakaoLink(x.remote[Number(b.dataset.link)]));
     const retry = body.querySelector("#j-retry");
     if (retry) retry.onclick = searchExplorer;
-    k("#j-more").onclick=()=>gt("",x.query,x.center);
+    k("#j-more").onclick=()=>gt("",x.query,x.center,x.group);
+    const all=body.querySelector("#j-all");
+    if (all) all.onclick=()=>{clearTimeout(x.timer);x.center=null;x.pose=null;searchExplorer();};
+    if (!x.partial && x.offline) {
+      const status=body.querySelector(".j-progress");
+      if (status) status.onclick=searchExplorer;
+    }
     panel.scrollTop=x.scroll||0;
   } else if(x.stage==="detail"){
     const inDraft=pairReady() && storedDateDraft()?.body.stops.some(stop=>stop.id===place.id);
