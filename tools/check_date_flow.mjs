@@ -30,7 +30,7 @@ const context = vm.createContext({
   coupleMonth:"", fe:()=>"2026-12-29", seoulDay:()=>"2026-12-29",
   sharedItems:()=>[item], shortDay:s=>s.slice(5), memoryForPlan:()=>null,
   sharedPlaces:()=>[], accountPlaces:()=>[], savedPlaces:()=>[], coupleGate:()=>null,
-  staleCoupleNotice:()=>"", roomBack:()=>"", personalSection:(_,s)=>s, personalRow:()=>"",
+  staleCoupleNotice:()=>"", roomBack:()=>"", personalSection:(_,s)=>s, personalOptions:(_,s)=>s, personalRow:()=>"",
   personalPage:(_,html)=>{markup=html;}, S:()=>"", dateBudgetLabel:()=>"", f:{plans:[]},
   le:{cafe:"카페"}, _:()=>"", U:()=>null, ta:()=>{},pe:[],ga:()=>null,he:p=>p.name,Qt:new Map(),
   h:String, O:String, u:(_,s)=>s, kt:(_,s)=>s, window:{localStorage, sessionStorage, addEventListener(){}},
@@ -493,3 +493,77 @@ assert.equal(context.dateStopPayload({...exact,address:""}).address,exact.addres
 context.Qt.set(exact.id,{...exact,sourceLabel:"OpenStreetMap",sourceUrl:"https://www.openstreetmap.org/way/111"});
 assert.equal(context.dateStopPayload({...exact,address:""}).address,undefined);
 console.log("Date public address: exact bundled row, canonical snapshot, unknown/mismatch/custom/Kakao exclusion, verified SEMAS and missing fallback passed.");
+
+// Regression: closing a Date editor used to leave the previous overview
+// closures alive; a second Review/Plus/Reorder could overwrite the new draft.
+const savedPageSource=readFileSync(new URL("../frontend/pocket/saved-page.js",import.meta.url),"utf8");
+vm.runInContext(savedPageSource.slice(savedPageSource.indexOf("function Qs()"),savedPageSource.indexOf("function openDeviceRecords()")),context);
+context.Se();context.clearDateDraft();n.tab="plans";n.planFocus="";
+let overviewTitle,overviewMove,addEditorPlace,visitedTab;
+context.personalPage=(title,html)=>{overviewTitle=title;markup=html;};
+context.placeThumbnail=()=>"";
+context.bindDateStopReorder=(list,fn)=>{if(list===element(".j-timeline"))overviewMove=fn;else editorMove=fn;};
+context.setupDatePlaceSearch=add=>{addEditorPlace=add;return()=>{};};
+context.H=tab=>{visitedTab=tab;n.tab=tab;};
+const draftStart={item:"",revision:0,body:{title:"기존 제목",date:"2027-01-12",start:"",note:"",stops:stops.slice(0,2)}};
+context.writeDateDraft(draftStart);
+context.Qs();
+assert.equal(overviewTitle,"기존 제목");
+const staleOverviewReview=element("#j-plan-save").onclick;
+const staleOverviewPlus=element("#j-plus").onclick;
+const staleOverviewMove=overviewMove;
+staleOverviewReview();
+form=element("#couple-form");
+form.elements.title.value="새 제목";
+form.elements.date.value="2027-01-14";
+form.elements.note.value="보존하는 메모";
+form.elements.start.value="13:20";
+const remove={dataset:{remove:"1"},closest(){return this;}};
+editorList.contains=button=>button===remove;
+editorList.onclick({target:remove});
+const added={...stops[2],name:"새 방문 장소"};
+assert(addEditorPlace(added));
+context.captureDateDraft();
+const revised=JSON.parse(JSON.stringify(context.storedDateDraft()));
+assert.deepEqual(revised.body.stops.map(p=>p.id),["semas-stop0","semas-stop2"]);
+assert.equal(revised.body.title,"새 제목");
+context.Se();context.refreshClosedDateOverview();
+assert.equal(overviewTitle,"새 제목");
+assert.match(element(".j-timeline").innerHTML,/새 방문 장소/);
+assert.doesNotMatch(element(".j-timeline").innerHTML,/긴 가상 장소 이름 1/);
+staleOverviewReview();
+assert.equal(element("#couple-form").elements.title.value,"새 제목");
+assert.equal(element("#couple-form").elements.date.value,"2027-01-14");
+assert.match(element("#couple-stops").innerHTML,/새 방문 장소/);
+// The DOM fixture doesn't parse time/note input values; set them as a real browser would.
+element("#couple-form").elements.start.value=revised.body.start;
+element("#couple-form").elements.note.value=revised.body.note;
+context.Se();context.refreshClosedDateOverview();
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),revised);
+staleOverviewPlus();staleOverviewMove(0,1);
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),revised);
+assert.equal(visitedTab,undefined);
+const currentOverviewMove=overviewMove;
+currentOverviewMove(0,1);
+const reordered=JSON.parse(JSON.stringify(context.storedDateDraft()));
+assert.deepEqual(reordered.body.stops.map(p=>p.id),["semas-stop2","semas-stop0"]);
+assert.equal(reordered.body.title,revised.body.title);
+assert.equal(reordered.body.date,revised.body.date);
+assert.equal(reordered.body.start,revised.body.start);
+assert.equal(reordered.body.note,revised.body.note);
+element("#j-plus").onclick();
+assert.equal(visitedTab,"explore");
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),reordered);
+const otherScope=context.coupleState.space;
+context.coupleState.space={...otherScope,seat:2};
+const seatTwo=JSON.stringify(context.storedDateDraft());
+currentOverviewMove(1,0);
+assert.equal(JSON.stringify(context.storedDateDraft()),seatTwo);
+context.coupleState.space=otherScope;n.tab="plans";
+const staleItem={item:item.id,revision:item.revision-1,body:reordered.body};
+context.writeDateDraft(staleItem);n.planFocus=item.id;context.Qs();
+element("#j-plan-save").onclick();
+assert.equal(n.dialogKey,"draftConflict");
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),staleItem);
+assert.equal(deleteRequest,null,"Unsaved edits/back/review/reorder cannot write to the server");
+console.log("Date overview regression: current title/date/stops, close redraw, stale review/plus/reorder, scoped metadata and revision conflict passed.");

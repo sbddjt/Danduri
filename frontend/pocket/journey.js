@@ -195,7 +195,12 @@ function showExplorerPanel() {
     x.stage==="added"?"장소 상세로":"검색 결과로";
   const handle='<button type="button" class="j-handle"'+(list?' aria-expanded="'+Boolean(x.listExpanded)+'"':'')+'>'+
     S(list?"layers":"back",18)+'<span>'+handleLabel()+'</span></button>';
-  panel.innerHTML=handle;
+  const draft=list && pairReady() ? storedDateDraft() : null;
+  const review=draft ? '<button type="button" id="j-draft-review" class="j-draft-review" aria-label="'+
+    O((draft.body.stops.length ? "담은 "+draft.body.stops.length+"곳" : "작성 중인 데이트")+" · 일정 확인하기")+'">'+
+    S("calendar",17)+'<span>'+ (draft.body.stops.length ? draft.body.stops.length+"곳 · " : "")+'일정 확인</span>'+S("chevron",14)+'</button>' : "";
+  panel.innerHTML=review ? '<div class="j-panel-nav">'+handle+review+'</div>' : handle;
+  if(review) k("#j-draft-review").onclick=openExplorerDraft;
   panel.scrollTop=0;
   panel.classList.toggle("expanded",list && Boolean(x.listExpanded));
   const handleButton=panel.querySelector("button");
@@ -242,7 +247,7 @@ function showExplorerPanel() {
     const inDraft=pairReady() && storedDateDraft()?.body.stops.some(stop=>stop.id===place.id);
     body.innerHTML='<div class="j-detail">'+miniArt(place)+'<div><h2>'+h(he(place))+'</h2><small>'+h([placeLine(place),publicPlaceLabel(place)].filter(Boolean).join(" · "))+'</small></div></div>'+
       '<div class="j-place-actions"><button type="button" class="primary" id="j-add">'+
-      (inDraft?"담은 일정 보기":"데이트에 담기")+'</button>'+
+      (inDraft?"담은 일정 보기":pairReady()?"데이트에 담기":"내 코스로 담기")+'</button>'+
       '<div class="j-place-secondary"><button type="button" class="secondary" data-private="'+O(place.id)+
       '" aria-pressed="'+personalSaved(place.id)+'">'+S("bookmark",19)+(personalSaved(place.id)?"나만 저장됨":"나만 저장")+'</button>'+
       (pairReady()?placeInterests(place.id).mine?'<span class="j-shared-state">'+S("check",18)+'함께 담음</span>':
@@ -286,14 +291,27 @@ function showExplorerPanel() {
   paintExplorer();
 }
 function openExplorerDraft() {
-  const draft=storedDateDraft();
-  if(!pairReady() || !draft) {
+  const draft=storedDateDraft(), key=dateDraftKey();
+  if(!pairReady() || !draft || !key) {
     N("작성 중인 일정을 다시 확인해 주세요.");
-    showExplorerPanel();
-    return;
+    if(n.tab==="explore") showExplorerPanel();
+    return false;
+  }
+  // Explicit review is the boundary between searching and managing a date.
+  // Keep the map's previous list state for Back/return, not its old added sheet.
+  if(n.tab==="explore") {
+    clearTimeout(explorer.timer);
+    if(explorer.stage==="list") explorer.scroll=k("#j-panel")?.scrollTop || 0;
+    else if(explorer.listPose) explorer.pose={...explorer.listPose};
+    explorer.stage="list"; explorer.id=null; explorer.listPose=null;
   }
   n.planFocus=draft.item || "";
-  resumeDateDraft();
+  H("plans",true,false);
+  if(!pairReady() || dateDraftKey()!==key) return false;
+  // Canonical conflict/missing-item handling stays in resumeDateDraft; do not
+  // silently replace the draft or write the shared plan during this handoff.
+  resumeDateDraft(null);
+  return true;
 }
 function addExplorerStop(place) {
   if(!pairReady()) {
@@ -303,7 +321,10 @@ function addExplorerStop(place) {
   }
   const draft=storedDateDraft();
   const item=draft?.item && sharedItems("plan").find(p=>p.id===draft.item);
-  if(draft?.item && item?.revision!==draft.revision) return resumeDateDraft();
+  if(draft?.item && item?.revision!==draft.revision) {
+    N("작성 중인 일정이 변경됐어요. 먼저 일정을 확인해 주세요.");
+    return;
+  }
   const stops=[...(draft?.body.stops||[])];
   if(!stops.some(p=>p.id===place.id)) {
     if(stops.length>=10) return N("한 일정에 10곳까지 담을 수 있어요.");
@@ -332,8 +353,8 @@ function showSuggestions(body,place) {
     '주변 코스 추천 (선택)</summary><div id="j-ai-content"></div></details>';
   k("#j-edit").onclick=openExplorerDraft;
   k("#j-direct").onclick=()=>{
-    explorer.stage="list"; explorer.id=null; showExplorerPanel();
-    k("#j-query input").focus(); k("#j-query input").select();
+    explorer.stage="list"; showExplorerPanel();
+    k(".j-handle")?.focus({preventScroll:true});
   };
   const options=body.querySelector("#j-ai");
   let started=false;
@@ -400,7 +421,7 @@ function memoryPage() {
     personalSection("지난 추억",'<div class="j-gallery">'+diaries.map(memoryButton).join("")+'</div>'+
       (!diaries.length?'<p class="personal-empty">함께한 날의 사진과 이야기를 남겨 보세요.</p>':""),u("pastDates","지난 일정 찾기","textlink","search"))
   ):u(coupleState?.signed?"couplePartner":"sharedSpace","둘만의 공간 연결","primary wide","heart"))+
-    personalRow("diary","이 기기 일기","기기에 보관한 추억","book"));
+    personalRow("diary","이 기기 일기","기기에 보관한 추억","book"), "", true);
   loadCoupleThumbnails(Ue);
 }
 // Shortest open path with the user's first stop fixed. At most ten stops.
@@ -430,32 +451,49 @@ function planPage(plan) {
   const today=plan.id && body.date<=seoulDay();
   personalPage(body.title||"데이트",'<p class="j-caption">'+(editing?"작성 중 · 저장하면 둘이 함께 봐요":"둘이 함께 보는 일정")+'</p>'+
     '<div class="j-summary"><span>'+S("calendar",19)+h(shortDay(body.date))+(body.start?' · '+h(body.start):'')+'</span><span>'+S("wallet",18)+h(dateBudgetLabel(stops))+'</span></div>'+
-    '<button id="j-plan-save" class="primary wide">'+(editing?"일정 확인하기":"일정 수정하기")+'</button>'+
+    '<button id="j-plan-save" class="primary wide">'+(locked?"작성 중인 일정 이어 쓰기":editing?"일정 확인하기":"일정 수정하기")+'</button>'+
     mapFrame("j-route")+'<div id="j-distance" aria-live="polite"></div><ol class="j-timeline" aria-label="방문 순서"></ol>'+
-    '<button id="j-plus" class="secondary wide">＋ 장소 추가</button>'+
+    (!locked?'<button id="j-plus" type="button" class="personal-row date-add-from-discover">'+
+      '<span class="personal-row-icon">'+S("search",19)+'</span><span class="personal-row-copy"><strong>방문 장소 추가</strong><small>둘러보기에서 찾아요</small></span>'+S("chevron",15)+'</button>':"")+
     (today?u("dateDay",plan.body.completed?"추억과 방문 정보":"길찾기 · 방문 완료","secondary wide","route",plan.id):"")+
-    (locked?draftResumeButton():"")+personalSection("다른 데이트",
-    personalRow("proposeDate","데이트 일정 만들기","","calendar")+
-    personalRow("recommend","조건별 코스 추천","","sparkle")+personalRow("pastDates","지난 데이트와 추억","","book"))+
+    personalSection("일정 관리",
+      personalRow("proposeDate","새 데이트 만들기","다른 날짜에 함께할 일정","calendar")+
+      personalRow("pastDates","지난 데이트와 추억","","book"))+
+    personalOptions("코스 추천 (선택)",personalRow("recommend","조건 맞춰 추천받기","시간과 예산에 맞는 장소","sparkle"))+
     (f.plans.length?personalSection("내가 만든 코스",f.plans.map(planRow).join("")):""),
-    kt("sharedPlans","우리 캘린더","calendar"));
+    kt("sharedPlans","우리 캘린더","calendar"), !body.title);
   const list=k(".j-timeline"), target=k("#j-route");
+  const scope=dateDraftKey();
+  let expectedDraft=JSON.stringify(draft);
+  const viewAlive=()=>Boolean(scope && dateDraftKey()===scope && pairReady() && list.isConnected!==false);
+  const latestPlan=()=>!plan.id || sharedItems("plan").find(row=>row.id===plan.id)?.revision===plan.revision;
   const canEdit=()=>{
-    if(locked){ N("작성 중인 일정을 먼저 확인해 주세요.");resumeDateDraft();return false; }
+    if(!viewAlive()) return false;
+    const current=storedDateDraft();
+    if(current && (current.item!==plan.id || current.revision!==plan.revision || !latestPlan())) {
+      N("작성 중인 일정을 먼저 확인해 주세요.");resumeDateDraft(null);return false;
+    }
+    // The editor or another view may have captured a newer same-scope draft.
+    // Never let an old overview reorder/add closure overwrite that snapshot.
+    if(JSON.stringify(current)!==expectedDraft || !latestPlan()) {
+      Qs();N("최신 일정을 확인해 주세요.");return false;
+    }
     return true;
   };
   const storeDraft=()=>{
     const value={item:plan.id,revision:plan.revision,body:{...body,stops}};
-    try {writeDateDraft(value); return true;}
-    catch { N("임시 저장 공간이 부족해요.");return false; }
+    try {writeDateDraft(value);expectedDraft=JSON.stringify(storedDateDraft());return true;}
+    catch {N("임시 저장 공간이 부족해요.");return false;}
   };
   const edit=()=>{
+    if(!viewAlive()) return;
     const current=storedDateDraft();
-    editCouplePlan(plan.id?plan:null,{...body,stops,
-      resume:current?.item===plan.id && current.revision===plan.revision});
+    if(current) return resumeDateDraft(null);
+    if(!latestPlan()) {Qs();N("최신 일정을 확인해 주세요.");return;}
+    editCouplePlan(plan.id?plan:null,{...body,stops});
   };
-  k("#j-plus").onclick=()=>{if(canEdit()&&storeDraft()) H("explore");};
-  k("#j-plan-save").onclick=()=>{ if(canEdit()) edit(); };
+  if(k("#j-plus")) k("#j-plus").onclick=()=>{if(canEdit()&&storeDraft()) H("explore");};
+  k("#j-plan-save").onclick=edit;
   let undoOrder=null;
   function applyOrder(next,undo=false) {
     if(!canEdit()) return;
@@ -470,8 +508,9 @@ function planPage(plan) {
   function move(i,j){
     if(i===j||j<0||j>=stops.length||!canEdit())return;
     undoOrder=null;
+    const previous=stops.slice();
     stops.splice(j,0,stops.splice(i,1)[0]);
-    if(!storeDraft())return edit();
+    if(!storeDraft()){stops.splice(0,stops.length,...previous);return;}
     draw();
     list.querySelectorAll(".j-grip")[j]?.focus({preventScroll:true});
     k(".j-caption").textContent="방문 순서 변경 중 · 저장하면 둘 다 볼 수 있어요";

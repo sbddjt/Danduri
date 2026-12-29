@@ -9,9 +9,9 @@ function userFacingError(message, fallback) {
 function waitingRows(label) {
   return '<div class="wait-rows" role="status" aria-label="' + O(label) + '"><i></i><i></i><i></i></div>';
 }
-function personalPage(title, sections, headingAction = "") {
-  const heading = "<h1>" + h(title) + "</h1>";
-  Ue.innerHTML = '<div class="personal-page">' +
+function personalPage(title, sections, headingAction = "", hideHeading = false) {
+  const heading = (hideHeading ? '<h1 class="visually-hidden">' : "<h1>") + h(title) + "</h1>";
+  Ue.innerHTML = '<div class="personal-page' + (hideHeading ? ' title-hidden' : '') + '">' +
     (headingAction ? '<div class="personal-page-head">' + heading + headingAction + '</div>' : heading) +
     sections + "</div>";
 }

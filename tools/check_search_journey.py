@@ -196,6 +196,7 @@ def run(browser, origin, server, width, output):
     assert page.locator("#sheet [data-act=close]").bounding_box()["height"]>=44
     page.locator("#venue-map-toggle").click()
     page.locator("#venue-schedule").click()
+    expect(page.locator("#tabs [data-act=plans]")).to_have_attribute("aria-current", "page")
     expect(page.locator("#couple-stops li")).to_have_count(1)
     expect(page.locator("#couple-stops")).to_contain_text(PUBLIC["name"])
     expect(page.locator("#date-suggest button")).to_be_visible()
@@ -211,6 +212,7 @@ def run(browser, origin, server, width, output):
     page.locator("#venue-form").get_by_role("button", name="검색", exact=True).click()
     page.get_by_role("button", name="합성 카페 코스에 추가", exact=True).click()
     page.locator("#venue-schedule").click()
+    expect(page.locator("#tabs [data-act=plans]")).to_have_attribute("aria-current", "page")
     expect(page.locator("#couple-stops li")).to_have_count(1)
     expect(page.get_by_label("일정 이름", exact=True)).to_have_value("지도에서 시작한 데이트")
     expect(page.locator('[data-stop-cost="0"]')).to_have_value("17500")

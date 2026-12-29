@@ -527,6 +527,9 @@ function mo(e, t, a) {
     case "planFromPlace":
       pickPlanForPlace(U(t));
       break;
+    case "dateReviewDraft":
+      openExplorerDraft();
+      break;
     case "resumeDateDraft":
       resumeDateDraft();
       break;

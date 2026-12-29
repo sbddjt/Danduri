@@ -208,19 +208,30 @@ function showVenueMap(matches, focusId) {
 
 function scheduleBasket() {
   if (!pairReady() || !courseBasket.size) return;
-  if (appendToDate([...courseBasket.values()], 45)) courseBasket.clear();
+  if (appendToDate([...courseBasket.values()], 45, true)) courseBasket.clear();
 }
 
-function appendToDate(places, minutes) {
+function appendToDate(places, minutes, reviewInDate = false) {
   const draft = storedDateDraft();
   const item = draft?.item ? sharedItems("plan").find(p => p.id === draft.item) : null;
-  if (draft?.item && item?.revision !== draft.revision) return resumeDateDraft();
+  if (draft?.item && item?.revision !== draft.revision) {
+    if(reviewInDate) openExplorerDraft(); else resumeDateDraft();
+    return false;
+  }
   const stops = [...(draft?.body.stops || [])];
   for (const place of places) {
     if (!stops.some(stop => stop.id === place.id))
       stops.push({...dateStopPayload(place), minutes, cost:-1});
   }
   if (stops.length > 10) return N("작성 중인 일정을 포함해 10곳까지 담을 수 있어요.");
+  if (reviewInDate) {
+    if (!pairReady() || !stops.length) return false;
+    const value={item:draft?.item||"",revision:draft?.revision||0,
+      body:{...(draft?.body||{title:(stops[0].name+" 데이트").slice(0,72),date:seoulDay(),start:"",note:""}),stops}};
+    try {writeDateDraft(value);}
+    catch {N("임시 저장 공간을 확인해 주세요. 담은 장소는 그대로 있어요.");return false;}
+    return openExplorerDraft();
+  }
   editCouplePlan(item, {...(draft?.body || {title: (stops[0].name + " 데이트").slice(0,72)}), stops, resume:true});
   captureDateDraft();
   const captured = storedDateDraft()?.body.stops;
@@ -231,7 +242,7 @@ function renderCourseBasket() {
   const target = k("#venue-basket"), options = k("#venue-basket-options");
   if (!target || !options) return;
   const first = courseBasket.values().next().value;
-  if (!first) {
+  if (!first || n.searchMode) {
     courseBasketExpanded = false;
     target.basketSignature = null;
     target.innerHTML = options.innerHTML = "";
@@ -273,7 +284,7 @@ function createSearchCourse() {
   const places = [...courseBasket.values()];
   if (!places.length) return;
   places.forEach(place => { ta(place); vt(place); });
-  E("우리 데이트 코스", '<label class="field">코스 이름<input id="venue-course-title" maxlength="72" value="우리의 서울 데이트"></label>' +
+  E(pairReady()?"우리 데이트 코스":"내 데이트 코스", '<label class="field">코스 이름<input id="venue-course-title" maxlength="72" value="우리의 서울 데이트"></label>' +
     Qe(places) + '<p class="meta">검색한 순서로 담았어요. 저장한 뒤 순서와 일정을 바꿀 수 있어요.</p>' +
     '<button type="button" class="primary wide" id="venue-save-course">코스 저장하고 다음 단계로</button>', "searchCourse");
   k("#venue-save-course").onclick = () => {

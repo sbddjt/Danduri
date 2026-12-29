@@ -182,11 +182,12 @@ Object.assign(ctx,{
   window:{}, dateDraftKey:()=>scopeKey, pairReady:()=>true, storedDateDraft:()=>localDraft,
   sharedItems:()=>[], writeDateDraft:value=>{localDraft=value;},
   couplePlacePayload:value=>value, seoulDay:()=>"2026-12-29",
+  H:(tab,remember,refresh)=>{assert.equal(tab,"plans");assert(remember);assert.equal(refresh,false);n.tab=tab;},
   resumeDateDraft:()=>{reviews++;}, placeInterests:()=>({mine:false}),
   publicPlaceLabel:()=>"", N:()=>{}, analysisBridge:()=>({recommendCourse(){}}),
   isPublicPlace:()=>true, wireCourseAI:()=>{recommendationWires++;},
 });
-x.rows=[place];x.stage="list";x.id=null;x.pose={...center,scale:8};x.scroll=0;
+n.tab="explore";x.rows=[place];x.stage="list";x.id=null;x.pose={...center,scale:8};x.scroll=0;
 ctx.showExplorerPanel();
 assert.match(element("#j-panel").innerHTML,/목록 크게 보기/);
 element("button").onclick();
@@ -215,8 +216,12 @@ assert.equal(requests.length,beforeAdd,"Adding a place must not call the server.
 const beforeReview=JSON.stringify(localDraft);
 element("#j-edit").onclick();
 assert.equal(reviews,1);
+assert.equal(n.tab,"plans");
+assert.equal(x.stage,"list");
 assert.equal(JSON.stringify(localDraft),beforeReview);
 assert.equal(requests.length,beforeAdd,"Reviewing the draft must not share it or request recommendations.");
+// Explicitly return to Discover and the optional recommendation stage.
+n.tab="explore";x.stage="added";x.id=place.id;ctx.showExplorerPanel();
 options.open=true;
 const pending=onToggle();
 assert.equal(requests.length,beforeAdd+1);

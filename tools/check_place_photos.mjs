@@ -63,11 +63,11 @@ const selector=s=>{
 const items=ids.slice(-2).map(([id,name,group])=>({id,name,group}));
 const addButtons=items.map(p=>({dataset:{venueAdd:p.id},textContent:"",setAttribute(){}}));
 let paired=true,draft=null,requests=0,scheduled=[];
-const b=vm.createContext({k:selector,h:String,O:String,S:()=>"",u:(_action,label)=>'<button>'+label+'</button>',
+const b=vm.createContext({n:{searchMode:""},k:selector,h:String,O:String,S:()=>"",u:(_action,label)=>'<button>'+label+'</button>',
   he:p=>p.name,pairReady:()=>paired,storedDateDraft:()=>draft,we:{querySelectorAll:()=>addButtons},
   U:id=>items.find(p=>p.id===id),N(){},localStorage:{getItem:()=>null},coupleRequest:()=>requests++});
 vm.runInContext(from("frontend/pocket/seoul-search.js"),b);
-b.appendToDate=(places)=>{scheduled=places;return true;};
+b.appendToDate=(places,minutes,reviewInDate)=>{assert.equal(minutes,45);assert(reviewInDate);scheduled=places;return true;};
 b.toggleCoursePlace(items[0]);
 assert(selector("#venue-basket").innerHTML.includes('aria-expanded="false"'));
 assert(selector("#venue-basket").innerHTML.includes("데이트 일정 만들기"));
@@ -88,6 +88,12 @@ paired=false;
 b.toggleCoursePlace(items[0]);
 assert(selector("#venue-basket").innerHTML.includes('id="venue-create-course"'));
 assert(!selector("#venue-basket").innerHTML.includes('id="venue-schedule"'));
+for(const mode of ["import","saved"]){
+  b.n.searchMode=mode;b.renderCourseBasket();
+  assert.equal(selector("#venue-basket").innerHTML,"");
+  assert.equal(vm.runInContext("courseBasket.size",b),1);
+}
+b.n.searchMode="";
 paired=true;draft={body:{stops:[]}};
 b.renderCourseBasket();
 assert(selector("#venue-basket").innerHTML.includes("작성 중인 일정에 추가"));

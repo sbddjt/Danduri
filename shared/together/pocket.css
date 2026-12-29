@@ -2696,3 +2696,27 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
 .spotlight .spotlight-art { z-index:-2; background:#483c36; }
 .venue-row-actions button,.j-place-secondary button { min-width:44px; min-height:44px; }
 .venue-row-actions button.textlink { padding-inline:8px; border-radius:10px; background:#fbf4f6; }
+
+/* Discover → Date: a persistent handoff uses the existing list handle row,
+   not a second overlay that steals map/list height. */
+.j-panel-nav { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:5px;
+  align-items:center; position:sticky; top:0; z-index:2; background:var(--j-bg);
+  border-bottom:1px solid var(--j-line); }
+.j-panel-nav .j-handle { position:static; min-width:0; border:0; justify-content:flex-start; gap:4px; padding:0 2px; font-size:13px; }
+.j-panel-nav .j-handle svg { flex:none; }
+.j-draft-review { display:flex; min-height:44px; min-width:44px; align-items:center; justify-content:center;
+  gap:4px; background:#f8e6ed; color:var(--date-accent); border-radius:12px; font-size:13px; font-weight:720;
+  margin:3px 0; padding:3px 4px; text-align:center; }
+.j-draft-review svg { flex:none; }
+.j-draft-review span { overflow-wrap:anywhere; }
+.discover-draft-card { padding:2px 12px; background:#fff3f6; border-radius:16px; margin:0 0 14px; }
+.discover-draft-card .personal-row { border:0; min-height:56px; }
+.date-landing-note { color:var(--muted); font-size:var(--type-caption); margin:5px 0 10px; overflow-wrap:anywhere; }
+#page[data-page=plans] .date-add-from-discover { margin:6px 0 12px; min-height:56px; }
+@media(max-width:360px) { .j-panel-nav .j-handle,.j-draft-review { font-size:12px; gap:3px; } }
+/* Redundant root labels remain semantic headings for screen readers, without
+   leaving their visual title gap. Contextual plan and dialog titles stay. */
+.personal-page.title-hidden > .personal-section:first-of-type { margin-top:0; }
+.personal-page.title-hidden .personal-page-head { justify-content:flex-end; }
+.date-start-option { margin-top:12px; }
+.date-start-option .personal-row { min-height:62px; }

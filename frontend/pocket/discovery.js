@@ -9,14 +9,18 @@ function discoveryPage() {
     ["events", "공연·행사", "culture"], ["movies", "영화", "experience"],
     ["food", "맛집", "food"], ["cafe", "카페", "cafe"], ["experience", "놀거리", "walk"],
   ];
+  const draft=pairReady() ? storedDateDraft() : null;
   personalPage("둘러보기",
     '<div class="discover-search">' + u("explore","동네, 장소, 업종 검색","","search") +
     u("saved","저장","","bookmark") + '</div>' +
     '<div class="discover-types">' + categories.map(([key,label,icon]) =>
       '<button type="button" data-find="'+key+'"><i>'+S(icon,23)+'</i>'+label+'</button>'
     ).join("") + '</div>' +
-    '<div class="discover-links">'+u("mapLinkImport","지도 링크 가져오기","textlink","link")+
-      u("import","인스타에서 담기","textlink","ig")+'</div>');
+    (draft?'<div class="discover-draft-card">'+personalRow("dateReviewDraft","작성 중인 데이트"+
+      (draft.body.stops.length?" · "+draft.body.stops.length+"곳":""),"일정 확인하기 · 아직 공유 전","calendar")+'</div>':"")+
+    personalSection("외부에서 가져오기",
+      personalRow("mapLinkImport","지도 링크 가져오기","저장한 장소를 쉽게 담아요","link")+
+      personalRow("import","인스타에서 담기","게시물에서 장소를 찾아요","ig")));
   for (const button of Ue.querySelectorAll("[data-find]")) button.onclick = () => {
     const key = button.dataset.find;
     if (key === "events" || key === "movies") {

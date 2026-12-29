@@ -203,7 +203,7 @@ var Se = () => {
     n.dateCalendarReturn = null;
   },
   He = [];
-function H(e, t = !0) {
+function H(e, t = !0, refresh = true) {
   if (e !== n.tab) k("#toast").classList.remove("show");
   var a, s;
   if (
@@ -224,7 +224,7 @@ function H(e, t = !0) {
     (n.pin = null),
     q(),
     window.scrollTo({ top: 0, behavior: "instant" }),
-    coupleState?.signed && ["saved", "plans", "us"].includes(e) && refreshCouple());
+    refresh && coupleState?.signed && ["saved", "plans", "us"].includes(e) && refreshCouple());
 }
 function Ee(e) {
   Object.hasOwn(G, e) &&
