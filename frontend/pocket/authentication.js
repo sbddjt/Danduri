@@ -42,7 +42,31 @@ async function restoreCoupleInvite() {
   const saved = await inviteRequest();
   if (!coupleInvite && /^[a-f0-9]{48}$/.test(saved.invite || "")) coupleInvite = saved.invite;
 }
+// Cold startup may take longer on the free host. Keep the existing verified
+// session gate; the delayed message is only feedback, never a retry or login state.
+let welcomeWait = null;
+function clearWelcomeWait(token = welcomeWait) {
+  if (token !== welcomeWait) return;
+  if (token) clearTimeout(token.timer);
+  welcomeWait = null;
+  const status = k("#welcome-status");
+  if (status) status.textContent = "";
+}
+function beginWelcomeWait() {
+  clearWelcomeWait();
+  if (k("#welcome").hidden) return null;
+  const status = k("#welcome-status");
+  if (!status) return null;
+  const token = {};
+  welcomeWait = token;
+  token.timer = setTimeout(() => {
+    if (welcomeWait !== token || k("#welcome").hidden || !k(".phone").inert) return;
+    status.textContent = "연결을 확인하고 있어요.\n오랜만에 열면 조금 더 걸릴 수 있어요.";
+  }, 5000);
+  return token;
+}
 function showWelcome(visible) {
+  clearWelcomeWait();
   k(".welcome-actions").inert = true;
   k("#welcome").hidden = !visible;
   k(".phone").inert = visible;
@@ -275,7 +299,14 @@ async function openInitialScreen() {
     showWelcome(false);
     return;
   }
-  await refreshCouple();
+  const wait = beginWelcomeWait();
+  try {
+    await refreshCouple();
+  } finally {
+    // This specific attempt owns its timer; a superseded one may not clear
+    // the message belonging to another attempt.
+    if (wait) clearWelcomeWait(wait);
+  }
   if (coupleState?.signed) {
     if (!k("#welcome").hidden) await waitForFirstScreen();
     showWelcome(false);
