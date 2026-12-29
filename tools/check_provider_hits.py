@@ -6,7 +6,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote
-from threading import Thread
+from threading import Event, Thread
 from playwright.sync_api import expect, sync_playwright
 from check_mobile import Fixtures, ROOT, PLACE
 
@@ -25,6 +25,8 @@ class Provider(Fixtures):
         self.server.calls.append(req)
         query = req.get("query")
         page = req.get("page", 1)
+        if query == TERM+"본점" and "lat" not in req and not req.get("group"):
+            assert self.server.release_map.wait(8)
         if query == "시간초과":
             return self.respond({"error": "timeout"}, 503)
         if query == "한도초과":
@@ -125,7 +127,21 @@ def run(browser, server, output, width, height):
     p.evaluate("window.danduriBack()")
     l("#tabs [data-act=discover]").tap()
     l(".discover-search [data-act=explore]").tap()
-    submit(l("#j-query input"),l("#j-query button[type=submit]"),TERM+"본점")
+    # Hold the search response while the old map gets a ResizeObserver callback.
+    expect(l("#j-map [data-place]").first).to_be_attached()
+    server.release_map=Event()
+    with p.expect_request(lambda r:r.url==origin+"/v1/couple" and r.method=="POST" and
+                          r.post_data_json.get("query")==TERM+"본점"):
+        submit(l("#j-query input"),l("#j-query button[type=submit]"),TERM+"본점")
+    l("#j-map").evaluate("""el=>new Promise(resolve=>{
+        const observer=new ResizeObserver(()=>{
+            observer.disconnect()
+            requestAnimationFrame(()=>resolve(true))
+        })
+        observer.observe(el)
+        el.style.width="98%"
+    })""")
+    server.release_map.set()
     expect(l(".j-pick").first).to_be_visible()
     expect(l('#j-map [data-place^="semas-sample"]').first).to_be_attached()
     with p.expect_response(lambda r:r.url==origin+"/v1/couple" and r.request.method=="POST" and "lat" in r.request.post_data_json):
@@ -134,6 +150,7 @@ def run(browser, server, output, width, height):
     l(".j-handle").tap()
     print("map request", server.calls[-1])
     assert server.calls[-1]["sort"]=="distance" and "lng" in server.calls[-1]
+    assert abs(server.calls[-1]["lng"]-126.92)<.001
     check(l("#j-panel"),"map",TERM+"본점")
     l("#j-more").tap()
     l("#search-district").select_option("mapo")

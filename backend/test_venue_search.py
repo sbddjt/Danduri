@@ -19,6 +19,26 @@ from .public_places import PlaceCatalog
 from .venue_search import DISTRICTS, KakaoSearch, local_search, search, validate
 
 
+class CatalogMetadataTests(unittest.TestCase):
+    def test_osm_search_only_metadata(self):
+        catalog = PlaceCatalog(ROOT / "shared/together/search/index.json")
+        for query, pid in (
+            ("오설록티하우스 홍대점", "osm-n4175454690"),
+            ("Starbucks 도산대로 458", "osm-n7808592485"),
+            ("연남동 육미안", "osm-n12074618582"),
+            ("성수동2가 카페 어니언", "osm-n5941351285"),
+            ("깐부치킨 숙대입구역점", "osm-n11941034616"),
+            ("M2U Records", "osm-n13206248877"),
+            ("GoobDang", "osm-n11288920879"),
+        ):
+            with self.subTest(query=query):
+                row = local_search(catalog, query)[0]
+                self.assertEqual(row["id"], pid)
+                self.assertFalse({"branch", "neighborhood", "aliases"} & row.keys())
+        self.assertFalse(local_search(catalog, "깐부치킨 가상없는지점"))
+        self.assertGreater(len({r["id"] for r in local_search(catalog, "Ediya Coffee")}), 1)
+
+
 class VenueSearchTests(unittest.TestCase):
     def test_radius_before_limit_and_inclusive_boundary(self):
         path = Path(self.temp.name) / "dense.sqlite3"

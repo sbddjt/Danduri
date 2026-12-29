@@ -65,7 +65,11 @@ function explorePage() {
     clearTimeout(x.timer);
     if(!form.isConnected) return;
     x.query=input.value.trim().replace(/\s+/g," ");
-    if (!x.center) x.pose=null;
+    if (!x.center) {
+      // A resize of the previous map must not restore its pose during a new search.
+      x.paint++;
+      x.pose=null;
+    }
     searchExplorer();
   };
   form.onsubmit=e=>{ e.preventDefault(); input.blur(); rememberSearch(input.value); submit(); };
@@ -178,7 +182,7 @@ async function paintExplorer() {
   n.map?.destroy();
   const pose=x.pose || (x.rows.length ? mapViewport(x.rows,target) : {lat:37.563,lng:126.985,scale:65});
   n.map=new _e(target,{area:journeyArea(target,pose),pose,places:x.rows,start:[pose.lng,pose.lat],
-    active:x.id || x.rows[0]?.id,onPose:value=>{x.pose={...value};}});
+    active:x.id || x.rows[0]?.id,onPose:value=>{if(generation===x.paint) x.pose={...value};}});
   target.onclick=event=>{
     const pin=event.target.closest("[data-place]");
     if(pin){event.stopPropagation();selectExplorer(pin.dataset.place);}

@@ -877,10 +877,11 @@ def invite_contexts(browser, origin, server, shots):
         messenger.close()
 
 
-def verify_shell_update(browser, origin, server):
-    server.mode = "paired"
+def verify_shell_update(browser, origin, server, width, height, output):
+    saved = server.mode, server.items, server.personal
+    server.mode, server.items, server.personal = "guest", [], []  # Only the session cookie signs us in.
     server.shell_phase = "previous"
-    context = browser.new_context()
+    context = browser.new_context(viewport=dict(width=width, height=height), is_mobile=True, has_touch=True)
     context.add_cookies([{"name": "test_session", "value": "paired", "url": origin, "httpOnly": True}])
     home = origin + "/together/"
     page = context.new_page()
@@ -912,10 +913,28 @@ def verify_shell_update(browser, origin, server):
         }""")
 
     try:
+        notice = page.locator("#update-ready")
+        expect(notice).to_be_hidden()
         assert update("mixed") == "redundant"
         assert page.evaluate("caches.keys()") == [old_cache]
+        expect(notice).to_be_hidden()
+        editor = context.new_page()
+        editor.goto(home)
+        editor.locator("#tabs [data-act=plans]").tap()
+        editor.locator(".date-start-primary").tap()
+        title = editor.locator('[name=title]')
+        title.fill("합성 편집 유지")
         assert update("complete") == "installed"
+        expect(notice).to_be_visible()
+        expect(title).to_have_value("합성 편집 유지")
+        expect(editor.locator("#update-ready")).to_be_hidden()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.screenshot(path=output / f"waiting-{width}.png")
         page.reload()
+        expect(notice).to_be_visible()
+        expect(title).to_have_value("합성 편집 유지")
+        editor.close()
+        assert page.evaluate("navigator.serviceWorker.ready.then(r=>!!r.waiting)")
         expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
         assert page.evaluate("Boolean(window.fixtureShellUpdated)") is False
         page.close()
@@ -924,17 +943,24 @@ def verify_shell_update(browser, origin, server):
         expect(page.locator("html")).to_have_attribute("data-fixture-shell-updated", "1")
         expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
         assert page.evaluate("caches.keys()") == ["danduri-shell-v70-update-fixture"]
+        expect(page.locator("#update-ready")).to_be_hidden()
+        page.screenshot(path=output / f"activated-{width}.png")
+        page.locator('[data-act="resumeDateDraft"]').first.tap()
+        expect(page.locator('[name=title]')).to_have_value("합성 편집 유지")
+        page.screenshot(path=output / f"resumed-{width}.png")
         assets=["maps.js","search/seoul-map.js","search/index.json"]
         sizes = "names=>Promise.all(names.map(async n=>(await (await fetch(n)).arrayBuffer()).byteLength))"
         expected=[(ROOT/"shared/together"/name).stat().st_size for name in assets]
         assert page.evaluate(sizes,assets)==expected
         context.set_offline(True)
         assert page.evaluate(sizes,assets)==expected
+        assert page.evaluate("async () => (await fetch('./compat.js')).text().then(t=>t.includes('fixtureShellUpdated'))")
         context.set_offline(False)
-        print("PASS offline map and index cache",flush=True)
+        print(f"PASS {width}: mixed rejected, pending, draft resumed, cookie, offline map and index cache", flush=True)
     finally:
         context.close()
         server.shell_phase = "original"
+        server.mode, server.items, server.personal = saved
 
 
 def main():
@@ -994,7 +1020,8 @@ def main():
                     expect(page.get_by_role("img", name="공동 추억 사진")).to_be_visible()
                 page.context.close()
                 server.baseline = {}
-            verify_shell_update(chromium, origin, server)
+            for w, h in ((320, 568), (390, 844)):
+                verify_shell_update(chromium, origin, server, w, h, args.output)
             print("PWA shell: refuses mixed assets, activates coherent update and retains session.", flush=True)
             chromium.close()
             if args.chromium_only: return

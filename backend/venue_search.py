@@ -156,6 +156,23 @@ def _local_search(catalog, query, district="", group="", sort="relevance", cente
             )
             for row in catalog.records.values()
         }
+        # Catalog.context contains normalized branch, neighborhood and address.
+        # Keep aliases bound to each OSM ID and out of serialized records.
+        extras = {}
+        for pid, context in getattr(catalog, "context", {}).items():
+            if pid in normalized:
+                extras[pid] = [s for s in context[:2] if isinstance(s, str) and 0 < len(s) <= 96]
+        for alias, ids in getattr(catalog, "names", {}).items():
+            if not isinstance(alias, str) or not 2 <= len(alias) <= 96:
+                continue
+            for pid in ids:
+                labels = extras.get(pid)
+                if labels is not None and len(labels) < 16 and alias != normalized[pid][0] and alias not in labels:
+                    labels.append(alias)
+        for pid, labels in extras.items():
+            if labels:
+                label, text = normalized[pid]
+                normalized[pid] = label, " ".join([text, *labels])
         catalog._venue_text = normalized
     records = list(catalog.records.values())
     if catalog.public:

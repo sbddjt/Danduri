@@ -252,10 +252,41 @@ def native_return(grant):
     if not couple.TOKEN.fullmatch(grant):
         raise HTTPException(502, "social_unavailable")
     return HTMLResponse(
-        '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<title>단둘이 로그인</title><main style="font:20px system-ui;padding:36px">'
-        '<h1>로그인했어요</h1><a href="danduri-auth://return/session?code=' + grant +
-        '">단둘이 앱으로 돌아가기</a></main>', headers=SAFE_HEADERS)
+        """<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>단둘이 로그인</title>
+<style>
+* { box-sizing:border-box }
+body {
+  margin:0; min-height:100vh; min-height:100dvh; display:flex;
+  padding:calc(20px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+          calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  background:linear-gradient(#fff8fb,#ffe9e2); color:#392036;
+  font:1rem/1.5 system-ui,sans-serif; word-break:keep-all; overflow-wrap:anywhere;
+}
+main {
+  width:100%; max-width:25rem; margin:auto; padding:32px 20px 20px;
+  background:white; border-radius:24px; text-align:center; box-shadow:0 8px 32px #75324a0d;
+}
+svg { display:block; margin:auto; width:60px; height:auto }
+h1 { margin:18px 0 8px; font-size:1.55rem; line-height:1.3 }
+p { margin:0 0 26px; color:#684e60 }
+a {
+  display:grid; place-items:center; min-height:56px; padding:14px 10px;
+  background:#a52250; border-radius:16px; color:white; text-decoration:none;
+  font-weight:700; font-size:1.0625rem;
+}
+a:focus-visible { outline:3px solid #442843; outline-offset:4px }
+a:active { background:#791638 }
+</style></head>
+<body><main>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 10 90 80" width="90" height="80" role="img" aria-label="단둘이"><title>단둘이</title><g fill-rule="evenodd"><path fill="#442843" d="M42.6 75.1C29.6 67.2 15 54.5 11.1 43.2C7.2 31.8 12.4 20.7 23.7 17.2C33.6 14.1 43.4 18.2 48.2 26.7C51.8 32.6 53.9 37.3 53.3 42.4C52.5 49.7 49.4 55.5 47.3 62.2C46.1 66.4 45.9 69.9 45.6 73.3C45.5 75.3 44.2 76.1 42.6 75.1Z M37.8 35.8a7.2 7.2 0 1 0-14.4 0a7.2 7.2 0 1 0 14.4 0Z"/><path fill="#AE3A66" d="M48.5 79.3C48.6 65.4 48.4 50.4 52.1 36.4C55.8 22.2 65.1 15.4 75.5 17.8C88.6 20.8 94.5 32.4 90.6 45.1C86.2 59.3 68.8 74.7 53.9 83.2C50.7 85.0 48.5 83.2 48.5 79.3Z M78.1 36.6a7.2 7.2 0 1 0-14.4 0a7.2 7.2 0 1 0 14.4 0Z"/></g></svg>
+<h1>로그인했어요</h1>
+<p>앱으로 돌아가면<br>단둘이를 이어서 쓸 수 있어요.</p>
+<a href="danduri-auth://return/session?code=""" + grant +
+        '">단둘이 앱으로 돌아가기</a></main></body></html>', headers=SAFE_HEADERS)
 
 
 @router.get("/{provider}/callback")

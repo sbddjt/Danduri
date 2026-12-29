@@ -41,5 +41,19 @@
       headers: { "Content-Type": "application/json" } } : undefined, ["venueSearch","courseOptions","searchCatalog"].includes(payload?.action) ? 6500 : 90_000),
   };
 
-  navigator.serviceWorker?.register("./web-worker.js", { updateViaCache: "none" }).catch(() => {});
+  navigator.serviceWorker?.register("./web-worker.js", { updateViaCache: "none" }).then(registration => {
+    const notice = document.getElementById("update-ready");
+    if (!notice) return;
+    const sync = () => {
+      notice.hidden = !(registration.active && registration.waiting?.state === "installed");
+    };
+    function watch() {
+      const worker = registration.installing || registration.waiting;
+      worker?.addEventListener("statechange", sync);
+      sync();
+    }
+    registration.addEventListener("updatefound", watch);
+    window.addEventListener("pageshow", sync);
+    watch();
+  }).catch(() => {});
 })();

@@ -160,6 +160,18 @@ class SocialFlow(unittest.TestCase):
                                             headers=headers).json()["ok"])
             self.assertEqual(bridge.call_args.args[-1], "e" * 48)
 
+    def test_native_return_card(self):
+        grant = "ab" * 24
+        reply = social.native_return(grant)
+        html = reply.body.decode()
+        self.assertEqual(reply.headers["cache-control"], "no-store")
+        self.assertEqual(reply.headers["referrer-policy"], "no-referrer")
+        self.assertEqual(html.count(grant), 1)
+        self.assertIn(f'href="danduri-auth://return/session?code={grant}"', html)
+        self.assertNotIn("<script", html)
+        with self.assertRaises(social.HTTPException):
+            social.native_return(grant + '"')
+
     def test_native_redeem_sets_app_cookie(self):
         with patch.object(social, "bridge", AsyncMock(return_value=social.BridgeReply({"ok": True}, "d" * 48))):
             response = self.client.post("/v1/couple", headers={"Origin": social.ORIGIN},
