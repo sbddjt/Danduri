@@ -126,6 +126,95 @@ function updateDateBudget(stops) {
   k("#date-budget-total").textContent = dateBudgetLabel(stops);
 }
 
+// One reorder behavior for the edit sheet and date overview. Tap reveals
+// accessible buttons; dragging is limited to rows of this ordered list.
+const dateReorderClicks = new WeakMap();
+function dateStopControls(place, index, count, prefix, removable = false) {
+  const controlsId = prefix + "-moves-" + index;
+  return '<button type="button" class="j-grip" aria-label="' + O(place.name + " 순서 변경") +
+    '" aria-expanded="false" aria-controls="' + controlsId + '" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' +
+    (count < 2 ? ' disabled' : '') + '>' + S("grip",22) + '</button>' +
+    (removable ? '<button type="button" class="date-stop-remove" data-remove="' + index +
+      '" aria-label="' + O(place.name + " 빼기") + '">' + S("trash",20) + '</button>' : '') +
+    '<div id="' + controlsId + '" class="j-move" hidden><button type="button" data-step="-1" aria-label="' +
+      O(place.name + " 위로") + '"' + (!index ? ' disabled' : '') + '>' + S("up",18) + '위로</button>' +
+    '<button type="button" data-step="1" aria-label="' + O(place.name + " 아래로") + '"' +
+      (index === count - 1 ? ' disabled' : '') + '>' + S("down",18) + '아래로</button></div>';
+}
+function bindDateStopReorder(list, move) {
+  let state = dateReorderClicks.get(list);
+  if (!state) {
+    state = {suppress: false};
+    dateReorderClicks.set(list, state);
+    list.addEventListener("click", event => {
+      if (state.suppress && event.detail > 0 && event.target.closest(".j-grip")) {
+        state.suppress = false;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }, true);
+  }
+  const rows = [...list.querySelectorAll("[data-stop]")];
+  rows.forEach((row,i) => {
+    const grip = row.querySelector(".j-grip"), options = row.querySelector(".j-move");
+    if (!grip || !options) return;
+    const close = () => {options.hidden = true; grip.setAttribute("aria-expanded","false");};
+    const choose = step => move(i,i+step);
+    grip.onclick = () => {
+      if (grip.disabled) return;
+      const opening = options.hidden;
+      rows.forEach(line => {
+        const other = line.querySelector(".j-move"), handle = line.querySelector(".j-grip");
+        if (other && handle) {other.hidden=true;handle.setAttribute("aria-expanded","false");}
+      });
+      if (opening) {options.hidden=false;grip.setAttribute("aria-expanded","true");}
+    };
+    options.querySelectorAll("[data-step]").forEach(button => {
+      button.onclick = () => {if (!button.disabled) choose(Number(button.dataset.step));};
+    });
+    const keyboard = event => {
+      if (event.key === "Escape" && !options.hidden) {
+        event.preventDefault();event.stopPropagation();close();grip.focus();
+      } else if (event.altKey && ["ArrowUp","ArrowDown"].includes(event.key) && !grip.disabled) {
+        event.preventDefault();choose(event.key === "ArrowUp" ? -1 : 1);
+      }
+    };
+    grip.onkeydown = options.onkeydown = keyboard;
+    let drag = null;
+    const hit = event => {
+      const target = document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-stop]");
+      return target && list.contains(target) ? target : null;
+    };
+    const clear = () => {drag=null;rows.forEach(line=>line.classList.remove("j-drop","date-stop-dragging"));};
+    grip.onpointerdown = event => {
+      if (grip.disabled || event.isPrimary === false || (event.pointerType === "mouse" && event.button !== 0)) return;
+      state.suppress = false;
+      drag = {id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+      try {grip.setPointerCapture(event.pointerId);} catch {clear();}
+    };
+    grip.onpointermove = event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      drag.moved ||= Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>12;
+      if (!drag.moved) return;
+      const target = hit(event);
+      row.classList.add("date-stop-dragging");
+      rows.forEach(line=>line.classList.toggle("j-drop",line===target && line!==row));
+    };
+    grip.onpointerup = event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      const moved=drag.moved || Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>12;
+      const target=moved ? hit(event) : null;
+      state.suppress=moved;
+      clear();
+      if (target && target!==row) move(i,Number(target.dataset.stop));
+    };
+    grip.onpointercancel = grip.onlostpointercapture = () => {
+      if (drag?.moved) state.suppress=true;
+      if (drag) clear();
+    };
+  });
+}
+
 function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
   if (!draft?.resume) {
     captureDateDraft();
@@ -163,13 +252,12 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
   ];
   E(
     item ? "데이트 일정 수정" : "데이트 일정 만들기",
-    (calendarOrigin ? "" : u("sharedPlans", "우리 캘린더로", "textlink")) +
-      (item?.body.completed && coupleState.space.dateExperience
+    (item?.body.completed && coupleState.space.dateExperience
         ? '<button type="button" id="plan-memory" class="secondary wide">' +
           (memory ? "사진·추억 보기" : "추억 남기기") +
           "</button>"
         : "") +
-      '<form id="couple-form"><section class="date-editor-section" aria-labelledby="date-basic-heading"><h3 id="date-basic-heading">언제 만날까요?</h3>' +
+      '<form id="couple-form"><section class="date-editor-section" aria-labelledby="date-basic-heading"><h3 id="date-basic-heading">데이트 정보</h3>' +
       '<label class="field">일정 이름<input name="title" required maxlength="72" placeholder="예: 성수동 데이트" value="' +
       O(body?.title || "") +
       '"></label>' +
@@ -187,23 +275,26 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
         : "") +
       '<section class="date-editor-section date-place-picker" aria-labelledby="date-places-heading"><h3 id="date-places-heading">방문 장소 <span id="date-stop-count"></span></h3>' +
       '<p id="date-place-help" class="meta" role="status"></p>' +
-      '<ol id="couple-stops" aria-label="방문 순서"></ol><div id="date-suggest"></div>' +
-      '<details class="personal-options" hidden><summary>방문 정보·길찾기</summary>' +
-      '<ol id="date-visit-info"></ol></details>' +
-      '<div class="date-place-query"><label class="field">장소 검색<input id="date-place-query" type="search" maxlength="100" placeholder="연남동 카페, 가게 이름, 주소"></label>' +
-      '<button id="date-place-submit" type="button" class="secondary">검색</button></div>' +
+      '<ol id="couple-stops" aria-label="방문 순서"></ol><p id="date-stop-announcement" class="visually-hidden" aria-live="polite"></p>' +
+      '<div id="date-stop-undo" class="date-undo" hidden><span>장소를 뺐어요</span><button type="button" id="date-undo-remove" class="textlink">되돌리기</button></div>' +
+      '<div id="date-suggest"></div>' +
+      '<details id="date-place-add" class="date-add-panel"' + (!stops.length ? ' open' : '') + '><summary>' +
+      S("plus",21) + '<span>장소 추가</span>' + S("down",18) + '</summary><div class="date-add-body">' +
+      '<div class="date-place-query"><input id="date-place-query" type="search" aria-label="장소 검색" maxlength="100" placeholder="장소 이름이나 동네 검색">' +
+      '<button id="date-place-submit" type="button" aria-label="검색">' + S("search",22) + '</button></div>' +
       '<div id="date-place-results" aria-live="polite"></div>' +
       (places.length
-        ? '<details class="personal-options"><summary>저장한 장소에서 고르기</summary>' +
+        ? '<details class="personal-options date-info-row"><summary>저장한 장소에서 고르기</summary>' +
           '<label class="field">저장한 장소<select id="couple-stop-select"><option value="">장소 선택</option>' +
           places
             .map((place) => '<option value="' + O(place.id) + '">' + h(place.name) + "</option>")
             .join("") +
           "</select></label></details>"
         : "") +
-      "</section>" +
-      '<section class="date-editor-section" aria-labelledby="date-optional-heading"><h3 id="date-optional-heading">더 기록할 내용 (선택)</h3>' +
-      '<details class="personal-options" hidden><summary>두 사람 예상 비용</summary>' +
+      '</div></details><details class="personal-options date-info-row" hidden><summary>방문 정보·길찾기</summary>' +
+      '<ol id="date-visit-info"></ol></details></section>' +
+      '<section class="date-editor-section" aria-labelledby="date-optional-heading"><h3 id="date-optional-heading">추가 정보 <span>선택</span></h3>' +
+      '<details class="personal-options date-info-row" hidden><summary>두 사람 예상 비용</summary>' +
       '<p class="meta">장소별로 두 사람이 쓸 금액을 입력해요. 모르면 비워 두세요.</p>' +
       '<div id="date-budget-items"></div><p id="date-budget-total" role="status"></p></details>' +
       '<label class="field">일정 메모<textarea name="note" aria-label="일정 메모" maxlength="500" rows="2">' +
@@ -212,14 +303,14 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
       '</form><div class="plan-footer"><small class="plan-share-hint">저장하면 두 사람의 캘린더에 바로 반영돼요.</small><p role="status"></p>' +
       '<button class="primary wide" type="submit" form="couple-form" name="savePlan">저장하고 함께 보기</button></div>' +
       (item && coupleState.space.dateExperience && body.date <= seoulDay()
-        ? '<button type="button" id="plan-complete" class="textlink">' +
+        ? '<button type="button" id="plan-complete" class="secondary wide date-management-action">' + S("check",19) +
           (body.completed ? "방문 완료 취소" : "방문 완료로 표시") +
           "</button>"
         : "") +
       (item
         ? '<div class="plan-management"><button type="button" id="plan-reload" class="secondary wide" hidden>최신 일정 열기</button>' +
           (canDelete
-            ? '<button type="button" id="plan-delete" class="textlink" aria-expanded="false" aria-controls="plan-delete-confirm">일정 삭제</button>' +
+            ? '<button type="button" id="plan-delete" class="date-danger-action" aria-expanded="false" aria-controls="plan-delete-confirm">' + S("trash",19) + '일정 삭제</button>' +
               '<section id="plan-delete-confirm" hidden><p>이 일정을 두 사람의 캘린더에서 지울까요?</p>' +
               '<div class="personal-actions"><button type="button" id="plan-delete-cancel" class="secondary">취소</button>' +
               '<button type="button" id="plan-delete-apply" class="primary">일정 삭제 확인</button></div><p role="status"></p></section>'
@@ -229,36 +320,20 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
     "couplePlan", calendarOrigin,
   );
   const list = k("#couple-stops");
+  const placePicker = k("#date-place-add");
+  let removed = null;
   const draw = () => {
-    k("#date-stop-count").textContent = stops.length ? "(" + stops.length + "곳)" : "(필수)";
-    k("#date-place-help").textContent = stops.length ? "" : "방문할 장소를 한 곳 이상 골라 주세요.";
-    list.innerHTML = stops
-      .map(
-        (place, i) =>
-          "<li><strong>" +
-          h(place.name) +
-          "</strong><div>" +
-          '<button type="button" data-index="' +
-          i +
-          '" data-step="-1" class="textlink" ' +
-          (i === 0 ? "disabled " : "") +
-          'aria-label="' +
-          O(place.name + " 위로") +
-          '">위로</button>' +
-          '<button type="button" data-index="' +
-          i +
-          '" data-step="1" class="textlink" ' +
-          (i === stops.length - 1 ? "disabled " : "") +
-          'aria-label="' +
-          O(place.name + " 아래로") +
-          '">아래로</button>' +
-          '<button type="button" data-remove="' +
-          i +
-          '" class="textlink" aria-label="' +
-          O(place.name + " 빼기") +
-          '">빼기</button></div></li>',
-      )
-      .join("");
+    k("#date-stop-count").textContent = stops.length ? stops.length + "곳" : "필수";
+    k("#date-place-help").textContent = stops.length === 10 ? "최대 10곳까지 담을 수 있어요." :
+      stops.length ? "" : "방문할 장소를 한 곳 이상 골라 주세요.";
+    if (!stops.length) placePicker.open = true;
+    k("#date-stop-undo").hidden = !removed;
+    list.innerHTML = stops.map((place,i) =>
+      '<li class="date-stop-row" data-stop="' + i + '"><span class="date-stop-index">' + (i+1) +
+      '</span><div class="date-stop-copy"><strong>' + h(place.name) + '</strong><small>' +
+      h([le[place.group],place.address || _(place.area)].filter(Boolean).join(" · ")) + '</small></div>' +
+      dateStopControls(place,i,stops.length,"editor",true) + '</li>').join("");
+    bindDateStopReorder(list,moveStop);
     drawVisitDetails(stops);
     const anchor = stops.length === 1 && stops[0];
     const suggest = k("#date-suggest");
@@ -266,7 +341,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
     if (anchor && Number.isFinite(anchor.lat) && Number.isFinite(anchor.lng) && !item?.body.completed) {
       const place = U(anchor.id) || anchor;
       ta(place);
-      suggest.innerHTML = u("nearbyCourse", "이곳 주변 코스 추천", "textlink", "sparkle", anchor.id);
+      suggest.innerHTML = u("nearbyCourse", "이곳 주변 코스 추천", "date-secondary-action", "sparkle", anchor.id);
     }
   };
   k("#date-budget-items").oninput = ({ target }) => {
@@ -277,7 +352,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
   };
   const savedSelect = k("#couple-stop-select");
   const addPlace = (place) => {
-    if (!place) return false;
+    if (!place || !canEditStops()) return false;
     if (stops.some((item) => item.id === place.id)) {
       N("이미 일정에 추가했어요.");
       return false;
@@ -286,8 +361,10 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
       N("방문 장소는 최대 10곳까지 추가할 수 있어요.");
       return false;
     }
+    removed = null;
     stops.push({ ...couplePlacePayload(place), minutes: 45, cost: -1 });
     draw();
+    captureEditor();
     N("일정에 추가했어요.");
     return true;
   };
@@ -298,27 +375,41 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
       savedSelect.value = "";
       syncSearch();
     };
-  list.onclick = ({ target }) => {
-    if (target.dataset.step) {
-      const i = Number(target.dataset.index),
-        next = i + Number(target.dataset.step);
-      [stops[next], stops[i]] = [stops[i], stops[next]];
-      draw();
-      (
-        list.querySelector(
-          'button[data-index="' + next + '"][data-step="' + target.dataset.step + '"]:enabled',
-        ) || list.querySelector('button[data-remove="' + next + '"]')
-      )?.focus();
-    } else if (target.dataset.remove !== undefined) {
-      const i = Number(target.dataset.remove);
-      stops.splice(i, 1);
-      draw();
-      syncSearch();
-      (
-        list.querySelector('button[data-remove="' + Math.min(i, stops.length - 1) + '"]') ||
-        k("#date-place-query")
-      ).focus();
-    }
+  function announce(text) {k("#date-stop-announcement").textContent = text;}
+  function moveStop(i,j) {
+    if (!canEditStops() || !Number.isInteger(i) || !Number.isInteger(j) || i===j ||
+        i<0 || j<0 || i>=stops.length || j>=stops.length) return;
+    removed=null;
+    const [place]=stops.splice(i,1);
+    stops.splice(j,0,place);
+    draw();
+    captureEditor();
+    announce(place.name + ", " + (j+1) + "번째 장소");
+    list.querySelectorAll(".j-grip")[j]?.focus({preventScroll:true});
+  }
+  list.onclick = ({target}) => {
+    const button=target.closest?.("[data-remove]");
+    if (!button || !list.contains(button) || !canEditStops()) return;
+    const i=Number(button.dataset.remove);
+    if (!Number.isInteger(i) || i<0 || i>=stops.length) return;
+    const [place]=stops.splice(i,1);
+    removed={place,index:i};
+    draw();
+    syncSearch();
+    captureEditor();
+    announce(place.name + " 장소를 뺐어요");
+    if (!stops.length) k("#date-place-query").focus();
+    else list.querySelectorAll("[data-remove]")[Math.min(i,stops.length-1)]?.focus({preventScroll:true});
+  };
+  k("#date-undo-remove").onclick = () => {
+    if (!removed || !canEditStops() || stops.length>=10 || stops.some(place=>place.id===removed.place.id)) return;
+    const {place,index}=removed;
+    removed=null;
+    const i=Math.min(index,stops.length);
+    stops.splice(i,0,place);
+    draw();syncSearch();captureEditor();
+    announce(place.name + " 장소를 다시 담았어요");
+    list.querySelectorAll("[data-remove]")[i]?.focus({preventScroll:true});
   };
   draw();
   const id = item?.id || crypto.randomUUID();
@@ -329,6 +420,8 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
   const sameEditor = () => dateDraftKey() === editorKey && n.dialogKey === "couplePlan" &&
     form.isConnected && k("#couple-form") === form && n.tab === editorTab;
   const currentEditor = () => F.open && sameEditor();
+  const canEditStops = () => currentEditor() && !form.elements.namedItem("savePlan")?.disabled;
+  const captureEditor = () => {if (currentEditor()) captureDateDraft();};
   const draftValue = () => ({item: item?.id || '', revision: item?.revision || 0,
     body: {title: form.elements.title.value, date: form.elements.date.value, start: form.elements.start.value,
       note: form.elements.note.value, stops: stops.map(p => ({...p}))}});
@@ -341,9 +434,9 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
     keepDraft = true;
     return value;
   };
-  form.addEventListener('input', captureDateDraft);
-  form.addEventListener('change', captureDateDraft);
-  form.addEventListener('click', () => queueMicrotask(captureDateDraft));
+  form.addEventListener('input', captureEditor);
+  form.addEventListener('change', captureEditor);
+  form.addEventListener('click', () => queueMicrotask(captureEditor));
   const reload = k("#plan-reload");
   const showConflict = () => {
     if (reload) reload.hidden = false;
@@ -356,6 +449,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
       }
       if (!stops.length) {
         k("#date-place-help").textContent = "방문할 장소를 한 곳 이상 골라 주세요.";
+        placePicker.open = true;
         k("#date-place-query").focus();
         throw Error("방문할 장소를 하나 이상 골라 주세요.");
       }

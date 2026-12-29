@@ -2318,3 +2318,320 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
   .j-added-hint { margin:.35rem 0 .5rem; }
   #j-ai.j-recommend-options { margin-top:.5rem; }
 }
+
+/* Native date editor: scope the surface, controls and hierarchy to this flow.
+   Design tokens and the shared reorder controls carry over to the overview. */
+.sheet-head.date-editor-nav {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  gap: .25rem;
+  align-items: center;
+}
+.sheet-head.date-editor-nav h2 {
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.05rem, 4.6vw, 1.25rem);
+}
+#sheet[data-view="couplePlan"] .date-editor-section {
+  padding: .5rem 0 1.25rem;
+  margin: 0 0 .75rem;
+}
+#sheet[data-view="couplePlan"] .date-editor-section:last-child {
+  border: 0;
+  padding-bottom: .35rem;
+  margin-bottom: 0;
+}
+#sheet[data-view="couplePlan"] .date-editor-section h3 {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  font-size: 1.12rem;
+  line-height: 1.4;
+  margin: 0 0 .7rem;
+  letter-spacing: -.02em;
+}
+#sheet[data-view="couplePlan"] .date-editor-section h3 span {
+  display: inline-flex;
+  align-items: center;
+  color: var(--date-accent);
+  background: var(--date-soft);
+  font-size: var(--type-caption);
+  font-weight: 650;
+  border-radius: 999px;
+  padding: .16rem .55rem;
+}
+#sheet[data-view="couplePlan"] .field {
+  font-size: var(--type-label);
+  color: var(--muted);
+  font-weight: 650;
+}
+#sheet[data-view="couplePlan"] .field input:not([type="checkbox"]),
+#sheet[data-view="couplePlan"] .field select,
+#sheet[data-view="couplePlan"] .field textarea {
+  color: var(--ink);
+  background: #f5f1f4;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  min-height: 48px;
+}
+#sheet[data-view="couplePlan"] .field input:focus,
+#sheet[data-view="couplePlan"] .field select:focus,
+#sheet[data-view="couplePlan"] .field textarea:focus {
+  background: #fff;
+  border-color: var(--date-accent);
+}
+#sheet[data-view="couplePlan"] #couple-stops {
+  display: grid;
+  gap: .5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 .75rem;
+}
+#sheet[data-view="couplePlan"] #couple-stops:empty { display: none; }
+#sheet[data-view="couplePlan"] #couple-stops .date-stop-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0,1fr) 44px 44px;
+  align-items: center;
+  gap: .25rem;
+  padding: .75rem .25rem .75rem .65rem;
+  margin: 0;
+  min-height: 70px;
+  background: #fff;
+  border: 1px solid #e9dfe5;
+  border-radius: 15px;
+}
+#sheet[data-view="couplePlan"] .date-stop-index {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  background: var(--date-soft);
+  color: var(--date-accent);
+  font-size: var(--type-caption);
+  font-weight: 780;
+  border-radius: 50%;
+}
+#sheet[data-view="couplePlan"] #couple-stops .date-stop-copy {
+  display: grid;
+  gap: .22rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#sheet[data-view="couplePlan"] .date-stop-copy strong {
+  font-size: var(--type-body);
+  font-weight: 730;
+  line-height: 1.35;
+}
+#sheet[data-view="couplePlan"] .date-stop-copy small {
+  color: var(--muted);
+  font-size: var(--type-caption);
+  font-weight: 450;
+  line-height: 1.4;
+}
+#sheet[data-view="couplePlan"] #couple-stops :is(.j-grip,.date-stop-remove),
+.j-timeline .j-grip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  color: var(--date-accent);
+  background: transparent;
+}
+#sheet[data-view="couplePlan"] #couple-stops .date-stop-remove { color: #936473; }
+#sheet[data-view="couplePlan"] #couple-stops :is(.j-grip,.date-stop-remove):active,
+.j-timeline .j-grip:active { background: var(--date-soft); }
+#sheet[data-view="couplePlan"] #couple-stops :is(.j-grip,.date-stop-remove):focus-visible,
+.j-timeline .j-grip:focus-visible {
+  outline: 2px solid var(--date-accent);
+  outline-offset: -2px;
+}
+#sheet[data-view="couplePlan"] #couple-stops .date-stop-row.j-drop,
+#sheet[data-view="couplePlan"] #couple-stops .date-stop-row.date-stop-dragging {
+  border-color: var(--date-accent);
+  background: var(--date-soft);
+}
+#sheet[data-view="couplePlan"] #couple-stops .j-move,
+.j-timeline .j-move {
+  position: static;
+  display: flex;
+  gap: .4rem;
+  grid-column: 1 / -1;
+  flex: 0 0 100%;
+  background: transparent;
+  box-shadow: none;
+  padding-top: .25rem;
+}
+#sheet[data-view="couplePlan"] #couple-stops .j-move button,
+.j-timeline .j-move button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  gap: .25rem;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--date-soft);
+  color: var(--date-accent);
+  font-size: var(--type-caption);
+  font-weight: 650;
+}
+#sheet[data-view="couplePlan"] #couple-stops .j-move button:disabled,
+.j-timeline .j-move button:disabled { opacity: .45; }
+.j-timeline li { flex-wrap: wrap; }
+#sheet[data-view="couplePlan"] .date-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin: .35rem 0 .75rem;
+  padding: 0 .65rem;
+  background: var(--date-soft);
+  border-radius: 12px;
+  color: var(--date-accent);
+  font-size: var(--type-caption);
+}
+#sheet[data-view="couplePlan"] .date-add-panel {
+  margin-top: .65rem;
+  border: 0;
+}
+#sheet[data-view="couplePlan"] .date-add-panel > summary {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  min-height: 50px;
+  padding: .6rem .9rem;
+  border-radius: 13px;
+  background: var(--date-soft);
+  color: var(--date-accent);
+  font-size: var(--type-body);
+  font-weight: 730;
+  list-style: none;
+  cursor: pointer;
+}
+#sheet[data-view="couplePlan"] .date-add-panel summary::-webkit-details-marker,
+#sheet[data-view="couplePlan"] .date-info-row summary::-webkit-details-marker { display: none; }
+#sheet[data-view="couplePlan"] .date-add-panel > summary span { flex: 1; }
+#sheet[data-view="couplePlan"] .date-add-panel[open] > summary svg:last-child { transform: rotate(180deg); }
+#sheet[data-view="couplePlan"] .date-add-body {
+  padding: .65rem 0 .15rem;
+}
+#sheet[data-view="couplePlan"] .date-place-query {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 48px;
+  align-items: center;
+  gap: 0;
+  background: #f5f1f4;
+  border-radius: 13px;
+  padding-inline-start: .7rem;
+  border: 1px solid transparent;
+}
+#sheet[data-view="couplePlan"] .date-place-query:focus-within {
+  border-color: var(--date-accent);
+  background: white;
+}
+#sheet[data-view="couplePlan"] #date-place-query {
+  border: 0;
+  background: transparent;
+  min-width: 0;
+  min-height: 48px;
+  font-size: var(--type-body);
+  padding: .5rem .1rem;
+  outline-offset: -2px;
+}
+#sheet[data-view="couplePlan"] #date-place-submit {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--date-accent);
+  min-height: 48px;
+  min-width: 48px;
+}
+#sheet[data-view="couplePlan"] .date-info-row {
+  margin: .35rem 0;
+  border-bottom: 1px solid var(--line);
+}
+#sheet[data-view="couplePlan"] .date-info-row > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  min-height: 48px;
+  color: var(--ink);
+  font-weight: 650;
+  list-style: none;
+}
+#sheet[data-view="couplePlan"] .date-info-row > summary::after {
+  content: "";
+  border: solid var(--muted);
+  border-width: 0 1.8px 1.8px 0;
+  padding: 3.5px;
+  transform: rotate(45deg);
+  flex: none;
+  margin-right: .3rem;
+}
+#sheet[data-view="couplePlan"] .date-info-row[open] > summary::after { transform: rotate(225deg); }
+#sheet[data-view="couplePlan"] .date-secondary-action,
+#sheet[data-view="couplePlan"] .date-danger-action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .6rem;
+  min-height: 48px;
+  padding: .5rem .75rem;
+  width: 100%;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  color: var(--date-accent);
+  font-weight: 650;
+  font-size: var(--type-copy);
+  text-align: start;
+}
+#sheet[data-view="couplePlan"] .date-danger-action { color: #a34154; }
+#sheet[data-view="couplePlan"] :is(.date-secondary-action,.date-danger-action):active { background: var(--date-soft); }
+#sheet[data-view="couplePlan"] .date-management-action { gap: .4rem; }
+
+/* The date overview shares the same heading action and reorder interaction. */
+.personal-page-head {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 48px;
+  align-items: center;
+  gap: .5rem;
+}
+.personal-page-head > h1 { min-width: 0; overflow-wrap: anywhere; }
+.personal-page-head > .iconbtn {
+  width: 48px;
+  height: 48px;
+  color: var(--date-accent);
+  border: 0;
+  background: var(--date-soft);
+  border-radius: 13px;
+}
+#j-plan-save { min-height: 52px; }
+#sheet[data-view="couplePlan"] #couple-stops .date-stop-row:has(.j-grip:disabled) {
+  grid-template-columns: 28px minmax(0,1fr) 44px;
+}
+#sheet[data-view="couplePlan"] #couple-stops .j-grip:disabled { display: none; }
+#sheet[data-view="couplePlan"] .date-search-result {
+  min-width: 0;
+  padding-block: .65rem;
+}
+#sheet[data-view="couplePlan"] .date-search-result strong { overflow-wrap: anywhere; }
+#sheet[data-view="couplePlan"] .date-search-result .secondary {
+  border: 0;
+  background: var(--date-soft);
+  color: var(--date-accent);
+  border-radius: 10px;
+  min-width: 50px;
+  min-height: 44px;
+  font-weight: 700;
+}

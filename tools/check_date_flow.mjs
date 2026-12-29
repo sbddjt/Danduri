@@ -32,6 +32,7 @@ const context = vm.createContext({
   sharedPlaces:()=>[], accountPlaces:()=>[], savedPlaces:()=>[], coupleGate:()=>null,
   staleCoupleNotice:()=>"", roomBack:()=>"", personalSection:(_,s)=>s, personalRow:()=>"",
   personalPage:(_,html)=>{markup=html;}, S:()=>"", dateBudgetLabel:()=>"", f:{plans:[]},
+  le:{cafe:"카페"}, _:()=>"", U:()=>null, ta:()=>{},
   h:String, O:String, u:(_,s)=>s, kt:(_,s)=>s, window:{localStorage, sessionStorage, addEventListener(){}},
   localStorage, sessionStorage, we:{scrollTop:0}, F:{open:false, close(){context.F.open=false;}, addEventListener(){},
     querySelector:selector=>element(selector), querySelectorAll:()=>[]},
@@ -336,4 +337,85 @@ for(const existing of [false,true]) {
   assert.deepEqual(JSON.parse(calls[1].options.body),{consent:"2026-12-social-v1",nickname:"가상 사용자",useAvatar:false});
   assert.equal(afterLinking,existing);assert.equal(socialButton.disabled,false);assert.equal(socialStatus.textContent,"");
 }
-console.log("Date flow runtime: calendar selection/count, origin-aware Back, draft preservation/resume/discard, detached calendar/editor footer, no-place focus, deletion, review before sharing passed.");
+// Actual shared reorder handler with local pointer/keyboard doubles.
+const moves=[], focusMoves=[];
+const fakeRow = i => {
+  const attributes=new Map();
+  const grip={disabled:false,focus(){focusMoves.push(i);},setAttribute(k,v){attributes.set(k,v);},
+    setPointerCapture(){},closest(){return row;}};
+  const buttons=[-1,1].map(step=>({dataset:{step:String(step)},disabled:i+step<0||i+step>=2}));
+  const menu={hidden:true,querySelectorAll:()=>buttons};
+  const classes=new Set();
+  const row={dataset:{stop:String(i)},classList:{add:(...v)=>v.forEach(k=>classes.add(k)),
+    remove:(...v)=>v.forEach(k=>classes.delete(k)),toggle:(k,on)=>on?classes.add(k):classes.delete(k)},
+    querySelector:sel=>sel===".j-grip"?grip:menu,grip,menu,buttons,attributes,classes,closest:()=>row};
+  return row;
+};
+const rows=[fakeRow(0),fakeRow(1)];
+let target=rows[1], intercept;
+context.document={elementFromPoint:()=>target};
+const timeline={querySelectorAll:()=>rows,contains:r=>rows.includes(r),addEventListener:(_,fn)=>intercept=fn};
+const move=(i,j)=>moves.push([i,j]);
+context.bindDateStopReorder(timeline,move);
+const event=(id,x,y)=>({pointerId:id,pointerType:"touch",isPrimary:true,clientX:x,clientY:y});
+rows[0].grip.onclick();
+assert.equal(rows[0].menu.hidden,false);
+rows[0].buttons[1].onclick();
+assert.deepEqual(moves.pop(),[0,1]);
+rows[1].grip.onkeydown({key:"ArrowUp",altKey:true,preventDefault(){}});
+assert.deepEqual(moves.pop(),[1,0]);
+rows[0].grip.onpointerdown(event(7,10,10));
+rows[0].grip.onpointermove(event(7,10,28));
+assert(rows[1].classes.has("j-drop"));
+rows[0].grip.onpointerup(event(7,10,30));
+assert.deepEqual(moves.pop(),[0,1]);
+assert.equal(rows[1].classes.size,0);
+let prevented=false;
+intercept({detail:1,target:{closest:()=>rows[0].grip},preventDefault(){prevented=true;},stopImmediatePropagation(){}});
+assert(prevented,"A synthetic click after drag must not reveal the menu.");
+target={dataset:{stop:"1"},closest(){return this;}}; // A different list or outside the list.
+rows[0].grip.onpointerdown(event(8,10,10));rows[0].grip.onpointerup(event(8,10,30));
+assert.equal(moves.length,0);
+target=rows[1];
+rows[0].grip.onpointerdown(event(9,10,10));rows[0].grip.onpointermove(event(9,10,30));
+rows[0].grip.onpointercancel();rows[0].grip.onpointerup(event(9,10,30));
+assert.equal(moves.length,0);assert.equal(rows[1].classes.size,0);
+rows[0].grip.onkeydown({key:"Escape",preventDefault(){},stopPropagation(){}});
+assert.equal(rows[0].menu.hidden,true);
+
+// Exercise actual editor mutations, including immediate persisted account-scoped draft.
+context.Se();context.clearDateDraft();
+let editorMove;
+context.bindDateStopReorder=(_,fn)=>{editorMove=fn;};
+const stops=Array.from({length:10},(_,i)=>({id:"stop-"+i,name:"긴 가상 장소 이름 "+i,group:"cafe",address:"긴 한글 주소 "+i,minutes:i+15,cost:i*1000}));
+context.editCouplePlan(null,{title:"열 곳",date:"2027-01-12",stops,resume:true});
+assert.match(markup,/date-stop-count/);
+const editorList=element("#couple-stops");
+assert.match(editorList.innerHTML,/data-stop="9"/);
+assert.match(editorList.innerHTML,/긴 한글 주소 9/);
+assert.match(markup,/id="date-place-add" class="date-add-panel">/);
+editorMove(0,1);
+let draft=context.storedDateDraft();
+assert.equal(draft.body.stops[1].id,"stop-0");
+assert.equal(draft.body.stops[1].minutes,15);
+assert.equal(draft.body.stops[0].cost,1000);
+editorMove(0,-1);
+assert.equal(context.storedDateDraft().body.stops[0].id,"stop-1");
+let scope=context.coupleState.space;
+context.coupleState.space={...scope,seat:2};
+const otherDraft=JSON.stringify(context.storedDateDraft());
+editorMove(0,1);
+assert.equal(JSON.stringify(context.storedDateDraft()),otherDraft);
+context.coupleState.space=scope;
+const removeButton={dataset:{remove:"1"},closest(){return this;}};
+editorList.contains=button=>button===removeButton;
+editorList.onclick({target:removeButton});
+assert.equal(context.storedDateDraft().body.stops.length,9);
+assert.equal(element("#date-stop-undo").hidden,false);
+element("#date-undo-remove").onclick();
+draft=context.storedDateDraft();
+assert.equal(draft.body.stops[1].id,"stop-0");
+assert.equal(draft.body.stops[1].cost,0);
+assert.equal(draft.body.stops.length,10);
+assert.equal(element("#date-stop-undo").hidden,true);
+console.log("Date flow runtime: calendar selection/count, origin-aware Back, draft preservation/resume/discard, detached calendar/editor footer, no-place focus, deletion, review before sharing, shared reorder, cancellation, draft undo and scoped metadata passed.");

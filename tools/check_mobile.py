@@ -572,6 +572,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     proposal.get_by_role("button", name=SEARCH_CAFE["name"] + " 빼기").click()
     expect(add).to_be_enabled()
     add.click()
+    proposal.get_by_role("button", name=SEARCH_CAFE["name"] + " 순서 변경").click()
     proposal.get_by_role("button", name=SEARCH_CAFE["name"] + " 위로").click()
     expect(proposal.get_by_label("일정 이름")).to_have_value("산책 데이트")
     expect(proposal.get_by_label("출발 시간")).to_have_value("16:30")

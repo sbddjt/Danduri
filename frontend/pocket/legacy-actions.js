@@ -41,6 +41,10 @@ function mo(e, t, a) {
       break;
     }
     case "sharedPlans":
+      if (n.dialogKey === "couplePlan" && F.open && k("#couple-form")?.elements.namedItem("savePlan")?.disabled) {
+        N("일정을 처리하고 있어요. 잠시만 기다려 주세요.");
+        break;
+      }
       openSharedCalendar();
       break;
     case "dateDay":

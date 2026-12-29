@@ -437,10 +437,11 @@ function planPage(plan) {
     mapFrame("j-route")+'<div id="j-distance" aria-live="polite"></div><ol class="j-timeline" aria-label="방문 순서"></ol>'+
     '<button id="j-plus" class="secondary wide">＋ 장소 추가</button>'+
     (today?u("dateDay",plan.body.completed?"추억과 방문 정보":"길찾기 · 방문 완료","secondary wide","route",plan.id):"")+
-    '<div class="j-between">'+u("sharedPlans","우리 캘린더","textlink","calendar")+'</div>'+
-    (locked?draftResumeButton():"")+personalSection("다른 데이트",u("proposeDate","데이트 일정 만들기","secondary","calendar")+
-    u("recommend","조건별 코스 추천","textlink","sparkle")+u("pastDates","지난 데이트와 추억","textlink wide","book"))+
-    (f.plans.length?personalSection("내가 만든 코스",f.plans.map(planRow).join("")):""));
+    (locked?draftResumeButton():"")+personalSection("다른 데이트",
+    personalRow("proposeDate","데이트 일정 만들기","","calendar")+
+    personalRow("recommend","조건별 코스 추천","","sparkle")+personalRow("pastDates","지난 데이트와 추억","","book"))+
+    (f.plans.length?personalSection("내가 만든 코스",f.plans.map(planRow).join("")):""),
+    kt("sharedPlans","우리 캘린더","calendar"));
   const list=k(".j-timeline"), target=k("#j-route");
   const canEdit=()=>{
     if(locked){ N("작성 중인 일정을 먼저 확인해 주세요.");resumeDateDraft();return false; }
@@ -495,27 +496,8 @@ function planPage(plan) {
     }
     list.innerHTML=stops.map((p,i)=>'<li data-stop="'+i+'"><span class="j-time">'+h(!i&&body.start?body.start:String(i+1))+'</span>'+
       miniArt(U(p.id)||p)+'<div><strong>'+h(p.name)+'</strong><small>'+h([le[p.group],p.minutes?p.minutes+"분":"",i&&hasPoint(p)&&hasPoint(stops[i-1])?"직선 "+straightDistanceLabel(Q(stops[i-1],p)):""].filter(Boolean).join(" · "))+'</small></div>'+
-      '<button type="button" class="j-grip" aria-label="'+O(p.name)+' 순서 변경" aria-expanded="false">☰</button>'+
-      '<div class="j-move" hidden><button '+(i?"":"disabled")+'>위로</button><button '+(i===stops.length-1?"disabled":"")+'>아래로</button></div></li>').join("");
-    list.querySelectorAll("li").forEach((row,i)=>{
-      const grip=row.querySelector(".j-grip"), options=row.querySelector(".j-move");
-      grip.onclick=()=>{options.hidden=!options.hidden;grip.setAttribute("aria-expanded",String(!options.hidden));};
-      options.children[0].onclick=()=>move(i,i-1);
-      options.children[1].onclick=()=>move(i,i+1);
-      grip.onpointerdown=e=>{
-        const y=e.clientY;
-        grip.setPointerCapture(e.pointerId);
-        grip.onpointermove=ev=>{
-          const hovered=document.elementFromPoint(ev.clientX,ev.clientY)?.closest("[data-stop]");
-          for(const line of list.children)line.classList.toggle("j-drop",line===hovered && row!==line);
-        };
-        grip.onlostpointercapture=()=>{grip.onpointermove=null;for(const line of list.children)line.classList.remove("j-drop");};
-        grip.onpointerup=ev=>{
-          const dest=document.elementFromPoint(ev.clientX,ev.clientY)?.closest("[data-stop]");
-          if(dest && Math.abs(ev.clientY-y)>12) move(i,Number(dest.dataset.stop));
-        };
-      };
-    });
+      dateStopControls(p,i,stops.length,"overview")+'</li>').join("");
+    bindDateStopReorder(list,move);
     const points=stops.filter(hasPoint);
     target.hidden=!points.length;
     if(!points.length)return;

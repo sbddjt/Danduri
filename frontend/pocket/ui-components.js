@@ -9,8 +9,11 @@ function userFacingError(message, fallback) {
 function waitingRows(label) {
   return '<div class="wait-rows" role="status" aria-label="' + O(label) + '"><i></i><i></i><i></i></div>';
 }
-function personalPage(title, sections) {
-  Ue.innerHTML = '<div class="personal-page"><h1>' + h(title) + "</h1>" + sections + "</div>";
+function personalPage(title, sections, headingAction = "") {
+  const heading = "<h1>" + h(title) + "</h1>";
+  Ue.innerHTML = '<div class="personal-page">' +
+    (headingAction ? '<div class="personal-page-head">' + heading + headingAction + '</div>' : heading) +
+    sections + "</div>";
 }
 function personalSection(title, content, headingAction = "") {
   return (
