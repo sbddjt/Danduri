@@ -2011,7 +2011,10 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
 .j-gallery .j-memory{display:block;padding:0;overflow:hidden;margin:0}
 .j-gallery .j-memory:first-child{grid-column:1/-1}
 .j-gallery .j-art{width:100%;height:115px;border-radius:0}
-.j-gallery .j-art:has(img[src]){height:180px}
+.j-gallery .j-art:has(img[data-memory-thumb]){height:180px}
+/* The empty image box occupies the same area while the private photo loads. */
+.j-gallery img[data-memory-thumb]{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.j-gallery img[data-memory-thumb]:not([src]){opacity:0}
 .j-gallery .j-memory>span{padding:12px;display:block}
 .j-gallery .j-memory>svg{display:none}
 @media(max-width:350px){
@@ -2780,3 +2783,15 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
 .personal-page.title-hidden .personal-page-head { justify-content:flex-end; }
 .date-start-option { margin-top:12px; }
 .date-start-option .personal-row { min-height:62px; }
+
+/* Calendar day selection and private/shared saved destinations. */
+#calendar-day-agenda { margin-top: 14px; }
+#calendar-day-agenda .personal-row, .calendar-month-agenda .personal-row { min-height: 56px; }
+.calendar-month-agenda > summary { min-height: 48px; }
+.saved-shared-shortcut { border:1px solid var(--j-line,#eedce5); border-radius:17px; overflow:hidden; margin-bottom:16px; background:#fff; }
+.saved-shared-shortcut .personal-row { min-height:64px; padding-inline:12px; border:0; grid-template-columns:44px minmax(0,1fr) 1rem; }
+.saved-shared-shortcut .personal-row:focus-visible { outline-offset:-3px; }
+.saved-shared-shortcut .personal-row-icon { color:var(--j-wine); width:44px; height:44px; border-radius:13px; background:#faedf2; justify-content:center; }
+
+#calendar-day-agenda > .personal-section { margin-top:0; }
+.calendar-month-agenda { margin-top:1rem; }

@@ -13,7 +13,9 @@ const store = () => {
 let focused, markup, submitPayload, deleteRequest;
 const n = {};
 const localStorage = store(), sessionStorage = store();
+let calendarItems;
 const item = {id:"plan", revision:3, body:{title:"저장된 일정", date:"2026-12-29", stops:[]}};
+calendarItems = [item];
 const element = selector => {
   if (!elements.has(selector)) elements.set(selector, {textContent:"", innerHTML:"", hidden:false,
     setAttribute(){}, classList:{add(){},remove(){}}, focus(){focused=selector;}, addEventListener(){}, querySelector(){return element("status");},
@@ -28,9 +30,9 @@ const fakeForm = () => ({elements:Object.assign(Object.fromEntries(["title","dat
 const context = vm.createContext({
   n, coupleState:{space:{id:"fixture", seat:1, people:[1,2], planDeletion:true}},
   coupleMonth:"", fe:()=>"2026-12-29", seoulDay:()=>"2026-12-29",
-  sharedItems:()=>[item], shortDay:s=>s.slice(5), memoryForPlan:()=>null,
+  sharedItems:()=>calendarItems, shortDay:s=>s.slice(5), memoryForPlan:()=>null,
   sharedPlaces:()=>[], accountPlaces:()=>[], savedPlaces:()=>[], coupleGate:()=>null,
-  staleCoupleNotice:()=>"", roomBack:()=>"", personalSection:(_,s)=>s, personalOptions:(_,s)=>s, personalRow:()=>"",
+  staleCoupleNotice:()=>"", roomBack:()=>"", personalSection:(_,s)=>s, personalOptions:(_,s)=>s, personalRow:(_act,title)=>title,
   personalPage:(_,html)=>{markup=html;}, S:()=>"", dateBudgetLabel:()=>"", f:{plans:[]},
   le:{cafe:"카페"}, _:()=>"", U:()=>null, ta:()=>{},pe:[],ga:()=>null,he:p=>p.name,Qt:new Map(),
   h:String, O:String, u:(_,s)=>s, kt:(_,s)=>s, window:{localStorage, sessionStorage, addEventListener(){}},
@@ -78,6 +80,35 @@ assert.equal(element(".calendar-selection").textContent,"1월 12일 · 일정 0�
 assert.equal(element('#sheet [data-act="coupleNewPlan"]').disabled,false);
 assert.match(context.sharedPlansPage(),/data-id="2027-01-12" aria-pressed="true"/);
 assert.doesNotMatch(context.sharedPlansPage(),/data-act="coupleNewPlan" disabled/);
+
+// Real calendar renderer: 3 populated dates, 2 stops on one day and an
+// empty selected day; unrelated notes are never in the collapsed month DOM.
+calendarItems=[item,
+  {id:"morning",body:{date:"2027-01-12",start:"09:00",title:"오전 약속"}},
+  {id:"evening",body:{date:"2027-01-12",start:"18:00",title:"저녁 약속"}},
+  {id:"other",body:{date:"2027-01-13",title:"다른 날 약속"}},
+  {id:"third",body:{date:"2027-01-16",title:"세 번째 약속"}}];
+context.selectCalendarDay("2027-01-12");
+assert.match(element("#calendar-day-agenda").innerHTML,/오전 약속.*저녁 약속/);
+assert.doesNotMatch(context.sharedPlansPage(),/다른 날 약속|세 번째 약속|저장된 일정/);
+assert.match(context.sharedPlansPage(),/이달 전체 일정 · 4개/);
+const details={open:true,querySelector:()=>element("month-list")};
+context.renderCalendarMonthAgenda(details);
+assert.match(element("month-list").innerHTML,/오전 약속.*저녁 약속.*다른 날 약속.*세 번째 약속/);
+details.open=false;context.renderCalendarMonthAgenda(details);
+assert.equal(element("month-list").innerHTML,"");
+context.selectCalendarDay("2027-01-14");
+assert.match(element("#calendar-day-agenda").innerHTML,/이날은 아직 일정이 없어요/);
+context.selectCalendarDay("2027-01-12");
+context.we.scrollTop=34;
+calendarItems[1].body.title="상대방 수정 약속";
+context.refreshSharedCalendar();
+assert.equal(context.we.scrollTop,34);
+assert.equal(context.calendarSelectedDay(),"2027-01-12");
+assert.match(markup,/상대방 수정 약속/);
+assert.doesNotMatch(markup,/다른 날 약속/);
+calendarItems=[item];
+console.log("Selected calendar agenda: date-specific rows, sorted time, empty, collapsed/expanded month and refreshed selection passed.");
 
 context.we.scrollTop=87;
 context.editCouplePlan(null,{date:context.calendarSelectedDay()});

@@ -68,7 +68,7 @@ jobs:
           grep "  $archive$" "gitleaks_${version}_checksums.txt" | sha256sum --check -
           tar -xzf "$archive" gitleaks
           config="$GITHUB_WORKSPACE/.gitleaks.toml"
-          ./gitleaks git --config "$config" --log-opts="--all --full-history" --redact=100 --no-banner "$GITHUB_WORKSPACE"
+          ./gitleaks git --config "$config" --gitleaks-ignore-path "$GITHUB_WORKSPACE/.gitleaksignore" --log-opts="--all --full-history" --redact=100 --no-banner "$GITHUB_WORKSPACE"
           mkdir source
           git -C "$GITHUB_WORKSPACE" archive HEAD | tar -x -C source
           ./gitleaks dir --config "$config" --redact=100 --no-banner source

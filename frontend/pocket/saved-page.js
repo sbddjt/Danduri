@@ -42,10 +42,10 @@ function $s() {
   const linksOpen = k("#personal-posts")?.open;
   personalPage(
     "저장",
-    u('discoverySaves','관심 영화·행사','secondary wide','calendar') +
-    '<button type="button" id="saved-map-links" class="textlink wide">저장한 카카오맵 링크</button>' +
+    (pairReady() ? '<div class="saved-shared-shortcut">' +
+      personalRow("sharedShelf", "함께 갈 곳", "둘이 가고 싶은 곳과 공동 지도", "heart") + '</div>' : "") +
     personalSection(
-      "내 장소",
+      "내 장소 · 나만 보기",
       '<div class="personal-actions">' +
         u("search", "새 장소 찾기", "secondary", "search") +
         (places.length
@@ -64,7 +64,9 @@ function $s() {
             "</select></label></div>" +
             '<div id="personal-place-list" aria-live="polite"></div>'
           : '<p class="personal-empty">가보고 싶은 식당이나 카페를 찾아 저장해 보세요.</p>'),
-    ) +
+    ) + personalSection("다른 저장 항목",
+      u('discoverySaves','관심 영화·행사','secondary wide','calendar') +
+      '<button type="button" id="saved-map-links" class="secondary wide">저장한 카카오맵 링크</button>') +
       (storedLinks
         ? '<details id="personal-posts" class="personal-options"' +
           (linksOpen ? " open" : "") +

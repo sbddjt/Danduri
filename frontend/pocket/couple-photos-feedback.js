@@ -77,36 +77,143 @@ function wireProfileCrop(canvas, input, image) {
     return "";
   };
 }
+// Profile reads remain eager for the home/auth decorative wait. Gallery reads
+// have their own bounded queue and resolved-only cache, never local storage.
 const sharedThumbnails = new Map();
 let thumbnailSpace = "";
+const galleryRequests = new Map(), galleryCache = new Map(), galleryFailures = new Set();
+const galleryLimit = 2, galleryCacheLimit = 8, galleryMargin = 100;
+let gallery = null;
+function photoSessionScope() {
+  const epoch = venueSearchContext();
+  const space = coupleState?.space;
+  return coupleState?.signed && space?.id && space?.seat ? JSON.stringify([epoch,space.id,space.seat]) : "";
+}
+function clearPrivateThumbnailSession() {
+  sharedThumbnails.clear(); thumbnailSpace = "";
+  galleryCache.clear(); galleryFailures.clear(); stopGalleryThumbnails(false);
+  // In-flight transport cannot be cancelled (native serial bridge). Keep its
+  // slots counted until settlement; their obsolete scope cannot paint/cache.
+}
 function couplePhotosAvailable() {
   return coupleState?.profilePhotoUpload === true && coupleState.space?.profilePhotos === true;
 }
 function profilePhotoRecord(seat) {
   return couplePhotosAvailable() ? sharedItems("profile-photo").find((item) => item.body.seat === seat) : null;
 }
+function validThumbnail(result) {
+  return /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(result?.image || "");
+}
 function loadCoupleThumbnails(container) {
-  const space = coupleState?.space?.id;
-  if (thumbnailSpace !== space) {
+  const scope = photoSessionScope(), space = coupleState?.space?.id;
+  if (thumbnailSpace !== scope) {
     sharedThumbnails.clear();
-    thumbnailSpace = space;
+    thumbnailSpace = scope;
   }
-  if (!space || !container) return;
-  for (const image of container.querySelectorAll("img[data-profile-seat], img[data-memory-thumb]")) {
-    const { profileSeat, photoRevision, memoryThumb } = image.dataset;
-    const key = profileSeat ? "profile:" + profileSeat + ":" + photoRevision : "memory:" + memoryThumb;
+  if (!scope || !container) return;
+  for (const image of container.querySelectorAll("img[data-profile-seat]")) {
+    const { profileSeat, photoRevision } = image.dataset;
+    const key = "profile:" + profileSeat + ":" + photoRevision;
     if (!sharedThumbnails.has(key)) {
-      const payload = profileSeat ? { action: "readProfilePhoto", space, seat: Number(profileSeat), revision: Number(photoRevision) } : { action: "memoryPhoto", space, part: memoryThumb };
-      const request = coupleRequest(payload).catch(() => null);
+      const request = coupleRequest({action: "readProfilePhoto", space, seat: Number(profileSeat), revision: Number(photoRevision)}).catch(() => null);
       sharedThumbnails.set(key, request);
       if (sharedThumbnails.size > 8) sharedThumbnails.delete(sharedThumbnails.keys().next().value);
     }
     const pending = sharedThumbnails.get(key);
-    image.thumbnailReady = pending.then((result) => {
-      if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(result?.image || "")) {
-        if (image.isConnected && coupleState?.space?.id === space) image.src = result.image;
+    image.thumbnailReady = pending.then(result => {
+      if (validThumbnail(result)) {
+        if (image.isConnected && photoSessionScope() === scope &&
+            String(profilePhotoRecord(Number(profileSeat))?.revision) === photoRevision) image.src = result.image;
       } else if (sharedThumbnails.get(key) === pending) sharedThumbnails.delete(key);
     });
+  }
+}
+function stopGalleryThumbnails(clearFailures = true) {
+  if (gallery) {
+    gallery.observer?.disconnect();
+    if (gallery.scan) {
+      window.removeEventListener("scroll",gallery.scan,true);
+      window.removeEventListener("resize",gallery.scan);
+    }
+    gallery.visible.clear(); gallery = null;
+  }
+  if (clearFailures) galleryFailures.clear();
+}
+function galleryImageKey(g, image) {
+  if (!image.isConnected || !g.container.contains(image) || g.scope !== photoSessionScope()) return "";
+  const {memoryThumb, memoryPart, memoryRevision} = image.dataset;
+  const part=sharedItems("part").find(row => row.id===memoryPart);
+  if (!part || String(part.revision)!==memoryRevision || (part.body.album?.[0] || part.id)!==memoryThumb) return "";
+  return JSON.stringify([g.scope,memoryPart,memoryRevision,memoryThumb]);
+}
+function rememberGalleryThumbnail(key, image) {
+  galleryCache.delete(key); galleryCache.set(key,image);
+  if (galleryCache.size>galleryCacheLimit) galleryCache.delete(galleryCache.keys().next().value);
+}
+function pumpGalleryThumbnails() {
+  const g=gallery;
+  if (!g || n.tab!=="memories" || F.open || g.scope!==photoSessionScope() || gallery!==g) return;
+  for (const image of g.visible) {
+    if (g.done.has(image)) continue;
+    const key=galleryImageKey(g,image);
+    if (!key) { g.visible.delete(image); continue; }
+    if (image.hasAttribute("src")) { g.done.add(image); continue; }
+    if (galleryCache.has(key)) {
+      const src=galleryCache.get(key); rememberGalleryThumbnail(key,src);
+      image.src=src; g.done.add(image); continue;
+    }
+    if (galleryFailures.has(key)) { g.done.add(image); continue; }
+    if (galleryRequests.has(key) || galleryRequests.size>=galleryLimit) continue;
+    let issued=false;
+    const request=Promise.resolve().then(()=> {
+      // A queued microtask can outlive the current tab/sheet or identity.
+      if (gallery!==g || F.open || n.tab!=="memories" || !g.visible.has(image) || galleryImageKey(g,image)!==key) return null;
+      issued=true;
+      return coupleRequest({action:"memoryPhoto",space:g.space,part:image.dataset.memoryThumb});
+    }).catch(()=>null);
+    galleryRequests.set(key,request);
+    request.then(result=>{
+      if (galleryRequests.get(key)!==request) return;
+      galleryRequests.delete(key);
+      if (g.scope===photoSessionScope()) {
+        if (validThumbnail(result)) rememberGalleryThumbnail(key,result.image);
+        else if (issued && gallery?.scope===g.scope) galleryFailures.add(key);
+      }
+      pumpGalleryThumbnails();
+    });
+  }
+}
+function loadGalleryThumbnails(container) {
+  stopGalleryThumbnails(false);
+  const scope=photoSessionScope();
+  if (!scope || n.tab!=="memories" || F.open || !container) return;
+  const images=Array.from(container.querySelectorAll(".j-gallery img[data-memory-thumb]"));
+  if (!images.length) return;
+  const g={scope,space:coupleState.space.id,container,visible:new Set(),done:new WeakSet()};
+  gallery=g;
+  if (typeof IntersectionObserver==="function") {
+    g.observer=new IntersectionObserver(entries=>{
+      if (gallery!==g) return;
+      for (const entry of entries) {
+        if (entry.isIntersecting) g.visible.add(entry.target);
+        else g.visible.delete(entry.target);
+      }
+      pumpGalleryThumbnails();
+    },{rootMargin:galleryMargin+"px 0px",threshold:0});
+    for (const image of images) g.observer.observe(image);
+  } else {
+    // Older webviews: scan the same viewport margin on scroll/resize only.
+    g.scan=()=>{
+      if (gallery!==g) return;
+      for (const image of images) {
+        const rect=image.getBoundingClientRect();
+        if (image.isConnected && rect.bottom>=-galleryMargin && rect.top<=window.innerHeight+galleryMargin) g.visible.add(image);
+        else g.visible.delete(image);
+      }
+      pumpGalleryThumbnails();
+    };
+    window.addEventListener("scroll",g.scan,true); window.addEventListener("resize",g.scan);
+    g.scan();
   }
 }
 function chooseCouplePhoto(seat) {

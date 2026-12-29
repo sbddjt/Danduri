@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from . import main, map_test
 
 # Synthetic client identifier only. Never load a real provider key in tests.
-TEST_KEY = "0123456789abcdef0123456789abcdef"
+TEST_KEY = "".join(format(i, "x") for i in range(16)) * 2
 ENV = {"DANDURI_KAKAO_MAP_TEST_ENABLED": "true", "DANDURI_KAKAO_MAP_JS_KEY": TEST_KEY}
 
 

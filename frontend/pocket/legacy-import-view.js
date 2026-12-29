@@ -65,6 +65,7 @@ async function oa(e) {
     } catch (a) {}
 }
 function q() {
+  if (n.tab!=="memories") stopGalleryThumbnails();
   const activeTab = ["explore", "saved", "events", "movies", "map"].includes(n.tab) ? "discover" : n.tab === "diary" ? "memories" : n.tab;
   Ue.dataset.page = n.tab;
   var e;

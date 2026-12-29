@@ -24,3 +24,7 @@
 - 사용자가 명시적으로 클릭하기 전에는 카카오 SDK와 지도 리소스를 요청하지 않습니다. 공식 [지도 Web SDK](https://apis.map.kakao.com/web/guide/)의 `autoload=false`와 `kakao.maps.load`를 사용합니다. 카카오가 SDK 내부 리소스 주소를 결정하며 직접 타일 URL을 수집, 재호스팅, 별도 캐싱하지 않습니다. [카카오맵 공식 FAQ](https://devtalk.kakao.com/t/faq-api/153591) 및 [리소스 도메인 공지](https://devtalk.kakao.com/t/api-daumcdn-net/152465)를 참고합니다.
 - Opaque-origin sandbox나 SDK의 원본 인증/브라우저 보안 정책 때문에 실제 카카오 지도가 나타나지 않을 수도 있습니다. 그 경우 **기존 앱의 보안 또는 이 시험의 sandbox를 완화하지 않습니다**. 기존 OSM 지도와 외부 공식 지도 링크를 유지합니다. Android의 권한 있는 WebView에서는 이 페이지나 SDK를 직접 로딩하지 않습니다. 실제 인앱 통합은 별도 보안 설계와 승인 과제입니다.
 - 개발 검증은 ASGI synthetic fixture, 요청 차단/헤더 테스트, 공식 SDK를 흉내 낸 Node 테스트입니다. 실키, 카카오 API 응답, 사용자의 무료 배지나 유료 설정, 실제 브라우저와 물리 기기 출력은 이 변경에서 확인하지 않았습니다.
+
+## 이력 비밀정보 검사
+
+2026-12-29 Gitleaks 8.28.0 전체 이력 검사에서 `a2eb674`의 `backend/test_map_test.py:11`, `tools/check_map_test.mjs:6`에 있는 동일한 합성 32자리 테스트 식별자 두 개가 `generic-api-key`로 탐지됐다. 둘은 로컬 모의 SDK 검증을 위해 코드로 정해 만든 값이며, 사용자 또는 환경에서 가져온 키가 아니다. 현재 테스트는 같은 값을 실행 중 생성한다. 기존 개발 이력을 보존하기 위해 `.gitleaksignore`는 이 두 커밋/파일/규칙/행의 정확한 fingerprint만 예외 처리한다. 이 파일은 Git 이력 검사에만 지정하며 현재 배포 소스 검사, 다른 커밋·파일·행 및 모든 실제 키 탐지는 예외 없이 유지한다.

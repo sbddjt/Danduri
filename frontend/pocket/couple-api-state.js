@@ -18,6 +18,8 @@ let venueScope = null, venueEpoch = 0;
 function invalidateVenueSearch() {
   venueRequests.clear();
   venueEpoch++;
+  // The same verified account/session transition invalidates private photo reads.
+  if (typeof clearPrivateThumbnailSession === "function") clearPrivateThumbnailSession();
 }
 function venueSearchContext() {
   const scope = JSON.stringify([coupleState?.signed ?? null, coupleState?.space?.id ?? null,
@@ -148,7 +150,7 @@ async function refreshCoupleState() {
   }
   if (n.tab === "saved") $s();
   if (F.open && n.dialogKey === "sharedShelf") updateSharedShelf();
-  if (!coupleError && F.open && n.dialogKey === "sharedCalendar") openSharedCalendar();
+  if (F.open && n.dialogKey === "sharedCalendar") refreshSharedCalendar();
   syncDateDay();
   if (n.tab === "plans") Qs();
   if (n.tab === "memories") memoryPage();

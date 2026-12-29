@@ -62,7 +62,7 @@ function updateSharedShelf() {
 }
 function openSharedShelf(loadPosts = true) {
   if (coupleState?.space?.people?.length !== 2) return openSharedSpace();
-  E("함께 갈 곳", roomBack() + sharedPlacesPage(), "sharedShelf");
+  E("함께 갈 곳", (n.tab === "saved" ? u("close", "내 장소로", "textlink", "back") : roomBack()) + sharedPlacesPage(), "sharedShelf");
   we.querySelectorAll("[data-visit]").forEach(
     (button) =>
       (button.onclick = () => {

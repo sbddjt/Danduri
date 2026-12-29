@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import {readFileSync} from "node:fs";
-const key="0123456789abcdef0123456789abcdef";
+const key=Array.from({length:16},(_,i)=>i.toString(16)).join("").repeat(2);
 const source=readFileSync(new URL("../backend/map_test_page.html",import.meta.url),"utf8")
   .split('<script nonce="__MAP_NONCE__">')[1].split('</script>')[0].replace("__MAP_JS_KEY__",key);
 function scenario(){

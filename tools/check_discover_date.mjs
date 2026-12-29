@@ -18,7 +18,7 @@ const c=vm.createContext({n,Ue,k,location,He:[],history:{replaceState(_a,_b,path
   pairReady:()=>paired,dateDraftKey:()=>scope,storedDateDraft:()=>draft,
   writeDateDraft:value=>{draft=JSON.parse(JSON.stringify(value));writes++;},coupleState:{signed:true},
   sharedItems:()=>plan?[plan]:[],seoulDay:()=>"2027-01-01",dateStopPayload:p=>p,
-  refreshCouple(){gets++;},Se(){},eo(){},clearTimeout(){},N(){},
+  refreshCouple(){gets++;},Se(){},eo(){},stopGalleryThumbnails(){},clearTimeout(){},N(){},
   resumeDateDraft(){reviews++;if(draft.item && draft.revision!==plan?.revision)openedConflict++;},
   S:()=>"",h:String,O:String,u:(act,label)=>'<button data-act="'+act+'">'+label+'</button>',
   personalPage:(t,body,_action,hide)=>{title=t;sections=body;hiddenHeading=Boolean(hide);},

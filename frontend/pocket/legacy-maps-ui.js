@@ -168,6 +168,7 @@ var zt = 0,
     }
   };
 function E(e, t, a = "", calendarOrigin = null) {
+  stopGalleryThumbnails(false);
   cancelDateStopDrag();
   if (n.dialogKey === "search" || a === "search") cancelVenueSearchTimer();
   captureDateDraft();

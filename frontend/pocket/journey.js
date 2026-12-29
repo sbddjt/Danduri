@@ -401,7 +401,7 @@ function showSuggestions(body,place) {
 function memoryArt(diary) {
   const part=sharedItems("part").find(p=>p.body.diary===diary.id && (p.body.album?.length||p.body.photo));
   const key=part?.body.album?.[0] || part?.id;
-  return '<i class="j-art">'+S("image",24)+(key?'<img alt="" data-memory-thumb="'+O(key)+'">':"")+'</i>';
+  return '<i class="j-art">'+S("image",24)+(key?'<img alt="" decoding="async" data-memory-thumb="'+O(key)+'" data-memory-part="'+O(part.id)+'" data-memory-revision="'+O(part.revision)+'">':"")+'</i>';
 }
 function diaryRows() {
   return sharedItems("diary").sort((a,b)=>b.body.date.localeCompare(a.body.date));
@@ -422,7 +422,7 @@ function memoryPage() {
       (!diaries.length?'<p class="personal-empty">함께한 날의 사진과 이야기를 남겨 보세요.</p>':""),u("pastDates","지난 일정 찾기","textlink","search"))
   ):u(coupleState?.signed?"couplePartner":"sharedSpace","둘만의 공간 연결","primary wide","heart"))+
     personalRow("diary","이 기기 일기","기기에 보관한 추억","book"), "", true);
-  loadCoupleThumbnails(Ue);
+  loadGalleryThumbnails(Ue);
 }
 // Shortest open path with the user's first stop fixed. At most ten stops.
 function shortestDateOrder(stops) {

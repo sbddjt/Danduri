@@ -128,3 +128,7 @@ Android 0.5.0 네이티브 소스와 0.5.3 웹 리소스를 복원했다. 정적
 - Only the empty paired Date root gets the large rose date-first card, separate white place-first card (14px gap), and grouped calendar/history rows. Existing/upcoming plans, conflicts, drafts and unpaired local course states continue to use their existing contextual actions. Condition-based recommendations remain in an optional disclosure; no new AI call or feature.
 - Latest user clarification removes the redundant visual Discover title and omits the Date greeting/prompt from the concept. Semantic h1s remain, and meaningful plan/calendar/dialog titles and group labels are untouched. Rows can expand with text rather than clipping.
 - Source tests check the exact category labels, subtitle copy, all five action routes and contextual Date states. Mobile fixture includes 320/390 screenshots, full-width click/size checks, 200% text reflow, import actions and prior handoff/draft regressions. Rendered screenshot verification remains separate.
+
+- 캘린더는 선택한 날짜의 일정만 기본 표시하고, 이달 전체 일정은 선택적으로 펼친다. 날짜 선택과 목록 열기는 읽기 동작이며, 일정 작성·수정은 기존 공유 저장 단계에서만 반영한다.
+- 저장 화면의 내 장소는 개인 목록으로 유지하며, 연결된 커플만 함께 갈 곳에 직접 진입한다. 상대방 장소를 개인 목록에 복사하거나 자동 공유하지 않는다. 기존 공동 장소 조회 경로는 그대로 사용한다.
+- 추억 사진 목록은 화면 근처(100px 여유)만 읽고 동시에 최대 2개, 완료된 사진은 메모리에 최대 8개만 보관한다. 계정/공간/좌석/세션/사진 버전이 바뀌면 이전 결과를 사용하지 않는다. 홈 프로필과 사용자가 직접 연 사진은 기존 경로를 유지한다. 20장 지연 합성 시험에서 기존 초기 20개·재렌더 40개(중복 20개) 요청이 초기 4개 가시 항목 기준 총 4개(동시 최대 2개·중복 없음)로 줄었다. 실제 운영 속도 측정은 아니다.

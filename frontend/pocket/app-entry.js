@@ -1,3 +1,7 @@
+// Pause gallery queue behind sheets; explicit photo/detail reads keep priority.
+F.addEventListener("close",()=>queueMicrotask(()=>{
+  if(n.tab==="memories" && !F.open) loadGalleryThumbnails(Ue);
+}));
 bindPlacePhotos();
 window.addEventListener("pagehide",cancelDateStopDrag);
 document.addEventListener("visibilitychange",()=>{if(document.hidden) cancelDateStopDrag();});
