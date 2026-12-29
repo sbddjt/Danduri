@@ -186,6 +186,7 @@ class VenueSearchTests(unittest.TestCase):
         self.assertEqual(result["kakao_status"], "not_configured")
         self.assertEqual(len(result["candidates"]), 15)
         self.assertEqual(result["nextPage"], 2)
+        self.assertIsNone(result["kakaoNextPage"])
 
     def test_remote_parameters_filtering_quota_and_no_response_persistence(self):
         target = Path(self.temp.name) / "remote-quota.sqlite3"

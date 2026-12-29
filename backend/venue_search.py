@@ -478,6 +478,7 @@ async def search(catalog, kakao, payload):
         "candidates": local[(page - 1) * 15 : page * 15],
         "kakao": remote,
         "kakao_status": status,
+        "kakaoNextPage": page + 1 if more and page < 3 else None,
         "nextPage": page + 1 if page < 3 and (more or len(local) > page * 15) else None,
         "source_date": catalog.public.date if catalog.public else None,
         "coverage": "seoul",

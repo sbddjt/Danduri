@@ -1,7 +1,7 @@
 // The map and its bottom panel share a selection. Only public catalog places can become stops.
 const explorer = { query:"", group:"", stage:"list", rows:[], sequence:0, paint:0, listExpanded:false };
 function resetExplorer() {
-  Object.assign(explorer,{pendingResults:null,partial:false,preferences:null,listPose:null,listExpanded:false,remote:[],scroll:0,query:"",group:"",stage:"list",rows:[],center:null,pose:null,id:null,loaded:false,sequence:explorer.sequence+1});
+  Object.assign(explorer,{pendingResults:null,partial:false,providerStatus:null,providerNext:null,preferences:null,listPose:null,listExpanded:false,remote:[],scroll:0,query:"",group:"",stage:"list",rows:[],center:null,pose:null,id:null,loaded:false,sequence:explorer.sequence+1});
 }
 function shortDay(date) {
   if (!date) return "날짜 선택";
@@ -109,20 +109,26 @@ async function searchExplorer() {
     }
     rows=rows.slice(0,40);
     if(partial && !rows.length) return;
-    const results={rows,remote:venueRadiusResults(response?.kakao||[],center,"distance",false),
+    const results={rows,remote:kakaoRows(response?.kakao,center,center?"distance":"relevance"),
+      providerStatus:response?.kakao_status || (active && serverDone && !Array.isArray(response?.candidates) ? "unavailable" : undefined),providerNext:kakaoPage(response),
       offline:active&&serverDone&&!Array.isArray(response?.candidates),partial};
     const live=k("#j-panel");
     // A slow reply with no additional places shouldn't repaint the list or map.
-    if (x.loaded && !partial && rows.length === x.rows.length &&
+    if (x.loaded && !partial && (results.providerStatus===x.providerStatus || results.offline) && results.providerNext===x.providerNext && rows.length === x.rows.length &&
         rows.every((row, i) => row.id === x.rows[i].id) &&
         results.remote.length === x.remote.length && results.remote.every((row, i) => row.id === x.remote[i].id)) {
       x.partial = false;
       x.offline = results.offline;
+      x.providerStatus = results.providerStatus;
       const status=live?.querySelector(".j-progress");
       if (results.offline && rows.length && status) {
         status.hidden=false;
         const heading=live.querySelector(".j-between h2");
         if (heading) heading.textContent="검색 결과 "+rows.length+"곳 (일부)";
+        if (!live.querySelector(".provider-results")) {
+          const params = {query:x.query};
+          status.insertAdjacentHTML("beforebegin", providerSection(params,[],results.providerStatus,null,rows.length));
+        }
         status.textContent="일부 장소만 보여요 · 다시 검색";
         status.onclick=searchExplorer;
       } else status?.remove();
@@ -217,22 +223,28 @@ function showExplorerPanel() {
   panel.append(body);
   if(list) {
     const selected=new Set((storedDateDraft()?.body.stops||[]).map(p=>p.id));
-    body.innerHTML='<div class="j-between"><h2>'+(x.query||x.group||x.center?"검색 결과 ":"둘이 가볼 곳 ")+x.rows.length+'곳'+(x.offline&&x.rows.length?' (일부)':'')+'</h2>'+
+    const params={action:"venueSearch",query:x.query,group:x.group,...(x.center||{}),sort:x.center?"distance":"relevance"};
+    const provider=providerSection(params,x.remote||[],x.providerStatus,x.providerNext,x.rows.length);
+    body.innerHTML='<div class="j-between"><h2>'+(provider ? "검색 결과" : (x.query||x.group||x.center?"검색 결과 ":"둘이 가볼 곳 ")+x.rows.length+"곳"+(x.offline&&x.rows.length?" (일부)":""))+'</h2>'+
       '<div><button type="button" class="textlink" id="j-more" aria-label="지역·정렬·최근 검색">'+S("layers",18)+'필터</button>'+
       u("discover","영화·행사","textlink")+'</div></div>'+
       (x.center?'<div class="j-scope"><small>선택한 위치에서 5km · 직선거리순</small><button type="button" id="j-all" class="textlink">서울 전체</button></div>':"")+
+      provider+
       (!x.rows.length && !x.remote?.length ? (x.offline ?
         '<p class="personal-empty">지금은 이 장소를 찾을 수 없어요.</p><button type="button" class="secondary wide" id="j-retry">다시 검색하기</button>' :
         '<p class="personal-empty">이 지역에 맞는 장소가 없어요. 검색어나 필터를 바꿔 보세요.</p>'):"")+
       x.rows.map(p=>'<article class="j-result"><button class="j-pick" data-pick="'+O(p.id)+'">'+miniArt(p)+
         '<span><strong>'+h(he(p))+(selected.has(p.id)?'<em class="j-badge">담음</em>':'')+'</strong><small>'+h(placeLine(p))+'</small></span></button>'+
         '<button class="j-heart" aria-pressed="'+personalSaved(p.id)+'" data-private="'+O(p.id)+'" aria-label="'+O(he(p))+' 나만 보기 저장">'+S("heart",23)+'</button></article>').join("")+
-      (x.remote?.length?'<h3>카카오맵에서 더 보기</h3>'+x.remote.map((p,i)=>'<div class="j-between">'+T(p.sourceUrl,p.name)+'<button class="textlink" data-link="'+i+'">링크 저장</button></div>').join(""):"")+
       (x.partial?'<button type="button" class="textlink wide j-progress" hidden></button>':
         x.offline&&x.rows.length?'<button type="button" class="textlink wide j-progress">일부 장소만 보여요 · 다시 검색</button>':"")+
       '<p class="meta">하트는 나만 보는 저장이에요. 영업 여부는 방문 전에 확인해 주세요.</p>';
     body.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>selectExplorer(b.dataset.pick));
-    body.querySelectorAll("[data-link]").forEach(b=>b.onclick=()=>saveKakaoLink(x.remote[Number(b.dataset.link)]));
+    if (provider) {
+      const token=x.sequence, scope=venueSearchContext();
+      bindProvider(body,params,x.remote,x.providerNext,x.rows.length,
+        ()=>token===x.sequence && scope===venueSearchContext() && body.isConnected);
+    }
     const retry = body.querySelector("#j-retry");
     if (retry) retry.onclick = searchExplorer;
     k("#j-more").onclick=()=>gt("",x.query,x.center,x.group);

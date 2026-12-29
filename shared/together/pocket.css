@@ -2912,3 +2912,22 @@ button[data-venue-locate] { min-height: 48px; font-size: 1rem; }
   font-size: 1rem;
 }
 a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
+
+/* Transient map results stay separate from editable itinerary stops. */
+.provider-results {
+  margin-block: 10px;
+  padding: 12px;
+  border: 1px solid #edd6e0;
+  background: #fff6f9;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.provider-results p { margin: 4px 0 8px; font-size: .875rem; color: #674a58; }
+.provider-results .provider-count { font-weight: 700; color: #782449; }
+.provider-results .personal-options { margin-top: 8px; }
+.provider-results .personal-options > summary { background: white; min-height: 48px; }
+.provider-card { padding-block: 8px; }
+.provider-card + .provider-card { border-top: 1px solid var(--line); }
+.provider-card strong { font-size: 1.0625rem; }
+.provider-results button { width: 100%; min-height: 48px; margin-top: 8px; font-size: 1rem; }
+.provider-results a.textlink[data-ext] { background: #8b2449; color: white; border-color: #8b2449; }

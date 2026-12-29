@@ -335,13 +335,17 @@ async function aa(query, page = 1) {
       return;
     }
     const canMap = !mode && matches.some(p => Number.isFinite(p.lat) && Number.isFinite(p.lng));
-    output.innerHTML = (hint ? '<p class="meta" role="status">' + h(hint) + '</p>' : "") +
+    const params = {action:"venueSearch",query,district,group,sort,...(center||{})};
+    const next = kakaoPage(response,page);
+    const provider = active && mode !== "saved" && state !== "loading"
+      ? providerSection(params,remote,state==="offline" ? "unavailable" : response?.kakao_status,next,matches.length) : "";
+    output.innerHTML = provider + (hint ? '<p class="meta" role="status">' + h(hint) + '</p>' : "") +
       (canMap ? '<button id="venue-map-toggle" class="secondary wide" type="button" aria-expanded="false" aria-controls="venue-map-panel">결과를 지도에서 보기</button>' +
         '<section id="venue-map-panel" hidden><p class="meta" id="venue-map-status" role="status"></p>' +
         '<div class="mapbox" id="venue-map-view" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div></div>' +
         '<div id="venue-map-card"></div><div class="venue-toolbar"><button type="button" class="textlink" id="venue-map-here" hidden>이 위치에서 재검색</button>' +
         u("searchMap", "큰 지도", "textlink", "map") + '</div></section>' : "") +
-      '<div class="venue-result-count">' + (active ? matches.length + '곳' : '먼저 가볼 만한 곳') + '</div>' +
+      '<div class="venue-result-count">' + (active ? (provider ? '일정에 담을 수 있는 장소 ' : '') + matches.length + '곳' : '먼저 가볼 만한 곳') + '</div>' +
       (matches.length ? matches.map(place => '<article class="venue-result"><button type="button" class="search-result" data-act="selectResult" data-id="' + O(place.id) + '">' +
         placeThumbnail(place) + '<strong>' + h(he(place)) + '</strong><small>' + h([place.categoryLabel || le[place.group], center ? Vt(Q(center,place)) : "", place.address || _(place.area)].filter(Boolean).join(" · ")) +
         '</small></button>' + (!mode ? '<div class="venue-row-actions">' +
@@ -350,10 +354,6 @@ async function aa(query, page = 1) {
         (personalSaved(place.id) ? '저장됨' : '저장') + '</button><button type="button" class="secondary" data-venue-add="' + O(place.id) + '" aria-label="' + O(he(place) + (courseBasket.has(place.id) ? ' 코스에서 빼기' : ' 코스에 추가')) + '">' +
         (courseBasket.has(place.id) ? '코스에서 빼기' : '코스에 추가') + '</button>' + (pairReady() ? u("sharePersonal", "함께 갈 곳에 담기", "textlink", "heart", place.id) : '') + '</div>' : '') + '</article>').join("") :
         (remote.length ? '' : state === "offline" ? '<p class="meta">지금은 이 장소를 찾을 수 없어요.</p>' : '<div class="helperbox"><strong>찾은 장소가 없어요</strong><p>동네와 업종을 함께 써 보세요. 예: 연남동 파스타</p><button type="button" id="venue-reset" class="textlink">' + (district || group || center ? "필터만 초기화" : "검색어 수정") + '</button></div>')) +
-      (remote.length ? '<section class="venue-kakao"><h3>카카오맵에서 더 찾았어요</h3><p class="meta">카카오맵 제공 · 방문 전 영업 여부를 확인해 주세요.</p>' +
-        remote.map((place,i) => '<article class="venue-result"><strong>' + h(place.name) + '</strong><p class="meta">' + h(place.categoryLabel) + '<br>' + h(place.address) + '</p>' +
-          (place.phone ? '<p class="meta">' + h(place.phone) + '</p>' : '') + T(place.sourceUrl, '카카오맵 상세 보기') +
-          '<button type="button" class="secondary" data-kakao-save="' + i + '">지도 링크 저장</button></article>').join('') + '</section>' : '') +
       '<p class="venue-credit meta">' + T("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors") +
       (response?.source_date ? ' · 공공 상가정보 ' + h(response.source_date) : '') + ' · 현재 영업 여부는 방문 전 확인해 주세요.</p>' +
       (state === "offline" ? '<button type="button" id="venue-retry" class="secondary wide">다시 검색하기</button>' : '');
@@ -385,7 +385,11 @@ async function aa(query, page = 1) {
       try { await uo(button.dataset.venueSave); if (button.isConnected) button.textContent = personalSaved(button.dataset.venueSave) ? '저장됨' : '저장'; }
       finally { button.disabled = false; }
     });
-    output.querySelectorAll('[data-kakao-save]').forEach(button => button.onclick = () => saveKakaoLink(remote[Number(button.dataset.kakaoSave)]));
+    if (provider) {
+      bindProvider(output,params,remote,next,matches.length,current,p=>aa(query,p));
+      const moreRows = output.querySelector(".provider-results details");
+      if (page > 1 && moreRows) moreRows.open = true;
+    }
     if (k('#venue-reset')) k('#venue-reset').onclick = () => {
       const field = k("#place-search");
       if (!district && !group && !center) return field.focus();
@@ -396,7 +400,7 @@ async function aa(query, page = 1) {
     };
     if (k('#venue-retry')) k('#venue-retry').onclick = () => aa(query);
     renderCourseBasket();
-    const more = k('#venue-more'); if (more) more.hidden = !response?.nextPage;
+    const more = k('#venue-more'); if (more) more.hidden = Boolean(next) || !response?.nextPage;
     const suggestions = k('#venue-suggestions');
     if (suggestions) suggestions.innerHTML = [...new Set([...readSearchList(searchHistoryKey).filter(v => typeof v === 'string'), ...matches.map(he)])].slice(0,12).map(v => '<option value="' + O(v) + '"></option>').join('');
   }
@@ -419,11 +423,84 @@ async function aa(query, page = 1) {
   if (!current()) return;
   if (Array.isArray(response?.candidates)) {
     venueRows = Le([...venueRows,...venueRadiusResults(response.candidates,center,"relevance",false)]);
-    const kakao = venueRadiusResults(response.kakao||[],center,sort,false);
+    const kakao = kakaoRows(response.kakao,center,sort);
     venueRemote = page === 1 ? kakao : [...venueRemote,...kakao].filter((p,i,a) => a.findIndex(v => v.id === p.id) === i);
     venuePage = page;
   }
   render([...own,...indexed], active && !Array.isArray(response?.candidates) ? 'offline' : '', venueRemote, response);
+}
+// Provider records live only in the search UI. Never pass these rows to the
+// public catalog, itinerary, photo lookup or draft storage.
+function kakaoRows(rows, center, sort) {
+  const unique = new Map();
+  for (const p of venueRadiusResults(Array.isArray(rows) ? rows : [], center, sort, false)) {
+    if (/^kakao-\d{1,20}$/.test(p?.id) && typeof p.name === "string") unique.set(p.id, p);
+  }
+  return [...unique.values()];
+}
+function kakaoPage(response, page = 1) {
+  const next = response?.kakaoNextPage === undefined ? response?.nextPage : response.kakaoNextPage;
+  return response?.kakao_status === "ok" && next === page + 1 && next <= 3 ? next : null;
+}
+function providerSection(params, rows, status, next, localCount) {
+  const query = params.query || "";
+  const messages = {
+    not_configured:"카카오맵 검색이 설정되지 않았어요.",
+    quota_reached:"오늘 카카오맵 검색 한도에 도달했어요.",
+    rate_limited:"카카오맵 요청이 많아 잠시 검색을 멈췄어요.",
+    unavailable:"카카오맵 검색에 연결하지 못했어요.",
+  };
+  const unavailable = status && status !== "ok";
+  if (!status && !rows.length && !next) return "";
+  const term = ye(query);
+  const exact = p => Boolean(term && ye(p.name) === term);
+  const sorted = [...rows].sort((a,b) => Number(exact(b))-Number(exact(a)));
+  const cards = sorted.map(p => '<article class="provider-card"><strong>'+h(p.name)+'</strong>'+
+    '<p>'+h([p.categoryLabel,p.address].filter(Boolean).join(" · "))+'</p>'+
+    (p.phone ? '<p>'+h(p.phone)+'</p>' : "")+
+    T("https://place.map.kakao.com/"+p.id.slice(6),"카카오맵에서 보기")+
+    '<button type="button" class="secondary" data-kakao-save="'+O(p.id)+'">지도 링크 저장</button></article>');
+  const featured = rows.length && (exact(sorted[0]) || !localCount || rows.length===1) ? cards.shift() : "";
+  return '<section class="provider-results" aria-label="카카오맵 검색 결과">'+
+    '<p class="provider-count" role="status">카카오맵 '+(unavailable && !rows.length ? "확인 불가" : rows.length+"곳")+
+    ' · 일정에 담을 수 있는 장소 '+localCount+'곳</p>'+
+    (unavailable ? '<p role="status">'+h(messages[status] || messages.unavailable)+'</p>' : "")+
+    (rows.length ? '<p>카카오맵 제공 · 지도 링크만 저장할 수 있어요.</p>' : "")+
+    featured+
+    (cards.length ? '<details class="personal-options"><summary>카카오맵 결과 '+cards.length+'곳 더 보기</summary>'+cards.join("")+'</details>' : "")+
+    (next ? '<button type="button" class="secondary wide" data-provider-more>카카오에서 더 찾기</button>' : "")+
+    (query && (unavailable || !rows.length) ? T("https://map.kakao.com/link/search/"+encodeURIComponent(query),"카카오맵에서 직접 검색") : "")+
+    "</section>";
+}
+function bindProvider(root, params, rows, next, localCount, current, onPage) {
+  const panel = root.querySelector(".provider-results");
+  if (!panel) return;
+  panel.querySelectorAll("[data-kakao-save]").forEach(button => button.onclick = () => {
+    const place = rows.find(p => p.id === button.dataset.kakaoSave);
+    if (!current() || !place) return;
+    const saved = saveKakaoLink(place);
+    button.textContent = saved ? "지도 링크 저장됨" : "저장 실패 · 다시 시도";
+    button.disabled = Boolean(saved);
+  });
+  const more = panel.querySelector("[data-provider-more]");
+  if (!more || !next) return;
+  more.onclick = async () => {
+    if (more.disabled || !current()) return;
+    more.disabled = true;
+    more.textContent = "찾는 중…";
+    if (onPage) return onPage(next);
+    const response = await coupleRequest({...params, page:next}).catch(()=>null);
+    if (!current() || !panel.isConnected) return;
+    const center = Number.isFinite(params.lat) ? params : null;
+    const merged = kakaoRows([...rows,...(Array.isArray(response?.kakao) ? response.kakao : [])],center,params.sort);
+    const following = kakaoPage(response,next);
+    panel.outerHTML = providerSection(params,merged,response?.kakao_status || "unavailable",following,localCount);
+    bindProvider(root,params,merged,following,localCount,current);
+    const list = root.querySelector(".provider-results details");
+    if (list) list.open = true;
+    const added = merged.find(p=>!rows.some(old=>old.id===p.id));
+    if (added) root.querySelector('[data-kakao-save="'+added.id+'"]')?.closest("article")?.scrollIntoView({block:"nearest"});
+  };
 }
 function saveKakaoLink(place) {
   if (!/^kakao-\d{1,20}$/.test(place?.id || '')) return;
@@ -431,7 +508,7 @@ function saveKakaoLink(place) {
   const links = readSearchList(kakaoLinksKey).filter(p => /^kakao-\d{1,20}$/.test(p?.id || '') && p.id !== place.id);
   try {
     localStorage.setItem(kakaoLinksKey, JSON.stringify([{id: place.id, url:'https://place.map.kakao.com/' + place.id.slice(6)},...links].slice(0,100)));
-    N('지도 링크를 저장했어요. 매장 정보는 카카오맵에서 확인할 수 있어요.');
+    return true;
   } catch { N('저장 공간을 확인해 주세요.'); }
 }
 function showKakaoLinks() {

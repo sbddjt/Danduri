@@ -82,7 +82,12 @@ function setupDatePlaceSearch(addPlace, stops) {
     const candidates = Array.isArray(response?.candidates) ? response.candidates : [];
     const places = Le([...candidates, ...local]).slice(0, 16);
     const mapped = places.some((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
-    output.innerHTML =
+    const params = {action:"venueSearch", query};
+    const remote = kakaoRows(response?.kakao);
+    const next = kakaoPage(response);
+    const provider = providerSection(params, remote, Array.isArray(response?.candidates)
+      ? response.kakao_status : "unavailable", next, places.length);
+    output.innerHTML = provider +
       (mapped
         ? '<details id="date-results-map" class="personal-options"><summary>결과 지도 보기</summary>' +
           '<p id="date-map-status" class="meta" role="status"></p>' +
@@ -110,12 +115,13 @@ function setupDatePlaceSearch(addPlace, stops) {
                 '">추가</button></div>',
             )
             .join("")
-        : '<p class="meta">' +
+        : remote.length || provider ? "" : '<p class="meta">' +
           (response && Array.isArray(response.candidates)
             ? "검색 결과가 없어요. 가게 이름이나 동네를 바꿔 보세요."
             : "장소 검색에 연결하지 못했어요. 다시 검색하거나 네이버 지도에서 확인할 수 있어요.") +
           "</p>" +
           T("https://map.naver.com/p/search/" + encodeURIComponent(query), "네이버 지도에서 검색"));
+    if (provider) bindProvider(output,params,remote,next,places.length,current);
     const map = k("#date-results-map");
     if (map)
       map.ontoggle = () => {
