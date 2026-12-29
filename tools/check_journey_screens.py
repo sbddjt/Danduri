@@ -35,6 +35,7 @@ class Screens(Fixtures):
             payload=json.loads(raw)
             action=payload.get("action")
             if action=="courseOptions":
+                self.server.course_options += 1
                 return self.respond({"allowed":self.server.allowed,"method":"gemini"})
             if action=="venueSearch":
                 return self.respond({"candidates":cafes if payload["query"]=="연남동 카페" else [],"kakao":[]})
@@ -132,6 +133,7 @@ def run(browser,server,width,height,output):
     start=str(today-timedelta(days=97))
     past=str(today-timedelta(days=5))
     server.allowed=True
+    server.course_options=0
     server.personal=[]
     server.saved=None
     stops=[dict(cafes[i],minutes=60,cost=cost) for i,cost in zip([0,4,8],[20000,10000,50000])]
@@ -226,23 +228,53 @@ def run(browser,server,width,height,output):
     l('[data-group=cafe]').click()
     l(".j-result").first.wait_for()
     l("#j-map .marker.chosen").wait_for()
+    for target in (l("[data-group=cafe]"),l("#j-here"),l(".j-handle"),l("#j-more")):
+        target.scroll_into_view_if_needed()
+        box=target.bounding_box()
+        assert box and box["height"]>=44 and box["width"]>=44, box
+    expect(l(".j-handle")).to_have_text("목록 크게 보기")
+    l(".j-handle").click()
+    expect(l(".j-handle")).to_have_attribute("aria-expanded","true")
+    expect(l(".j-handle")).to_have_text("지도 크게 보기")
+    l(".j-handle").click()
+    expect(l(".j-handle")).to_have_attribute("aria-expanded","false")
     shot("01-map")
     pin=l("#j-map .marker.chosen")
     pin.click()
     l("#j-add").wait_for()
     expect(l(".j-near button")).to_have_count(3)
+    expect(l(".j-handle")).to_have_text("검색 결과로")
+    l(".j-near").scroll_into_view_if_needed()
+    for button in l(".j-near button").all():
+        box=button.bounding_box(); assert box and box["height"]>=44 and box["width"]>=44, box
     shot("02-place")
     assert l(".j-near").bounding_box()["y"]+l(".j-near").bounding_box()["height"]<=l("#tabs").bounding_box()["y"]+1
     l("#j-panel [data-private]").click()
     expect(l("#j-panel [data-private]")).to_have_attribute("aria-pressed","true")
     expect(l("#j-add")).to_have_text("담은 일정 보기")
+    calls_before=server.course_options
+    previous_save=server.saved
     l("#j-next").click()
+    expect(l(".j-done")).to_contain_text("데이트에 담았어요")
+    expect(l(".j-added-hint")).to_contain_text("아직 공유 전")
+    expect(l("#j-edit")).to_have_text("일정 확인하기")
+    expect(l("#j-ai[open]")).to_have_count(0)
+    expect(l("#j-recommend")).to_have_count(0)
+    assert server.course_options==calls_before and server.saved==previous_save
+    for action in (l("#j-edit"),l("#j-direct"),l("#j-ai summary")):
+        action.scroll_into_view_if_needed()
+        box=action.bounding_box(); assert box and box["height"]>=44 and box["width"]>=44, box
+    l("#j-ai summary").click()
     l("#j-recommend").wait_for()
+    assert server.course_options==calls_before+1
+    for chip in l(".j-chips label").all():
+        box=chip.bounding_box(); assert box and box["height"]>=44, box
     shot("03-suggest")
     expect(l('#j-recommend [name=start]')).to_have_value("14:00")
     expect(l('#j-recommend [name=budget]:checked')).to_have_value("80000")
+    l("#j-direct").scroll_into_view_if_needed()
     direct=l("#j-direct").bounding_box()
-    assert direct["y"]+direct["height"]<=l("#tabs").bounding_box()["y"]+1,direct
+    assert direct["height"]>=48 and direct["y"]+direct["height"]<=l("#tabs").bounding_box()["y"]+1,direct
     l("#j-recommend button[type=submit]").click()
     expect(l("#ai-save")).to_be_visible()
     assert server.recommendation["budget"]==80000 and server.recommendation["start"]=="14:00"
@@ -257,6 +289,9 @@ def run(browser,server,width,height,output):
     server.allowed=False
     l(".j-pick").nth(2).click()
     l("#j-add").click()
+    expect(l("#j-edit")).to_have_text("일정 확인하기")
+    expect(l("#j-recommend")).to_have_count(0)
+    l("#j-ai summary").click()
     expect(l("#j-ai")).to_contain_text("자동 추천을 사용할 수 없어요")
     l("#j-direct").click()
     l('#j-query [data-act=saved]').click()
@@ -292,7 +327,14 @@ def run(browser,server,width,height,output):
     page.evaluate("window.danduriBack()")
     expect(l("#j-add")).to_have_text("담은 일정 보기")
     shot("12-already-added")
+    previous_save=server.saved
     l("#j-add").click()
+    expect(l("#couple-form")).to_be_visible()
+    expect(l("#couple-stops li")).to_have_count(1)
+    assert server.saved==previous_save
+    page.evaluate("window.danduriBack()")
+    expect(l("#j-add")).to_have_text("담은 일정 보기")
+    tab("plans")
     expect(l(".j-timeline li")).to_have_count(1)
     expect(l(".j-caption")).to_contain_text("저장하면 둘이 함께 봐요")
     tab("discover")
@@ -305,7 +347,7 @@ def run(browser,server,width,height,output):
         l(".j-near button").first.click()
     expect(l("[data-group=cafe]")).to_have_attribute("aria-pressed","true")
     expect(l("#j-panel h2")).to_contain_text("검색 결과")
-    expect(l(".j-scope")).to_contain_text("5km")
+    expect(l("#j-panel .j-scope")).to_contain_text("5km")
     first_scope = initial.value.post_data_json
     shot("14-nearby")
     with page.expect_request(venue_request) as filtered:
@@ -313,7 +355,7 @@ def run(browser,server,width,height,output):
     scope = filtered.value.post_data_json
     assert scope["group"] == "food" and scope["sort"] == "distance"
     assert (scope["lat"], scope["lng"]) == (first_scope["lat"], first_scope["lng"])
-    expect(l(".j-scope")).to_contain_text("5km")
+    expect(l("#j-panel .j-scope")).to_contain_text("5km")
     with page.expect_request(venue_request) as advanced:
         l("#j-more").click()
     assert advanced.value.post_data_json["group"] == "food"
@@ -328,12 +370,12 @@ def run(browser,server,width,height,output):
     assert "lat" not in released.value.post_data_json
     expect(l("#venue-scope-clear")).to_be_hidden()
     page.evaluate("window.danduriBack()")
-    expect(l(".j-scope")).to_contain_text("5km")
+    expect(l("#j-panel .j-scope")).to_contain_text("5km")
     with page.expect_request(venue_request) as all_seoul:
         l("#j-all").click()
     assert "lat" not in all_seoul.value.post_data_json
     expect(l("[data-group=food]")).to_have_attribute("aria-pressed","true")
-    expect(l(".j-scope")).to_have_count(0)
+    expect(l("#j-panel .j-scope")).to_have_count(0)
     print("PASS",width,flush=True)
     page.context.close()
 

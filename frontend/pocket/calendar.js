@@ -47,8 +47,17 @@ function selectCalendarDay(date) {
   // A selection changes only the calendar controls, never the scroll position.
   F.querySelectorAll('[data-act="calendarDay"]').forEach(button =>
     button.setAttribute("aria-pressed", String(button.dataset.id === date)));
-  k(".calendar-selection").textContent = calendarSelectionLabel(date);
+  const status = k(".calendar-selection");
+  status.classList.remove("calendar-saved");
+  status.textContent = calendarSelectionLabel(date);
   k('#sheet [data-act="coupleNewPlan"]').disabled = false;
+}
+function showCalendarSavedNotice(date) {
+  if (!F.open || n.dialogKey !== "sharedCalendar") return;
+  const status = k(".calendar-selection");
+  if (!status) return;
+  status.classList.add("calendar-saved");
+  status.textContent = "✓ " + shortDay(date) + " 일정 저장했어요 · 둘이 함께 봐요";
 }
 function changeSharedMonth(step) {
   const month = new Date((coupleMonth || fe().slice(0, 7)) + "-01T00:00:00Z");

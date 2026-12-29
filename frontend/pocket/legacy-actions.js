@@ -772,7 +772,12 @@ we.addEventListener("change", (e) => {
 });
 F.addEventListener("close", () => {
   var e;
-  F.open || ((e = n.routeMap) == null || e.destroy(), (n.routeMap = null));
+  if (F.open) return;
+  (e = n.routeMap) == null || e.destroy();
+  n.routeMap = null;
+  // Date review opened over a map may have saved or changed the local draft.
+  if (n.tab === "explore" && ["couplePlan", "draftPending", "draftConflict", "sharedCalendar"].includes(n.dialogKey))
+    showExplorerPanel();
 });
 F.addEventListener("click", (e) => {
   if (e.target === F) {

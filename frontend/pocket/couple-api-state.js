@@ -57,6 +57,8 @@ async function refreshCoupleState() {
   coupleBusy = false;
   coupleLastRefresh = Date.now();
   coupleError = !state || typeof state.signed !== "boolean";
+  const spaceChanged = !coupleError &&
+    (previous?.space?.id !== state.space?.id || previous?.space?.seat !== state.space?.seat);
   if (!coupleError) {
     if (coupleState?.signed && !state.signed) {
       sharedPosts = null;
@@ -68,7 +70,7 @@ async function refreshCoupleState() {
     }
     if (
       previous?.space?.id &&
-      previous.space.id !== state.space?.id &&
+      spaceChanged &&
       F.open &&
       [
         "sharedSpace",
@@ -80,6 +82,8 @@ async function refreshCoupleState() {
         "savedMap",
         "couplePlace",
         "couplePlan",
+        "draftPending",
+        "draftConflict",
         "dateDay",
         "memory",
         "pickPlan",
@@ -87,9 +91,10 @@ async function refreshCoupleState() {
       ].includes(n.dialogKey)
     )
       Se();
-    if (previous?.signed && (!state.signed || previous.space?.id !== state.space?.id)) {
+    if (previous?.signed && (!state.signed || spaceChanged)) {
       resetExplorer();
       courseBasket.clear();
+      n.planFocus = "";
     }
     k("#connection-banner")?.remove();
     coupleState = state;
@@ -101,7 +106,7 @@ async function refreshCoupleState() {
   syncDateDay();
   if (n.tab === "plans") Qs();
   if (n.tab === "memories") memoryPage();
-  if (n.tab === "explore" && previous?.signed !== coupleState?.signed) explorePage();
+  if (n.tab === "explore" && (previous?.signed !== coupleState?.signed || spaceChanged)) explorePage();
   if (n.tab === "discover" && previous?.signed !== coupleState?.signed) discoveryPage();
   if (n.tab === "us") Js();
   if (n.tab === "home") us();

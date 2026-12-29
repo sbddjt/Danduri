@@ -523,7 +523,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     shot("21-shared-diary")
     page.evaluate("window.danduriBack()")
     page.locator("#tabs [data-act=plans]").click()
-    page.locator("#page").get_by_role("button", name="우리 캘린더", exact=True).click()
+    page.locator("#page [data-act=sharedPlans]").click()
     page.get_by_role("button", name="추억 보기", exact=True).click()
     expect(page.get_by_role("img", name="공동 추억 사진")).to_be_visible()
     expect(page.locator(".shared-note").get_by_text("정말 즐거웠어", exact=True)).to_be_visible()
@@ -585,6 +585,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert [place["cost"] for place in created["stops"]] == [-1, 0]
     # A different month must never silently create a plan for today.
     calendar = page.get_by_role("dialog", name="우리 캘린더")
+    expect(calendar.locator(".calendar-selection")).to_contain_text("저장했어요")
+    expect(calendar.locator(".calendar-selection")).to_be_in_viewport()
     calendar.get_by_role("button", name="다음 달").click()
     expect(calendar.locator(".calendar-month-head h2")).to_have_text(re.compile(r"^\d{4}년 \d{1,2}월$"))
     new_plan = calendar.get_by_role("button", name="데이트 일정 만들기")

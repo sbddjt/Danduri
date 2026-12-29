@@ -172,4 +172,73 @@ assert.equal(x.center,null);
 assert.equal(x.group,"");
 assert.equal(x.query,"");
 assert.equal(requests.length,8);
-console.log("Map search runtime: nearest 40/75, text/category/aliases, radius/dedup, scope, stale replies, partial coverage, advanced search, reset passed.");
+// Larger map/list control changes presentation only and retains the old map pose and list scroll.
+const place=cafe("semas-demo","테스트 카페",center);
+let localDraft=null, reviews=0, recommendationWires=0, scopeKey="fixture:1";
+const options=element("#j-ai");
+let onToggle;
+options.addEventListener=(type,listener)=>{if(type==="toggle")onToggle=listener;};
+Object.assign(ctx,{
+  window:{}, dateDraftKey:()=>scopeKey, pairReady:()=>true, storedDateDraft:()=>localDraft,
+  sharedItems:()=>[], writeDateDraft:value=>{localDraft=value;},
+  couplePlacePayload:value=>value, seoulDay:()=>"2026-12-29",
+  resumeDateDraft:()=>{reviews++;}, placeInterests:()=>({mine:false}),
+  publicPlaceLabel:()=>"", N:()=>{}, analysisBridge:()=>({recommendCourse(){}}),
+  isPublicPlace:()=>true, wireCourseAI:()=>{recommendationWires++;},
+});
+x.rows=[place];x.stage="list";x.id=null;x.pose={...center,scale:8};x.scroll=0;
+ctx.showExplorerPanel();
+assert.match(element("#j-panel").innerHTML,/목록 크게 보기/);
+element("button").onclick();
+assert.equal(x.listExpanded,true);
+assert.equal(element("span").textContent,"지도 크게 보기");
+element("#j-panel").scrollTop=57;
+ctx.selectExplorer(place.id);
+assert.equal(x.stage,"detail");
+assert.equal(x.scroll,57);
+assert.equal(x.listPose.scale,8);
+assert.match(element("#j-panel").innerHTML,/검색 결과로/);
+ctx.exploreBack();
+assert.equal(x.stage,"list");
+assert.equal(x.pose.scale,8);
+assert.equal(element("#j-panel").scrollTop,57);
+assert.equal(x.listExpanded,true);
+ctx.selectExplorer(place.id);
+const beforeAdd=requests.length;
+ctx.addExplorerStop(place);
+assert.equal(x.stage,"added");
+assert.equal(localDraft.body.stops[0].id,place.id);
+assert.match(element("panel-body").innerHTML,/데이트에 담았어요/);
+assert.match(element("panel-body").innerHTML,/아직 공유 전/);
+assert.match(element("panel-body").innerHTML,/id="j-edit"[^>]*>일정 확인하기/);
+assert.equal(requests.length,beforeAdd,"Adding a place must not call the server.");
+const beforeReview=JSON.stringify(localDraft);
+element("#j-edit").onclick();
+assert.equal(reviews,1);
+assert.equal(JSON.stringify(localDraft),beforeReview);
+assert.equal(requests.length,beforeAdd,"Reviewing the draft must not share it or request recommendations.");
+options.open=true;
+const pending=onToggle();
+assert.equal(requests.length,beforeAdd+1);
+assert.deepEqual(JSON.parse(JSON.stringify(requests.at(-1).payload)),{action:"courseOptions"});
+requests.at(-1).resolve({allowed:false});
+await pending;
+assert.match(element("#j-ai-content").innerHTML,/자동 추천을 사용할 수 없어요/);
+await onToggle();
+assert.equal(requests.length,beforeAdd+1,"Reopening the same optional panel must not repeat requests.");
+ctx.showSuggestions(element("panel-body"),place);
+const available=onToggle(); requests.at(-1).resolve({allowed:true,method:"nearby"}); await available;
+assert.match(element("#j-ai-content").innerHTML,/name="minutes"/);
+assert.match(element("#j-ai-content").innerHTML,/name="budget"/);
+assert.equal(recommendationWires,1);
+// A stale recommendation response cannot populate a different couple's screen.
+ctx.showSuggestions(element("panel-body"),place);
+const stale=onToggle(); scopeKey="other:2";
+requests.at(-1).resolve({allowed:true}); await stale;
+assert.equal(recommendationWires,1);
+scopeKey="fixture:1";
+ctx.showSuggestions(element("panel-body"),place);
+element("#j-direct").onclick();
+assert.equal(x.stage,"list");
+assert.equal(localDraft.body.stops.length,1);
+console.log("Map search runtime: nearest 40/75, text/category/aliases, radius/dedup, scope, stale replies, partial coverage, advanced search, reset, map expansion/return, local add/review, optional recommendation passed.");

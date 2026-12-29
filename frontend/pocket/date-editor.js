@@ -140,7 +140,9 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
           u("resumeDateDraft", "작성 중인 일정 이어 쓰기", "primary wide") +
           '<button type="button" id="replace-date-draft" class="secondary wide">임시 작성 지우고 계속하기</button>',
           "draftPending", calendarOrigin);
+        const pendingKey = dateDraftKey();
         k("#replace-date-draft").onclick = () => {
+          if (!F.open || n.dialogKey !== "draftPending" || dateDraftKey() !== pendingKey) return;
           clearDateDraft();
           editCouplePlan(item, draft, calendarOrigin);
         };
@@ -321,6 +323,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
   draw();
   const id = item?.id || crypto.randomUUID();
   const space = coupleState.space.id;
+  const editorKey = dateDraftKey();
   const form = k("#couple-form");
   const draftValue = () => ({item: item?.id || '', revision: item?.revision || 0,
     body: {title: form.elements.title.value, date: form.elements.date.value, start: form.elements.start.value,
@@ -328,6 +331,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
   const initialDraft = JSON.stringify(draftValue());
   let keepDraft = Boolean(draft?.resume || draft?.add || (!item && draft?.stops?.length));
   n.captureDateDraft = () => {
+    if (dateDraftKey() !== editorKey) return null;
     const value = draftValue();
     if (!keepDraft && JSON.stringify(value) === initialDraft) return null;
     keepDraft = true;
@@ -364,18 +368,12 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
       };
     },
     () => {
+      // The save may have finished just as the account/space changed on another device.
+      if (dateDraftKey() !== editorKey) return;
       coupleMonth = form.elements.date.value.slice(0, 7);
       selectedCalendarDate = form.elements.date.value;
       openSharedCalendar();
-      const added = draft?.add && stops.some(stop => stop.id === draft.add.id);
-      if (added && F.open && n.dialogKey === "sharedCalendar") {
-        const message = document.createElement("p");
-        message.className = "meta";
-        message.setAttribute("role", "status");
-        message.textContent = "✓ ‘"+form.elements.title.value.trim()+"’에 담았어요.";
-        we.querySelector(".sheet-content").prepend(message);
-        setTimeout(() => message.remove(), 3000);
-      } else N("일정을 저장했어요.");
+      showCalendarSavedNotice(selectedCalendarDate);
     },
     showConflict,
   );
@@ -429,6 +427,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
     remove.focus();
   };
   apply.onclick = async () => {
+    if (!F.open || n.dialogKey !== "couplePlan" || dateDraftKey() !== editorKey) return;
     const save = form.elements.namedItem("savePlan");
     if (save.disabled) return;
     const status = confirm.querySelector("[role=status]");
@@ -436,6 +435,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
     status.textContent = "일정을 지우고 있어요…";
     const result = await coupleRequest({ action: "deletePlan", space, id, revision: item.revision });
     apply.disabled = cancel.disabled = save.disabled = false;
+    if (dateDraftKey() !== editorKey) return;
     if (!result?.ok) {
       status.textContent = userFacingError(result?.error, "삭제를 확인하지 못했어요. 다시 시도해 주세요.");
       if (result?.conflict) showConflict();

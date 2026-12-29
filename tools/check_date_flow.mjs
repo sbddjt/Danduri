@@ -16,7 +16,7 @@ const localStorage = store(), sessionStorage = store();
 const item = {id:"plan", revision:3, body:{title:"저장된 일정", date:"2026-12-29", stops:[]}};
 const element = selector => {
   if (!elements.has(selector)) elements.set(selector, {textContent:"", innerHTML:"", hidden:false,
-    setAttribute(){}, focus(){focused=selector;}, addEventListener(){}, querySelector(){return element("status");},
+    setAttribute(){}, classList:{add(){},remove(){}}, focus(){focused=selector;}, addEventListener(){}, querySelector(){return element("status");},
     querySelectorAll(){return [];}, replaceChildren(){}});
   return elements.get(selector);
 };
@@ -33,7 +33,7 @@ const context = vm.createContext({
   staleCoupleNotice:()=>"", roomBack:()=>"", personalSection:(_,s)=>s, personalRow:()=>"",
   personalPage:(_,html)=>{markup=html;}, S:()=>"", dateBudgetLabel:()=>"", f:{plans:[]},
   h:String, O:String, u:(_,s)=>s, kt:(_,s)=>s, window:{localStorage, sessionStorage, addEventListener(){}},
-  localStorage, sessionStorage, we:{scrollTop:0}, F:{open:false, addEventListener(){},
+  localStorage, sessionStorage, we:{scrollTop:0}, F:{open:false, close(){context.F.open=false;}, addEventListener(){},
     querySelector:selector=>element(selector), querySelectorAll:()=>[]},
   k:selector=>selector==="#couple-stop-select" ? null :
     selector==="#couple-form" && n.dialogKey!=="couplePlan" ? null : element(selector),
@@ -55,6 +55,9 @@ for(const file of ["planning-drafts.js","calendar.js","date-editor.js","journey.
   vm.runInContext(readFileSync(new URL("../frontend/pocket/"+file,import.meta.url),"utf8"),context);
 context.setupDatePlaceSearch=()=>()=>{};
 context.drawVisitDetails=()=>{};
+const seSource=readFileSync(new URL("../frontend/pocket/legacy-maps-ui.js",import.meta.url),"utf8")
+  .split("var Se = () => {")[1].split("  He = [];")[0].trimEnd().replace(/,$/,";");
+vm.runInContext("var Se = () => {" + seSource,context);
 const backSource=readFileSync(new URL("../frontend/pocket/app-entry.js",import.meta.url),"utf8")
   .split("window.danduriBack =")[1].split('X("visit");')[0];
 vm.runInContext("window.danduriBack =" + backSource, context);
@@ -67,6 +70,10 @@ context.selectCalendarDay("2027-01-12");
 assert.equal(context.calendarSelectedDay(),"2027-01-12");
 assert.equal(element(".calendar-selection").textContent,"1월 12일 · 일정 0개");
 assert.match(markup,/2027년 1월/);
+context.showCalendarSavedNotice("2027-01-12");
+assert.match(element(".calendar-selection").textContent,/1월 12일 일정 저장했어요/);
+context.selectCalendarDay("2027-01-12");
+assert.equal(element(".calendar-selection").textContent,"1월 12일 · 일정 0개");
 assert.equal(element('#sheet [data-act="coupleNewPlan"]').disabled,false);
 assert.match(context.sharedPlansPage(),/data-id="2027-01-12" aria-pressed="true"/);
 assert.doesNotMatch(context.sharedPlansPage(),/data-act="coupleNewPlan" disabled/);
@@ -86,6 +93,15 @@ context.captureDateDraft();
 assert.throws(()=>submitPayload(form),/방문할 장소/);
 assert.equal(focused,"#date-place-query");
 const previous=JSON.stringify(context.storedDateDraft());
+// An old form cannot overwrite the other seat's draft even before the dialog is replaced.
+let editorSpace=context.coupleState.space;
+context.coupleState.space={...editorSpace,seat:2};
+const otherSeat={item:"other",revision:1,body:{title:"다른 계정 초안",stops:[]}};
+context.writeDateDraft(otherSeat);
+context.captureDateDraft();
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),otherSeat);
+context.coupleState.space=editorSpace;
+assert.equal(JSON.stringify(context.storedDateDraft()),previous);
 // Android Back uses this handler; the editor must not share or discard the draft.
 element("save").disabled=true;
 assert.equal(context.window.danduriBack(),true);
@@ -101,6 +117,15 @@ context.selectCalendarDay("2027-01-13");
 context.editCouplePlan(null,{date:"2027-01-13"});
 assert.equal(n.dialogKey,"draftPending");
 assert.equal(JSON.stringify(context.storedDateDraft()),previous,"New entry must preserve the prior draft.");
+const staleDiscard=element("#replace-date-draft").onclick;
+const originalSpace=context.coupleState.space;
+context.coupleState.space={...originalSpace,seat:2};
+const isolated={item:"other",revision:1,body:{title:"다른 계정 초안",stops:[]}};
+context.writeDateDraft(isolated);
+staleDiscard();
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),isolated);
+context.coupleState.space=originalSpace;
+assert.equal(JSON.stringify(context.storedDateDraft()),previous);
 assert.equal(context.returnToDateCalendar(),true,"Draft warning has the same calendar return destination.");
 assert.equal(context.calendarSelectedDay(),"2027-01-13");
 assert.equal(JSON.stringify(context.storedDateDraft()),previous);
@@ -136,6 +161,27 @@ assert.equal(context.returnToDateCalendar(),false,"Direct plan review has no cal
 assert.equal(context.window.danduriBack(),true);
 assert.equal(context.F.open,false,"Direct review Back retains dismiss behavior.");
 assert.equal(deleteRequest,null,"Opening review must not send a request.");
+// Real Se leaves the previous DOM/callback until the next E. It must not capture into a new seat.
+assert.equal(n.dialogKey,"couplePlan");
+const sameSpace=context.coupleState.space;
+context.coupleState.space={...sameSpace,seat:2};
+context.E("다른 계정 화면","","other");
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),otherSeat);
+context.coupleState.space=sameSpace;
+context.Se();
+const missingDraft={item:"missing",revision:1,body:{title:"이전 공간 초안",stops:[]}};
+context.writeDateDraft(missingDraft);
+context.resumeDateDraft();
+assert.equal(n.dialogKey,"draftConflict");
+const staleCopy=element("#draft-copy").onclick;
+context.coupleState.space={...sameSpace,seat:2};
+staleCopy();
+assert.equal(n.dialogKey,"draftConflict");
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),otherSeat);
+context.coupleState.space=sameSpace;
+context.Se();
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),missingDraft);
+context.clearDateDraft();
 // Test the real detached-footer function with minimal DOM doubles.
 const footerSource=readFileSync(new URL("../frontend/pocket/instagram-import.js",import.meta.url),"utf8").split("\n\n")[0];
 let currentFooter=null;
@@ -149,5 +195,68 @@ for(const [view,selector] of [["sharedCalendar",".calendar-footer"],["couplePlan
   footerContext.placeSheetFooter(view);
   assert.equal(currentFooter.selector,selector);
 }
+footerContext.placeSheetFooter("search");assert.equal(currentFooter.selector,"#venue-basket");
 footerContext.placeSheetFooter("other");assert.equal(currentFooter,null);
+// The actual refresh function closes stale draft dialogs before replacing the old couple state.
+const refreshSource=readFileSync(new URL("../frontend/pocket/couple-api-state.js",import.meta.url),"utf8")
+  .split("async function refreshCoupleState()")[1].split("function refreshVisibleCouple()")[0];
+for(const [dialogKey,newSpace,shouldClose] of [
+  ["draftPending",{id:"different",seat:1},true],
+  ["draftConflict",{id:"same",seat:2},true],
+  ["draftPending",{id:"same",seat:1},false]
+]){
+  let closes=0,resets=0,baskets=0,redraw=0;
+  const scope=vm.createContext({
+    coupleState:{signed:true,space:{id:"same",seat:1}},n:{dialogKey,tab:"explore",planFocus:"old"},
+    F:{open:true},coupleBusy:false,coupleError:false,coupleLastRefresh:0,k:()=>null,
+    coupleRequest:async()=>({signed:true,space:newSpace}),
+    Se(){assert.equal(scope.coupleState.space.id,"same");assert.equal(scope.coupleState.space.seat,1);
+      closes++;scope.F.open=false;},resetExplorer(){resets++;},
+    courseBasket:{clear(){baskets++;}},accountPlaces:()=>[],syncDateDay(){},updateNotifications(){},
+    explorePage(){redraw++;}
+  });
+  vm.runInContext("async function refreshCoupleState()" + refreshSource,scope);
+  await scope.refreshCoupleState();
+  assert.equal(closes,Number(shouldClose));
+  assert.equal(resets,Number(shouldClose));
+  assert.equal(baskets,Number(shouldClose));
+  assert.equal(redraw,Number(shouldClose));
+  assert.equal(scope.coupleState.space.id,newSpace.id);
+  assert.equal(scope.coupleState.space.seat,newSpace.seat);
+  assert.equal(scope.n.planFocus,shouldClose?"":"old");
+}
+// Run the actual submit wiring with a deferred response. A completed old-space request cannot
+// clear a new space's local draft, close its dialog, or trigger the old UI callback.
+const wireSource=readFileSync(new URL("../frontend/pocket/authentication.js",import.meta.url),"utf8")
+  .split("function wireCoupleForm(payload, after, onConflict)")[1];
+let key="old:1",handler,resolveRequest,requests=0,clears=0,closes=0,afters=0,refreshes=0;
+const button={disabled:false,setAttribute(){},removeAttribute(){}};
+const formDouble={elements:{namedItem:()=>button},addEventListener:(_,fn)=>{handler=fn;}};
+const wireContext=vm.createContext({
+  n:{dialogKey:"couplePlan",tab:"explore"},dateDraftKey:()=>key,
+  k:()=>formDouble,F:{querySelector:()=>({textContent:""})},setTimeout,clearTimeout,
+  coupleRequest:()=>{requests++;return new Promise(resolve=>{resolveRequest=resolve;});},
+  clearDateDraft(){clears++;},Se(){closes++;},refreshAfterChange:async()=>{refreshes++;},
+});
+vm.runInContext("function wireCoupleForm(payload, after, onConflict)"+wireSource,wireContext);
+wireContext.wireCoupleForm(()=>({action:"plan",space:"old"}),()=>{afters++;});
+key="other:2";
+await handler({preventDefault(){}});
+assert.equal(requests,0);
+key="old:1";
+const submitting=handler({preventDefault(){}});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(requests,1);
+key="other:2";
+resolveRequest({ok:true});
+await submitting;
+assert.equal(clears+closes+afters+refreshes,0);
+assert.equal(button.disabled,false);
+key="old:1";
+const normalSubmit=handler({preventDefault(){}});
+await new Promise(resolve=>setImmediate(resolve));
+resolveRequest({ok:true});
+await normalSubmit;
+assert.equal(requests,2);
+assert.equal(clears,1);assert.equal(closes,1);assert.equal(afters,1);assert.equal(refreshes,1);
 console.log("Date flow runtime: calendar selection/count, origin-aware Back, draft preservation/resume/discard, detached calendar/editor footer, no-place focus, deletion, review before sharing passed.");

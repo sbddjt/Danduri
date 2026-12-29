@@ -1,6 +1,6 @@
 function placeSheetFooter(view) {
-  F.querySelector(":scope > :is(.import-footer,.plan-footer,.calendar-footer)")?.remove();
-  const selector = {import: ".import-footer", couplePlan: ".plan-footer", sharedCalendar: ".calendar-footer"}[view];
+  F.querySelector(":scope > :is(.import-footer,.plan-footer,.calendar-footer,#venue-basket)")?.remove();
+  const selector = {import: ".import-footer", couplePlan: ".plan-footer", sharedCalendar: ".calendar-footer", search: "#venue-basket"}[view];
   const footer = selector && we.querySelector(selector);
   if (footer) F.append(footer);
 }

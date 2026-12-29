@@ -439,8 +439,11 @@ function accountConfirmation(remove) {
 }
 function wireCoupleForm(payload, after, onConflict) {
   const form = k("#couple-form");
+  const editorKey = n.dialogKey === "couplePlan" ? dateDraftKey() : null;
+  const currentEditor = () => editorKey === null || editorKey === dateDraftKey();
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!currentEditor()) return;
     const button = form.elements.namedItem("savePlan") || form.querySelector("button[type=submit]"),
       status = F.querySelector(".plan-footer [role=status]") || form.querySelector("[role=status]");
     button.disabled = true;
@@ -448,7 +451,9 @@ function wireCoupleForm(payload, after, onConflict) {
     const progress = setTimeout(() => button.setAttribute("aria-busy", "true"), 300);
     try {
       const request = await payload(form);
+      if (!currentEditor()) return;
       const result = await coupleRequest(request);
+      if (!currentEditor()) return;
       if (request.action === "join" && inviteNeedsLogin(result)) {
         resumeInviteLogin();
         return;
