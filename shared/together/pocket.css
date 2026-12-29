@@ -2314,7 +2314,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
   text-align: center;
   margin: 0 0 .4rem;
 }
-.calendar-footer .calendar-saved {
+.memory-saved { margin: 0 0 12px; }
+.memory-saved, .calendar-footer .calendar-saved {
   color: var(--date-accent);
   font-weight: 680;
 }

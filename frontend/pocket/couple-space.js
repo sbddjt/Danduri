@@ -1,11 +1,12 @@
 function roomBack() {
   return u("sharedSpace", "둘만의 공간으로", "textlink");
 }
-function openSharedMemories() {
+function openSharedMemories({ saved = false } = {}) {
   if (coupleState?.space?.people?.length !== 2) return openSharedSpace();
   const memories = sharedItems("diary").sort((a, b) => b.body.date.localeCompare(a.body.date));
   E(
     "둘의 일기",
+    (saved ? '<p role="status" class="memory-saved">추억을 저장했어요.</p>' : "") +
     roomBack() +
       personalSection(
         "함께한 날",

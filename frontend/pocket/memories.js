@@ -134,9 +134,6 @@ function openMemory(plan, selectedDiary) {
         album: photo ? [...(own?.body.album || []), photo] : undefined,
       };
     },
-    () => {
-      N("추억을 저장했어요.");
-      openSharedMemories();
-    },
+    () => openSharedMemories({ saved: true }),
   );
 }
