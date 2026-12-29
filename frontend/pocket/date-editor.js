@@ -126,7 +126,7 @@ function updateDateBudget(stops) {
   k("#date-budget-total").textContent = dateBudgetLabel(stops);
 }
 
-function editCouplePlan(item, draft) {
+function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
   if (!draft?.resume) {
     captureDateDraft();
     const pending = storedDateDraft();
@@ -139,10 +139,10 @@ function editCouplePlan(item, draft) {
           '’을 이어 쓰거나 임시 작성 내용을 지우고 다른 일정을 열 수 있어요. 이미 공유한 일정은 지워지지 않아요.</p>' +
           u("resumeDateDraft", "작성 중인 일정 이어 쓰기", "primary wide") +
           '<button type="button" id="replace-date-draft" class="secondary wide">임시 작성 지우고 계속하기</button>',
-          "draftPending");
+          "draftPending", calendarOrigin);
         k("#replace-date-draft").onclick = () => {
           clearDateDraft();
-          editCouplePlan(item, draft);
+          editCouplePlan(item, draft, calendarOrigin);
         };
         return;
       }
@@ -161,7 +161,7 @@ function editCouplePlan(item, draft) {
   ];
   E(
     item ? "데이트 일정 수정" : "데이트 일정 만들기",
-    u("sharedPlans", "우리 캘린더로", "textlink") +
+    (calendarOrigin ? "" : u("sharedPlans", "우리 캘린더로", "textlink")) +
       (item?.body.completed && coupleState.space.dateExperience
         ? '<button type="button" id="plan-memory" class="secondary wide">' +
           (memory ? "사진·추억 보기" : "추억 남기기") +
@@ -224,7 +224,7 @@ function editCouplePlan(item, draft) {
             : "") +
           "</div>"
         : ""),
-    "couplePlan",
+    "couplePlan", calendarOrigin,
   );
   const list = k("#couple-stops");
   const draw = () => {

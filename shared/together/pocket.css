@@ -1494,10 +1494,10 @@ button:focus,a:focus { outline-offset: 2px; }
 }
 .remote-choice small { color: var(--muted); }
 .remote-choice[aria-pressed="true"] { background: #f8eaf0; color: var(--berry); }
-#sheet[open]:is([data-view="import"],[data-view="couplePlan"]) { display: flex; flex-direction: column; overflow: hidden; }
+#sheet[open]:is([data-view="import"],[data-view="couplePlan"],[data-view="sharedCalendar"]) { display: flex; flex-direction: column; overflow: hidden; }
 #sheet:is([data-view="import"],[data-view="couplePlan"]) .sheet-bar { flex: 0 0 4px; }
-#sheet:is([data-view="import"],[data-view="couplePlan"]) #sheet-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.import-footer,.plan-footer { flex: none; padding-top: .75rem; border-top: 1px solid var(--line); }
+#sheet:is([data-view="import"],[data-view="couplePlan"],[data-view="sharedCalendar"]) #sheet-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.import-footer,.plan-footer,.calendar-footer { flex: none; padding-top: .75rem; border-top: 1px solid var(--line); }
 
 #import-analysis.is-loading { color: var(--muted); font-size: var(--type-copy); }
 #import-analysis[data-source="image"]:not(:empty) + #match { display: none; }
@@ -1742,7 +1742,7 @@ body.auth-gate .phone { visibility: hidden; }
 .place-actions .primary,.place-actions > :only-child { grid-column: 1 / -1; }
 .shared-interest { padding: .5rem; color: var(--date-accent); font-size: var(--type-caption); font-weight: 740; }
 #import-plan-action:not(:empty) { margin-top: .4rem; }
-#sheet:is([data-view="sharedSpace"],[data-view="sharedShelf"],[data-view="sharedCalendar"],[data-view="sharedMemories"],[data-view="sharedPosts"]) {
+#sheet:is([data-view="sharedSpace"],[data-view="sharedShelf"],[data-view="sharedCalendar"],[data-view="sharedMemories"],[data-view="sharedPosts"],[data-view="couplePlan"]) {
   inset: 0 auto auto 50%;
   height: 100%;
   max-height: none;
@@ -1750,8 +1750,8 @@ body.auth-gate .phone { visibility: hidden; }
   padding-top: env(safe-area-inset-top, 0px);
   background: var(--date-canvas);
 }
-#sheet:is([data-view="sharedSpace"],[data-view="sharedShelf"],[data-view="sharedCalendar"],[data-view="sharedMemories"],[data-view="sharedPosts"]) .sheet-bar { display: none; }
-#sheet:is([data-view="sharedSpace"],[data-view="sharedShelf"],[data-view="sharedCalendar"],[data-view="sharedMemories"],[data-view="sharedPosts"]) .sheet-head {
+#sheet:is([data-view="sharedSpace"],[data-view="sharedShelf"],[data-view="sharedCalendar"],[data-view="sharedMemories"],[data-view="sharedPosts"],[data-view="couplePlan"]) .sheet-bar { display: none; }
+#sheet:is([data-view="sharedSpace"],[data-view="sharedShelf"],[data-view="sharedCalendar"],[data-view="sharedMemories"],[data-view="sharedPosts"],[data-view="couplePlan"]) .sheet-head {
   padding-block: .55rem;
   border-bottom: 1px solid var(--line);
 }
@@ -2188,4 +2188,106 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
  .j-explore[data-stage=detail] .j-stage{flex:1;min-height:66px}
  .j-explore[data-stage=detail] #j-panel{flex:0 1 auto;max-height:78%}
  .j-explore[data-stage=detail] .j-handle{height:20px}
+}
+
+
+/* Calendar and date editor share one full-height app surface and primary action bar.
+   Outer insets are applied exactly once (the native shell already adds its insets). */
+#sheet:is([data-view="sharedCalendar"],[data-view="couplePlan"]) {
+  --date-gutter: 19px;
+  height: 100%;
+  height: 100dvh;
+  padding-top: var(--safe-top);
+  padding-inline: 0;
+  padding-bottom: calc(.75rem + var(--safe-bottom));
+}
+#sheet:is([data-view="sharedCalendar"],[data-view="couplePlan"]) #sheet-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scroll-padding-block: 4.75rem 1rem;
+}
+#sheet:is([data-view="sharedCalendar"],[data-view="couplePlan"]) .sheet-head {
+  padding-inline: var(--date-gutter);
+  background: var(--date-canvas);
+  gap: .25rem;
+}
+#sheet:is([data-view="sharedCalendar"],[data-view="couplePlan"]) .sheet-head .iconbtn,
+.sheet-head.has-calendar-return .iconbtn {
+  width: 48px;
+  height: 48px;
+}
+#sheet:is([data-view="sharedCalendar"],[data-view="couplePlan"]) .sheet-content {
+  padding-inline: var(--date-gutter);
+  padding-bottom: .75rem;
+  min-width: 0;
+}
+.sheet-head.has-calendar-return {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: .25rem;
+}
+.sheet-head.has-calendar-return h2 {
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.05rem, 4.6vw, 1.25rem);
+}
+#sheet .calendar-footer, #sheet .plan-footer {
+  padding-inline: var(--date-gutter, 19px);
+  background: var(--date-canvas);
+}
+#sheet .calendar-footer .primary, #sheet .plan-footer .primary {
+  background: linear-gradient(110deg,#682b48,#55263f);
+  min-height: 52px;
+  font-size: var(--type-body);
+  font-weight: 720;
+  border-radius: 11px;
+}
+.calendar-footer .calendar-selection {
+  text-align: center;
+  margin: 0 0 .4rem;
+}
+.calendar-month-head {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: .25rem;
+  margin-bottom: .5rem;
+}
+.calendar-month-head h2 {
+  text-align: center;
+  font-size: var(--type-section);
+  overflow-wrap: anywhere;
+}
+.calendar-month-head .iconbtn {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+#sheet[data-view="sharedCalendar"] .calendar-grid {
+  /* 4px side inset; a 320px viewport can fit 7 × 44px without overflow. */
+  margin-inline: -15px;
+  gap: 4px 2px;
+}
+#sheet[data-view="sharedCalendar"] .calendar-grid button {
+  min-height: 48px;
+  font-size: var(--type-copy);
+}
+#sheet[data-view="couplePlan"] .date-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  margin-top: .75rem;
+}
+#sheet[data-view="couplePlan"] .date-grid .field {
+  min-width: 0;
+}
+#sheet[data-view="couplePlan"] .field input:not([type="checkbox"]),
+#sheet[data-view="couplePlan"] .field select {
+  min-height: 48px;
+}
+@media (max-width: 359px) {
+  #sheet[data-view="sharedCalendar"] .calendar-grid { column-gap: 0; }
+  #sheet[data-view="couplePlan"] .date-grid { grid-template-columns: minmax(0, 1fr); }
 }

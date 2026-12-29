@@ -167,11 +167,14 @@ var zt = 0,
       );
     }
   };
-function E(e, t, a = "") {
+function E(e, t, a = "", calendarOrigin = null) {
   captureDateDraft();
   ((n.dialogKey = a),
+    (n.dateCalendarReturn = calendarOrigin),
     (we.innerHTML =
-      '<div class="sheet-head"><h2 id="sheet-title">' +
+      '<div class="sheet-head' + (calendarOrigin ? ' has-calendar-return' : '') + '">' +
+      (calendarOrigin ? kt("dateCalendarBack", "우리 캘린더로", "back") : "") +
+      '<h2 id="sheet-title">' +
       h(e) +
       "</h2>" +
       kt("close", "\uB2EB\uAE30", "x") +
@@ -191,6 +194,7 @@ function E(e, t, a = "") {
 var Se = () => {
     captureDateDraft();
     F.open && F.close();
+    n.dateCalendarReturn = null;
   },
   He = [];
 function H(e, t = !0) {

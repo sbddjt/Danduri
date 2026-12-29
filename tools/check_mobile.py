@@ -586,23 +586,46 @@ def mobile_flow(browser, origin, server, options, shots=None):
     # A different month must never silently create a plan for today.
     calendar = page.get_by_role("dialog", name="우리 캘린더")
     calendar.get_by_role("button", name="다음 달").click()
+    expect(calendar.locator(".calendar-month-head h2")).to_have_text(re.compile(r"^\d{4}년 \d{1,2}월$"))
     new_plan = calendar.get_by_role("button", name="데이트 일정 만들기")
     expect(new_plan).to_be_disabled()
+    expect(calendar.locator(":scope > .calendar-footer [data-act=coupleNewPlan]")).to_have_count(1)
+    expect(new_plan).to_be_in_viewport()
     days = calendar.locator("[data-act=calendarDay]")
     selected = days.first.get_attribute("data-id")
+    # The grid is full-bleed within the sheet's scroll container, not clipped.
+    for cell in (days.first, days.last):
+        box = cell.bounding_box()
+        assert box and box["width"] >= 44 and box["height"] >= 44, box
+    assert calendar.locator("#sheet-body").evaluate("(e) => e.scrollWidth <= e.clientWidth + 1")
     days.first.click()
     expect(days.first).to_have_attribute("aria-pressed", "true")
     expect(new_plan).to_be_enabled()
+    expect(new_plan).to_be_in_viewport()
     new_plan.click()
     editor = page.get_by_role("dialog", name="데이트 일정 만들기")
     expect(editor.locator("input[name=date]")).to_have_value(selected)
+    expect(editor.locator(":scope > .plan-footer [name=savePlan]")).to_be_in_viewport()
+    expect(editor.get_by_role("button", name="우리 캘린더로")).to_be_in_viewport()
+    date_box = editor.locator("input[name=date]").bounding_box()
+    time_box = editor.locator("input[name=start]").bounding_box()
+    assert date_box and time_box and min(date_box["height"], time_box["height"]) >= 48
+    if page.viewport_size["width"] <= 359:
+        assert time_box["y"] >= date_box["y"] + date_box["height"]
+    assert editor.locator("#sheet-body").evaluate("(e) => e.scrollWidth <= e.clientWidth + 1")
     editor.get_by_label("일정 이름").fill("임시 작성 테스트")
     editor.get_by_label("일정 메모").fill("잃어버리면 안 되는 메모")
     plan_count = len([row for row in server.items if row["kind"] == "plan"])
     editor.get_by_role("button", name="저장하고 함께 보기").click()
     expect(editor.get_by_label("장소 검색")).to_be_focused()
     assert len([row for row in server.items if row["kind"] == "plan"]) == plan_count
-    editor.get_by_role("button", name="우리 캘린더로").click()
+    # Native Android Back and the explicit calendar header return use the same path.
+    assert page.evaluate("window.danduriBack()")
+    expect(calendar).to_be_visible()
+    expect(days.first).to_have_attribute("aria-pressed", "true")
+    expect(new_plan).to_be_in_viewport()
+    expect(calendar.get_by_role("button", name="작성 중인 일정 이어 쓰기")).to_be_visible()
+    assert len([row for row in server.items if row["kind"] == "plan"]) == plan_count
     days.nth(1).click()
     other_day = days.nth(1).get_attribute("data-id")
     new_plan.click()

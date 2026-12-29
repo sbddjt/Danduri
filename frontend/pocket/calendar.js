@@ -1,4 +1,41 @@
 let selectedCalendarDate = "";
+function calendarMonthLabel(month) {
+  const [year, value] = month.split("-");
+  return year + "년 " + Number(value) + "월";
+}
+function calendarSelectionLabel(date) {
+  if (!date) return "일정을 만들 날짜를 선택해 주세요.";
+  const count = sharedItems("plan").filter(plan => plan.body.date === date).length;
+  return shortDay(date) + " · 일정 " + count + "개";
+}
+// A date editor opened from the calendar has one explicit return destination.
+function calendarEditorOrigin() {
+  if (!F.open || !dateDraftKey()) return null;
+  if (n.dialogKey === "sharedCalendar") return {
+    key: dateDraftKey(), month: coupleMonth || fe().slice(0, 7),
+    date: calendarSelectedDay(), scroll: we.scrollTop
+  };
+  if (["couplePlan", "draftPending", "draftConflict"].includes(n.dialogKey) &&
+      n.dateCalendarReturn?.key === dateDraftKey()) return n.dateCalendarReturn;
+  return null;
+}
+function returnToDateCalendar() {
+  const origin = n.dateCalendarReturn;
+  if (!F.open || !origin || origin.key !== dateDraftKey() ||
+      !["couplePlan", "draftPending", "draftConflict"].includes(n.dialogKey)) return false;
+  if (n.dialogKey === "couplePlan" && k("#couple-form")?.elements.namedItem("savePlan")?.disabled) {
+    N("일정을 처리하고 있어요. 잠시만 기다려 주세요.");
+    return true;
+  }
+  captureDateDraft();
+  coupleMonth = origin.month;
+  selectedCalendarDate = origin.date;
+  openSharedCalendar();
+  we.scrollTop = origin.scroll;
+  if (!origin.scroll && origin.date)
+    F.querySelector('[data-act="calendarDay"][data-id="' + origin.date + '"]')?.focus({preventScroll:true});
+  return true;
+}
 function calendarSelectedDay() {
   const month = coupleMonth || fe().slice(0, 7);
   if (selectedCalendarDate.startsWith(month + "-")) return selectedCalendarDate;
@@ -10,7 +47,7 @@ function selectCalendarDay(date) {
   // A selection changes only the calendar controls, never the scroll position.
   F.querySelectorAll('[data-act="calendarDay"]').forEach(button =>
     button.setAttribute("aria-pressed", String(button.dataset.id === date)));
-  k(".calendar-selection").textContent = shortDay(date) + " 선택";
+  k(".calendar-selection").textContent = calendarSelectionLabel(date);
   k('#sheet [data-act="coupleNewPlan"]').disabled = false;
 }
 function changeSharedMonth(step) {
@@ -19,9 +56,11 @@ function changeSharedMonth(step) {
   coupleMonth = month.toISOString().slice(0, 7);
   selectedCalendarDate = "";
   openSharedCalendar();
+  F.querySelector('[data-act="coupleMonth"][data-id="' + step + '"]')?.focus({preventScroll:true});
 }
 function openSharedCalendar() {
   if (coupleState?.space?.people?.length !== 2) return openSharedSpace();
+  captureDateDraft();
   E("우리 캘린더", roomBack() + draftResumeButton() + sharedPlansPage() + u('pastDates','지난 데이트와 추억 찾기','textlink wide','book'), "sharedCalendar");
 }
 function sharedPlansPage() {
@@ -69,27 +108,27 @@ function sharedPlansPage() {
       .join("");
   return (
     staleCoupleNotice() +
-    '<section class="shared-calendar"><div class="personal-section-head">' +
-    u("coupleMonth", "이전 달", "textlink", "", -1) +
+    '<section class="shared-calendar"><div class="calendar-month-head">' +
+    kt("coupleMonth", "이전 달", "back", -1) +
     "<h2>" +
-    h(month) +
+    h(calendarMonthLabel(month)) +
     "</h2>" +
-    u("coupleMonth", "다음 달", "textlink", "", 1) +
+    kt("coupleMonth", "다음 달", "chevron", 1) +
     '</div><div class="calendar-grid">' +
     ["일", "월", "화", "수", "목", "금", "토"].map((day) => "<b>" + day + "</b>").join("") +
     "<span></span>".repeat(start.getUTCDay()) +
     days +
     "</div></section>" +
-    '<p class="calendar-selection" role="status">' + (selected ? h(shortDay(selected)) + " 선택" :
-      "일정을 만들 날짜를 선택해 주세요.") + '</p>' +
-    '<button type="button" class="primary wide personal-primary" data-act="coupleNewPlan"' +
-      (selected ? '' : ' disabled') + '>데이트 일정 만들기</button>' +
     (upcoming.length || !past.length
       ? personalSection(
           "예정된 일정",
           planRows(upcoming) || '<p class="personal-empty">이달에 예정된 일정이 없어요.</p>',
         )
       : "") +
-    (past.length ? personalSection("지난 일정", planRows(past)) : "")
+    (past.length ? personalSection("지난 일정", planRows(past)) : "") +
+    '<div class="calendar-footer"><p class="calendar-selection" role="status">' +
+    h(calendarSelectionLabel(selected)) + '</p>' +
+    '<button type="button" class="primary wide personal-primary" data-act="coupleNewPlan"' +
+      (selected ? '' : ' disabled') + '>데이트 일정 만들기</button></div>'
   );
 }

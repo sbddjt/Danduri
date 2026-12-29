@@ -46,15 +46,15 @@ function clearDateDraft() {
 function draftResumeButton() {
   return storedDateDraft() ? '<button type="button" class="secondary wide" data-act="resumeDateDraft">작성 중인 일정 이어 쓰기</button>' : '';
 }
-function resumeDateDraft() {
+function resumeDateDraft(calendarOrigin = calendarEditorOrigin()) {
   const saved = storedDateDraft();
   if (!saved || !pairReady()) return;
   const item = saved.item ? sharedItems('plan').find(p => p.id === saved.item) : null;
   if (saved.item && (!item || item.revision !== saved.revision)) {
     E('작성 중인 일정', '<p>원래 일정이 수정되거나 삭제됐어요. 작성한 내용을 새 일정으로 이어 쓸 수 있어요.</p>' +
-      '<button id="draft-copy" type="button" class="primary wide">새 일정으로 이어 쓰기</button>', 'draftConflict');
-    k('#draft-copy').onclick = () => editCouplePlan(null, {...saved.body, resume:true});
-  } else editCouplePlan(item, {...saved.body, resume:true});
+      '<button id="draft-copy" type="button" class="primary wide">새 일정으로 이어 쓰기</button>', 'draftConflict', calendarOrigin);
+    k('#draft-copy').onclick = () => editCouplePlan(null, {...saved.body, resume:true}, calendarOrigin);
+  } else editCouplePlan(item, {...saved.body, resume:true}, calendarOrigin);
 }
 window.addEventListener('pagehide', captureDateDraft);
 F.addEventListener('cancel', captureDateDraft);

@@ -39,6 +39,7 @@ window.danduriReceive = (e) => {
   me(e);
 };
 window.danduriBack = () => {
+  if (F.open && returnToDateCalendar()) return true;
   if (F.open)
     return (
       n.dialogKey === "search" && n.searchMode === "import" && n.returnImport ? me("", n.returnImport) : Se(),

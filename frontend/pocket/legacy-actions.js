@@ -487,6 +487,9 @@ function mo(e, t, a) {
     case "couplePartner":
       openCouplePartner();
       break;
+    case "dateCalendarBack":
+      returnToDateCalendar();
+      break;
     case "calendarDay":
       selectCalendarDay(t);
       break;
