@@ -184,6 +184,7 @@ async function finishSocial() {
     event.preventDefault();
     const button = form.querySelector("button"),
       status = form.querySelector("[role=status]");
+    if (editorKey !== null && button.disabled) return;
     button.disabled = true;
     status.textContent = "";
     const progress = setTimeout(() => { status.textContent = "계정을 확인하고 있어요."; }, 300);
@@ -440,12 +441,18 @@ function accountConfirmation(remove) {
 function wireCoupleForm(payload, after, onConflict) {
   const form = k("#couple-form");
   const editorKey = n.dialogKey === "couplePlan" ? dateDraftKey() : null;
-  const currentEditor = () => editorKey === null || editorKey === dateDraftKey();
+  const editorTab = n.tab;
+  // A space key identifies the draft, not a particular edit session. An old
+  // response must never close or clear a newly opened editor in the same space.
+  const sameEditor = () => editorKey === null || (editorKey === dateDraftKey() &&
+    n.dialogKey === "couplePlan" && form.isConnected && k("#couple-form") === form && n.tab === editorTab);
+  const currentEditor = () => sameEditor() && (editorKey === null || F.open);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!currentEditor()) return;
     const button = form.elements.namedItem("savePlan") || form.querySelector("button[type=submit]"),
       status = F.querySelector(".plan-footer [role=status]") || form.querySelector("[role=status]");
+    if (editorKey !== null && button.disabled) return;
     button.disabled = true;
     status.textContent = "";
     const progress = setTimeout(() => button.setAttribute("aria-busy", "true"), 300);
@@ -472,8 +479,11 @@ function wireCoupleForm(payload, after, onConflict) {
         Se();
       }
       if (["events","movies"].includes(n.tab) && !eventsData) loadEvents();
-      after?.();
+      // We closed the successful editor ourselves; only navigate if its view
+      // is still the last one and no new dialog/tab appeared during refresh.
+      if (editorKey === null || (sameEditor() && !F.open)) after?.();
     } catch (error) {
+      if (!currentEditor()) return;
       status.textContent = userFacingError(error?.message, form.elements.username
         ? "로그인하지 못했어요. 다시 시도해 주세요."
         : "완료하지 못했어요. 다시 시도해 주세요.");

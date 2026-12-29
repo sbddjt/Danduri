@@ -152,6 +152,27 @@ element("#plan-delete").onclick();
 await element("#plan-delete-apply").onclick();
 assert.deepEqual(JSON.parse(JSON.stringify(deleteRequest)),
   {action:"deletePlan", space:"fixture", id:"plan", revision:3});
+// Same-scope close/reopen while deleting: the old response cannot erase the new draft.
+context.editCouplePlan(item);
+const oldDelete=element("#plan-delete-apply").onclick;
+const originalRequest=context.coupleRequest;
+let finishDelete, deleteCalls=0;
+context.coupleRequest=()=>{deleteCalls++;return new Promise(resolve=>{finishDelete=resolve;});};
+const deleting=oldDelete();
+context.Se();
+context.editCouplePlan(null,{date:"2027-01-14"});
+const newForm=element("#couple-form");
+newForm.elements.title.value="새로 작성한 일정";
+context.captureDateDraft();
+const newDraft=JSON.stringify(context.storedDateDraft());
+finishDelete({ok:true});
+await deleting;
+assert.equal(JSON.stringify(context.storedDateDraft()),newDraft);
+assert.equal(context.F.open,true);assert.equal(element("#couple-form"),newForm);
+await oldDelete();
+assert.equal(deleteCalls,1,"Detached delete callback cannot send another request.");
+context.coupleRequest=originalRequest;
+context.clearDateDraft();
 deleteRequest=null;
 context.Se();
 context.planPage(item);
@@ -230,13 +251,16 @@ for(const [dialogKey,newSpace,shouldClose] of [
 const wireSource=readFileSync(new URL("../frontend/pocket/authentication.js",import.meta.url),"utf8")
   .split("function wireCoupleForm(payload, after, onConflict)")[1];
 let key="old:1",handler,resolveRequest,requests=0,clears=0,closes=0,afters=0,refreshes=0;
+let resolveRefresh, deferRefresh=false;
 const button={disabled:false,setAttribute(){},removeAttribute(){}};
-const formDouble={elements:{namedItem:()=>button},addEventListener:(_,fn)=>{handler=fn;}};
+const formDouble={isConnected:true,elements:{namedItem:()=>button},addEventListener:(_,fn)=>{handler=fn;}};
+let currentForm=formDouble;
 const wireContext=vm.createContext({
   n:{dialogKey:"couplePlan",tab:"explore"},dateDraftKey:()=>key,
-  k:()=>formDouble,F:{querySelector:()=>({textContent:""})},setTimeout,clearTimeout,
+  k:()=>currentForm,F:{open:true,querySelector:()=>({textContent:""})},setTimeout,clearTimeout,
   coupleRequest:()=>{requests++;return new Promise(resolve=>{resolveRequest=resolve;});},
-  clearDateDraft(){clears++;},Se(){closes++;},refreshAfterChange:async()=>{refreshes++;},
+  clearDateDraft(){clears++;},Se(){closes++;wireContext.F.open=false;},
+  refreshAfterChange:async()=>{refreshes++;if(deferRefresh) await new Promise(resolve=>{resolveRefresh=resolve;});},
 });
 vm.runInContext("function wireCoupleForm(payload, after, onConflict)"+wireSource,wireContext);
 wireContext.wireCoupleForm(()=>({action:"plan",space:"old"}),()=>{afters++;});
@@ -253,10 +277,39 @@ await submitting;
 assert.equal(clears+closes+afters+refreshes,0);
 assert.equal(button.disabled,false);
 key="old:1";
+// Old same-scope response after closing and reopening a different form.
+const oldSubmit=handler({preventDefault(){}});
+await new Promise(resolve=>setImmediate(resolve));
+wireContext.F.open=false;
+currentForm={...formDouble};wireContext.F.open=true;
+resolveRequest({ok:true});
+await oldSubmit;
+assert.equal(clears+closes+afters+refreshes,0);
+await handler({preventDefault(){}});
+assert.equal(requests,2,"Stale form callback cannot send another request.");
+// An editor dismissed without reopening must not clear the stored draft either.
+currentForm=formDouble;
+const closedSubmit=handler({preventDefault(){}});
+await new Promise(resolve=>setImmediate(resolve));
+wireContext.F.open=false;
+resolveRequest({ok:true});await closedSubmit;
+assert.equal(clears+closes+afters+refreshes,0);
+wireContext.F.open=true;
 const normalSubmit=handler({preventDefault(){}});
 await new Promise(resolve=>setImmediate(resolve));
 resolveRequest({ok:true});
 await normalSubmit;
-assert.equal(requests,2);
+assert.equal(requests,4);
 assert.equal(clears,1);assert.equal(closes,1);assert.equal(afters,1);assert.equal(refreshes,1);
+// Even after an otherwise successful save closed its own form, a new editor
+// opened during the refresh must not be replaced by the previous calendar.
+wireContext.F.open=true;deferRefresh=true;
+const delayedNavigation=handler({preventDefault(){}});
+await new Promise(resolve=>setImmediate(resolve));
+resolveRequest({ok:true});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(clears,2);assert.equal(closes,2);assert.equal(wireContext.F.open,false);
+currentForm={...formDouble};wireContext.F.open=true;
+resolveRefresh();await delayedNavigation;
+assert.equal(afters,1);assert.equal(refreshes,2);assert.equal(wireContext.F.open,true);
 console.log("Date flow runtime: calendar selection/count, origin-aware Back, draft preservation/resume/discard, detached calendar/editor footer, no-place focus, deletion, review before sharing passed.");

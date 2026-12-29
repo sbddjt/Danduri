@@ -325,6 +325,10 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
   const space = coupleState.space.id;
   const editorKey = dateDraftKey();
   const form = k("#couple-form");
+  const editorTab = n.tab;
+  const sameEditor = () => dateDraftKey() === editorKey && n.dialogKey === "couplePlan" &&
+    form.isConnected && k("#couple-form") === form && n.tab === editorTab;
+  const currentEditor = () => F.open && sameEditor();
   const draftValue = () => ({item: item?.id || '', revision: item?.revision || 0,
     body: {title: form.elements.title.value, date: form.elements.date.value, start: form.elements.start.value,
       note: form.elements.note.value, stops: stops.map(p => ({...p}))}});
@@ -394,7 +398,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
     reload.disabled = true;
     const latest = await coupleRequest();
     reload.disabled = false;
-    if (n.dialogKey !== "couplePlan" || !form.isConnected) return;
+    if (!currentEditor()) return;
     if (latest?.space?.id !== space) {
       status.textContent = "최신 일정을 불러오지 못했어요.";
       return;
@@ -427,7 +431,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
     remove.focus();
   };
   apply.onclick = async () => {
-    if (!F.open || n.dialogKey !== "couplePlan" || dateDraftKey() !== editorKey) return;
+    if (!currentEditor()) return;
     const save = form.elements.namedItem("savePlan");
     if (save.disabled) return;
     const status = confirm.querySelector("[role=status]");
@@ -435,16 +439,16 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
     status.textContent = "일정을 지우고 있어요…";
     const result = await coupleRequest({ action: "deletePlan", space, id, revision: item.revision });
     apply.disabled = cancel.disabled = save.disabled = false;
-    if (dateDraftKey() !== editorKey) return;
+    if (!currentEditor()) return;
     if (!result?.ok) {
       status.textContent = userFacingError(result?.error, "삭제를 확인하지 못했어요. 다시 시도해 주세요.");
       if (result?.conflict) showConflict();
       return;
     }
     clearDateDraft();
-    if (form.isConnected) Se();
+    Se();
     await refreshCouple();
-    N("일정을 삭제했어요.");
+    if (sameEditor() && !F.open) N("일정을 삭제했어요.");
   };
 }
 function openSharedPlanFromDevice(id) {
