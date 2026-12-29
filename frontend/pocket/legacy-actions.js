@@ -502,9 +502,12 @@ function mo(e, t, a) {
       if (date) editCouplePlan(null, {date});
       break;
     }
-    case "coupleEditPlan":
-      editCouplePlan(sharedItems("plan").find((item) => item.id === t));
+    case "coupleEditPlan": {
+      const plan = sharedItems("plan").find((item) => item.id === t);
+      if (!plan) return N("일정을 찾을 수 없어요.");
+      editCouplePlan(plan);
       break;
+    }
     case "homeAddPlace": return addPartnerPlace(t);
     case "couplePlace":
       openSharedPlace(t);
