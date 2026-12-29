@@ -308,8 +308,13 @@ def mobile_flow(browser, origin, server, options, shots=None):
             page.locator('#couple-form [type="submit"]').click()
             expect(page.locator("#couple-form [role=status]")).to_have_text("로그인하지 못했어요. 다시 시도해 주세요.")
 
-    page.goto(home + "?social=canceled")
-    expect(page.get_by_text("로그인이 취소됐어요.", exact=True)).to_be_visible()
+    # The cancellation notice renders before the session and login options
+    # finish loading. Do not tear down either request with the next navigation.
+    with page.expect_response(lambda r: r.url == origin + "/v1/couple" and r.request.method == "GET") as session:
+        page.goto(home + "?social=canceled")
+        expect(page.get_by_text("로그인이 취소됐어요.", exact=True)).to_be_visible()
+    assert session.value.ok and session.value.finished() is None
+    expect(page.locator("#social-list [data-social=kakao]")).to_be_visible()
     server.invite = CODE
     page.goto(home + "?social=continue")
     expect(page.get_by_label("닉네임")).to_have_value("하나")
@@ -659,6 +664,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     edit.get_by_role("button", name="일정 삭제", exact=True).click()
     edit.get_by_role("button", name="일정 삭제 확인", exact=True).click()
     expect(edit).to_be_hidden()
+    expect(page.locator("#toast")).to_have_text("일정을 삭제했어요.")
     assert not any(row["body"].get("title") == "삭제 검증용 일정" for row in server.items)
     assert any(row.get("body") == created for row in server.items)
     page.goto(home)

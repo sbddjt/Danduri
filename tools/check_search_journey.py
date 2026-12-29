@@ -346,6 +346,7 @@ def run(browser, origin, server, width, output):
     page.get_by_role("button", name="검증용 장기 상영작", exact=False).click()
     page.locator("#movie-save").click()
     page.locator("#movie-plan").click()
+    pending = page.get_by_role("dialog", name="작성 중인 일정이 있어요")
     expect(pending).to_contain_text("진행 중인 검증 행사")
     pending.get_by_role("button", name="임시 작성 지우고 계속하기").click()
     expect(page.locator("#couple-form input[name=title]")).to_have_value("검증용 장기 상영작 영화 데이트")
