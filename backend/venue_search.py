@@ -50,6 +50,12 @@ ALIASES = {
 }
 
 
+# Allow only floating-point noise when a 5 km endpoint is converted to degrees.
+RADIUS_M = 5000
+RADIUS_BOUND = RADIUS_M + 1e-7
+DISTANCE_SQL = "((lat-?)*111200)*((lat-?)*111200)+((lng-?)*88500)*((lng-?)*88500)"
+
+
 def distance(a, b):
     return hypot((a["lat"] - b["lat"]) * 111200, (a["lng"] - b["lng"]) * 88500)
 
@@ -177,6 +183,10 @@ def _local_search(catalog, query, district="", group="", sort="relevance", cente
             args.extend(
                 (center["lat"] - 0.045, center["lat"] + 0.045, center["lng"] - 0.057, center["lng"] + 0.057)
             )
+            # A dense corner of the bounding box must not consume the SQL limit.
+            point = (center["lat"], center["lat"], center["lng"], center["lng"])
+            clauses.append(f"({DISTANCE_SQL}) <= ?")
+            args.extend((*point, RADIUS_BOUND ** 2))
         # Stored text removes spacing, allowing 상호명·지점·동네·업종 in any order.
         for word in words:
             clauses.append("search_text LIKE ? ESCAPE '\\'")
@@ -192,8 +202,8 @@ def _local_search(catalog, query, district="", group="", sort="relevance", cente
             args.append(" AND ".join('"' + tri + '"' for tri in trigrams))
         order = "name, id"
         if center and sort == "distance":
-            order = "((lat-?)*111200)*((lat-?)*111200)+((lng-?)*88500)*((lng-?)*88500), name, id"
-            args.extend((center["lat"], center["lat"], center["lng"], center["lng"]))
+            order = DISTANCE_SQL + ", name, id"
+            args.extend(point)
         elif words:
             scores = []
             for word in words:
@@ -246,9 +256,11 @@ def _local_search(catalog, query, district="", group="", sort="relevance", cente
             )
         if any(word not in text for word in words):
             continue
-        meters = round(distance(row, center)) if center else None
-        if meters is not None and meters > 5000:
-            continue
+        meters = distance(row, center) if center else None
+        if meters is not None:
+            if meters > RADIUS_BOUND:
+                continue
+            meters = round(meters)
         score = sum(
             100 if word == label else 65 if label.startswith(word) else 45 if word in label else 10
             for word in words
@@ -283,6 +295,34 @@ def _local_search(catalog, query, district="", group="", sort="relevance", cente
             if len(result) == limit:
                 break
     return result
+
+
+def provider_group(row, requested):
+    """Use provider evidence only. An unfiltered name search may still show other places."""
+    code = row.get("category_group_code") or ""
+    label = normalize(row.get("category_name") or "")
+    base = next((key for key, value in GROUPS.items() if value == code), None)
+    tags = set()
+    if base:
+        tags.add(base)
+    if code in ("", "CT1", "AT4", "MT1") and not re.search("병원|의원|약국", label):
+        if re.search("갤러리|미술관|박물관|전시장|전시관|전시회|아트센터", label):
+            tags.update(("culture", "exhibition"))
+        if re.search("공방|체험|원데이클래스|방탈출|볼링장", label):
+            tags.add("experience")
+        if re.search("팝업스토어|팝업매장|팝업숍|팝업샵", label):
+            tags.add("popup")
+        elif code == "MT1" or re.search("소품샵|소품숍|기념품|쇼핑|문구점|잡화점", label):
+            tags.add("shop")
+        if not code:
+            if re.search("카페|커피전문점", label):
+                tags.add("cafe")
+            elif "음식점" in label:
+                tags.add("food")
+    if requested:
+        return requested if requested in tags else None
+    return base or next((g for g in ("popup", "exhibition", "experience", "shop", "cafe", "food")
+                         if g in tags), "other")
 
 
 class KakaoSearch:
@@ -403,10 +443,9 @@ class KakaoSearch:
                 )
                 if not area:
                     continue
-                place_group = next(
-                    (g for g, code in GROUPS.items() if code == row.get("category_group_code")),
-                    group or "other",
-                )
+                place_group = provider_group(row, group)
+                if not place_group:
+                    continue
                 item = {
                     "id": "kakao-" + identifier,
                     "name": row["place_name"],

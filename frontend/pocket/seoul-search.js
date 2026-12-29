@@ -349,7 +349,7 @@ async function aa(query, page = 1) {
         '<button type="button" class="textlink" data-venue-save="' + O(place.id) + '" aria-label="' + O(he(place) + ' 저장') + '">' +
         (personalSaved(place.id) ? '저장됨' : '저장') + '</button><button type="button" class="secondary" data-venue-add="' + O(place.id) + '" aria-label="' + O(he(place) + (courseBasket.has(place.id) ? ' 코스에서 빼기' : ' 코스에 추가')) + '">' +
         (courseBasket.has(place.id) ? '코스에서 빼기' : '코스에 추가') + '</button>' + (pairReady() ? u("sharePersonal", "함께 갈 곳에 담기", "textlink", "heart", place.id) : '') + '</div>' : '') + '</article>').join("") :
-        (remote.length ? '' : state === "offline" ? '<p class="meta">지금은 이 장소를 찾을 수 없어요.</p>' : '<div class="helperbox"><strong>찾은 장소가 없어요</strong><p>동네와 업종을 함께 써 보세요. 예: 연남동 파스타</p><button type="button" id="venue-reset" class="textlink">검색 조건 지우기</button></div>')) +
+        (remote.length ? '' : state === "offline" ? '<p class="meta">지금은 이 장소를 찾을 수 없어요.</p>' : '<div class="helperbox"><strong>찾은 장소가 없어요</strong><p>동네와 업종을 함께 써 보세요. 예: 연남동 파스타</p><button type="button" id="venue-reset" class="textlink">' + (district || group || center ? "필터만 초기화" : "검색어 수정") + '</button></div>')) +
       (remote.length ? '<section class="venue-kakao"><h3>카카오맵에서 더 찾았어요</h3><p class="meta">카카오맵 제공 · 방문 전 영업 여부를 확인해 주세요.</p>' +
         remote.map((place,i) => '<article class="venue-result"><strong>' + h(place.name) + '</strong><p class="meta">' + h(place.categoryLabel) + '<br>' + h(place.address) + '</p>' +
           (place.phone ? '<p class="meta">' + h(place.phone) + '</p>' : '') + T(place.sourceUrl, '카카오맵 상세 보기') +
@@ -386,7 +386,14 @@ async function aa(query, page = 1) {
       finally { button.disabled = false; }
     });
     output.querySelectorAll('[data-kakao-save]').forEach(button => button.onclick = () => saveKakaoLink(remote[Number(button.dataset.kakaoSave)]));
-    if (k('#venue-reset')) k('#venue-reset').onclick = () => { gt(mode); };
+    if (k('#venue-reset')) k('#venue-reset').onclick = () => {
+      const field = k("#place-search");
+      if (!district && !group && !center) return field.focus();
+      updateVenueScope(null);
+      k("#search-district").value = k("#search-category").value = "";
+      k("#search-sort").value = "relevance";
+      aa(field.value);
+    };
     if (k('#venue-retry')) k('#venue-retry').onclick = () => aa(query);
     renderCourseBasket();
     const more = k('#venue-more'); if (more) more.hidden = !response?.nextPage;

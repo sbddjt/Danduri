@@ -20,6 +20,52 @@ from .venue_search import DISTRICTS, KakaoSearch, local_search, search, validate
 
 
 class VenueSearchTests(unittest.TestCase):
+    def test_radius_before_limit_and_inclusive_boundary(self):
+        path = Path(self.temp.name) / "dense.sqlite3"
+        path.write_bytes(self.index.read_bytes())
+        center = {"lat": 37.5, "lng": 127.0}
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("DELETE FROM place")
+            def row(name, north, east=0):
+                return (name, name, "mapo", "cafe", 37.5+north/111200, 127+east/88500,
+                        "서울 마포구", "", "", "마포구", "서울특별시", "카페", name, "", name)
+            data = [row(f"가{i}", 4400, 4400) for i in range(301)]
+            data += [row("나", 11), row("다", 5000), row("라", 5000.1)]
+            db.executemany("INSERT INTO place VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", data)
+            db.commit()
+        catalog = PlaceCatalog(ROOT / "shared/together/search/index.json", path)
+        catalog.records = {}
+        for order in ("relevance", "distance"):
+            with self.subTest(order=order):
+                found = local_search(catalog, "", group="cafe", sort=order, center=center)
+                self.assertEqual([(p["name"], p["distance_m"]) for p in found], [("나", 11), ("다", 5000)])
+
+    def test_provider_groups_require_evidence(self):
+        remote = KakaoSearch(Path(self.temp.name) / "groups.sqlite3")
+        cases = [("HP8", "의료 > 병원"), ("", "기타"), ("CT1", "문화 > 갤러리"),
+                 ("CT1", "문화 > 박물관"), ("", "생활 > 공방"), ("", "쇼핑 > 팝업스토어"),
+                 ("CE7", "음식점 > 카페"), ("", "문화시설 > 미술관"), ("CT1", "영화관"),
+                 ("", "쇼핑 > 소품샵"), ("", "병원 > 전시관")]
+        calls = []
+        def handler(request):
+            calls.append(request.url.path)
+            return httpx.Response(200, json={"documents": [
+                dict(id=str(i), place_name="합성 전시", address_name="서울 마포구 합성동",
+                     x="126.92", y="37.55", category_group_code=code, category_name=label)
+                for i, (code, label) in enumerate(cases)]})
+        original = httpx.AsyncClient
+        with (patch.dict("os.environ", {"KAKAO_REST_API_KEY":"synthetic-key", "DANDURI_KAKAO_DAILY_LIMIT":"20"}),
+              patch("backend.venue_search.httpx.AsyncClient",
+                    side_effect=lambda **kw: original(transport=httpx.MockTransport(handler), **kw))):
+            for group, ids in [("exhibition", [2,3,7]), ("experience", [4]), ("popup", [5]),
+                               ("shop", [9]), ("cafe", [6]), ("culture", [2,3,7,8])]:
+                with self.subTest(group=group):
+                    rows, status, _ = asyncio.run(remote.search("합성", "", group, "relevance", 1, None))
+                    self.assertEqual(status, "ok")
+                    self.assertEqual([p["id"] for p in rows], [f"kakao-{i}" for i in ids])
+                    self.assertTrue(all(p["transient"] and p["group"] == group for p in rows))
+        self.assertEqual(len(calls), 6)
+
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
