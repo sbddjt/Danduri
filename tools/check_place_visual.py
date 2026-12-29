@@ -98,6 +98,7 @@ def run(browser, server, origin, width, height, output):
     row.locator("[data-venue-add]").click()
     l("#venue-schedule").click()
     expect(l("#couple-stops li")).to_have_count(1)
+    expect(l("#couple-stops .date-stop-copy small")).to_contain_text(HAKRIM["address"])
     assert server.writes==["personal"]
     l("#date-place-add > summary").click()
     l("#date-place-query").fill("이문설농탕")

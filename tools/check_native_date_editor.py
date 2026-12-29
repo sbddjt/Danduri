@@ -27,14 +27,15 @@ class RecordingFixtures(Fixtures):
 def plan(count):
     return {"id": f"native-plan-{count}", "kind": "plan", "revision": 1, "body": {
         "title": f"{count}곳 검증 데이트", "date": str(today_seoul()), "start": "14:30", "note": "가상 메모",
-        "stops": [{"id": f"semas-native-{i}", "name": f"긴 한글 가상 장소 이름 {i} 정말 긴 이름",
+        "stops": [{"id": f"semas-native{i}", "name": f"긴 한글 가상 장소 이름 {i} 정말 긴 이름",
                    "address": f"서울 마포구 연남동 테스트용 긴 가상 주소 {i}번길",
-                   "area": "mapo", "group": "cafe", "lat": 37.56 + i * .0001, "lng": 126.92,
+                   "area": "mapo", "group": "cafe", "source": "SEMAS", "lat": 37.56 + i * .0001, "lng": 126.92,
                    "minutes": i + 35, "cost": i * 1000} for i in range(count)]}}
 
 
 def check_view(page, width, count):
     expect(page.locator("#couple-stops li")).to_have_count(count)
+    expect(page.locator("#couple-stops .date-stop-copy small").first).to_contain_text("테스트용 긴 가상 주소")
     expect(page.locator("#sheet .date-editor-nav")).to_be_in_viewport()
     expect(page.locator("#sheet .plan-footer [name=savePlan]")).to_be_in_viewport()
     sizes = page.locator("#couple-stops [data-remove]").evaluate_all(
@@ -75,6 +76,62 @@ def touch_drag(session, start, finish, *, cancel=False):
         p = [start[j] + (finish[j] - start[j]) * i / 7 for j in range(2)]
         session.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": p[0], "y": p[1]}]})
     session.send("Input.dispatchTouchEvent", {"type": "touchCancel" if cancel else "touchEnd", "touchPoints": []})
+
+
+def stationary_edge(page, session, index, direction, *, cancel=False):
+    """Real Chromium touch held at an inner viewport's edge without more moves."""
+    grip = page.locator("#couple-stops .j-grip").nth(index)
+    grip.evaluate("element=>element.scrollIntoView({block:'center'})")
+    start = center(grip)
+    body = page.locator("#sheet-body")
+    box = body.bounding_box()
+    assert box and box["y"] <= start[1] <= box["y"]+box["height"]
+    finish = (start[0], box["y"] + (box["height"]-5 if direction > 0 else 5))
+    before = body.evaluate("element=>element.scrollTop")
+    window_scroll = page.evaluate("scrollY")
+    original = order(page)
+    snapshot = draft(page)
+    session.send("Input.dispatchTouchEvent", {"type":"touchStart","touchPoints":[{"x":start[0],"y":start[1]}]})
+    for step in range(1,8):
+        point = [start[j]+(finish[j]-start[j])*step/7 for j in range(2)]
+        session.send("Input.dispatchTouchEvent", {"type":"touchMove","touchPoints":[{"x":point[0],"y":point[1]}]})
+    # No additional move events. The visible rows must continue scrolling.
+    at_edge = body.evaluate("element=>element.scrollTop")
+    page.wait_for_function(
+        "([before,direction])=>(document.querySelector('#sheet-body').scrollTop-before)*direction>45",
+        arg=[at_edge,direction], timeout=3500)
+    assert (body.evaluate("element=>element.scrollTop")-before)*direction>45
+    assert order(page)==original and draft(page)==snapshot
+    assert page.evaluate("scrollY")==window_scroll
+    if cancel:
+        session.send("Input.dispatchTouchEvent",{"type":"touchCancel","touchPoints":[]})
+        stopped=body.evaluate("element=>element.scrollTop")
+        page.wait_for_timeout(180)
+        assert abs(body.evaluate("element=>element.scrollTop")-stopped)<=1
+        assert order(page)==original and draft(page)==snapshot
+        return
+    # Drop on a fully visible, different stop near the center of the sheet.
+    visible = page.locator("#couple-stops li").evaluate_all(
+        """(rows,index)=>{
+          const b=document.querySelector('#sheet-body').getBoundingClientRect();
+          return rows.map((r,i)=>({i,rect:r.getBoundingClientRect()}))
+            .filter(({i,rect})=>i!==index && rect.top>=b.top+18 && rect.bottom<=b.bottom-18)
+            .map(({i,rect})=>({i,y:(rect.top+rect.bottom)/2}))
+            .sort((a,b)=>Math.abs(a.y-(document.querySelector('#sheet-body').getBoundingClientRect().top+
+                document.querySelector('#sheet-body').clientHeight/2))-Math.abs(b.y-(document.querySelector('#sheet-body').getBoundingClientRect().top+
+                document.querySelector('#sheet-body').clientHeight/2)));
+        }""", index)
+    assert visible, "No visible target row after scrolling"
+    target = visible[0]
+    session.send("Input.dispatchTouchEvent",{"type":"touchMove","touchPoints":[{"x":finish[0],"y":target["y"]}]})
+    session.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
+    expected=original[:]
+    expected.insert(target["i"],expected.pop(index))
+    assert order(page)==expected
+    assert draft(page)["body"]["stops"]==[
+        {p["name"]:p for p in snapshot["body"]["stops"]}[name] for name in expected]
+    page.wait_for_timeout(100)
+    assert page.evaluate("scrollY")==window_scroll
 
 
 def run(browser, server, origin, width, height, output):
@@ -150,8 +207,16 @@ def run(browser, server, origin, width, height, output):
     first.press("Alt+ArrowDown")
     data = draft(page)["body"]["stops"]
     assert len(data) == 10
-    assert data[0]["id"] == "semas-native-1" and data[0]["cost"] == 1000 and data[0]["minutes"] == 36
-    assert data[1]["id"] == "semas-native-0" and data[1]["cost"] == 0
+    assert data[0]["id"] == "semas-native1" and data[0]["cost"] == 1000 and data[0]["minutes"] == 36
+    assert data[1]["id"] == "semas-native0" and data[1]["cost"] == 0
+    if width == 320:
+        original_data = {p["id"]:p for p in data}
+        stationary_edge(page, cdp, 0, 1)
+        stationary_edge(page, cdp, 9, -1)
+        stationary_edge(page, cdp, 0, 1, cancel=True)
+        data = draft(page)["body"]["stops"]
+        assert {p["id"]:p for p in data} == original_data
+        assert server.saves == []
     page.locator("#sheet .date-editor-nav [data-act=dateCalendarBack]").click()
     page.get_by_role("button", name="작성 중인 일정 이어 쓰기").click()
     expect(page.locator("#couple-stops li")).to_have_count(10)

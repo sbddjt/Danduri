@@ -32,7 +32,7 @@ const context = vm.createContext({
   sharedPlaces:()=>[], accountPlaces:()=>[], savedPlaces:()=>[], coupleGate:()=>null,
   staleCoupleNotice:()=>"", roomBack:()=>"", personalSection:(_,s)=>s, personalRow:()=>"",
   personalPage:(_,html)=>{markup=html;}, S:()=>"", dateBudgetLabel:()=>"", f:{plans:[]},
-  le:{cafe:"카페"}, _:()=>"", U:()=>null, ta:()=>{},pe:[],ga:()=>null,he:p=>p.name,
+  le:{cafe:"카페"}, _:()=>"", U:()=>null, ta:()=>{},pe:[],ga:()=>null,he:p=>p.name,Qt:new Map(),
   h:String, O:String, u:(_,s)=>s, kt:(_,s)=>s, window:{localStorage, sessionStorage, addEventListener(){}},
   localStorage, sessionStorage, we:{scrollTop:0}, F:{open:false, close(){context.F.open=false;}, addEventListener(){},
     querySelector:selector=>element(selector), querySelectorAll:()=>[]},
@@ -383,6 +383,52 @@ assert.equal(moves.length,0);assert.equal(rows[1].classes.size,0);
 rows[0].grip.onkeydown({key:"Escape",preventDefault(){},stopPropagation(){}});
 assert.equal(rows[0].menu.hidden,true);
 
+// Stationary touch edge scroll: deterministic RAF clock and scrolling geometry.
+const edgeRows=Array.from({length:10},(_,i)=>fakeRow(i));
+const frames=new Map();let frameId=0,now=0;
+context.requestAnimationFrame=fn=>{frames.set(++frameId,fn);return frameId;};
+context.cancelAnimationFrame=id=>frames.delete(id);
+function tickFrames(count) {
+  for(let i=0;i<count;i++){
+    const queued=[...frames];frames.clear();now+=16.7;
+    queued.forEach(([,fn])=>fn(now));
+  }
+}
+const scroller={scrollTop:0,scrollHeight:1000,clientHeight:300,isConnected:true,
+  getBoundingClientRect:()=>({left:0,right:320,top:100,bottom:400})};
+const edgeList={isConnected:true,querySelectorAll:()=>edgeRows,contains:r=>edgeRows.includes(r),addEventListener(){},
+  closest:()=>scroller,getBoundingClientRect:()=>({left:12,right:308,top:130-scroller.scrollTop,bottom:930-scroller.scrollTop})};
+context.document={hidden:false,elementFromPoint:(_x,y)=>edgeRows[Math.floor((y+scroller.scrollTop-130)/80)]||null};
+context.F.open=true;
+context.bindDateStopReorder(edgeList,move);
+const start=edgeRows[0].grip;
+start.onpointerdown(event(11,250,155));start.onpointermove(event(11,250,394));
+tickFrames(40);
+assert(scroller.scrollTop>200,"Holding a stationary pointer must scroll down.");
+assert.equal(moves.length,0,"No reorder before a valid drop.");
+assert(edgeRows.some(row=>row.classes.has("j-drop")));
+start.onpointerup(event(11,250,394));
+assert(moves.pop()[1]>3);
+assert.equal(frames.size,0);
+const lower=edgeRows[7].grip,before=scroller.scrollTop;
+lower.onpointerdown(event(12,250,280));lower.onpointermove(event(12,250,104));
+tickFrames(20);assert(scroller.scrollTop<before);
+lower.onpointercancel(event(12,250,104));
+const cancelled=scroller.scrollTop;tickFrames(30);assert.equal(scroller.scrollTop,cancelled);
+assert.equal(moves.length,0);assert.equal(frames.size,0);
+start.onpointerdown(event(13,250,200));start.onpointermove(event(13,250,395));tickFrames(3);
+context.cancelDateStopDrag();assert.equal(frames.size,0);
+start.onpointerup(event(13,250,395));assert.equal(moves.length,0);
+start.onpointerdown(event(14,250,200));start.onpointermove(event(14,250,395));tickFrames(2);
+context.bindDateStopReorder(edgeList,move);assert.equal(frames.size,0);
+const gripAgain=edgeRows[0].grip;
+gripAgain.onpointerdown(event(15,250,200));gripAgain.onpointermove(event(15,250,395));tickFrames(2);
+context.document.hidden=true;tickFrames(1);assert.equal(frames.size,0);
+context.document.hidden=false;assert.equal(moves.length,0);
+assert.equal(context.dateDragEdge(scroller,edgeList,500,395),0);
+scroller.scrollTop=630;assert.equal(context.dateDragEdge(scroller,edgeList,250,395),0);
+console.log("Date reorder edge: stationary down, valid drop, stationary up, cancel, close, rebind, visibility and bounded scroll passed.");
+
 // Exercise actual editor mutations, including immediate persisted account-scoped draft.
 context.Se();context.clearDateDraft();
 let editorMove;
@@ -440,4 +486,10 @@ assert.equal(context.dateStopPayload(semas).address,semas.address);
 assert.equal(context.dateStopPayload({...semas,source:undefined}).address,undefined);
 context.ga=()=>null;
 assert.equal(context.dateAddressLabel(context.dateStopPayload(semas)),semas.address);
+context.Qt.set(semas.id,semas);
+assert.equal(context.dateAddressLabel({...semas,address:""}),semas.address);
+context.Qt.set(exact.id,{...exact,sourceLabel:"OpenStreetMap",sourceUrl:"https://www.openstreetmap.org/way/357948956"});
+assert.equal(context.dateStopPayload({...exact,address:""}).address,exact.address);
+context.Qt.set(exact.id,{...exact,sourceLabel:"OpenStreetMap",sourceUrl:"https://www.openstreetmap.org/way/111"});
+assert.equal(context.dateStopPayload({...exact,address:""}).address,undefined);
 console.log("Date public address: exact bundled row, canonical snapshot, unknown/mismatch/custom/Kakao exclusion, verified SEMAS and missing fallback passed.");
