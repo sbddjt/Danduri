@@ -487,18 +487,34 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator('#sheet [data-act="close"]').click()
     page.locator("#tabs [data-act=home]").click()
     expect(page.locator("#page")).not_to_contain_text("다음 데이트 · 우리 일정")
-    page.locator("#page [data-act=dateDay]").click()
+    # A cached dialog can render before its single-flight refresh finishes.
+    # A fresh revision makes completion observable without changing the time.
+    plan = next(row for row in server.items if row["id"] == "test-plan")
+    plan["revision"] += 1
+
+    def couple_get(response):
+        return response.url == origin + "/v1/couple" and response.request.method == "GET"
+
+    with page.expect_response(couple_get) as initial:
+        page.locator("#page [data-act=dateDay]").click()
+    assert initial.value.ok
+    status = page.locator("#date-day-status")
+    expect(status).to_have_attribute("data-revision", str(plan["revision"]))
+    expect(page.get_by_role("dialog", name="우리 일정")).to_contain_text("14:00 출발")
     expect(page.get_by_role("dialog", name="우리 일정")).to_be_visible()
     expect(page.locator(".date-visit-list li").first).to_contain_text(PLACE["name"])
     expect(page.get_by_role("link", name="첫 장소 길찾기")).to_have_attribute("href", re.compile("https://map.kakao.com/link/to/"))
     expect(page.get_by_role("link", name="영업시간·휴무 확인")).to_be_visible()
     expect(page.locator(".date-budget-summary")).to_have_text("비용 미정")
-    page.wait_for_load_state("networkidle")
-    plan = next(row for row in server.items if row["id"] == "test-plan")
     plan["body"]["start"] = "15:30"
     plan["revision"] += 1
     page.evaluate("Object.defineProperty(document, 'hidden', {configurable: true, value: false})")
-    page.clock.fast_forward(31_000)
+    with page.expect_response(couple_get) as poll:
+        page.clock.run_for(31_000)
+    assert poll.value.ok
+    updated = next(row for row in poll.value.json()["space"]["items"] if row["id"] == plan["id"])
+    assert updated["revision"] == plan["revision"] and updated["body"]["start"] == "15:30"
+    expect(status).to_have_attribute("data-revision", str(plan["revision"]))
     expect(page.get_by_role("dialog", name="우리 일정")).to_contain_text("15:30 출발")
     server.mode = "error"
     page.locator("#date-day-refresh").click()
