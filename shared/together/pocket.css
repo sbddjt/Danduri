@@ -2787,7 +2787,7 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
 /* Calendar day selection and private/shared saved destinations. */
 #calendar-day-agenda { margin-top: 14px; }
 #calendar-day-agenda .personal-row, .calendar-month-agenda .personal-row { min-height: 56px; }
-.calendar-month-agenda > summary { min-height: 48px; }
+.personal-options.calendar-month-agenda > summary { min-height: 48px; }
 .saved-shared-shortcut { border:1px solid var(--j-line,#eedce5); border-radius:17px; overflow:hidden; margin-bottom:16px; background:#fff; }
 .saved-shared-shortcut .personal-row { min-height:64px; padding-inline:12px; border:0; grid-template-columns:44px minmax(0,1fr) 1rem; }
 .saved-shared-shortcut .personal-row:focus-visible { outline-offset:-3px; }
@@ -2795,3 +2795,63 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
 
 #calendar-day-agenda > .personal-section { margin-top:0; }
 .calendar-month-agenda { margin-top:1rem; }
+
+/* In-app secondary actions. Keep policy, attribution and destination links as links. */
+button.textlink, button.action-link, .personal-options:where(:not(.date-info-row)) > summary {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #ebd6df;
+  border-radius: 12px;
+  background: #fff6f9;
+  color: #782b4b;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.personal-options:where(:not(.date-info-row)) > summary { padding: 12px; }
+button.textlink + button.textlink, button.action-link + button.action-link { margin-block-start: 6px; }
+:is(.actions,.rowactions,.j-between > div) > button.textlink + button.textlink { margin-block-start: 0; }
+button.textlink:is(#account-close,#couple-leave,[data-unlink],[data-act="dropPlan"],[data-act="removePhoto"]) {
+  color: #97293b;
+  background: #fff5f4;
+  border-color: #efc7c7;
+}
+#account-close { margin-top: 16px; }
+:is(button.textlink,button.action-link,.personal-options > summary):active:not(:disabled) { background: #f6e4ec; }
+button.textlink:disabled { opacity: .55; cursor: default; }
+:is(button,summary):focus-visible { outline: 2px solid #962653; outline-offset: -3px; }
+
+/* Home and global navigation. Keep full rows in grouped lists. */
+.top-actions { gap: 6px; }
+#notification-toggle, .j-heart, .j-input button {
+  border: 1px solid #ecdce3;
+  background: #fff7fa;
+  border-radius: 50%;
+}
+#tabs .tab { border-radius: 14px; box-shadow: inset 0 0 0 1px #efe2e7; }
+#tabs .tab.on { background: var(--j-soft); box-shadow: inset 0 0 0 1px #efc9d8; }
+#tabs { gap: 4px; }
+#tabs .tab { flex: 1; min-width: 0; }
+#edit-home-since { flex: none; }
+#page[data-page=home] .home-date > .primary { min-height: 46px; }
+.date-visit-list button.chip, .shelf-tabs button.chip { min-height: 44px; min-width: 44px; }
+.calendar-grid button:not(.has-plan):not([aria-current="date"]):not([aria-pressed="true"]) {
+  background: #fff;
+  border-color: #f0e4ea;
+}
+
+/* Map search must fit its own column even when the native search input prefers more space. */
+#j-query { grid-template-columns: minmax(0,1fr); }
+.j-input, .j-filters { min-width: 0; }
+.j-input input { width: 0; padding-inline: 6px; }
+.j-input button { border-radius: 13px; }
+.j-filters button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.j-filters button svg { flex: none; }
+.j-explore .j-between > div { gap: 5px; flex-wrap: wrap; }
+.j-explore .j-between button.textlink { padding-inline: 6px; }
+.j-panel-nav .j-handle, .j-handle {
+  background: #fff6f9;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px #ebd6df;
+}
