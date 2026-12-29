@@ -33,7 +33,10 @@ function storedDateDraft() {
 }
 function captureDateDraft() {
   if (n.dialogKey !== 'couplePlan' || !n.captureDateDraft || !k('#couple-form')) return;
-  try { writeDateDraft(n.captureDateDraft()); } catch { N("임시 저장에 실패했어요. 저장 공간을 확인해 주세요."); }
+  try {
+    const value = n.captureDateDraft();
+    if (value) writeDateDraft(value);
+  } catch { N("임시 저장에 실패했어요. 저장 공간을 확인해 주세요."); }
 }
 function clearDateDraft() {
   n.captureDateDraft = null;

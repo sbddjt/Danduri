@@ -62,7 +62,7 @@ function mo(e, t, a) {
       openDeviceRecords();
       break;
     case "proposeDate":
-      if (coupleState?.space?.people?.length === 2) editCouplePlan(null, { proposal: true });
+      if (coupleState?.space?.people?.length === 2) editCouplePlan();
       break;
     case "backupMenu":
       E(
@@ -487,9 +487,14 @@ function mo(e, t, a) {
     case "couplePartner":
       openCouplePartner();
       break;
-    case "coupleNewPlan":
-      editCouplePlan();
+    case "calendarDay":
+      selectCalendarDay(t);
       break;
+    case "coupleNewPlan": {
+      const date = calendarSelectedDay();
+      if (date) editCouplePlan(null, {date});
+      break;
+    }
     case "coupleEditPlan":
       editCouplePlan(sharedItems("plan").find((item) => item.id === t));
       break;

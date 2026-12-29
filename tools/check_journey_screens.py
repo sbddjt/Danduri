@@ -264,7 +264,13 @@ def run(browser,server,width,height,output):
     shot("10-saved")
     tab("plans")
     expect(l(".j-timeline li")).to_have_count(4)
+    previous_save = server.saved
     l("#j-plan-save").click()
+    expect(l("#couple-form")).to_be_visible()
+    expect(l(".plan-share-hint")).to_contain_text("두 사람의 캘린더")
+    assert server.saved == previous_save
+    expect(l('#couple-form [name=start]')).to_have_value("14:00")
+    l('.plan-footer [name=savePlan]').click()
     l("#couple-form").wait_for(state="detached")
     page.wait_for_timeout(300)
     assert server.saved and server.saved["stops"][0]["id"]==stops[1]["id"] and server.saved["note"]=="창가 자리"

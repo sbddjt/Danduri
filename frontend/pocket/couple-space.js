@@ -67,7 +67,7 @@ function sharedSpaceContent(space) {
       "</div>" +
       (todayDateSection() || nextDateCard(next)) +
       (space.dateExperience ? recentUnrecordedDate() : "") +
-      u("proposeDate", "데이트 제안하기", "primary wide", "calendar") +
+      u("proposeDate", "데이트 일정 만들기", "primary wide", "calendar") +
       '<div class="room-links">' +
       personalRow("sharedShelf", "함께 갈 곳", "추천한 장소와 공동 지도", "pin") +
       personalRow("sharedPlans", "우리 캘린더", "예정된 데이트와 지난 일정", "calendar") +

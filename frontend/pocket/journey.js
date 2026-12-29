@@ -383,13 +383,13 @@ function planPage(plan) {
   const locked=!!draft && !editing;
   const today=plan.id && body.date<=seoulDay();
   personalPage(body.title||"데이트",'<p class="j-caption">'+(editing?"작성 중 · 저장하면 둘이 함께 봐요":"둘이 함께 보는 일정")+'</p>'+
-    '<div class="j-summary"><span>'+S("calendar",19)+h(shortDay(body.date))+'</span><span>'+S("wallet",18)+h(dateBudgetLabel(stops))+'</span></div>'+
+    '<div class="j-summary"><span>'+S("calendar",19)+h(shortDay(body.date))+(body.start?' · '+h(body.start):'')+'</span><span>'+S("wallet",18)+h(dateBudgetLabel(stops))+'</span></div>'+
+    '<button id="j-plan-save" class="primary wide">'+(editing?"일정 확인하기":"일정 수정하기")+'</button>'+
     mapFrame("j-route")+'<div id="j-distance" aria-live="polite"></div><ol class="j-timeline" aria-label="방문 순서"></ol>'+
     '<button id="j-plus" class="secondary wide">＋ 장소 추가</button>'+
-    '<button id="j-plan-save" class="primary wide">일정 저장하기</button>'+
     (today?u("dateDay",plan.body.completed?"추억과 방문 정보":"길찾기 · 방문 완료","secondary wide","route",plan.id):"")+
-    '<div class="j-between"><button id="j-details" class="textlink">시간·예산 편집</button>'+u("sharedPlans","우리 캘린더","textlink","calendar")+'</div>'+
-    (draft?draftResumeButton():"")+personalSection("다른 데이트",u("proposeDate","새 일정","secondary","calendar")+
+    '<div class="j-between">'+u("sharedPlans","우리 캘린더","textlink","calendar")+'</div>'+
+    (locked?draftResumeButton():"")+personalSection("다른 데이트",u("proposeDate","데이트 일정 만들기","secondary","calendar")+
     u("recommend","조건별 코스 추천","textlink","sparkle")+u("pastDates","지난 데이트와 추억","textlink wide","book"))+
     (f.plans.length?personalSection("내가 만든 코스",f.plans.map(planRow).join("")):""));
   const list=k(".j-timeline"), target=k("#j-route");
@@ -402,14 +402,13 @@ function planPage(plan) {
     try {writeDateDraft(value); return true;}
     catch { N("임시 저장 공간이 부족해요.");return false; }
   };
-  const edit=()=>editCouplePlan(plan.id?plan:null,{...body,stops,resume:true});
-  k("#j-plus").onclick=()=>{if(canEdit()&&storeDraft()) H("explore");};
-  k("#j-details").onclick=()=>{if(canEdit()) edit();};
-  k("#j-plan-save").onclick=()=>{
-    if(!canEdit()) return;
-    edit();
-    k("#couple-form").requestSubmit(k("#sheet [name=savePlan]"));
+  const edit=()=>{
+    const current=storedDateDraft();
+    editCouplePlan(plan.id?plan:null,{...body,stops,
+      resume:current?.item===plan.id && current.revision===plan.revision});
   };
+  k("#j-plus").onclick=()=>{if(canEdit()&&storeDraft()) H("explore");};
+  k("#j-plan-save").onclick=()=>{ if(canEdit()) edit(); };
   let undoOrder=null;
   function applyOrder(next,undo=false) {
     if(!canEdit()) return;
@@ -419,6 +418,7 @@ function planPage(plan) {
     undoOrder=undo?null:previous;
     draw();
     k(".j-caption").textContent="작성 중 · 저장하면 둘이 함께 봐요";
+    k("#j-plan-save").textContent="일정 확인하기";
   }
   function move(i,j){
     if(i===j||j<0||j>=stops.length||!canEdit())return;
@@ -428,6 +428,7 @@ function planPage(plan) {
     draw();
     list.querySelectorAll(".j-grip")[j]?.focus({preventScroll:true});
     k(".j-caption").textContent="방문 순서 변경 중 · 저장하면 둘 다 볼 수 있어요";
+    k("#j-plan-save").textContent="일정 확인하기";
   }
   function draw(){
     const info=k("#j-distance");

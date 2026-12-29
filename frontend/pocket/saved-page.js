@@ -121,7 +121,11 @@ function Qs() {
     "데이트",
     personalSection(
       "데이트 준비",
-      draftResumeButton() + u("explore", "장소 모아서 코스 만들기", "primary wide", "search") +
+      (pairReady()
+        ? (draft ? u("resumeDateDraft", "작성 중인 일정 이어 쓰기", "primary wide") :
+          u("proposeDate", "데이트 일정 만들기", "primary wide", "calendar")) +
+          u("explore", "장소 모아서 코스 만들기", "secondary wide", "search")
+        : u("explore", "장소 모아서 코스 만들기", "primary wide", "search")) +
       u("recommend", "조건에 맞는 코스 추천", "secondary wide", "sparkle") +
       (pairReady() ? u('pastDates','지난 데이트와 추억','textlink wide','book') : '') +
         (pairReady()

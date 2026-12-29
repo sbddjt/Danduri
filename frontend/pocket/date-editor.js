@@ -127,6 +127,27 @@ function updateDateBudget(stops) {
 }
 
 function editCouplePlan(item, draft) {
+  if (!draft?.resume) {
+    captureDateDraft();
+    const pending = storedDateDraft();
+    if (pending) {
+      if (item?.id && pending.item === item.id && pending.revision === item.revision) {
+        draft = {...pending.body, ...draft, resume: true};
+      } else {
+        E("작성 중인 일정이 있어요",
+          '<p>‘' + h(pending.body.title || "이름 없는 일정") +
+          '’을 이어 쓰거나 임시 작성 내용을 지우고 다른 일정을 열 수 있어요. 이미 공유한 일정은 지워지지 않아요.</p>' +
+          u("resumeDateDraft", "작성 중인 일정 이어 쓰기", "primary wide") +
+          '<button type="button" id="replace-date-draft" class="secondary wide">임시 작성 지우고 계속하기</button>',
+          "draftPending");
+        k("#replace-date-draft").onclick = () => {
+          clearDateDraft();
+          editCouplePlan(item, draft);
+        };
+        return;
+      }
+    }
+  }
   const body = draft?.resume ? draft : item?.body || draft;
   const memory = memoryForPlan(item);
   const canDelete = item && coupleState.space.planDeletion === true;
@@ -139,30 +160,31 @@ function editCouplePlan(item, draft) {
     ).values(),
   ];
   E(
-    item ? "데이트 코스 편집" : draft?.proposal ? "데이트 제안하기" : "새 데이트 일정",
+    item ? "데이트 일정 수정" : "데이트 일정 만들기",
     u("sharedPlans", "우리 캘린더로", "textlink") +
-      (draft?.proposal ? '<p class="meta">저장한 데이트는 두 사람의 캘린더에 바로 표시돼요.</p>' : "") +
       (item?.body.completed && coupleState.space.dateExperience
         ? '<button type="button" id="plan-memory" class="secondary wide">' +
           (memory ? "사진·추억 보기" : "추억 남기기") +
           "</button>"
         : "") +
-      '<form id="couple-form"><label class="field">일정 이름<input name="title" required maxlength="72" value="' +
+      '<form id="couple-form"><section class="date-editor-section" aria-labelledby="date-basic-heading"><h3 id="date-basic-heading">언제 만날까요?</h3>' +
+      '<label class="field">일정 이름<input name="title" required maxlength="72" placeholder="예: 성수동 데이트" value="' +
       O(body?.title || "") +
       '"></label>' +
       '<div class="date-grid"><label class="field">날짜<input name="date" type="date" required value="' +
       O(body?.date || fe()) +
       '"></label>' +
-      '<label class="field">출발 시간<input name="start" type="time" value="' +
+      '<label class="field">출발 시간 (선택)<input name="start" type="time" aria-label="출발 시간" value="' +
       O(body?.start || "") +
-      '"></label></div>' +
+      '"></label></div></section>' +
       (draft?.placeHint ? '<p class="meta">' + h(draft.placeHint) + '</p>' : '') +
       (draft?.suggestedVenue
         ? '<p class="meta">공식 행사 장소 · ' +
           h(draft.suggestedVenue) +
           "<br>일정에 넣을 장소를 골라 주세요.</p>"
         : "") +
-      '<section class="date-place-picker" aria-labelledby="date-places-heading"><h3 id="date-places-heading">방문 장소</h3>' +
+      '<section class="date-editor-section date-place-picker" aria-labelledby="date-places-heading"><h3 id="date-places-heading">방문 장소 <span id="date-stop-count"></span></h3>' +
+      '<p id="date-place-help" class="meta" role="status"></p>' +
       '<ol id="couple-stops" aria-label="방문 순서"></ol><div id="date-suggest"></div>' +
       '<details class="personal-options" hidden><summary>방문 정보·길찾기</summary>' +
       '<ol id="date-visit-info"></ol></details>' +
@@ -178,14 +200,15 @@ function editCouplePlan(item, draft) {
           "</select></label></details>"
         : "") +
       "</section>" +
+      '<section class="date-editor-section" aria-labelledby="date-optional-heading"><h3 id="date-optional-heading">더 기록할 내용 (선택)</h3>' +
       '<details class="personal-options" hidden><summary>두 사람 예상 비용</summary>' +
       '<p class="meta">장소별로 두 사람이 쓸 금액을 입력해요. 모르면 비워 두세요.</p>' +
       '<div id="date-budget-items"></div><p id="date-budget-total" role="status"></p></details>' +
       '<label class="field">일정 메모<textarea name="note" aria-label="일정 메모" maxlength="500" rows="2">' +
       h(body?.note || "") +
-      "</textarea></label>" +
-      '</form><div class="plan-footer"><p role="status"></p>' +
-      '<button class="primary wide" type="submit" form="couple-form" name="savePlan">일정 저장</button></div>' +
+      "</textarea></label></section>" +
+      '</form><div class="plan-footer"><small class="plan-share-hint">저장하면 두 사람의 캘린더에 바로 반영돼요.</small><p role="status"></p>' +
+      '<button class="primary wide" type="submit" form="couple-form" name="savePlan">저장하고 함께 보기</button></div>' +
       (item && coupleState.space.dateExperience && body.date <= seoulDay()
         ? '<button type="button" id="plan-complete" class="textlink">' +
           (body.completed ? "방문 완료 취소" : "방문 완료로 표시") +
@@ -205,6 +228,8 @@ function editCouplePlan(item, draft) {
   );
   const list = k("#couple-stops");
   const draw = () => {
+    k("#date-stop-count").textContent = stops.length ? "(" + stops.length + "곳)" : "(필수)";
+    k("#date-place-help").textContent = stops.length ? "" : "방문할 장소를 한 곳 이상 골라 주세요.";
     list.innerHTML = stops
       .map(
         (place, i) =>
@@ -297,9 +322,17 @@ function editCouplePlan(item, draft) {
   const id = item?.id || crypto.randomUUID();
   const space = coupleState.space.id;
   const form = k("#couple-form");
-  n.captureDateDraft = () => ({item: item?.id || '', revision: item?.revision || 0,
+  const draftValue = () => ({item: item?.id || '', revision: item?.revision || 0,
     body: {title: form.elements.title.value, date: form.elements.date.value, start: form.elements.start.value,
       note: form.elements.note.value, stops: stops.map(p => ({...p}))}});
+  const initialDraft = JSON.stringify(draftValue());
+  let keepDraft = Boolean(draft?.resume || draft?.add || (!item && draft?.stops?.length));
+  n.captureDateDraft = () => {
+    const value = draftValue();
+    if (!keepDraft && JSON.stringify(value) === initialDraft) return null;
+    keepDraft = true;
+    return value;
+  };
   form.addEventListener('input', captureDateDraft);
   form.addEventListener('change', captureDateDraft);
   form.addEventListener('click', () => queueMicrotask(captureDateDraft));
@@ -309,7 +342,15 @@ function editCouplePlan(item, draft) {
   };
   wireCoupleForm(
     (form) => {
-      if (!stops.length) throw Error("방문할 장소를 하나 이상 골라 주세요.");
+      if (!form.elements.title.value.trim()) {
+        form.elements.title.focus();
+        throw Error("일정 이름을 입력해 주세요.");
+      }
+      if (!stops.length) {
+        k("#date-place-help").textContent = "방문할 장소를 한 곳 이상 골라 주세요.";
+        k("#date-place-query").focus();
+        throw Error("방문할 장소를 하나 이상 골라 주세요.");
+      }
       return {
         action: "plan",
         space,
@@ -324,6 +365,7 @@ function editCouplePlan(item, draft) {
     },
     () => {
       coupleMonth = form.elements.date.value.slice(0, 7);
+      selectedCalendarDate = form.elements.date.value;
       openSharedCalendar();
       const added = draft?.add && stops.some(stop => stop.id === draft.add.id);
       if (added && F.open && n.dialogKey === "sharedCalendar") {
@@ -362,6 +404,7 @@ function editCouplePlan(item, draft) {
     coupleState = latest;
     const updated = sharedItems("plan").find((plan) => plan.id === id);
     if (updated) {
+      clearDateDraft();
       editCouplePlan(updated);
       return;
     }
@@ -386,7 +429,7 @@ function editCouplePlan(item, draft) {
     remove.focus();
   };
   apply.onclick = async () => {
-    const save = form.querySelector("button[type=submit]");
+    const save = form.elements.namedItem("savePlan");
     if (save.disabled) return;
     const status = confirm.querySelector("[role=status]");
     apply.disabled = cancel.disabled = save.disabled = true;

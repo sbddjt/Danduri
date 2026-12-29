@@ -197,6 +197,11 @@ class Fixtures(SimpleHTTPRequestHandler):
             assert payload["space"] == "test-space"
             self.server.items.append({"kind": "plan", "id": payload["id"], "revision": 1,
                                       "body": {key: payload[key] for key in ("title", "date", "start", "stops", "note")}})
+        if payload.get("action") == "deletePlan":
+            assert payload["space"] == "test-space"
+            row = next(item for item in self.server.items if item["id"] == payload["id"])
+            assert row["revision"] == payload["revision"]
+            self.server.items.remove(row)
         if payload.get("action") == "completePlan":
             plan = next(item for item in self.server.items if item["id"] == payload["id"])
             plan["revision"] += 1
@@ -523,8 +528,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.evaluate("window.danduriBack()")
     page.locator(".profile-button[data-act=ourHome]").click()
     page.get_by_role("button", name="둘만의 공간", exact=False).click()
-    space.get_by_role("button", name="데이트 제안하기").click()
-    proposal = page.get_by_role("dialog", name="데이트 제안하기")
+    space.get_by_role("button", name="데이트 일정 만들기").click()
+    proposal = page.get_by_role("dialog", name="데이트 일정 만들기")
     expect(proposal).to_be_visible()
     proposal.get_by_label("일정 이름").fill("산책 데이트")
     proposal.get_by_label("출발 시간").fill("16:30")
@@ -568,12 +573,58 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(proposal.get_by_label("출발 시간")).to_have_value("16:30")
     expect(proposal.get_by_label("일정 메모")).to_have_value("창가 자리")
     shot("22-date-proposal")
-    proposal.get_by_role("button", name="일정 저장").click()
+    proposal.get_by_role("button", name="저장하고 함께 보기").click()
     expect(page.get_by_role("dialog", name="우리 캘린더").get_by_text("산책 데이트")).to_be_visible()
     created = next(item["body"] for item in server.items if item["body"].get("title") == "산책 데이트")
     assert [place["id"] for place in created["stops"]] == [SEARCH_CAFE["id"], PRIVATE["id"]]
     assert created["start"] == "16:30" and created["note"] == "창가 자리"
     assert [place["cost"] for place in created["stops"]] == [-1, 0]
+    # A different month must never silently create a plan for today.
+    calendar = page.get_by_role("dialog", name="우리 캘린더")
+    calendar.get_by_role("button", name="다음 달").click()
+    new_plan = calendar.get_by_role("button", name="데이트 일정 만들기")
+    expect(new_plan).to_be_disabled()
+    days = calendar.locator("[data-act=calendarDay]")
+    selected = days.first.get_attribute("data-id")
+    days.first.click()
+    expect(days.first).to_have_attribute("aria-pressed", "true")
+    expect(new_plan).to_be_enabled()
+    new_plan.click()
+    editor = page.get_by_role("dialog", name="데이트 일정 만들기")
+    expect(editor.locator("input[name=date]")).to_have_value(selected)
+    editor.get_by_label("일정 이름").fill("임시 작성 테스트")
+    editor.get_by_label("일정 메모").fill("잃어버리면 안 되는 메모")
+    plan_count = len([row for row in server.items if row["kind"] == "plan"])
+    editor.get_by_role("button", name="저장하고 함께 보기").click()
+    expect(editor.get_by_label("장소 검색")).to_be_focused()
+    assert len([row for row in server.items if row["kind"] == "plan"]) == plan_count
+    editor.get_by_role("button", name="우리 캘린더로").click()
+    days.nth(1).click()
+    other_day = days.nth(1).get_attribute("data-id")
+    new_plan.click()
+    pending = page.get_by_role("dialog", name="작성 중인 일정이 있어요")
+    expect(pending).to_contain_text("임시 작성 테스트")
+    pending.get_by_role("button", name="작성 중인 일정 이어 쓰기").click()
+    expect(editor.locator("input[name=date]")).to_have_value(selected)
+    expect(editor.get_by_label("일정 메모")).to_have_value("잃어버리면 안 되는 메모")
+    editor.get_by_role("button", name="우리 캘린더로").click()
+    new_plan.click()
+    pending.get_by_role("button", name="임시 작성 지우고 계속하기").click()
+    expect(editor.locator("input[name=date]")).to_have_value(other_day)
+    expect(editor.get_by_label("일정 이름")).to_have_value("")
+    editor.get_by_role("button", name="우리 캘린더로").click()
+    expect(calendar.get_by_role("button", name="작성 중인 일정 이어 쓰기")).to_have_count(0)
+    # The sticky submit is associated to the form, though physically outside it.
+    calendar.get_by_role("button", name="이전 달").click()
+    calendar.get_by_role("button", name="산책 데이트", exact=False).click()
+    edit = page.get_by_role("dialog", name="데이트 일정 수정")
+    edit.get_by_role("button", name="일정 삭제", exact=True).click()
+    edit.get_by_role("button", name="취소", exact=True).click()
+    expect(edit.get_by_role("button", name="일정 삭제 확인", exact=True)).to_be_hidden()
+    edit.get_by_role("button", name="일정 삭제", exact=True).click()
+    edit.get_by_role("button", name="일정 삭제 확인", exact=True).click()
+    expect(edit).to_be_hidden()
+    assert not any(row.get("body") == created for row in server.items)
     page.goto(home)
     expect(page.locator("#page .home-search, #page .j-memory")).to_have_count(0)
     page.locator("#tabs [data-act=discover]").click()
