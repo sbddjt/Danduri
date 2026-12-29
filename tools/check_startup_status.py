@@ -9,6 +9,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Thread
+from time import monotonic
 from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright, expect
@@ -49,8 +50,16 @@ def run(browser, server, origin, output, width, height, delay, outcome):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.clock.install()
-    page.goto(origin+"/together/", wait_until="domcontentloaded")
-    assert server.entered.wait(5), "No initial session request"
+    # Subscribe before navigation. Blocking the synchronous Playwright thread
+    # with Event.wait prevents the intercepted request from reaching the server.
+    with page.expect_request(lambda request: request.url == origin+"/v1/couple" and
+                             request.method == "GET", timeout=10000):
+        page.goto(origin+"/together/", wait_until="domcontentloaded")
+    deadline = monotonic()+5
+    while not server.entered.is_set() and monotonic() < deadline:
+        # Pump Playwright events while the local fixture acknowledges arrival.
+        page.wait_for_timeout(10)
+    assert server.entered.is_set(), "No initial session request reached fixture"
     start = page.evaluate("performance.now()")
     welcome = page.locator("#welcome")
     status = page.locator("#welcome-status")

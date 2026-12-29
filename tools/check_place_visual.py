@@ -60,7 +60,7 @@ def run(browser, server, origin, width, height, output):
     page.on("pageerror",lambda error:errors.append(str(error)))
     server.mode="paired";server.items=[];server.personal=[];server.searches=0;server.writes=[]
     page.goto(origin+"/together/")
-    expect(page.locator(".home-polaroid strong")).to_have_text(["하나","두리"])
+    expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible(timeout=10000)
     l=page.locator
     page.locator("#tabs [data-act=discover]").click()
     l(".discover-search [data-act=explore]").click()
@@ -140,8 +140,7 @@ def run(browser, server, origin, width, height, output):
     expect(l("#shared-place-list .place-thumb img.loaded")).to_be_visible()
     l("#sheet [data-act=close]").click()
     l("#tabs [data-act=discover]").click()
-    l(".discover-search [data-act=explore]").click()
-    l(".j-filters [data-act=saved]").click()
+    l(".discover-search [data-act=saved]").click()
     expect(l("#personal-place-list .place-thumb img.loaded")).to_be_visible()
     assert not errors, errors
     # Existing app may deliberately expose external links, but no external
