@@ -233,7 +233,7 @@ function pickPlanForPlace(place, event) {
       (item.body.stops || []).length < 10 &&
       !item.body.stops?.some((stop) => stop.id === place.id),
   );
-  const placeStop = { ...couplePlacePayload(place), minutes: event ? 60 : 45, cost: -1 };
+  const placeStop = { ...dateStopPayload(place), minutes: event ? 60 : 45, cost: -1 };
   const create = () =>
     editCouplePlan(null, {
       title: event?.title || he(place).slice(0, 68) + " 데이트",

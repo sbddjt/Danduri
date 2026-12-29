@@ -90,7 +90,7 @@ Object.assign(ctx,{
 load(ctx,"frontend/pocket/journey.js");
 load(ctx,"frontend/pocket/seoul-search.js");
 // The app loads index asynchronously; replace only the map painting and display-art dependencies.
-ctx.miniArt=()=>"";ctx.paintExplorer=()=>{};ctx.placeLine=()=>"";ctx.ke=()=>Promise.resolve(records);
+ctx.dateStopPayload=p=>ctx.couplePlacePayload(p);ctx.miniArt=()=>"";ctx.paintExplorer=()=>{};ctx.placeLine=()=>"";ctx.ke=()=>Promise.resolve(records);
 ctx.ta=()=>{};
 const x=vm.runInContext("explorer",ctx);
 const settle=()=>new Promise(resolve=>setImmediate(resolve));

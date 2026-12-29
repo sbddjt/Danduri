@@ -1,3 +1,41 @@
+// Use only exact public catalog identities; manual/Kakao links have no trusted address.
+function transientDatePlace(place) {
+  return place?.source === "KAKAO" || /^kakao-/.test(place?.id || "");
+}
+function datePublicPlace(place) {
+  if (!place?.id || place.custom || transientDatePlace(place) || place.source === "manual" ||
+      /^pin-/.test(place.id)) return null;
+  const known = pe.find(candidate => candidate.id === place.id) || ga(place.id);
+  return known?.id === place.id && known.group === place.group &&
+    (known.name === place.name || he(known) === place.name || known.name === he(place)) ? known : null;
+}
+function datePublicAddress(place) {
+  if (!place?.id || place.custom || transientDatePlace(place) || place.source === "manual" ||
+      /^pin-/.test(place.id)) return "";
+  const known = datePublicPlace(place);
+  const publicId = /^osm-[nwr]\d{1,16}$/.test(place.id) || /^semas-[A-Za-z0-9]{1,30}$/.test(place.id);
+  const clean = value => typeof value === "string" ? value.trim().slice(0,240) : "";
+  // Existing canonical server snapshots or date-only local snapshots retain
+  // their address. An exact lookup only fills a missing one, never replaces it.
+  return known || publicId ? clean(place.address) || clean(known?.address) : "";
+}
+function dateStopPayload(place) {
+  if (transientDatePlace(place)) throw Error("카카오맵 장소는 지도 링크만 저장할 수 있어요.");
+  const result = couplePlacePayload(place);
+  if (place.custom || place.source === "manual" || /^pin-/.test(place.id)) return result;
+  // New snapshots accept addresses only from exact locally bundled records,
+  // or the existing verified SEMAS search/saved-record contract. D1 still
+  // verifies public IDs and writes canonical data independently.
+  const known = datePublicPlace(place);
+  const semas = /^semas-[A-Za-z0-9]{1,30}$/.test(place.id) && place.source === "SEMAS";
+  const address = known?.address || (semas ? place.address : "");
+  if (typeof address === "string" && address.trim()) result.address = address.trim().slice(0,240);
+  return result;
+}
+function dateAddressLabel(place) {
+  return datePublicAddress(place) || (place?.custom || /^pin-/.test(place?.id || "") ? "직접 찍은 위치" : "주소 정보 없음");
+}
+
 function setupDatePlaceSearch(addPlace, stops) {
   const input = k("#date-place-query"),
     output = k("#date-place-results");
@@ -333,7 +371,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
     list.innerHTML = stops.map((place,i) =>
       '<li class="date-stop-row" data-stop="' + i + '"><span class="date-stop-index">' + (i+1) +
       '</span><div class="date-stop-copy"><strong>' + h(place.name) + '</strong><small>' +
-      h([le[place.group],place.address || _(place.area)].filter(Boolean).join(" · ")) + '</small></div>' +
+      h([le[place.group],dateAddressLabel(place)].filter(Boolean).join(" · ")) + '</small></div>' +
       dateStopControls(place,i,stops.length,"editor",true) + '</li>').join("");
     bindDateStopReorder(list,moveStop);
     drawVisitDetails(stops);
@@ -364,7 +402,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
       return false;
     }
     removed = null;
-    stops.push({ ...couplePlacePayload(place), minutes: 45, cost: -1 });
+    stops.push({ ...dateStopPayload(place), minutes: 45, cost: -1 });
     draw();
     captureEditor();
     N("일정에 추가했어요.");
@@ -558,7 +596,7 @@ function openSharedPlanFromDevice(id) {
       .map(U)
       .filter(Boolean)
       .map((place) => ({
-        ...couplePlacePayload(place),
+        ...dateStopPayload(place),
         minutes: 45,
         cost: -1,
       })),

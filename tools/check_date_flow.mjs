@@ -32,7 +32,7 @@ const context = vm.createContext({
   sharedPlaces:()=>[], accountPlaces:()=>[], savedPlaces:()=>[], coupleGate:()=>null,
   staleCoupleNotice:()=>"", roomBack:()=>"", personalSection:(_,s)=>s, personalRow:()=>"",
   personalPage:(_,html)=>{markup=html;}, S:()=>"", dateBudgetLabel:()=>"", f:{plans:[]},
-  le:{cafe:"카페"}, _:()=>"", U:()=>null, ta:()=>{},
+  le:{cafe:"카페"}, _:()=>"", U:()=>null, ta:()=>{},pe:[],ga:()=>null,he:p=>p.name,
   h:String, O:String, u:(_,s)=>s, kt:(_,s)=>s, window:{localStorage, sessionStorage, addEventListener(){}},
   localStorage, sessionStorage, we:{scrollTop:0}, F:{open:false, close(){context.F.open=false;}, addEventListener(){},
     querySelector:selector=>element(selector), querySelectorAll:()=>[]},
@@ -387,7 +387,7 @@ assert.equal(rows[0].menu.hidden,true);
 context.Se();context.clearDateDraft();
 let editorMove;
 context.bindDateStopReorder=(_,fn)=>{editorMove=fn;};
-const stops=Array.from({length:10},(_,i)=>({id:"stop-"+i,name:"긴 가상 장소 이름 "+i,group:"cafe",address:"긴 한글 주소 "+i,minutes:i+15,cost:i*1000}));
+const stops=Array.from({length:10},(_,i)=>({id:"semas-stop"+i,source:"SEMAS",name:"긴 가상 장소 이름 "+i,group:"cafe",address:"긴 한글 주소 "+i,minutes:i+15,cost:i*1000}));
 context.editCouplePlan(null,{title:"열 곳",date:"2027-01-12",stops,resume:true});
 assert.match(markup,/date-stop-count/);
 const editorList=element("#couple-stops");
@@ -396,11 +396,11 @@ assert.match(editorList.innerHTML,/긴 한글 주소 9/);
 assert.match(markup,/id="date-place-add" class="date-add-panel">/);
 editorMove(0,1);
 let draft=context.storedDateDraft();
-assert.equal(draft.body.stops[1].id,"stop-0");
+assert.equal(draft.body.stops[1].id,"semas-stop0");
 assert.equal(draft.body.stops[1].minutes,15);
 assert.equal(draft.body.stops[0].cost,1000);
 editorMove(0,-1);
-assert.equal(context.storedDateDraft().body.stops[0].id,"stop-1");
+assert.equal(context.storedDateDraft().body.stops[0].id,"semas-stop1");
 let scope=context.coupleState.space;
 context.coupleState.space={...scope,seat:2};
 const otherDraft=JSON.stringify(context.storedDateDraft());
@@ -414,8 +414,30 @@ assert.equal(context.storedDateDraft().body.stops.length,9);
 assert.equal(element("#date-stop-undo").hidden,false);
 element("#date-undo-remove").onclick();
 draft=context.storedDateDraft();
-assert.equal(draft.body.stops[1].id,"stop-0");
+assert.equal(draft.body.stops[1].id,"semas-stop0");
 assert.equal(draft.body.stops[1].cost,0);
 assert.equal(draft.body.stops.length,10);
 assert.equal(element("#date-stop-undo").hidden,true);
 console.log("Date flow runtime: calendar selection/count, origin-aware Back, draft preservation/resume/discard, detached calendar/editor footer, no-place focus, deletion, review before sharing, shared reorder, cancellation, draft undo and scoped metadata passed.");
+
+const publicRows=JSON.parse(readFileSync(new URL("../shared/together/search/index.json",import.meta.url),"utf8"));
+const exactRow=publicRows.find(row=>row[0]==="osm-w357948956");
+const exact=Object.fromEntries(["id","name","area","group","lat","lng","address"].map((key,i)=>[key,exactRow[i]]));
+context.ga=id=>id===exact.id?exact:null;
+context.couplePlacePayload=({id,name,area,group,lat,lng,custom})=>({id,name,area,group,lat,lng,custom:custom===true});
+assert.equal(context.dateStopPayload({...exact,address:"위조 주소"}).address,exact.address);
+assert.equal(context.dateAddressLabel({...exact,address:""}),exact.address);
+assert.equal(context.dateAddressLabel({...exact,address:"서버에서 보존한 이전 주소"}),"서버에서 보존한 이전 주소");
+assert.equal(context.dateStopPayload({...exact,id:"osm-n999999999"}).address,undefined);
+assert.equal(context.dateStopPayload({...exact,name:"다른 지점"}).address,undefined);
+assert.equal(context.dateStopPayload({...exact,id:"pin-local",custom:true}).address,undefined);
+assert.equal(context.dateAddressLabel({...exact,id:"pin-local",custom:true}),"직접 찍은 위치");
+assert.equal(context.dateAddressLabel({id:"osm-n999999999",group:"food",name:"정보 없는 장소"}),"주소 정보 없음");
+assert.throws(()=>context.dateStopPayload({...exact,id:"kakao-42",source:"KAKAO"}));
+assert.equal(context.dateAddressLabel({...exact,id:"kakao-42",source:"KAKAO"}),"주소 정보 없음");
+const semas={...exact,id:"semas-test",source:"SEMAS",address:"검증된 상가 주소"};
+assert.equal(context.dateStopPayload(semas).address,semas.address);
+assert.equal(context.dateStopPayload({...semas,source:undefined}).address,undefined);
+context.ga=()=>null;
+assert.equal(context.dateAddressLabel(context.dateStopPayload(semas)),semas.address);
+console.log("Date public address: exact bundled row, canonical snapshot, unknown/mismatch/custom/Kakao exclusion, verified SEMAS and missing fallback passed.");

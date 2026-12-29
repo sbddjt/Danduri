@@ -201,7 +201,7 @@ function showAIPlan(anchor, places, fields, result) {
       title: (he(anchor) + "에서 시작하는 데이트").slice(0, 72),
       date: fields.day,
       start: fields.start,
-      stops: selected.map((place) => ({ ...couplePlacePayload(place), minutes: 30, cost: -1 })),
+      stops: selected.map((place) => ({ ...dateStopPayload(place), minutes: 30, cost: -1 })),
     });
   };
 }

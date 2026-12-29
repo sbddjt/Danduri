@@ -218,7 +218,7 @@ function appendToDate(places, minutes) {
   const stops = [...(draft?.body.stops || [])];
   for (const place of places) {
     if (!stops.some(stop => stop.id === place.id))
-      stops.push({...couplePlacePayload(place), minutes, cost:-1});
+      stops.push({...dateStopPayload(place), minutes, cost:-1});
   }
   if (stops.length > 10) return N("작성 중인 일정을 포함해 10곳까지 담을 수 있어요.");
   editCouplePlan(item, {...(draft?.body || {title: (stops[0].name + " 데이트").slice(0,72)}), stops, resume:true});

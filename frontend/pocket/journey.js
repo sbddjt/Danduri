@@ -307,7 +307,7 @@ function addExplorerStop(place) {
   const stops=[...(draft?.body.stops||[])];
   if(!stops.some(p=>p.id===place.id)) {
     if(stops.length>=10) return N("한 일정에 10곳까지 담을 수 있어요.");
-    stops.push({...couplePlacePayload(place),minutes:45,cost:-1});
+    stops.push({...dateStopPayload(place),minutes:45,cost:-1});
   }
   const value={item:draft?.item||"",revision:draft?.revision||0,
     body:{...(draft?.body||{title:(he(place)+" 데이트").slice(0,72),date:seoulDay(),start:"",note:""}),stops}};
@@ -492,7 +492,7 @@ function planPage(plan) {
       }
     }
     list.innerHTML=stops.map((p,i)=>'<li data-stop="'+i+'"><span class="j-time">'+h(!i&&body.start?body.start:String(i+1))+'</span>'+
-      miniArt(U(p.id)||p)+'<div><strong>'+h(p.name)+'</strong><small>'+h([le[p.group],p.minutes?p.minutes+"분":"",i&&hasPoint(p)&&hasPoint(stops[i-1])?"직선 "+straightDistanceLabel(Q(stops[i-1],p)):""].filter(Boolean).join(" · "))+'</small></div>'+
+      miniArt(U(p.id)||p)+'<div><strong>'+h(p.name)+'</strong><small>'+h([le[p.group],dateAddressLabel(p)].filter(Boolean).join(" · "))+'</small><small>'+h([p.minutes?p.minutes+"분":"",i&&hasPoint(p)&&hasPoint(stops[i-1])?"직선 "+straightDistanceLabel(Q(stops[i-1],p)):""].filter(Boolean).join(" · "))+'</small></div>'+
       dateStopControls(p,i,stops.length,"overview")+'</li>').join("");
     bindDateStopReorder(list,move);
     const points=stops.filter(hasPoint);
