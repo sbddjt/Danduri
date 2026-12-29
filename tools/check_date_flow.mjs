@@ -30,9 +30,9 @@ const context = vm.createContext({
   coupleMonth:"", fe:()=>"2026-12-29", seoulDay:()=>"2026-12-29",
   sharedItems:()=>[item], shortDay:s=>s.slice(5), memoryForPlan:()=>null,
   sharedPlaces:()=>[], accountPlaces:()=>[], savedPlaces:()=>[], coupleGate:()=>null,
-  staleCoupleNotice:()=>"", roomBack:()=>"", personalSection:(_,s)=>s, personalRow:()=>"",
+  staleCoupleNotice:()=>"", roomBack:()=>"", personalSection:(_,s)=>s, personalOptions:(_,s)=>s, personalRow:()=>"",
   personalPage:(_,html)=>{markup=html;}, S:()=>"", dateBudgetLabel:()=>"", f:{plans:[]},
-  le:{cafe:"카페"}, _:()=>"", U:()=>null, ta:()=>{},
+  le:{cafe:"카페"}, _:()=>"", U:()=>null, ta:()=>{},pe:[],ga:()=>null,he:p=>p.name,Qt:new Map(),
   h:String, O:String, u:(_,s)=>s, kt:(_,s)=>s, window:{localStorage, sessionStorage, addEventListener(){}},
   localStorage, sessionStorage, we:{scrollTop:0}, F:{open:false, close(){context.F.open=false;}, addEventListener(){},
     querySelector:selector=>element(selector), querySelectorAll:()=>[]},
@@ -231,7 +231,7 @@ for(const [dialogKey,newSpace,shouldClose] of [
   const scope=vm.createContext({
     coupleState:{signed:true,space:{id:"same",seat:1}},n:{dialogKey,tab:"explore",planFocus:"old"},
     F:{open:true},coupleBusy:false,coupleError:false,coupleLastRefresh:0,k:()=>null,
-    coupleRequest:async()=>({signed:true,space:newSpace}),
+    coupleRequest:async()=>({signed:true,space:newSpace}),venueSearchContext:()=>0,
     Se(){assert.equal(scope.coupleState.space.id,"same");assert.equal(scope.coupleState.space.seat,1);
       closes++;scope.F.open=false;},resetExplorer(){resets++;},
     courseBasket:{clear(){baskets++;}},accountPlaces:()=>[],syncDateDay(){},updateNotifications(){},
@@ -383,11 +383,57 @@ assert.equal(moves.length,0);assert.equal(rows[1].classes.size,0);
 rows[0].grip.onkeydown({key:"Escape",preventDefault(){},stopPropagation(){}});
 assert.equal(rows[0].menu.hidden,true);
 
+// Stationary touch edge scroll: deterministic RAF clock and scrolling geometry.
+const edgeRows=Array.from({length:10},(_,i)=>fakeRow(i));
+const frames=new Map();let frameId=0,now=0;
+context.requestAnimationFrame=fn=>{frames.set(++frameId,fn);return frameId;};
+context.cancelAnimationFrame=id=>frames.delete(id);
+function tickFrames(count) {
+  for(let i=0;i<count;i++){
+    const queued=[...frames];frames.clear();now+=16.7;
+    queued.forEach(([,fn])=>fn(now));
+  }
+}
+const scroller={scrollTop:0,scrollHeight:1000,clientHeight:300,isConnected:true,
+  getBoundingClientRect:()=>({left:0,right:320,top:100,bottom:400})};
+const edgeList={isConnected:true,querySelectorAll:()=>edgeRows,contains:r=>edgeRows.includes(r),addEventListener(){},
+  closest:()=>scroller,getBoundingClientRect:()=>({left:12,right:308,top:130-scroller.scrollTop,bottom:930-scroller.scrollTop})};
+context.document={hidden:false,elementFromPoint:(_x,y)=>edgeRows[Math.floor((y+scroller.scrollTop-130)/80)]||null};
+context.F.open=true;
+context.bindDateStopReorder(edgeList,move);
+const start=edgeRows[0].grip;
+start.onpointerdown(event(11,250,155));start.onpointermove(event(11,250,394));
+tickFrames(40);
+assert(scroller.scrollTop>200,"Holding a stationary pointer must scroll down.");
+assert.equal(moves.length,0,"No reorder before a valid drop.");
+assert(edgeRows.some(row=>row.classes.has("j-drop")));
+start.onpointerup(event(11,250,394));
+assert(moves.pop()[1]>3);
+assert.equal(frames.size,0);
+const lower=edgeRows[7].grip,before=scroller.scrollTop;
+lower.onpointerdown(event(12,250,280));lower.onpointermove(event(12,250,104));
+tickFrames(20);assert(scroller.scrollTop<before);
+lower.onpointercancel(event(12,250,104));
+const cancelled=scroller.scrollTop;tickFrames(30);assert.equal(scroller.scrollTop,cancelled);
+assert.equal(moves.length,0);assert.equal(frames.size,0);
+start.onpointerdown(event(13,250,200));start.onpointermove(event(13,250,395));tickFrames(3);
+context.cancelDateStopDrag();assert.equal(frames.size,0);
+start.onpointerup(event(13,250,395));assert.equal(moves.length,0);
+start.onpointerdown(event(14,250,200));start.onpointermove(event(14,250,395));tickFrames(2);
+context.bindDateStopReorder(edgeList,move);assert.equal(frames.size,0);
+const gripAgain=edgeRows[0].grip;
+gripAgain.onpointerdown(event(15,250,200));gripAgain.onpointermove(event(15,250,395));tickFrames(2);
+context.document.hidden=true;tickFrames(1);assert.equal(frames.size,0);
+context.document.hidden=false;assert.equal(moves.length,0);
+assert.equal(context.dateDragEdge(scroller,edgeList,500,395),0);
+scroller.scrollTop=630;assert.equal(context.dateDragEdge(scroller,edgeList,250,395),0);
+console.log("Date reorder edge: stationary down, valid drop, stationary up, cancel, close, rebind, visibility and bounded scroll passed.");
+
 // Exercise actual editor mutations, including immediate persisted account-scoped draft.
 context.Se();context.clearDateDraft();
 let editorMove;
 context.bindDateStopReorder=(_,fn)=>{editorMove=fn;};
-const stops=Array.from({length:10},(_,i)=>({id:"stop-"+i,name:"긴 가상 장소 이름 "+i,group:"cafe",address:"긴 한글 주소 "+i,minutes:i+15,cost:i*1000}));
+const stops=Array.from({length:10},(_,i)=>({id:"semas-stop"+i,source:"SEMAS",name:"긴 가상 장소 이름 "+i,group:"cafe",address:"긴 한글 주소 "+i,minutes:i+15,cost:i*1000}));
 context.editCouplePlan(null,{title:"열 곳",date:"2027-01-12",stops,resume:true});
 assert.match(markup,/date-stop-count/);
 const editorList=element("#couple-stops");
@@ -396,11 +442,11 @@ assert.match(editorList.innerHTML,/긴 한글 주소 9/);
 assert.match(markup,/id="date-place-add" class="date-add-panel">/);
 editorMove(0,1);
 let draft=context.storedDateDraft();
-assert.equal(draft.body.stops[1].id,"stop-0");
+assert.equal(draft.body.stops[1].id,"semas-stop0");
 assert.equal(draft.body.stops[1].minutes,15);
 assert.equal(draft.body.stops[0].cost,1000);
 editorMove(0,-1);
-assert.equal(context.storedDateDraft().body.stops[0].id,"stop-1");
+assert.equal(context.storedDateDraft().body.stops[0].id,"semas-stop1");
 let scope=context.coupleState.space;
 context.coupleState.space={...scope,seat:2};
 const otherDraft=JSON.stringify(context.storedDateDraft());
@@ -414,8 +460,110 @@ assert.equal(context.storedDateDraft().body.stops.length,9);
 assert.equal(element("#date-stop-undo").hidden,false);
 element("#date-undo-remove").onclick();
 draft=context.storedDateDraft();
-assert.equal(draft.body.stops[1].id,"stop-0");
+assert.equal(draft.body.stops[1].id,"semas-stop0");
 assert.equal(draft.body.stops[1].cost,0);
 assert.equal(draft.body.stops.length,10);
 assert.equal(element("#date-stop-undo").hidden,true);
 console.log("Date flow runtime: calendar selection/count, origin-aware Back, draft preservation/resume/discard, detached calendar/editor footer, no-place focus, deletion, review before sharing, shared reorder, cancellation, draft undo and scoped metadata passed.");
+
+const publicRows=JSON.parse(readFileSync(new URL("../shared/together/search/index.json",import.meta.url),"utf8"));
+const exactRow=publicRows.find(row=>row[0]==="osm-w357948956");
+const exact=Object.fromEntries(["id","name","area","group","lat","lng","address"].map((key,i)=>[key,exactRow[i]]));
+context.ga=id=>id===exact.id?exact:null;
+context.couplePlacePayload=({id,name,area,group,lat,lng,custom})=>({id,name,area,group,lat,lng,custom:custom===true});
+assert.equal(context.dateStopPayload({...exact,address:"위조 주소"}).address,exact.address);
+assert.equal(context.dateAddressLabel({...exact,address:""}),exact.address);
+assert.equal(context.dateAddressLabel({...exact,address:"서버에서 보존한 이전 주소"}),"서버에서 보존한 이전 주소");
+assert.equal(context.dateStopPayload({...exact,id:"osm-n999999999"}).address,undefined);
+assert.equal(context.dateStopPayload({...exact,name:"다른 지점"}).address,undefined);
+assert.equal(context.dateStopPayload({...exact,id:"pin-local",custom:true}).address,undefined);
+assert.equal(context.dateAddressLabel({...exact,id:"pin-local",custom:true}),"직접 찍은 위치");
+assert.equal(context.dateAddressLabel({id:"osm-n999999999",group:"food",name:"정보 없는 장소"}),"주소 정보 없음");
+assert.throws(()=>context.dateStopPayload({...exact,id:"kakao-42",source:"KAKAO"}));
+assert.equal(context.dateAddressLabel({...exact,id:"kakao-42",source:"KAKAO"}),"주소 정보 없음");
+const semas={...exact,id:"semas-test",source:"SEMAS",address:"검증된 상가 주소"};
+assert.equal(context.dateStopPayload(semas).address,semas.address);
+assert.equal(context.dateStopPayload({...semas,source:undefined}).address,undefined);
+context.ga=()=>null;
+assert.equal(context.dateAddressLabel(context.dateStopPayload(semas)),semas.address);
+context.Qt.set(semas.id,semas);
+assert.equal(context.dateAddressLabel({...semas,address:""}),semas.address);
+context.Qt.set(exact.id,{...exact,sourceLabel:"OpenStreetMap",sourceUrl:"https://www.openstreetmap.org/way/357948956"});
+assert.equal(context.dateStopPayload({...exact,address:""}).address,exact.address);
+context.Qt.set(exact.id,{...exact,sourceLabel:"OpenStreetMap",sourceUrl:"https://www.openstreetmap.org/way/111"});
+assert.equal(context.dateStopPayload({...exact,address:""}).address,undefined);
+console.log("Date public address: exact bundled row, canonical snapshot, unknown/mismatch/custom/Kakao exclusion, verified SEMAS and missing fallback passed.");
+
+// Regression: closing a Date editor used to leave the previous overview
+// closures alive; a second Review/Plus/Reorder could overwrite the new draft.
+const savedPageSource=readFileSync(new URL("../frontend/pocket/saved-page.js",import.meta.url),"utf8");
+vm.runInContext(savedPageSource.slice(savedPageSource.indexOf("function Qs()"),savedPageSource.indexOf("function openDeviceRecords()")),context);
+context.Se();context.clearDateDraft();n.tab="plans";n.planFocus="";
+let overviewTitle,overviewMove,addEditorPlace,visitedTab;
+context.personalPage=(title,html)=>{overviewTitle=title;markup=html;};
+context.placeThumbnail=()=>"";
+context.bindDateStopReorder=(list,fn)=>{if(list===element(".j-timeline"))overviewMove=fn;else editorMove=fn;};
+context.setupDatePlaceSearch=add=>{addEditorPlace=add;return()=>{};};
+context.H=tab=>{visitedTab=tab;n.tab=tab;};
+const draftStart={item:"",revision:0,body:{title:"기존 제목",date:"2027-01-12",start:"",note:"",stops:stops.slice(0,2)}};
+context.writeDateDraft(draftStart);
+context.Qs();
+assert.equal(overviewTitle,"기존 제목");
+const staleOverviewReview=element("#j-plan-save").onclick;
+const staleOverviewPlus=element("#j-plus").onclick;
+const staleOverviewMove=overviewMove;
+staleOverviewReview();
+form=element("#couple-form");
+form.elements.title.value="새 제목";
+form.elements.date.value="2027-01-14";
+form.elements.note.value="보존하는 메모";
+form.elements.start.value="13:20";
+const remove={dataset:{remove:"1"},closest(){return this;}};
+editorList.contains=button=>button===remove;
+editorList.onclick({target:remove});
+const added={...stops[2],name:"새 방문 장소"};
+assert(addEditorPlace(added));
+context.captureDateDraft();
+const revised=JSON.parse(JSON.stringify(context.storedDateDraft()));
+assert.deepEqual(revised.body.stops.map(p=>p.id),["semas-stop0","semas-stop2"]);
+assert.equal(revised.body.title,"새 제목");
+context.Se();context.refreshClosedDateOverview();
+assert.equal(overviewTitle,"새 제목");
+assert.match(element(".j-timeline").innerHTML,/새 방문 장소/);
+assert.doesNotMatch(element(".j-timeline").innerHTML,/긴 가상 장소 이름 1/);
+staleOverviewReview();
+assert.equal(element("#couple-form").elements.title.value,"새 제목");
+assert.equal(element("#couple-form").elements.date.value,"2027-01-14");
+assert.match(element("#couple-stops").innerHTML,/새 방문 장소/);
+// The DOM fixture doesn't parse time/note input values; set them as a real browser would.
+element("#couple-form").elements.start.value=revised.body.start;
+element("#couple-form").elements.note.value=revised.body.note;
+context.Se();context.refreshClosedDateOverview();
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),revised);
+staleOverviewPlus();staleOverviewMove(0,1);
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),revised);
+assert.equal(visitedTab,undefined);
+const currentOverviewMove=overviewMove;
+currentOverviewMove(0,1);
+const reordered=JSON.parse(JSON.stringify(context.storedDateDraft()));
+assert.deepEqual(reordered.body.stops.map(p=>p.id),["semas-stop2","semas-stop0"]);
+assert.equal(reordered.body.title,revised.body.title);
+assert.equal(reordered.body.date,revised.body.date);
+assert.equal(reordered.body.start,revised.body.start);
+assert.equal(reordered.body.note,revised.body.note);
+element("#j-plus").onclick();
+assert.equal(visitedTab,"explore");
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),reordered);
+const otherScope=context.coupleState.space;
+context.coupleState.space={...otherScope,seat:2};
+const seatTwo=JSON.stringify(context.storedDateDraft());
+currentOverviewMove(1,0);
+assert.equal(JSON.stringify(context.storedDateDraft()),seatTwo);
+context.coupleState.space=otherScope;n.tab="plans";
+const staleItem={item:item.id,revision:item.revision-1,body:reordered.body};
+context.writeDateDraft(staleItem);n.planFocus=item.id;context.Qs();
+element("#j-plan-save").onclick();
+assert.equal(n.dialogKey,"draftConflict");
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),staleItem);
+assert.equal(deleteRequest,null,"Unsaved edits/back/review/reorder cannot write to the server");
+console.log("Date overview regression: current title/date/stops, close redraw, stale review/plus/reorder, scoped metadata and revision conflict passed.");

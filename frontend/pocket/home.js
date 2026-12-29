@@ -199,7 +199,7 @@ function addPartnerPlace(id) {
   const item = draft.item ? sharedItems("plan").find(row => row.id === draft.item) : null;
   if (draft.item && item?.revision !== draft.revision) return resumeDateDraft();
   if (draft.body.stops.length >= 10) return N("작성 중인 일정에는 10곳까지 담을 수 있어요.");
-  editCouplePlan(item,{...draft.body,resume:true,add:{...couplePlacePayload(place),minutes:45,cost:-1}});
+  editCouplePlan(item,{...draft.body,resume:true,add:{...dateStopPayload(place),minutes:45,cost:-1}});
 }
 
 F.addEventListener("close", () => {

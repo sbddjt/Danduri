@@ -1,3 +1,51 @@
+// Use only exact public catalog identities; manual/Kakao links have no trusted address.
+function transientDatePlace(place) {
+  return place?.source === "KAKAO" || /^kakao-/.test(place?.id || "");
+}
+function datePublicPlace(place) {
+  if (!place?.id || place.custom || transientDatePlace(place) || place.source === "manual" ||
+      /^pin-/.test(place.id)) return null;
+  const same = candidate => candidate?.id === place.id && candidate.group === place.group &&
+    (candidate.name === place.name || he(candidate) === place.name || candidate.name === he(place));
+  const known = pe.find(candidate => candidate.id === place.id) || ga(place.id);
+  if (known) return same(known) ? known : null;
+  // No download on opening a date. Use a verified already-loaded public
+  // snapshot for old drafts only when its identity agrees exactly.
+  const osm = /^osm-([nwr])(\d{1,16})$/.exec(place.id);
+  const osmUrl = osm && "https://www.openstreetmap.org/"+{n:"node",w:"way",r:"relation"}[osm[1]]+"/"+osm[2];
+  const semas = /^semas-[A-Za-z0-9]{1,30}$/.test(place.id);
+  if (!osm && !semas) return null;
+  return [Qt.get(place.id),...accountPlaces(),...sharedPlaces()].find(candidate =>
+    same(candidate) && !candidate.custom && !transientDatePlace(candidate) &&
+    (semas ? candidate.source === "SEMAS" : candidate.sourceLabel === "OpenStreetMap" && candidate.sourceUrl === osmUrl)) || null;
+}
+function datePublicAddress(place) {
+  if (!place?.id || place.custom || transientDatePlace(place) || place.source === "manual" ||
+      /^pin-/.test(place.id)) return "";
+  const known = datePublicPlace(place);
+  const publicId = /^osm-[nwr]\d{1,16}$/.test(place.id) || /^semas-[A-Za-z0-9]{1,30}$/.test(place.id);
+  const clean = value => typeof value === "string" ? value.trim().slice(0,240) : "";
+  // Existing canonical server snapshots or date-only local snapshots retain
+  // their address. An exact lookup only fills a missing one, never replaces it.
+  return known || publicId ? clean(place.address) || clean(known?.address) : "";
+}
+function dateStopPayload(place) {
+  if (transientDatePlace(place)) throw Error("카카오맵 장소는 지도 링크만 저장할 수 있어요.");
+  const result = couplePlacePayload(place);
+  if (place.custom || place.source === "manual" || /^pin-/.test(place.id)) return result;
+  // New snapshots accept addresses only from exact locally bundled records,
+  // or the existing verified SEMAS search/saved-record contract. D1 still
+  // verifies public IDs and writes canonical data independently.
+  const known = datePublicPlace(place);
+  const semas = /^semas-[A-Za-z0-9]{1,30}$/.test(place.id) && place.source === "SEMAS";
+  const address = known?.address || (semas ? place.address : "");
+  if (typeof address === "string" && address.trim()) result.address = address.trim().slice(0,240);
+  return result;
+}
+function dateAddressLabel(place) {
+  return datePublicAddress(place) || (place?.custom || /^pin-/.test(place?.id || "") ? "직접 찍은 위치" : "주소 정보 없음");
+}
+
 function setupDatePlaceSearch(addPlace, stops) {
   const input = k("#date-place-query"),
     output = k("#date-place-results");
@@ -14,7 +62,9 @@ function setupDatePlaceSearch(addPlace, stops) {
       input.focus();
       return;
     }
-    const request = ++sequence;
+    const request = ++sequence, scope = venueSearchContext();
+    const current = () => request === sequence && F.open && output.isConnected &&
+      n.dialogKey === "couplePlan" && scope === venueSearchContext();
     input.blur();
     if (k("#date-map-view")?.onclick) {
       n.routeMap?.destroy();
@@ -24,10 +74,10 @@ function setupDatePlaceSearch(addPlace, stops) {
     const [indexed, response] = await Promise.all([
       ke().catch(() => []),
       coupleRequest({ action: "venueSearch", query }).then(result =>
-        result?.detail === "invalid_action" ? coupleRequest({action:"searchCatalog", query, scope:"date"}) : result
+        current() && result?.detail === "invalid_action" ? coupleRequest({action:"searchCatalog", query, scope:"date"}) : result
       ).catch(() => null),
     ]);
-    if (request !== sequence || !output.isConnected) return;
+    if (!current()) return;
     const local = Mt([...pe, ...indexed], query, "", "", 12);
     const candidates = Array.isArray(response?.candidates) ? response.candidates : [];
     const places = Le([...candidates, ...local]).slice(0, 16);
@@ -43,7 +93,7 @@ function setupDatePlaceSearch(addPlace, stops) {
         ? places
             .map(
               (place, index) =>
-                '<div class="date-search-result">' +
+                '<div class="date-search-result">' + placeThumbnail(place) +
                 "<div><strong>" +
                 h(he(place)) +
                 "</strong><small>" +
@@ -129,6 +179,29 @@ function updateDateBudget(stops) {
 // One reorder behavior for the edit sheet and date overview. Tap reveals
 // accessible buttons; dragging is limited to rows of this ordered list.
 const dateReorderClicks = new WeakMap();
+let activeDateStopDrag = null;
+function cancelDateStopDrag() { activeDateStopDrag?.(); }
+
+// Scroll only the editor's inner viewport, not the page; bound scrolling to
+// the ordered stops, so holding at an edge cannot run into unrelated fields.
+function dateDragEdge(scroller,list,x,y,scale=1) {
+  if (!scroller || scroller.isConnected === false || list.isConnected === false) return 0;
+  const rect = scroller.getBoundingClientRect(), bounds = list.getBoundingClientRect();
+  if (x < Math.max(rect.left,bounds.left) || x > Math.min(rect.right,bounds.right) ||
+      y < rect.top || y > rect.bottom) return 0;
+  const edge = Math.min(56,(rect.bottom-rect.top)/3);
+  if (edge <= 0) return 0;
+  if (y < rect.top+edge) {
+    const magnitude = 12*scale*(rect.top+edge-y)/edge;
+    return -Math.min(magnitude,scroller.scrollTop,Math.max(0,rect.top-bounds.top));
+  }
+  if (y > rect.bottom-edge) {
+    const magnitude = 12*scale*(y-rect.bottom+edge)/edge;
+    return Math.min(magnitude,Math.max(0,scroller.scrollHeight-scroller.clientHeight-scroller.scrollTop),
+      Math.max(0,bounds.bottom-rect.bottom));
+  }
+  return 0;
+}
 function dateStopControls(place, index, count, prefix, removable = false) {
   const controlsId = prefix + "-moves-" + index;
   return '<button type="button" class="j-grip" aria-label="' + O(place.name + " 순서 변경") +
@@ -154,6 +227,7 @@ function bindDateStopReorder(list, move) {
       }
     }, true);
   }
+  state.cancel?.();
   const rows = [...list.querySelectorAll("[data-stop]")];
   rows.forEach((row,i) => {
     const grip = row.querySelector(".j-grip"), options = row.querySelector(".j-move");
@@ -180,37 +254,83 @@ function bindDateStopReorder(list, move) {
       }
     };
     grip.onkeydown = options.onkeydown = keyboard;
-    let drag = null;
-    const hit = event => {
-      const target = document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-stop]");
+    let drag = null, frame = null;
+    const scroller = list.closest?.("#sheet-body");
+    const live = () => list.isConnected !== false && grip.isConnected !== false && !document.hidden &&
+      (!scroller || (F.open && list.closest("#sheet-body") === scroller));
+    const hit = position => {
+      const target = document.elementFromPoint(position.x,position.y)?.closest("[data-stop]");
       return target && list.contains(target) ? target : null;
     };
-    const clear = () => {drag=null;rows.forEach(line=>line.classList.remove("j-drop","date-stop-dragging"));};
+    const paint = () => {
+      if (!drag) return;
+      const target = hit(drag);
+      row.classList.add("date-stop-dragging");
+      rows.forEach(line=>line.classList.toggle("j-drop",line===target && line!==row));
+    };
+    const clear = () => {
+      const previous = drag;
+      drag=null;
+      if (frame !== null) {cancelAnimationFrame(frame); frame=null;}
+      if (state.cancel === cancel) state.cancel=null;
+      if (activeDateStopDrag === cancel) activeDateStopDrag=null;
+      rows.forEach(line=>line.classList.remove("j-drop","date-stop-dragging"));
+      if (previous && grip.hasPointerCapture?.(previous.id)) {
+        try {grip.releasePointerCapture(previous.id);} catch {}
+      }
+    };
+    const cancel = () => {
+      if (drag?.moved) state.suppress=true;
+      clear();
+    };
+    const tick = now => {
+      frame=null;
+      if (!drag || !drag.moved || !live()) return cancel();
+      const scale = drag.lastFrame === undefined ? 1 : Math.min(2,Math.max(.1,(now-drag.lastFrame)/16.7));
+      drag.lastFrame = now;
+      const delta = dateDragEdge(scroller,list,drag.x,drag.y,scale);
+      if (Math.abs(delta)<1) return;
+      const before=scroller.scrollTop;
+      // Do not scroll beyond the last/first stop, even on integer scroll hosts.
+      scroller.scrollTop += Math.trunc(delta);
+      paint(); // stationary pointer can now be over another stop
+      if (scroller.scrollTop !== before && dateDragEdge(scroller,list,drag.x,drag.y))
+        frame=requestAnimationFrame(tick);
+    };
+    const schedule = () => {
+      if (frame===null && Math.abs(dateDragEdge(scroller,list,drag.x,drag.y))>=1) {
+        drag.lastFrame=undefined;
+        frame=requestAnimationFrame(tick);
+      }
+    };
     grip.onpointerdown = event => {
       if (grip.disabled || event.isPrimary === false || (event.pointerType === "mouse" && event.button !== 0)) return;
+      cancelDateStopDrag();
       state.suppress = false;
-      drag = {id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+      drag = {id:event.pointerId,startX:event.clientX,startY:event.clientY,x:event.clientX,y:event.clientY,moved:false};
+      activeDateStopDrag = state.cancel = cancel;
       try {grip.setPointerCapture(event.pointerId);} catch {clear();}
     };
     grip.onpointermove = event => {
       if (!drag || drag.id !== event.pointerId) return;
-      drag.moved ||= Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>12;
+      if (!live()) return cancel();
+      drag.x=event.clientX; drag.y=event.clientY;
+      drag.moved ||= Math.hypot(drag.x-drag.startX,drag.y-drag.startY)>12;
       if (!drag.moved) return;
-      const target = hit(event);
-      row.classList.add("date-stop-dragging");
-      rows.forEach(line=>line.classList.toggle("j-drop",line===target && line!==row));
+      paint();
+      schedule();
     };
     grip.onpointerup = event => {
       if (!drag || drag.id !== event.pointerId) return;
-      const moved=drag.moved || Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>12;
-      const target=moved ? hit(event) : null;
+      if (!live()) return cancel();
+      const moved=drag.moved || Math.hypot(event.clientX-drag.startX,event.clientY-drag.startY)>12;
+      const target=moved ? hit({x:event.clientX,y:event.clientY}) : null;
       state.suppress=moved;
       clear();
       if (target && target!==row) move(i,Number(target.dataset.stop));
     };
-    grip.onpointercancel = grip.onlostpointercapture = () => {
-      if (drag?.moved) state.suppress=true;
-      if (drag) clear();
+    grip.onpointercancel = grip.onlostpointercapture = event => {
+      if (drag && (!event || drag.id === event.pointerId)) cancel();
     };
   });
 }
@@ -331,7 +451,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
     list.innerHTML = stops.map((place,i) =>
       '<li class="date-stop-row" data-stop="' + i + '"><span class="date-stop-index">' + (i+1) +
       '</span><div class="date-stop-copy"><strong>' + h(place.name) + '</strong><small>' +
-      h([le[place.group],place.address || _(place.area)].filter(Boolean).join(" · ")) + '</small></div>' +
+      h([le[place.group],dateAddressLabel(place)].filter(Boolean).join(" · ")) + '</small></div>' +
       dateStopControls(place,i,stops.length,"editor",true) + '</li>').join("");
     bindDateStopReorder(list,moveStop);
     drawVisitDetails(stops);
@@ -362,7 +482,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
       return false;
     }
     removed = null;
-    stops.push({ ...couplePlacePayload(place), minutes: 45, cost: -1 });
+    stops.push({ ...dateStopPayload(place), minutes: 45, cost: -1 });
     draw();
     captureEditor();
     N("일정에 추가했어요.");
@@ -556,7 +676,7 @@ function openSharedPlanFromDevice(id) {
       .map(U)
       .filter(Boolean)
       .map((place) => ({
-        ...couplePlacePayload(place),
+        ...dateStopPayload(place),
         minutes: 45,
         cost: -1,
       })),

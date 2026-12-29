@@ -263,6 +263,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
                 expect(page.locator("#welcome button:visible")).to_have_count(0)
                 expect(page.locator(".phone")).to_have_attribute("inert", "")
                 expect(page.locator("#welcome")).not_to_contain_text("서버")
+                expect(page.locator("#welcome-status")).to_have_text("")
             shot("00-startup")
             expect(page.locator("#welcome")).to_be_hidden(timeout=10000)
             expect(page.locator(".phone")).not_to_have_attribute("inert", "")

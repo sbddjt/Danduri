@@ -9,9 +9,9 @@ function userFacingError(message, fallback) {
 function waitingRows(label) {
   return '<div class="wait-rows" role="status" aria-label="' + O(label) + '"><i></i><i></i><i></i></div>';
 }
-function personalPage(title, sections, headingAction = "") {
-  const heading = "<h1>" + h(title) + "</h1>";
-  Ue.innerHTML = '<div class="personal-page">' +
+function personalPage(title, sections, headingAction = "", hideHeading = false) {
+  const heading = (hideHeading ? '<h1 class="visually-hidden">' : "<h1>") + h(title) + "</h1>";
+  Ue.innerHTML = '<div class="personal-page' + (hideHeading ? ' title-hidden' : '') + '">' +
     (headingAction ? '<div class="personal-page-head">' + heading + headingAction + '</div>' : heading) +
     sections + "</div>";
 }
@@ -26,16 +26,15 @@ function personalSection(title, content, headingAction = "") {
     "</section>"
   );
 }
-function personalRow(action, title, description, icon, id = "") {
+function personalRow(action, title, description, icon, id = "", place = null) {
   return (
-    '<button type="button" class="personal-row" data-act="' +
+    '<button type="button" class="personal-row' + (place ? ' place-personal-row' : '') + '" data-act="' +
     O(action) +
     '" data-id="' +
     O(id) +
     '">' +
-    '<span class="personal-row-icon">' +
-    S(icon, 19) +
-    '</span><span class="personal-row-copy"><strong>' +
+    (place ? placeThumbnail(place) : '<span class="personal-row-icon">' + S(icon,19) + '</span>') +
+    '<span class="personal-row-copy"><strong>' +
     h(title) +
     "</strong>" +
     (description ? "<small>" + h(description) + "</small>" : "") +

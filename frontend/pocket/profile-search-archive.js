@@ -104,19 +104,15 @@ function Zs() {
           "</button>",
       )
       .join(""),
-    d = Ge.find((v) =>
-      v.file.startsWith(n.area === "seongsu" ? "seongsu" : n.area === "hongdae" ? "yeonnam" : "anguk"),
-    ),
     y = Ve().find((v) => v.area === n.area && ea(v)),
+    d = ea(y),
     b =
       !B[n.area] && d && y && !n.pin && n.filter === "all"
         ? '<button class="spotlight" data-act="detail" data-id="' +
           O(y.id) +
-          '"><img alt="' +
-          O(d.caption) +
-          '" src="./photos/' +
-          O(d.file) +
-          '"><span><small>' +
+          '">' +
+          placeThumbnail(y,"spotlight-art",true) +
+          '<span><small>' +
           h(_(n.area)) +
           " \xB7 \uB3D9\uB124 \uC0B0\uCC45</small><strong>" +
           h(y.name) +

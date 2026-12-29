@@ -79,18 +79,18 @@ Object.assign(ctx,{
   n,Ue,we:element("sheet"),Qt:new Map(),f:{pins:[],directory:[]},
   $:()=>[],pe:[],navigator:{onLine:true},history:{state:null},location:{href:""},
   document:{activeElement:null,createElement:()=>element("panel-body")},
-  h:String,O:String,S:()=>"",u:()=>"",T:()=>"",_:()=>"",
+  h:String,O:String,S:()=>"",placeThumbnail:()=>"",u:()=>"",T:()=>"",_:()=>"",
   k:element,waitingRows:()=>"",personalSaved:()=>false,pairReady:()=>false,storedDateDraft:()=>null,
-  ke:()=>Promise.resolve(records),clearTimeout,setTimeout,
+  ke:()=>Promise.resolve(records),clearTimeout,setTimeout,venueSearchContext:()=>0,F:{open:true},
   localStorage:{getItem:()=>null,setItem(){}},coupleState:{signed:true},
   coupleRequest:payload=>new Promise(resolve=>requests.push({payload,resolve})),
-  E(_title,html,key){n.dialogKey=key;element("#search-sort").value="relevance";element("#search-district").value="";
+  E(_title,html,key){n.dialogKey=key;ctx.F.open=true;element("#search-sort").value="relevance";element("#search-district").value="";
     element("#place-search").value=html.match(/id="place-search"[^>]*value="([^"]*)"/)?.[1]||"";},
 });
 load(ctx,"frontend/pocket/journey.js");
 load(ctx,"frontend/pocket/seoul-search.js");
 // The app loads index asynchronously; replace only the map painting and display-art dependencies.
-ctx.miniArt=()=>"";ctx.paintExplorer=()=>{};ctx.placeLine=()=>"";ctx.ke=()=>Promise.resolve(records);
+ctx.dateStopPayload=p=>ctx.couplePlacePayload(p);ctx.cancelDateStopDrag=()=>{};ctx.miniArt=()=>"";ctx.paintExplorer=()=>{};ctx.placeLine=()=>"";ctx.ke=()=>Promise.resolve(records);
 ctx.ta=()=>{};
 const x=vm.runInContext("explorer",ctx);
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -182,11 +182,12 @@ Object.assign(ctx,{
   window:{}, dateDraftKey:()=>scopeKey, pairReady:()=>true, storedDateDraft:()=>localDraft,
   sharedItems:()=>[], writeDateDraft:value=>{localDraft=value;},
   couplePlacePayload:value=>value, seoulDay:()=>"2026-12-29",
+  H:(tab,remember,refresh)=>{assert.equal(tab,"plans");assert(remember);assert.equal(refresh,false);n.tab=tab;},
   resumeDateDraft:()=>{reviews++;}, placeInterests:()=>({mine:false}),
   publicPlaceLabel:()=>"", N:()=>{}, analysisBridge:()=>({recommendCourse(){}}),
   isPublicPlace:()=>true, wireCourseAI:()=>{recommendationWires++;},
 });
-x.rows=[place];x.stage="list";x.id=null;x.pose={...center,scale:8};x.scroll=0;
+n.tab="explore";x.rows=[place];x.stage="list";x.id=null;x.pose={...center,scale:8};x.scroll=0;
 ctx.showExplorerPanel();
 assert.match(element("#j-panel").innerHTML,/목록 크게 보기/);
 element("button").onclick();
@@ -215,8 +216,12 @@ assert.equal(requests.length,beforeAdd,"Adding a place must not call the server.
 const beforeReview=JSON.stringify(localDraft);
 element("#j-edit").onclick();
 assert.equal(reviews,1);
+assert.equal(n.tab,"plans");
+assert.equal(x.stage,"list");
 assert.equal(JSON.stringify(localDraft),beforeReview);
 assert.equal(requests.length,beforeAdd,"Reviewing the draft must not share it or request recommendations.");
+// Explicitly return to Discover and the optional recommendation stage.
+n.tab="explore";x.stage="added";x.id=place.id;ctx.showExplorerPanel();
 options.open=true;
 const pending=onToggle();
 assert.equal(requests.length,beforeAdd+1);

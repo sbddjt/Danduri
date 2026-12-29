@@ -166,10 +166,16 @@ def run(browser,server,width,height,output):
     expect(l("#discovery-week, #page .event-card")).to_have_count(0)
     expect(l("#page h1")).to_have_css("clip-path", "inset(50%)")
     expect(l(".discover-types button")).to_have_count(5)
+    box=l(".discover-types").bounding_box()
+    row_boxes=[row.bounding_box() for row in l(".discover-types button").all()]
+    assert all(b["height"]>=72 and abs(b["width"]-box["width"])<=2 for b in row_boxes)
+    assert all(row_boxes[i]["y"]+row_boxes[i]["height"]<=row_boxes[i+1]["y"]+1 for i in range(4))
     expect(l("#j-map")).to_have_count(0)
     shot("07-discover")
-    for group in ("food", "cafe"):
-        l("[data-find="+group+"]").click()
+    for group in ("food", "cafe", "experience"):
+        row=l("[data-find="+group+"]")
+        size=row.bounding_box()
+        row.click(position={"x":size["width"]-12,"y":size["height"]/2})
         expect(l("[data-group="+group+"]")).to_have_attribute("aria-pressed", "true")
         expect(l("#j-map")).to_be_visible()
         l("#j-reset").click()
@@ -332,8 +338,13 @@ def run(browser,server,width,height,output):
     expect(l("#couple-form")).to_be_visible()
     expect(l("#couple-stops li")).to_have_count(1)
     assert server.saved==previous_save
+    expect(l("#tabs [data-act=plans]")).to_have_attribute("aria-current","page")
     page.evaluate("window.danduriBack()")
-    expect(l("#j-add")).to_have_text("담은 일정 보기")
+    expect(l(".j-timeline li")).to_have_count(1)
+    expect(l("#tabs [data-act=plans]")).to_have_attribute("aria-current","page")
+    l("#j-plus").click()
+    expect(l("#j-draft-review")).to_be_visible()
+    expect(l("#tabs [data-act=discover]")).to_have_attribute("aria-current","page")
     tab("plans")
     expect(l(".j-timeline li")).to_have_count(1)
     expect(l(".j-caption")).to_contain_text("저장하면 둘이 함께 봐요")

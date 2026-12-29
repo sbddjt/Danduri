@@ -110,34 +110,49 @@ function Qe(e) {
   );
 }
 function Qs() {
-  const draft = pairReady() && storedDateDraft();
-  const focused = pairReady() && sharedItems("plan").find(row => row.id === n.planFocus);
+  const paired=pairReady(), draft=paired && storedDateDraft();
+  const focused=paired && sharedItems("plan").find(row => row.id===n.planFocus);
   if (!focused && draft && !draft.item && draft.body?.stops?.length)
     return planPage({id:"",revision:0,body:draft.body});
-  const plan = focused || (pairReady() && (sharedItems("plan").find(row => row.id === draft?.item) || upcomingPlan()));
+  const item=draft?.item && sharedItems("plan").find(row=>row.id===draft.item);
+  const plan=focused || item || (!draft && paired && upcomingPlan());
   if (plan) return planPage(plan);
-
-  personalPage(
-    "데이트",
-    personalSection(
-      "데이트 준비",
-      (pairReady()
-        ? (draft ? u("resumeDateDraft", "작성 중인 일정 이어 쓰기", "primary wide") :
-          u("proposeDate", "데이트 일정 만들기", "primary wide", "calendar")) +
-          u("explore", "장소 모아서 코스 만들기", "secondary wide", "search")
-        : u("explore", "장소 모아서 코스 만들기", "primary wide", "search")) +
-      u("recommend", "조건에 맞는 코스 추천", "secondary wide", "sparkle") +
-      (pairReady() ? u('pastDates','지난 데이트와 추억','textlink wide','book') : '') +
-        (pairReady()
-          ? personalRow("sharedPlans", "우리 캘린더", "함께 잡은 일정과 지난 데이트", "calendar")
-          : coupleState?.signed
-            ? personalRow("couplePartner", "상대방 초대", "", "heart")
-            : ""),
-    ) +
-      (f.plans.length
-        ? personalSection("내가 만든 코스", f.plans.map((plan) => planRow(plan)).join(""))
-        : ""),
-  );
+  // Only an empty, paired Date root has the two illustrated start choices.
+  // A real plan/draft or an unpaired account keeps its existing primary action.
+  if (paired && !draft) {
+    return personalPage("데이트",
+      '<div class="date-start-choices">'+
+      '<button type="button" class="primary wide date-start-card date-start-primary" data-act="proposeDate">'+
+      '<span class="date-start-icon">'+S("calendar",25)+'</span><span class="date-start-copy"><strong>날짜부터 일정 만들기</strong>'+
+      '<small>날짜와 시간을 정하고 장소를 담아요.</small></span>'+S("chevron",20)+'</button>'+
+      '<button type="button" class="date-start-card date-start-secondary" data-act="explore">'+
+      '<span class="date-start-icon">'+S("search",25)+'</span><span class="date-start-copy"><strong>장소부터 고르기</strong>'+
+      '<small>가고 싶은 곳을 담아 일정으로 연결해요.</small></span>'+S("chevron",20)+'</button></div>'+
+      personalSection("우리 일정 관리", '<div class="date-manage-list">'+
+        personalRow("sharedPlans","우리 캘린더","함께 잡은 일정 확인","calendar")+
+        personalRow("pastDates","지난 데이트와 추억","함께 다녀온 일정 찾기","book")+'</div>')+
+      personalOptions("코스 추천 (선택)",
+        personalRow("recommend","조건 맞춰 추천받기","시간과 예산에 맞게 찾아요","sparkle"))+
+      (f.plans.length?personalSection("내가 만든 코스",f.plans.map(planRow).join("")):""), "", true);
+  }
+  const primary=paired
+    ? draft ? u("resumeDateDraft","작성 중인 일정 이어 쓰기","primary wide","calendar")
+      : u("proposeDate","날짜부터 일정 만들기","primary wide","calendar")
+    : u("explore","내 코스 만들기","primary wide","search");
+  personalPage("데이트",
+    personalSection(paired?"우리 데이트":"내 데이트 코스",
+      (draft?'<p class="date-landing-note">'+h(draft.body.title||"작성 중인 데이트")+
+        ' · '+draft.body.stops.length+'곳 · 아직 공유 전</p>':
+       '<p class="date-landing-note">'+(paired?"언제 만날지 먼저 정하고 방문 장소를 담아요.":"장소를 모아 내 코스로 저장할 수 있어요.")+'</p>')+primary+
+      (paired?'<div class="date-start-option">'+personalRow("explore","장소부터 고르기","둘러보기에서 원하는 장소를 담아요","search")+'</div>':""))+
+    (paired?personalSection("일정 관리",
+      personalRow("sharedPlans","우리 캘린더","함께 잡은 일정","calendar")+
+      personalRow("pastDates","지난 데이트와 추억","","book")):
+      coupleState?.signed?personalSection("커플 일정",
+        personalRow("couplePartner","상대방 초대","연결하면 함께 캘린더를 써요","heart")):"")+
+    personalOptions("코스 추천 (선택)",
+      personalRow("recommend","조건 맞춰 추천받기","시간과 예산에 맞게 찾아요","sparkle"))+
+    (f.plans.length?personalSection("내가 만든 코스",f.plans.map(planRow).join("")):""), "", true);
 }
 function openDeviceRecords() {
   const featured = je.filter((course) => f.saved.includes("featured:" + course.id));

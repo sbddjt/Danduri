@@ -308,15 +308,24 @@ class KakaoSearch:
                 "DELETE FROM local_search_quota WHERE bucket LIKE ? AND bucket != ?",
                 ("minute:%", "minute:" + str(minute)),
             )
-            for bucket, cap in limits:
+            buckets = tuple(bucket for bucket, _ in limits)
+            for bucket in buckets:
                 db.execute(
                     "INSERT INTO local_search_quota VALUES (?,0) ON CONFLICT(bucket) DO NOTHING", (bucket,)
                 )
-                updated = db.execute(
-                    "UPDATE local_search_quota SET used=used+1 WHERE bucket=? AND used < ?", (bucket, cap)
-                )
-                if updated.rowcount != 1:
-                    return False
+            # The existing SQLite immediate / PostgreSQL advisory transaction
+            # lock serializes reservations. Check all caps before incrementing
+            # any of them, so a denied minute/month never spends day quota.
+            used = dict(db.execute(
+                "SELECT bucket, used FROM local_search_quota WHERE bucket IN (?,?,?)", buckets
+            ).fetchall())
+            if any(used.get(bucket, cap) >= cap for bucket, cap in limits):
+                return False
+            updated = db.execute(
+                "UPDATE local_search_quota SET used=used+1 WHERE bucket IN (?,?,?)", buckets
+            )
+            if updated.rowcount != len(buckets):
+                raise StorageUnavailable("quota reservation incomplete")
         return True
 
     async def search(self, query, district, group, sort, page, center):

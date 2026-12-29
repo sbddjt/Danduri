@@ -1724,6 +1724,12 @@ body.auth-gate .phone { visibility: hidden; }
 }
 .welcome-art { position: relative; flex: 1; width: 100%; min-height: 170px; margin: 12px 0 20px; }
 .welcome-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Reserve the existing login slot. A late connection hint does not shift the
+   brand artwork, or introduce an action while session verification is pending. */
+.welcome-bottom { display:grid; width:100%; min-height:54px; align-items:center; }
+.welcome-bottom > * { grid-area:1/1; }
+#welcome-status { white-space:pre-line; color:#715464; font-size:14px; line-height:1.42;
+  margin:0; padding:2px 0; text-align:center; word-break:keep-all; pointer-events:none; }
 .welcome-actions { width: 100%; }
 .welcome-actions .social-button.kakao { min-height: 54px; width: 100%; border-radius: 15px; }
 .welcome-actions button:focus-visible { outline: 3px solid #703357; }
@@ -2052,19 +2058,79 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
 }
 /* Keep the home heading available to screen readers without repeating the active tab. */
 #page:is([data-page=home],[data-page=discover]) .personal-page>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.discover-search,.discover-links{display:flex;align-items:center;gap:8px}
-.discover-search button,.discover-types button,.discover-types i{display:flex;align-items:center;justify-content:center;gap:6px}
-.discover-search button{min-height:48px;font-size:15px;font-weight:700;color:var(--date-accent,#762448)}
-.discover-search button:first-child{flex:1;justify-content:flex-start;padding:0 14px;background:white;border:1px solid #eadfe6;border-radius:15px;color:#70606c;font-weight:500}
-.discover-types{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:18px 0 24px}
-.discover-types button{flex-direction:column;font-size:clamp(12px,3.6vw,14px);font-weight:700;white-space:nowrap;padding:0}
-.discover-types i{width:46px;height:46px;border-radius:17px;background:#fae9ef;color:#953656}
-.discover-types button:nth-child(2) i{background:#eeeafa;color:#69558d}
-.discover-types button:nth-child(3) i{background:#ffeadc;color:#ad502c}
-.discover-types button:nth-child(4) i{background:#f6ede3;color:#81502f}
-.discover-types button:nth-child(5) i{background:#e3f3ef;color:#276f67}
-.discover-links{justify-content:space-evenly;flex-wrap:wrap;border-top:1px solid #efe5eb;padding:12px 0;margin-top:20px}
-.discover-links .textlink{font-size:13px;min-height:44px;padding:2px}
+/* Rounded, full-width native Discover rows (existing actions and color roles). */
+.discover-search { display:flex; align-items:stretch; gap:8px; }
+.discover-search button { display:flex; align-items:center; justify-content:center; gap:6px;
+  min-width:0; min-height:50px; font-size:.9375rem; font-weight:700; color:var(--j-wine); white-space:normal; }
+.discover-search button:first-child { flex:1; justify-content:flex-start; padding:10px 13px;
+  background:#fff; border:1px solid var(--j-line); border-radius:15px; color:#70606c;
+  font-weight:500; text-align:start; overflow-wrap:anywhere; }
+.discover-search button:last-child { flex:none; min-width:64px; padding:8px 10px; background:var(--j-soft);
+  border-radius:15px; }
+.discover-search svg { flex:none; }
+.discover-types { display:grid; grid-template-columns:minmax(0,1fr); margin:12px 0 16px;
+  border:1px solid var(--j-line); border-radius:18px; background:#fff; }
+.discover-types button { position:relative; display:grid; grid-template-columns:48px minmax(0,1fr) 18px;
+  align-items:center; gap:14px; min-width:0; width:100%; min-height:74px; padding:12px 13px;
+  border:0; background:transparent; text-align:start; white-space:normal; }
+.discover-types button:not(:last-child)::after { content:""; position:absolute; left:75px; right:16px; bottom:0;
+  border-bottom:1px solid var(--j-line); pointer-events:none; }
+.discover-types button:first-child { border-radius:17px 17px 0 0; }
+.discover-types button:last-child { border-radius:0 0 17px 17px; }
+.discover-types button:focus-visible { outline-offset:-3px; }
+.discover-types button:active { background:#fdf3f6; }
+.discover-types i { display:grid; place-items:center; width:48px; height:48px;
+  border-radius:16px; background:#fae9ef; color:#953656; }
+.discover-types button:nth-child(2) i { background:#eeeafa;color:#69558d; }
+.discover-types button:nth-child(3) i { background:#ffeadc;color:#ad502c; }
+.discover-types button:nth-child(4) i { background:#f6ede3;color:#81502f; }
+.discover-types button:nth-child(5) i { background:#e3f3ef;color:#276f67; }
+.discover-type-copy,.date-start-copy { display:grid; gap:3px; min-width:0; overflow-wrap:anywhere; }
+.discover-type-copy strong { font-size:1.0625rem; font-weight:760; line-height:1.3; }
+.discover-type-copy small,.date-start-copy small { display:block; font-size:.875rem; font-weight:450; line-height:1.45; }
+.discover-type-copy small { color:#6b5964; }
+.discover-types button > svg { color:#aa939e; }
+#page[data-page="discover"] .personal-section:has(.discover-import-list),
+#page[data-page="plans"] .personal-section:has(.date-manage-list) { margin-top:20px; }
+#page[data-page="discover"] .personal-section:has(.discover-import-list) h2,
+#page[data-page="plans"] .personal-section:has(.date-manage-list) h2 { font-size:1rem; color:var(--j-wine); }
+.discover-import-list,.date-manage-list { margin-top:9px; background:#fff; border:1px solid var(--j-line);
+  border-radius:18px; }
+:is(.discover-import-list,.date-manage-list) .personal-row { position:relative; min-height:60px;
+  grid-template-columns:24px minmax(0,1fr) 18px; gap:12px; padding:12px 14px; border:0; }
+:is(.discover-import-list,.date-manage-list) .personal-row:not(:last-child)::after { content:"";
+  position:absolute; left:48px; right:16px; bottom:0; border-bottom:1px solid var(--j-line); pointer-events:none; }
+:is(.discover-import-list,.date-manage-list) .personal-row:first-child { border-radius:17px 17px 0 0; }
+:is(.discover-import-list,.date-manage-list) .personal-row:last-child { border-radius:0 0 17px 17px; }
+:is(.discover-import-list,.date-manage-list) .personal-row:focus-visible { outline-offset:-3px; }
+:is(.discover-import-list,.date-manage-list) .personal-row-icon { color:var(--j-wine); }
+:is(.discover-import-list,.date-manage-list) .personal-row-icon svg { width:23px; height:23px; }
+:is(.discover-import-list,.date-manage-list) .personal-row > svg:last-child { color:#aa939e; }
+.date-manage-list .personal-row { min-height:70px; }
+/* Only the empty paired Date root uses these approved start cards. */
+.date-start-choices { display:grid; gap:14px; }
+#page[data-page="plans"] .date-start-card { display:grid; grid-template-columns:48px minmax(0,1fr) 20px;
+  align-items:center; gap:14px; min-width:0; width:100%; padding:14px 15px; text-align:start; white-space:normal;
+  border-radius:18px; }
+#page[data-page="plans"] .date-start-primary { min-height:100px; background:var(--j-pink); color:#fff;
+  border:1px solid var(--j-pink); }
+#page[data-page="plans"] .date-start-secondary { min-height:80px; background:#fff;
+  color:inherit; border:1px solid var(--j-line); }
+.date-start-icon { width:48px; height:48px; border-radius:15px; display:grid; place-items:center;
+  background:var(--j-soft); color:var(--j-wine); }
+.date-start-primary .date-start-icon { background:#fff; color:var(--j-pink); }
+.date-start-copy strong { font-size:1.125rem; font-weight:760; line-height:1.35; }
+.date-start-primary .date-start-copy small { color:#fff; }
+.date-start-secondary .date-start-copy small { color:#6b5964; }
+.date-start-secondary > svg { color:#aa939e; }
+#page[data-page="plans"] .date-start-choices + .personal-section { margin-top:30px; }
+#page[data-page="plans"] .date-start-choices .primary:active,
+#page[data-page="plans"] .date-start-secondary:active { filter:brightness(.96); }
+@media(max-width:359px) {
+  .discover-types button,#page[data-page="plans"] .date-start-card { gap:10px; padding-inline:12px; }
+  .discover-types button:not(:last-child)::after { left:70px; }
+  .discover-search button:first-child { padding-inline:10px; gap:5px; }
+}
 @media (max-height:620px) {
   #page[data-page=home] .home-couple-profiles{max-width:235px;padding-block:4px}
   #page[data-page=home] .home-photo-person+.home-photo-person{margin-top:12px}
@@ -2635,3 +2701,82 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
   min-height: 44px;
   font-weight: 700;
 }
+
+/* Verified public place thumbnails. The locally rendered category icon is
+   always present; loading/error never leaves a broken image or shifts rows. */
+.place-thumb { display:grid; place-items:center; flex:none; position:relative; overflow:hidden;
+  width:56px; height:56px; border-radius:12px; background:#f8e9ed; color:#94516b; }
+.place-thumb-icon { display:grid; place-items:center; }
+.place-thumb img[data-place-photo] { position:absolute; inset:0; width:100%; height:100%;
+  object-fit:cover; opacity:0; }
+.place-thumb img[data-place-photo].loaded { opacity:1; }
+.place-thumb.j-art { width:66px; height:60px; }
+.j-detail .place-thumb.j-art { width:76px; height:76px; }
+.place-thumb.tile { width:54px; height:54px; }
+.venue-result .search-result .place-thumb { grid-row:1 / span 2; }
+.venue-result .search-result { align-items:center; gap:2px 12px; }
+.date-search-result { grid-template-columns: 48px minmax(0,1fr) auto; }
+.date-search-result .place-thumb { width:48px; height:48px; }
+.personal-row.place-personal-row { grid-template-columns: 52px minmax(0,1fr) 1rem; }
+.place-personal-row .place-thumb { width:52px; height:52px; }
+.place-photo-detail { margin:12px 0; }
+.place-photo-detail .place-photo-large { width:100%; height:clamp(160px,42vw,260px); }
+.place-photo-detail figcaption { font-size:12px; color:var(--muted); line-height:1.65; overflow-wrap:anywhere; }
+.place-photo-detail figcaption a { display:inline-flex; align-items:center; min-height:32px; }
+
+/* Place search: one persistent action, optional choices inside normal scroll. */
+#venue-basket .venue-basket { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center;
+  gap:8px; padding:6px; border:0; background:transparent; }
+#venue-basket .primary { min-height:52px; padding:8px 6px; font-weight:700; line-height:1.3; }
+#venue-basket-toggle { display:flex; align-items:center; justify-content:center; gap:3px;
+  min-height:48px; min-width:70px; border-radius:14px; padding:4px 6px; background:#f8e9ed; color:#94516b; }
+#venue-basket-toggle svg { flex:none; }
+#venue-basket-options[hidden] { display:none; }
+.venue-basket-options { border:1px solid var(--line); background:#fff6f8; border-radius:18px; padding:14px; }
+.venue-basket-options h3 { margin:0 0 6px; font-size:16px; }
+.venue-basket-options ol { margin:0 0 10px; padding-left:1.5rem; overflow-wrap:anywhere; }
+.venue-basket-options li { padding:4px 0; }
+.venue-basket-options button { min-height:44px; margin-top:5px; }
+.j-place-actions { display:grid; gap:8px; }
+.j-place-actions #j-add { min-height:52px; }
+.j-place-secondary { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:6px; }
+.j-place-secondary button,.j-shared-state { display:flex; align-items:center; justify-content:center;
+  gap:3px; flex-wrap:wrap; min-width:0; min-height:48px; padding:5px 3px; font-size:12px; text-align:center; }
+.j-shared-state { color:var(--muted); }
+.j-place-secondary [aria-pressed=true] { color:var(--j-pink); background:var(--j-soft); }
+#sheet[data-view^="place:"] .place-actions button { min-height:48px; }
+#sheet[data-view^="place:"] .place-actions .primary { min-height:52px; }
+.place-detail-links { display:grid; gap:4px; padding:8px 0; }
+.place-detail-links a { display:flex; justify-content:space-between; align-items:center; text-align:left;
+  min-height:44px; padding:8px 10px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; }
+.personal-saved-row > .secondary { min-height:44px; padding:6px; font-size:12px; }
+.spotlight .spotlight-art { position:absolute; inset:0; width:100%; height:100%; border-radius:inherit; }
+.spotlight .spotlight-art .place-thumb-icon { color:#94516b; }
+.j-pick > .place-thumb,.j-memory > .place-thumb { flex:none; }
+.spotlight .spotlight-art { z-index:-2; background:#483c36; }
+.venue-row-actions button,.j-place-secondary button { min-width:44px; min-height:44px; }
+.venue-row-actions button.textlink { padding-inline:8px; border-radius:10px; background:#fbf4f6; }
+
+/* Discover → Date: a persistent handoff uses the existing list handle row,
+   not a second overlay that steals map/list height. */
+.j-panel-nav { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:5px;
+  align-items:center; position:sticky; top:0; z-index:2; background:var(--j-bg);
+  border-bottom:1px solid var(--j-line); }
+.j-panel-nav .j-handle { position:static; min-width:0; border:0; justify-content:flex-start; gap:4px; padding:0 2px; font-size:13px; }
+.j-panel-nav .j-handle svg { flex:none; }
+.j-draft-review { display:flex; min-height:44px; min-width:44px; align-items:center; justify-content:center;
+  gap:4px; background:#f8e6ed; color:var(--date-accent); border-radius:12px; font-size:13px; font-weight:720;
+  margin:3px 0; padding:3px 4px; text-align:center; }
+.j-draft-review svg { flex:none; }
+.j-draft-review span { overflow-wrap:anywhere; }
+.discover-draft-card { padding:2px 12px; background:#fff3f6; border-radius:16px; margin:0 0 14px; }
+.discover-draft-card .personal-row { border:0; min-height:56px; }
+.date-landing-note { color:var(--muted); font-size:var(--type-caption); margin:5px 0 10px; overflow-wrap:anywhere; }
+#page[data-page=plans] .date-add-from-discover { margin:6px 0 12px; min-height:56px; }
+@media(max-width:360px) { .j-panel-nav .j-handle,.j-draft-review { font-size:12px; gap:3px; } }
+/* Redundant root labels remain semantic headings for screen readers, without
+   leaving their visual title gap. Contextual plan and dialog titles stay. */
+.personal-page.title-hidden > .personal-section:first-of-type { margin-top:0; }
+.personal-page.title-hidden .personal-page-head { justify-content:flex-end; }
+.date-start-option { margin-top:12px; }
+.date-start-option .personal-row { min-height:62px; }

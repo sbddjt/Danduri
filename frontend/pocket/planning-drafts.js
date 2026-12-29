@@ -62,6 +62,12 @@ function resumeDateDraft(calendarOrigin = calendarEditorOrigin()) {
 }
 window.addEventListener('pagehide', captureDateDraft);
 F.addEventListener('cancel', captureDateDraft);
+// An explicit close returns to a freshly rendered Date overview. Capture is
+// already handled by Se/cancel; a dialog replacement or tab change is ignored.
+function refreshClosedDateOverview() {
+  if (!F.open && n.tab==="plans" && n.dialogKey==="couplePlan") Qs();
+}
+F.addEventListener("close",refreshClosedDateOverview);
 function openPastDates() {
   E('지난 데이트와 추억', '<label class="field">일정·장소·날짜 검색<input id="past-date-query" type="search" placeholder="예) 성수, 2026-11"></label>' +
     '<div id="past-date-results" aria-live="polite"></div>', 'pastDates');

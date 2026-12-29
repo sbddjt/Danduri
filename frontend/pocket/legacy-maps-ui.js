@@ -168,6 +168,8 @@ var zt = 0,
     }
   };
 function E(e, t, a = "", calendarOrigin = null) {
+  cancelDateStopDrag();
+  if (n.dialogKey === "search" || a === "search") cancelVenueSearchTimer();
   captureDateDraft();
   const dateEditor = a === "couplePlan";
   ((n.dialogKey = a),
@@ -194,12 +196,14 @@ function E(e, t, a = "", calendarOrigin = null) {
       document.activeElement.blur());
 }
 var Se = () => {
+    cancelDateStopDrag();
+    if (n.dialogKey === "search") cancelVenueSearchTimer();
     captureDateDraft();
     F.open && F.close();
     n.dateCalendarReturn = null;
   },
   He = [];
-function H(e, t = !0) {
+function H(e, t = !0, refresh = true) {
   if (e !== n.tab) k("#toast").classList.remove("show");
   var a, s;
   if (
@@ -220,7 +224,7 @@ function H(e, t = !0) {
     (n.pin = null),
     q(),
     window.scrollTo({ top: 0, behavior: "instant" }),
-    coupleState?.signed && ["saved", "plans", "us"].includes(e) && refreshCouple());
+    refresh && coupleState?.signed && ["saved", "plans", "us"].includes(e) && refreshCouple());
 }
 function Ee(e) {
   Object.hasOwn(G, e) &&
@@ -233,28 +237,8 @@ function cs(e) {
   return e.event && e.event.start <= fe() && fe() <= e.event.end ? e.event : null;
 }
 var ds = (e, t) => st(e, t, fe());
-function ea(e) {
-  return e.photoFile
-    ? Ge.find((t) => t.file === e.photoFile)
-    : Ge.find(
-        (t) =>
-          t.file.startsWith(e.area === "seongsu" ? "seongsu" : e.area === "hongdae" ? "yeonnam" : "anguk") &&
-          ((e.name === "\uC11C\uC6B8\uC232" && t.place === "\uC11C\uC6B8\uC232") ||
-            (e.name.includes("\uACBD\uC758\uC120\uC232\uAE38") &&
-              t.place.includes("\uACBD\uC758\uC120\uC232\uAE38")) ||
-            (e.name === "\uC11C\uC6B8\uACF5\uC608\uBC15\uBB3C\uAD00" &&
-              t.place === "\uC11C\uC6B8\uACF5\uC608\uBC15\uBB3C\uAD00")),
-      );
-}
 function Ws(e) {
-  let t = ea(e);
-  return (
-    '<span class="tile ' +
-    O(e.group) +
-    '">' +
-    (t ? '<img src="./photos/' + O(t.file) + '" alt="' + O(t.caption) + '">' : S(e.group, 23)) +
-    "</span>"
-  );
+  return placeThumbnail(e, "tile "+(Object.hasOwn(le,e.group) ? e.group : "other"));
 }
 function wt(e) {
   let t = f.saved.includes(e.id),

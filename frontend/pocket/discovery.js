@@ -6,17 +6,26 @@ const eventFilters = { period: "all", district: "", kind: "", free: false };
 
 function discoveryPage() {
   const categories = [
-    ["events", "공연·행사", "culture"], ["movies", "영화", "experience"],
-    ["food", "맛집", "food"], ["cafe", "카페", "cafe"], ["experience", "놀거리", "walk"],
+    ["events", "공연·행사", "culture", "전시, 공연, 축제"],
+    ["movies", "영화", "experience", "요즘 상영 중인 영화"],
+    ["food", "맛집", "food", "둘이 먹고 싶은 음식 찾기"],
+    ["cafe", "카페", "cafe", "커피 한 잔, 디저트"],
+    ["experience", "놀거리", "walk", "산책, 체험, 특별한 장소"],
   ];
+  const draft=pairReady() ? storedDateDraft() : null;
   personalPage("둘러보기",
     '<div class="discover-search">' + u("explore","동네, 장소, 업종 검색","","search") +
     u("saved","저장","","bookmark") + '</div>' +
-    '<div class="discover-types">' + categories.map(([key,label,icon]) =>
-      '<button type="button" data-find="'+key+'"><i>'+S(icon,23)+'</i>'+label+'</button>'
+    '<div class="discover-types">' + categories.map(([key,label,icon,description]) =>
+      '<button type="button" data-find="'+key+'"><i aria-hidden="true">'+S(icon,24)+'</i>'+
+      '<span class="discover-type-copy"><strong>'+h(label)+'</strong><small>'+h(description)+'</small></span>'+
+      S("chevron",18)+'</button>'
     ).join("") + '</div>' +
-    '<div class="discover-links">'+u("mapLinkImport","지도 링크 가져오기","textlink","link")+
-      u("import","인스타에서 담기","textlink","ig")+'</div>');
+    (draft?'<div class="discover-draft-card">'+personalRow("dateReviewDraft","작성 중인 데이트"+
+      (draft.body.stops.length?" · "+draft.body.stops.length+"곳":""),"일정 확인하기 · 아직 공유 전","calendar")+'</div>':"")+
+    personalSection("다른 앱에서 발견한 장소",
+      '<div class="discover-import-list">'+personalRow("mapLinkImport","지도 링크 가져오기","","link")+
+      personalRow("import","인스타에서 담기","","ig")+'</div>'), "", true);
   for (const button of Ue.querySelectorAll("[data-find]")) button.onclick = () => {
     const key = button.dataset.find;
     if (key === "events" || key === "movies") {

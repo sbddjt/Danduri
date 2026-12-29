@@ -258,7 +258,7 @@ function ts() {
           "<p><b>" +
           h(a.place) +
           "</b><br>" +
-          h(a.credit) +
+          h(a.credit) + " · " + h(a.dateTaken) +
           " \xB7 " +
           T(a.sourceUrl, "\uC6D0\uBCF8 \uC0AC\uC9C4") +
           "<br>" +

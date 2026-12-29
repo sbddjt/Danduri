@@ -64,7 +64,7 @@ function placeActions(place, saveLink = false) {
 }
 function savedPlaceRow(place, sharing = false) {
   const note = placeNote(place.id);
-  const row = personalRow("detail", he(place), [note.visited ? '다녀옴' : '', note.collection, place.address || _(place.area)].filter(Boolean).join(' · '), place.group, place.id);
+  const row = personalRow("detail", he(place), [note.visited ? '다녀옴' : '', note.collection, place.address || _(place.area)].filter(Boolean).join(' · '), place.group, place.id, place);
   if (!sharing || coupleState?.space?.people?.length !== 2) return row;
   const sent = placeInterests(place.id).mine;
   return (
@@ -72,7 +72,7 @@ function savedPlaceRow(place, sharing = false) {
     row +
     (sent
       ? '<small class="meta">함께 담음</small>'
-      : u("sharePersonal", "함께 담기", "textlink", "", place.id)) +
+      : u("sharePersonal", "함께 담기", "secondary", "heart", place.id)) +
     "</div>"
   );
 }

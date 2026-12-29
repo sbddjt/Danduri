@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>단둘이 · 카카오 지도 시험</title>
+<style>
+:root{font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#29242c;background:#fcfafb}*{box-sizing:border-box}body{margin:0}main{max-width:780px;margin:auto;padding:24px 16px 40px}.eyebrow{color:#602942;font-size:.9rem;font-weight:740;margin:0}h1{font-size:clamp(1.6rem,5vw,2.2rem);line-height:1.2;margin:8px 0}h2{font-size:1.1rem;margin:0 0 .6rem}p{margin:.65rem 0}.card{padding:20px;margin:20px 0;border:1px solid #ebe5eb;border-radius:18px;background:#fff}.note,.intro{color:#6e6572;font-size:.92rem}.check{display:flex;gap:10px;align-items:flex-start;min-height:48px;margin:16px 0}.check input{width:22px;height:22px;flex:none;accent-color:#602942}button{font:inherit;font-weight:700;border:none;border-radius:11px;min-height:48px;padding:9px 12px;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #602942;outline-offset:3px}#load{width:100%;background:#602942;color:#fff;min-height:52px}.types{display:flex;gap:6px;margin-bottom:12px}.types button{flex:1;min-width:0;color:#602942;background:#f3eaf1;font-size:.9rem;padding:8px 4px}.types button[aria-pressed=true]{background:#602942;color:#fff}#status{padding:12px;border-radius:10px;background:#f3eaf1;margin-top:12px}#status[data-state=error]{background:#fff0ed;color:#832d24}#status[data-state=ready]{background:#edf8f0;color:#205536}#map,#placeholder{width:100%;height:clamp(240px,48vh,420px);border:1px solid #ebe5eb;border-radius:12px}#placeholder{display:grid;place-items:center;text-align:center;padding:16px;background:#f9f2f6;color:#6e6572}.external{display:inline-flex;align-items:center;min-height:44px;color:#602942;overflow-wrap:anywhere}[hidden]{display:none!important}@media(max-width:360px){main{padding:14px 10px}.card{padding:14px}}
+</style></head><body><main>
+<p class="eyebrow">단둘이 · 독립 지도 시험</p><h1>카카오 지도 연결</h1><p class="intro">로그인하거나 일정을 불러오지 않는, 실제 단둘이 앱과 분리된 시험 화면입니다.</p>
+<section class="card"><h2>무료 설정 확인</h2><p>카카오디벨로퍼스의 기존 단둘이 앱에 카카오맵 무료 쿼터 배지가 있고 유료 API 사용이 꺼져 있는지 직접 확인해 주세요.</p>
+<label class="check"><input id="free" type="checkbox"><span>무료 쿼터 배지, 카카오맵 사용 설정 ON, 유료 API OFF를 확인했습니다.</span></label>
+<button id="load" type="button" disabled>무료 지도 시험하기</button><p id="status" role="status" aria-live="polite">아직 카카오에 연결하지 않았어요.</p>
+</section><section class="card"><h2>서울시청 주변 · 공개 좌표</h2><div class="types" aria-label="지도 유형"><button data-type="ROADMAP" type="button" disabled aria-pressed="true">일반 지도</button><button data-type="SKYVIEW" type="button" disabled aria-pressed="false">스카이뷰</button><button data-type="HYBRID" type="button" disabled aria-pressed="false">혼합 지도</button></div>
+<div id="map" aria-label="카카오 지도" hidden></div><div id="placeholder">시험하기를 누르면 공식 카카오 지도를 불러옵니다.</div>
+<p class="note">연결 실패 시 기존 단둘이 OSM 지도는 그대로 유지됩니다. 이 시험판에는 OSM 엔진이 포함되어 있지 않습니다. 아래 링크는 같은 공개 좌표의 외부 지도입니다.</p>
+<a class="external" href="https://www.openstreetmap.org/#map=16/37.5665/126.9780" rel="noreferrer noopener">OpenStreetMap에서 확인 ↗</a></section>
+<p class="note">공개 지도 좌표만 사용하며, 내 위치·일정·계정 데이터를 읽지 않습니다. 공식 SDK 연결 시 카카오에 JavaScript 키와 일반 접속 정보가 전달될 수 있습니다. 카카오 자체 쿠키 여부는 브라우저 정책에 따릅니다. 브라우저 개발자 도구의 요청 URL에 키가 나타날 수 있으니 전체 URL/화면을 공유하지 마세요. 이 시험은 안전한 격리 환경에서 카카오 SDK가 작동하는지 확인하는 용도입니다. 격리 정책 때문에 작동하지 않을 수도 있어요.</p>
+</main><script nonce="__MAP_NONCE__">
+"use strict";
+const free=document.getElementById("free"),load=document.getElementById("load"),status=document.getElementById("status"),mapNode=document.getElementById("map"),placeholder=document.getElementById("placeholder"),types=[...document.querySelectorAll("[data-type]")];
+let started=false,failed=false,map,timer,typePending=false;
+function message(text,state=""){status.textContent=text;status.dataset.state=state;}
+function fail(){
+  if(failed)return;failed=true;clearTimeout(timer);types.forEach(button=>button.disabled=true);mapNode.hidden=true;placeholder.hidden=false;
+  placeholder.textContent="카카오 지도를 표시하지 못했어요.";
+  message("연결을 확인하지 못했어요. JavaScript 키, SDK 도메인, 무료 쿼터/카카오맵 사용 설정, 인터넷 또는 격리 정책을 확인하세요. 자동 재시도·유료 전환은 하지 않습니다. 기존 단둘이 지도를 계속 사용할 수 있어요.","error");
+}
+free.addEventListener("change",()=>{load.disabled=started||!free.checked;});
+load.addEventListener("click",()=>{
+  if(started||!free.checked||load.disabled)return;
+  started=true;free.disabled=load.disabled=true;message("공식 카카오 지도 연결 중…");timer=setTimeout(fail,25000);
+  const script=document.createElement("script");
+  script.src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=__MAP_JS_KEY__&autoload=false";
+  script.async=true;script.onerror=fail;
+  script.onload=()=>{
+    if(failed)return;
+    try{
+      if(!window.kakao?.maps?.load){fail();return;}
+      kakao.maps.load(()=>{
+        if(failed)return;
+        try{
+          mapNode.hidden=false;placeholder.hidden=true;
+          const point=new kakao.maps.LatLng(37.5665,126.9780);
+          map=new kakao.maps.Map(mapNode,{center:point,level:4});new kakao.maps.Marker({map,position:point});
+          kakao.maps.event.addListener(map,"tilesloaded",()=>{
+            if(failed)return;clearTimeout(timer);typePending=false;
+            types.forEach(button=>button.disabled=false);
+            message("지도 로딩 완료 이벤트를 받았어요. 지도와 마커가 실제로 보이는지 확인하세요.","ready");
+          });
+        }catch(_){fail();}
+      });
+    }catch(_){fail();}
+  };
+  document.head.append(script);
+});
+for(const button of types)button.addEventListener("click",()=>{
+  if(failed||!map||button.disabled||typePending||button.getAttribute("aria-pressed")==="true")return;
+  try{
+    typePending=true;types.forEach(b=>b.disabled=true);message("지도 유형 변경 중…");timer=setTimeout(fail,25000);
+    map.setMapTypeId(kakao.maps.MapTypeId[button.dataset.type]);
+    types.forEach(b=>b.setAttribute("aria-pressed",String(b===button)));
+  }catch(_){fail();}
+});
+window.addEventListener("pagehide",()=>clearTimeout(timer));
+</script></body></html>

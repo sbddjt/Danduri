@@ -4,8 +4,24 @@ let venuePage = 1;
 let venueRows = [];
 let venueRemote = [];
 const courseBasket = new Map();
+let courseBasketExpanded = false;
 const searchHistoryKey = "danduri:recent-searches:v1";
 const kakaoLinksKey = "danduri:kakao-links:v1";
+function cancelVenueSearchTimer() {
+  clearTimeout(n.searchTimer);
+  n.searchTimer = null;
+}
+function queueVenueSearch(input) {
+  if (!F.open || !input.isConnected || input !== k("#place-search") || n.dialogKey !== "search") return;
+  cancelVenueSearchTimer();
+  Ja++;
+  const query = input.value, scope = venueSearchContext();
+  n.searchTimer = setTimeout(() => {
+    n.searchTimer = null;
+    if (F.open && input.isConnected && input === k("#place-search") && n.dialogKey === "search" &&
+        input.value === query && scope === venueSearchContext()) aa(query);
+  },350);
+}
 function readSearchList(key) {
   try { const value = JSON.parse(localStorage.getItem(key)); return Array.isArray(value) ? value : []; }
   catch { return []; }
@@ -26,6 +42,7 @@ function updateVenueScope(center, label) {
   if (all) all.textContent = center ? "지도 범위 안" : "서울 전체";
 }
 function gt(mode = "", query = "", center = null, group = "") {
+  cancelVenueSearchTimer();
   n.venueMapOpen = false;
   n.venueSelection = "";
   n.searchMode = mode;
@@ -34,6 +51,7 @@ function gt(mode = "", query = "", center = null, group = "") {
   venuePage = 1;
   venueRows = [];
   venueRemote = [];
+  courseBasketExpanded = false;
   E(mode === "import" ? "게시물에 나온 장소 찾기" : mode === "saved" ? "저장한 장소 찾기" : "서울 장소 검색",
     '<form id="venue-form"><label class="field">장소·지점·주소<input id="place-search" type="search" maxlength="85" ' +
     'autocomplete="off" list="venue-suggestions" placeholder="예) 연남동 파스타, 성수 소품샵" value="' + O(query) + '"></label>' +
@@ -48,7 +66,7 @@ function gt(mode = "", query = "", center = null, group = "") {
     '<button type="button" id="venue-links" class="textlink">저장한 지도 링크</button></div></form>' +
     '<div class="j-scope"><p id="venue-position" class="meta" role="status"></p>' +
     '<button type="button" id="venue-scope-clear" class="textlink" hidden>지도 범위 해제</button></div>' +
-    '<div id="venue-recents"></div><div id="venue-basket"></div><div id="search-results" aria-live="polite"></div>' +
+    '<div id="venue-recents"></div><div id="venue-basket-options" hidden></div><div id="venue-basket"></div><div id="search-results" aria-live="polite"></div>' +
     '<button id="venue-more" type="button" class="secondary wide" hidden>더 보기</button>' +
     (mode === "import" ? u("backImport", "원본 링크로 돌아가기", "textlink") : ""), "search");
   const input = k("#place-search"), form = k("#venue-form");
@@ -129,13 +147,17 @@ function toggleCoursePlace(place) {
   if (courseBasket.has(place.id)) courseBasket.delete(place.id);
   else if (courseBasket.size < 10) courseBasket.set(place.id, place);
   else return N("한 코스에는 10곳까지 담을 수 있어요.");
-  const added = courseBasket.has(place.id);
+  syncCourseButtons();
+  renderCourseBasket();
+}
+function syncCourseButtons() {
   for (const button of we.querySelectorAll("[data-venue-add]")) {
-    if (button.dataset.venueAdd !== place.id) continue;
+    const place = U(button.dataset.venueAdd);
+    if (!place) continue;
+    const added = courseBasket.has(place.id);
     button.textContent = added ? "코스에서 빼기" : "코스에 추가";
     button.setAttribute("aria-label", he(place) + " " + button.textContent);
   }
-  renderCourseBasket();
 }
 
 function showVenueMap(matches, focusId) {
@@ -186,19 +208,30 @@ function showVenueMap(matches, focusId) {
 
 function scheduleBasket() {
   if (!pairReady() || !courseBasket.size) return;
-  if (appendToDate([...courseBasket.values()], 45)) courseBasket.clear();
+  if (appendToDate([...courseBasket.values()], 45, true)) courseBasket.clear();
 }
 
-function appendToDate(places, minutes) {
+function appendToDate(places, minutes, reviewInDate = false) {
   const draft = storedDateDraft();
   const item = draft?.item ? sharedItems("plan").find(p => p.id === draft.item) : null;
-  if (draft?.item && item?.revision !== draft.revision) return resumeDateDraft();
+  if (draft?.item && item?.revision !== draft.revision) {
+    if(reviewInDate) openExplorerDraft(); else resumeDateDraft();
+    return false;
+  }
   const stops = [...(draft?.body.stops || [])];
   for (const place of places) {
     if (!stops.some(stop => stop.id === place.id))
-      stops.push({...couplePlacePayload(place), minutes, cost:-1});
+      stops.push({...dateStopPayload(place), minutes, cost:-1});
   }
   if (stops.length > 10) return N("작성 중인 일정을 포함해 10곳까지 담을 수 있어요.");
+  if (reviewInDate) {
+    if (!pairReady() || !stops.length) return false;
+    const value={item:draft?.item||"",revision:draft?.revision||0,
+      body:{...(draft?.body||{title:(stops[0].name+" 데이트").slice(0,72),date:seoulDay(),start:"",note:""}),stops}};
+    try {writeDateDraft(value);}
+    catch {N("임시 저장 공간을 확인해 주세요. 담은 장소는 그대로 있어요.");return false;}
+    return openExplorerDraft();
+  }
   editCouplePlan(item, {...(draft?.body || {title: (stops[0].name + " 데이트").slice(0,72)}), stops, resume:true});
   captureDateDraft();
   const captured = storedDateDraft()?.body.stops;
@@ -206,26 +239,52 @@ function appendToDate(places, minutes) {
 }
 
 function renderCourseBasket() {
-  const target = k("#venue-basket");
-  if (!target) return;
+  const target = k("#venue-basket"), options = k("#venue-basket-options");
+  if (!target || !options) return;
   const first = courseBasket.values().next().value;
-  target.innerHTML = first ? '<div class="venue-basket"><strong>' + courseBasket.size + '곳 · ' +
-    h([...courseBasket.values()].map(he).join(" → ")) + '</strong>' +
-    (pairReady() ? '<button type="button" class="primary" id="venue-schedule">' +
-      (storedDateDraft() ? "작성 중인 일정에 추가" : "데이트 일정 만들기") + '</button>' : '') +
-    '<button type="button" class="' + (pairReady() ? "textlink" : "primary") +
-    '" id="venue-create-course">코스만 저장</button>' +
-    (courseBasket.size === 1 ? u("nearbyCourse", "주변 코스 추천", "textlink", "sparkle", first.id) : "") +
-    '<button type="button" class="textlink" id="venue-clear-course">비우기</button></div>' : "";
+  if (!first || n.searchMode) {
+    courseBasketExpanded = false;
+    target.basketSignature = null;
+    target.innerHTML = options.innerHTML = "";
+    options.hidden = true;
+    return;
+  }
+  const paired = pairReady(), hasDraft = Boolean(paired && storedDateDraft());
+  const signature = JSON.stringify([paired,hasDraft,courseBasketExpanded,[...courseBasket].map(([id,place])=>[id,he(place)])]);
+  // An identical local/server paint must not replace the focused disclosure or choice.
+  if (target.basketSignature === signature) return;
+  target.basketSignature = signature;
+  target.innerHTML = '<div class="venue-basket"><button type="button" id="venue-basket-toggle" aria-expanded="'+
+    courseBasketExpanded+'" aria-controls="venue-basket-options" aria-label="담은 '+courseBasket.size+'곳과 코스 옵션">'+
+    S("route",18)+'<strong>'+courseBasket.size+'곳</strong>'+S(courseBasketExpanded?"down":"chevron",14)+'</button>'+
+    '<button type="button" class="primary" id="'+(paired?"venue-schedule":"venue-create-course")+'">'+
+    (paired?(hasDraft?"작성 중인 일정에 추가":"데이트 일정 만들기"):"코스만 저장")+'</button></div>';
+  options.hidden = !courseBasketExpanded;
+  options.innerHTML = courseBasketExpanded ? '<section class="venue-basket-options"><h3>담은 장소 '+courseBasket.size+'곳</h3>'+
+    '<ol>'+[...courseBasket.values()].map(place=>'<li>'+h(he(place))+'</li>').join("")+'</ol>'+
+    (paired?'<button type="button" class="secondary wide" id="venue-create-course">코스만 저장</button>':"")+
+    (courseBasket.size===1?u("nearbyCourse","주변 코스 추천","secondary wide","sparkle",first.id):"")+
+    '<button type="button" class="textlink" id="venue-clear-course">담은 장소 비우기</button></section>' : "";
+  k("#venue-basket-toggle").onclick = () => {
+    courseBasketExpanded = !courseBasketExpanded;
+    renderCourseBasket();
+    k("#venue-basket-toggle").focus({preventScroll:true});
+    if(courseBasketExpanded) options.scrollIntoView({block:"nearest"});
+  };
   if (k("#venue-schedule")) k("#venue-schedule").onclick = scheduleBasket;
   if (k("#venue-create-course")) k("#venue-create-course").onclick = createSearchCourse;
-  if (k("#venue-clear-course")) k("#venue-clear-course").onclick = () => { courseBasket.clear(); aa(k("#place-search").value); };
+  if (k("#venue-clear-course")) k("#venue-clear-course").onclick = () => {
+    courseBasket.clear();
+    syncCourseButtons();
+    renderCourseBasket();
+    k("#place-search")?.focus({preventScroll:true});
+  };
 }
 function createSearchCourse() {
   const places = [...courseBasket.values()];
   if (!places.length) return;
   places.forEach(place => { ta(place); vt(place); });
-  E("우리 데이트 코스", '<label class="field">코스 이름<input id="venue-course-title" maxlength="72" value="우리의 서울 데이트"></label>' +
+  E(pairReady()?"우리 데이트 코스":"내 데이트 코스", '<label class="field">코스 이름<input id="venue-course-title" maxlength="72" value="우리의 서울 데이트"></label>' +
     Qe(places) + '<p class="meta">검색한 순서로 담았어요. 저장한 뒤 순서와 일정을 바꿀 수 있어요.</p>' +
     '<button type="button" class="primary wide" id="venue-save-course">코스 저장하고 다음 단계로</button>', "searchCourse");
   k("#venue-save-course").onclick = () => {
@@ -238,14 +297,16 @@ function createSearchCourse() {
   };
 }
 async function aa(query, page = 1) {
-  const id = ++Ja, output = k("#search-results");
+  cancelVenueSearchTimer();
+  const id = ++Ja, output = k("#search-results"), scope = venueSearchContext();
   if (!output) return;
   const district = k("#search-district")?.value || "", group = k("#search-category")?.value || "";
   const sort = k("#search-sort")?.value || "relevance", center = venueCenter;
   const active = Boolean(query.trim() || district || group || center || n.searchMode === "saved");
   const mode = n.searchMode;
   if (page === 1) { venueRows = []; venueRemote = []; venuePage = 1; }
-  const current = () => id === Ja && output.isConnected && n.dialogKey === "search";
+  const current = () => id === Ja && F.open && output.isConnected && n.dialogKey === "search" &&
+    scope === venueSearchContext();
   let selectedMap = null, afterMap = null;
   function render(rows, state = "", remote = [], response = null) {
     if (!current()) return;
@@ -282,7 +343,7 @@ async function aa(query, page = 1) {
         u("searchMap", "큰 지도", "textlink", "map") + '</div></section>' : "") +
       '<div class="venue-result-count">' + (active ? matches.length + '곳' : '먼저 가볼 만한 곳') + '</div>' +
       (matches.length ? matches.map(place => '<article class="venue-result"><button type="button" class="search-result" data-act="selectResult" data-id="' + O(place.id) + '">' +
-        S(place.group,16) + '<strong>' + h(he(place)) + '</strong><small>' + h([place.categoryLabel || le[place.group], center ? Vt(Q(center,place)) : "", place.address || _(place.area)].filter(Boolean).join(" · ")) +
+        placeThumbnail(place) + '<strong>' + h(he(place)) + '</strong><small>' + h([place.categoryLabel || le[place.group], center ? Vt(Q(center,place)) : "", place.address || _(place.area)].filter(Boolean).join(" · ")) +
         '</small></button>' + (!mode ? '<div class="venue-row-actions">' +
         (canMap && Number.isFinite(place.lat) && Number.isFinite(place.lng) ? '<button type="button" class="textlink" aria-label="' + O(he(place) + " 지도에서 보기") + '" data-venue-locate="' + O(place.id) + '">위치</button>' : "") +
         '<button type="button" class="textlink" data-venue-save="' + O(place.id) + '" aria-label="' + O(he(place) + ' 저장') + '">' +
@@ -339,7 +400,7 @@ async function aa(query, page = 1) {
   const remotePromise = active && navigator.onLine ? (async () => {
     const result = await coupleRequest({action:'venueSearch',query,district,group,sort,page,...(center || {})}).catch(() => null);
     // Keep the existing beta server useful until the new server is approved for deployment.
-    if (result?.detail === 'invalid_action' && query.trim() && coupleState?.signed)
+    if (current() && result?.detail === 'invalid_action' && query.trim() && coupleState?.signed)
       return coupleRequest({action:'searchCatalog',query,scope:'date'}).catch(() => null);
     return result;
   })() : Promise.resolve(null);

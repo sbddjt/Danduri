@@ -49,6 +49,7 @@ function sharedPlaceRows(places) {
               .join(" · "),
             place.group,
             place.id,
+            place,
           ),
         )
         .join("")
@@ -232,7 +233,7 @@ function pickPlanForPlace(place, event) {
       (item.body.stops || []).length < 10 &&
       !item.body.stops?.some((stop) => stop.id === place.id),
   );
-  const placeStop = { ...couplePlacePayload(place), minutes: event ? 60 : 45, cost: -1 };
+  const placeStop = { ...dateStopPayload(place), minutes: event ? 60 : 45, cost: -1 };
   const create = () =>
     editCouplePlan(null, {
       title: event?.title || he(place).slice(0, 68) + " 데이트",
@@ -331,7 +332,7 @@ function openSharedPlace(id) {
         "https://map.naver.com/p/search/" + encodeURIComponent(place.name + " " + (place.address || "")),
         "지도에서 보기",
       ) +
-      publicPlaceCredit(place) +
+      publicPlaceCredit(place) + placePhotoDetail(place) +
       sources
         .map((url, index) =>
           T(url, sources.length === 1 ? "원본 게시물 열기" : "원본 게시물 " + (index + 1) + " 열기"),
