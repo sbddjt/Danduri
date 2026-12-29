@@ -117,6 +117,24 @@ function Qs() {
   const item=draft?.item && sharedItems("plan").find(row=>row.id===draft.item);
   const plan=focused || item || (!draft && paired && upcomingPlan());
   if (plan) return planPage(plan);
+  // Only an empty, paired Date root has the two illustrated start choices.
+  // A real plan/draft or an unpaired account keeps its existing primary action.
+  if (paired && !draft) {
+    return personalPage("데이트",
+      '<div class="date-start-choices">'+
+      '<button type="button" class="primary wide date-start-card date-start-primary" data-act="proposeDate">'+
+      '<span class="date-start-icon">'+S("calendar",25)+'</span><span class="date-start-copy"><strong>날짜부터 일정 만들기</strong>'+
+      '<small>날짜와 시간을 정하고 장소를 담아요.</small></span>'+S("chevron",20)+'</button>'+
+      '<button type="button" class="date-start-card date-start-secondary" data-act="explore">'+
+      '<span class="date-start-icon">'+S("search",25)+'</span><span class="date-start-copy"><strong>장소부터 고르기</strong>'+
+      '<small>가고 싶은 곳을 담아 일정으로 연결해요.</small></span>'+S("chevron",20)+'</button></div>'+
+      personalSection("우리 일정 관리", '<div class="date-manage-list">'+
+        personalRow("sharedPlans","우리 캘린더","함께 잡은 일정 확인","calendar")+
+        personalRow("pastDates","지난 데이트와 추억","함께 다녀온 일정 찾기","book")+'</div>')+
+      personalOptions("코스 추천 (선택)",
+        personalRow("recommend","조건 맞춰 추천받기","시간과 예산에 맞게 찾아요","sparkle"))+
+      (f.plans.length?personalSection("내가 만든 코스",f.plans.map(planRow).join("")):""), "", true);
+  }
   const primary=paired
     ? draft ? u("resumeDateDraft","작성 중인 일정 이어 쓰기","primary wide","calendar")
       : u("proposeDate","날짜부터 일정 만들기","primary wide","calendar")
