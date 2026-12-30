@@ -326,7 +326,7 @@ async function aa(query, page = 1) {
   const current = () => id === Ja && F.open && output.isConnected && n.dialogKey === "search" &&
     scope === venueSearchContext();
   let selectedMap = null, afterMap = null;
-  function render(rows, state = "", remote = [], response = null) {
+  function render(rows, state = "", remote = page > 1 ? venueRemote : [], response = null) {
     if (!current()) return;
     // Keep the map under the user's fingers until they close it.
     if (selectedMap?.isConnected && !selectedMap.hidden) {
@@ -340,7 +340,7 @@ async function aa(query, page = 1) {
       const verified = venueRows.filter(p => (!district || p.area === district) && (!group || st(p,group)));
       matches = [...verified, ...matches];
     }
-    matches = venueRadiusResults(matches, center, sort).slice(0,75);
+    matches = venueRadiusResults(matches, center, sort).filter(p=>p.source!=="KAKAO"&&!/^kakao-/.test(p.id)).slice(0,75);
     remote = venueRadiusResults(remote, center, sort, false);
     matches.forEach(ta);
     n.lastResults = matches;
@@ -355,16 +355,26 @@ async function aa(query, page = 1) {
     const canMap = !mode && matches.some(p => Number.isFinite(p.lat) && Number.isFinite(p.lng));
     const params = {action:"venueSearch",query,district,group,sort,...(center||{})};
     const next = kakaoPage(response,page);
-    const provider = active && mode !== "saved" && state !== "loading"
+    const unified = !mode && active;
+    const provider = !unified && active && mode !== "saved" && state !== "loading"
       ? providerSection(params,remote,state==="offline" ? "unavailable" : response?.kakao_status,next,matches.length) : "";
-    output.innerHTML = provider + (hint ? '<p class="meta" role="status">' + h(hint) + '</p>' : "") +
+    const shown = unified ? explorerResults({query,center,rows:matches,remote}) : matches.map(p=>({p,link:false}));
+    const unavailable = unified && state !== "loading" && response?.kakao_status && response.kakao_status !== "ok";
+    const loadMore = unified && (next || ((state==="offline" || response?.kakao_status==="unavailable") && page>1 && page<=3 && remote.length ? page : null));
+    output.innerHTML = provider +
+      (unavailable?'<p class="meta" role="status">'+(response.kakao_status==="quota_reached"?"오늘 검색 한도에 도달했어요.":"일부 검색에 연결하지 못했어요.")+'</p>':"") + (hint ? '<p class="meta" role="status">' + h(hint) + '</p>' : "") +
       (canMap ? '<button id="venue-map-toggle" class="secondary wide" type="button" aria-expanded="false" aria-controls="venue-map-panel">결과를 지도에서 보기</button>' +
         '<section id="venue-map-panel" hidden><p class="meta" id="venue-map-status" role="status"></p>' +
         '<div class="mapbox" id="venue-map-view" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div></div>' +
         '<div id="venue-map-card"></div><div class="venue-toolbar"><button type="button" class="textlink" id="venue-map-here" hidden>이 위치에서 재검색</button>' +
         u("searchMap", "큰 지도", "textlink", "map") + '</div></section>' : "") +
-      '<div class="venue-result-count">' + (active ? (provider ? '일정에 담을 수 있는 장소 ' : '') + matches.length + '곳' : '먼저 가볼 만한 곳') + '</div>' +
-      (matches.length ? matches.map(place => '<article class="venue-result"><button type="button" class="search-result" data-act="selectResult" data-id="' + O(place.id) + '">' +
+      '<div class="venue-result-count">' + (active ? (provider ? '일정에 담을 수 있는 장소 ' : '') + shown.length + '곳' : '먼저 가볼 만한 곳') + '</div>' +
+      (shown.length ? shown.map(({p:place,link}) => link ?
+        '<article class="venue-result"><div class="search-result venue-link-result">'+placeThumbnail(place)+'<strong>'+h(place.name)+
+        '</strong><small>'+h(explorerLinkLine(place))+'</small></div><div class="venue-row-actions">'+
+        '<button type="button" class="secondary" data-kakao-save="'+O(place.id)+'">지도 링크 저장</button></div>'+
+        '<p class="meta">지도 링크만 저장할 수 있어요.</p></article>' :
+        '<article class="venue-result"><button type="button" class="search-result" data-act="selectResult" data-id="' + O(place.id) + '">' +
         placeThumbnail(place) + '<strong>' + h(he(place)) + '</strong><small>' + h([place.categoryLabel || le[place.group], center ? Vt(Q(center,place)) : "", place.address || _(place.area)].filter(Boolean).join(" · ")) +
         '</small></button>' + (!mode ? '<div class="venue-row-actions">' +
         (canMap && Number.isFinite(place.lat) && Number.isFinite(place.lng) ? '<button type="button" class="textlink" aria-label="' + O(he(place) + " 지도에서 보기") + '" data-venue-locate="' + O(place.id) + '">위치</button>' : "") +
@@ -372,9 +382,11 @@ async function aa(query, page = 1) {
         (personalSaved(place.id) ? '저장됨' : '저장') + '</button><button type="button" class="secondary" data-venue-add="' + O(place.id) + '" aria-label="' + O(he(place) + (courseBasket.has(place.id) ? ' 코스에서 빼기' : ' 코스에 추가')) + '">' +
         (courseBasket.has(place.id) ? '코스에서 빼기' : '코스에 추가') + '</button>' + (pairReady() ? u("sharePersonal", "함께 갈 곳에 담기", "textlink", "heart", place.id) : '') + '</div>' : '') + '</article>').join("") :
         (remote.length ? '' : state === "offline" ? '<p class="meta">지금은 이 장소를 찾을 수 없어요.</p>' : '<div class="helperbox"><strong>찾은 장소가 없어요</strong><p>동네와 업종을 함께 써 보세요. 예: 연남동 파스타</p><button type="button" id="venue-reset" class="textlink">' + (district || group || center ? "필터만 초기화" : "검색어 수정") + '</button></div>')) +
+      (loadMore?'<button type="button" class="secondary wide" data-provider-more>'+((state==="offline"||response?.kakao_status==="unavailable")?"다시 시도":"더 찾기")+'</button>':"")+
       '<p class="venue-credit meta">' + T("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors") +
+      (unified && remote.length?' · 카카오맵 제공':"")+
       (response?.source_date ? ' · 공공 상가정보 ' + h(response.source_date) : '') + ' · 현재 영업 여부는 방문 전 확인해 주세요.</p>' +
-      (state === "offline" ? '<button type="button" id="venue-retry" class="secondary wide">다시 검색하기</button>' : '');
+      (state === "offline" && !loadMore ? '<button type="button" id="venue-retry" class="secondary wide">다시 검색하기</button>' : '');
     output.querySelectorAll("[data-venue-add]").forEach(button =>
       button.onclick = () => toggleCoursePlace(U(button.dataset.venueAdd)));
     if (canMap) {
@@ -403,6 +415,20 @@ async function aa(query, page = 1) {
       try { await uo(button.dataset.venueSave); if (button.isConnected) button.textContent = personalSaved(button.dataset.venueSave) ? '저장됨' : '저장'; }
       finally { button.disabled = false; }
     });
+    if (unified) {
+      output.querySelectorAll("[data-kakao-save]").forEach(button=>button.onclick=()=>{
+        const place=remote.find(p=>p.id===button.dataset.kakaoSave);
+        if(!current()||!place)return;
+        const saved=saveKakaoLink(place);
+        button.textContent=saved?"지도 링크 저장됨":"저장 실패 · 다시 시도";
+        button.disabled=Boolean(saved);
+      });
+      const more=output.querySelector("[data-provider-more]");
+      if(loadMore&&more) more.onclick=()=>{
+        if(!current()||more.disabled)return;
+        more.disabled=true;more.textContent="찾는 중…";aa(query,loadMore);
+      };
+    }
     if (provider) {
       bindProvider(output,params,remote,next,matches.length,current,p=>aa(query,p));
       const moreRows = output.querySelector(".provider-results details");
@@ -418,7 +444,7 @@ async function aa(query, page = 1) {
     };
     if (k('#venue-retry')) k('#venue-retry').onclick = () => aa(query);
     renderCourseBasket();
-    const more = k('#venue-more'); if (more) more.hidden = Boolean(next) || !response?.nextPage;
+    const more = k('#venue-more'); if (more) more.hidden = Boolean(next || loadMore) || !response?.nextPage;
     const suggestions = k('#venue-suggestions');
     if (suggestions) suggestions.innerHTML = [...new Set([...readSearchList(searchHistoryKey).filter(v => typeof v === 'string'), ...matches.map(he)])].slice(0,12).map(v => '<option value="' + O(v) + '"></option>').join('');
   }

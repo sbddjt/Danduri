@@ -130,6 +130,20 @@ for (const native of [false,true]) {
   v=setup(native);v.c.gt();v.type("이전 계정 검색");v.state({signed:true,space:{id:"new",seat:1}});
   await v.advance(350);assert.equal(v.requests.length,0,"Queued input may not cross scope");
 
+  // The advanced public search also uses one list with explicit link-only
+  // actions, exact provider priority, no separate result grouping or external search.
+  v=setup(native);v.c.gt("","가상 식당");await flush();
+  v.requests[0].resolve({candidates:[record("independent","가상 식당 근처")],
+    kakao:[{...record("kakao-555","가상 식당"),source:"KAKAO",address:"합성 주소"}],kakao_status:"ok",nextPage:2});
+  await flush();
+  const advanced=v.el("#search-results").innerHTML;
+  assert.match(advanced,/data-kakao-save="kakao-555"/);
+  assert.match(advanced,/data-venue-add="independent"/);
+  assert(advanced.indexOf('data-kakao-save="kakao-555"')<advanced.indexOf('data-venue-add="independent"'));
+  assert.match(advanced,/data-provider-more/);
+  assert.match(advanced,/2곳/);
+  assert.doesNotMatch(advanced,/provider-results|provider-count|카카오맵에서 직접 검색|data-venue-add="kakao-/);
+  assert(!v.n.lastResults.some(p=>p.id==="kakao-555"));
   // The shared bridge works across map and advanced/date search entry points,
   // and a different page/center/group etc is never treated as an identical read.
   v=setup(native);v.c.explorePage();v.mapType("연남동 카페");await v.advance(420);

@@ -225,7 +225,26 @@ def run(browser, server, output, width, height):
     expect(l("#search-results")).to_have_attribute("aria-busy","false")
     expect(l("#search-results [data-venue-add]").first).to_be_visible()
     assert server.calls[-1]["group"]=="cafe" and server.calls[-1]["district"]=="mapo"
-    check(l("#search-results"),"advanced",TERM+"본점")
+    advanced=l("#search-results")
+    expect(advanced.locator(".provider-count,.provider-results")).to_have_count(0)
+    expect(advanced.locator(".venue-result strong").first).to_have_text(TERM+"본점")
+    first=advanced.locator(".venue-result").first
+    expect(first).to_contain_text(ADDRESS)
+    expect(first.locator("[data-venue-add]")).to_have_count(0)
+    expect(first.locator("a")).to_have_count(0)
+    first.locator("[data-kakao-save]").tap()
+    expect(first.locator("[data-kakao-save]")).to_contain_text("저장됨")
+    assert ADDRESS not in p.evaluate("JSON.stringify([localStorage,sessionStorage])")
+    for page in (2,3):
+        count=len(server.calls)
+        req=server.calls[-1]
+        advanced.locator("[data-provider-more]").tap()
+        expect(advanced.locator(f'[data-kakao-save="kakao-{page+1}"]')).to_have_count(1)
+        assert len(server.calls)==count+1 and server.calls[-1]==dict(req,page=page)
+    expect(advanced.locator("[data-provider-more]")).to_have_count(0)
+    expect(advanced.locator(".venue-result:has([data-kakao-save])")).to_have_count(4)
+    expect(advanced.locator(".venue-result-count")).to_have_text(str(advanced.locator(".venue-result").count())+"곳")
+    shot("advanced")
     assert not errors and not blocked and not server.writes,(errors,blocked,server.writes)
     context.close()
 
