@@ -20,6 +20,13 @@ from urllib.parse import urlparse
 from playwright.sync_api import expect, sync_playwright
 
 
+def discover_route(page, destination):
+    """Navigate through the actual new chat composer, not hidden test hooks."""
+    prompts = {"explore": "지도 보여줘", "saved": "저장한 장소 보여줘", "events": "공연·행사 보여줘", "movies": "영화 보여줘"}
+    page.locator("#discover-query").fill(prompts[destination])
+    page.locator("#discover-search-form button[type=submit]").click()
+
+
 ROOT = Path(__file__).resolve().parents[1]
 PLACE = {"id": "pin-test-cafe", "name": "검증용 카페", "area": "hongdae", "group": "cafe",
          "lat": 37.55, "lng": 126.92, "address": "검증용 도로 10"}
@@ -269,7 +276,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.locator(".phone")).not_to_have_attribute("inert", "")
             expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
             page.locator("#tabs [data-act=discover]").click()
-            page.locator("#discover-map").click()
+            discover_route(page, "explore")
             expect(page.locator("#j-query input")).to_be_editable()
             page.go_back()
             expect(page.locator(".discover-search")).to_be_visible()
@@ -280,7 +287,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.locator("#connection-banner")).to_contain_text("지금은 함께 저장한 내용을 볼 수 없어요")
             expect(page.locator(".phone")).not_to_have_attribute("inert", "")
             page.locator("#tabs [data-act=discover]").click()
-            page.locator("#discover-map").click()
+            discover_route(page, "explore")
             expect(page.locator("#j-query input")).to_be_editable()
             page.evaluate("window.danduriBack()")
             server.mode = "paired"
@@ -372,8 +379,12 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator("#tabs [data-act=discover]").click()
     expect(page.locator("#j-map")).to_have_count(0)
     expect(page.locator("#page .event-card")).to_have_count(0)
+    expect(page.locator(".discover-shortcuts, #discover-action-card, .discover-search [data-act=saved], #discover-map")).to_have_count(0)
+    expect(page.locator(".discover-heart.idle")).to_be_visible()
+    send_button = page.locator("#discover-search-form button[type=submit]")
+    assert send_button.bounding_box()["height"] >= 44 and send_button.bounding_box()["width"] >= 44
     shot("05-discover")
-    page.locator("[data-find=events]").click()
+    discover_route(page, "events")
     expect(page.get_by_text("진행 중인 검증 행사")).to_be_visible()
     page.get_by_text("진행 중인 검증 행사").click()
     expect(page.get_by_role("img", name="진행 중인 검증 행사 포스터")).to_be_visible()
@@ -396,7 +407,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.evaluate("window.danduriBack()")
     expect(page.locator(".notice-dot")).to_be_hidden()
     page.locator("#tabs [data-act=discover]").click()
-    page.locator("[data-find=events]").click()
+    discover_route(page, "events")
     expect(page.get_by_role("button", name="맛집", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="카페", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="놀거리", exact=True)).to_have_count(0)
@@ -417,7 +428,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.reload()
     expect(page.locator("[data-feed], [data-movie]")).to_have_count(0)
     page.locator("#tabs [data-act=discover]").click()
-    page.locator("[data-find=movies]").click()
+    discover_route(page, "movies")
     expect(page.get_by_role("heading", name="일별 박스오피스")).to_be_visible()
     expect(page.get_by_text("4위 · 2,800명 관람", exact=True)).to_be_visible()
     missing = page.get_by_role("button", name="검증용 포스터 미등록작", exact=False)
@@ -431,7 +442,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.evaluate("window.danduriBack()")
     expect(page.locator("#event-list, #events-period, [data-feed]")).to_have_count(0)
     page.locator("#tabs [data-act=discover]").click()
-    page.locator(".discover-search [data-act=saved]").click()
+    discover_route(page, "saved")
     expect(page.get_by_role("heading", name="내 장소")).to_be_visible()
     expect(page.get_by_text(PLACE["name"], exact=True)).to_have_count(0)
     expect(page.locator("#personal-place-list").get_by_text(PRIVATE["name"], exact=True)).to_be_visible()
@@ -705,7 +716,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.goto(home)
     expect(page.locator("#page .home-search, #page .j-memory")).to_have_count(0)
     page.locator("#tabs [data-act=discover]").click()
-    page.locator("#discover-map").click()
+    discover_route(page, "explore")
     page.locator("#j-more").click()
     page.locator("#place-search").fill(DISCOVERY["name"])
     page.locator("#search-results .search-result").filter(has_text=DISCOVERY["name"]).click()
@@ -718,7 +729,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert all(row["id"] != DISCOVERY["id"] for row in server.personal)
     page.goto(home)
     page.locator("#tabs [data-act=discover]").click()
-    page.locator("#discover-map").click()
+    discover_route(page, "explore")
     page.locator("#j-more").click()
     page.evaluate("""() => {
         window.locationRequests = 0;
@@ -767,6 +778,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.evaluate("window.danduriBack()")
     page.goto(home)
     page.locator("#tabs [data-act=discover]").click()
+    expect(page.get_by_role("button", name="지도 링크 가져오기")).to_have_count(0)
+    discover_route(page, "saved")
     page.get_by_role("button", name="지도 링크 가져오기").click()
     map_form = page.locator("#map-import-form")
     map_form.locator('[name="share"]').fill("https://map.naver.com.example.org/p/entry/place/123")
@@ -790,7 +803,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert next(row for row in server.personal if row["id"] == DISCOVERY["id"])["url"] == naver
     page.goto(home)
     page.locator("#tabs [data-act=discover]").click()
-    page.locator(".discover-search [data-act=saved]").click()
+    discover_route(page, "saved")
     page.locator("#personal-place-list").get_by_role("button", name=re.compile(DISCOVERY["name"])).click()
     expect(page.get_by_role("link", name="네이버 지도 원본 열기")).to_have_attribute("href", naver)
     page.evaluate("""(name) => window.danduriReceive(
@@ -810,7 +823,10 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_role("button", name="둘만의 공간", exact=True)).to_have_count(0)
     page.goto(home)
     page.locator("#tabs [data-act=discover]").click()
-    page.locator('#page [data-act="import"]').click()
+    expect(page.locator('#page [data-act="import"]')).to_have_count(0)
+    discover_route(page, "saved")
+    page.locator("#page [data-act=devicePosts]").click()
+    page.get_by_role("button", name="게시물 담기").click()
     expect(page.get_by_role("heading", name="인스타에서 담기")).to_be_visible()
     page.locator("#ig-url").focus()
     shot("11-import")

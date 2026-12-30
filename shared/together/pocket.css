@@ -2989,9 +2989,9 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 #venue-map-view.venue-provider-active > .date-provider-map { position:absolute; inset:0; width:100%; height:100%; }
 
 
-/* Discover: one composer and three direct modes, no unsolicited feed. */
+/* Discover: one composer, contextual course actions, no unsolicited feed. */
 .discover-chat{padding:6px 0;display:grid;gap:12px;min-width:0}
-.discover-chat-hero{text-align:center;padding:18px 0 12px}
+.discover-chat-hero{text-align:center;padding:clamp(24px,9vh,76px) 0 14px}
 /* The character is scoped to Discover, never the global brand/app icon. */
 .discover-chat-mark{display:inline-grid;place-items:center;width:88px;height:88px;border-radius:31px;background:#FBEFF3;box-shadow:0 8px 20px #5929430d}
 .discover-heart{display:inline-grid;place-items:center;width:38px;height:38px;flex:none}
@@ -3029,7 +3029,7 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 #discover-route-fallback{height:240px}
 #discover-course-map,#discover-course-apply{min-height:48px}
 .discover-course-preview .course-recommendation-list{margin:8px 0}
-#discover-search-form{display:grid;grid-template-columns:minmax(0,1fr) 46px max-content;gap:5px;min-width:0;padding:5px;background:white;border:1px solid #e5dce1;border-radius:22px;box-shadow:0 3px 14px #54283f0a}
+#discover-search-form{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:5px;min-width:0;padding:5px;background:white;border:1px solid #e5dce1;border-radius:22px;box-shadow:0 3px 14px #54283f0a}
 #discover-search-form input{min-width:0;width:100%;height:48px;padding:8px 9px;border:0;border-radius:16px;background:#fff;color:inherit;font:inherit}
 #discover-search-form button{min-height:48px;min-width:44px;padding:6px;border-radius:16px}
 #discover-search-form button[type=submit]{background:var(--j-wine);border:1px solid var(--j-wine);color:#fff;font-size:1.2rem;font-weight:700}

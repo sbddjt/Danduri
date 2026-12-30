@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import quote
 from threading import Event, Thread
 from playwright.sync_api import expect, sync_playwright
-from check_mobile import Fixtures, ROOT, PLACE
+from check_mobile import discover_route, Fixtures, ROOT, PLACE
 
 TERM = "달빛합성상점"
 ADDRESS = "서울 마포구 가상길 321"
@@ -177,7 +177,7 @@ def run(browser, server, output, width, height):
         shot(query)
     p.evaluate("window.danduriBack()")
     l("#tabs [data-act=discover]").tap()
-    l("#discover-map").tap()
+    discover_route(p, "explore")
     # Hold the search response while the old map gets a ResizeObserver callback.
     expect(l("#j-map [data-place]").first).to_be_attached()
     # Transient links do not belong on the bundled map. Their arrival should

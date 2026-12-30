@@ -7,7 +7,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
-from check_mobile import Fixtures, ROOT, PLACE, today_seoul
+from check_mobile import discover_route, Fixtures, ROOT, PLACE, today_seoul
 from datetime import timedelta
 from playwright.sync_api import expect, sync_playwright
 
@@ -150,7 +150,7 @@ def run(browser, origin, server, width, output):
     page.evaluate("window.danduriBack()")
     page.locator("#tabs [data-act=home]").click()
     page.locator("#tabs [data-act=discover]").click()
-    page.locator("#discover-map").click()
+    discover_route(page, "explore")
     page.locator("#j-more").click()
     page.locator("#place-search").fill("합성 카페")
     page.locator("#venue-form").get_by_role("button", name="검색", exact=True).click()
@@ -206,7 +206,7 @@ def run(browser, origin, server, width, output):
     page.evaluate("window.danduriBack()")
     page.locator("#tabs [data-act=home]").click()
     page.locator("#tabs [data-act=discover]").click()
-    page.locator("#discover-map").click()
+    discover_route(page, "explore")
     page.locator("#j-more").click()
     page.locator("#place-search").fill("합성 카페")
     page.locator("#venue-form").get_by_role("button", name="검색", exact=True).click()
@@ -219,7 +219,7 @@ def run(browser, origin, server, width, output):
     page.evaluate("window.danduriBack()")
     page.locator("#tabs [data-act=home]").click()
     page.locator("#tabs [data-act=discover]").click()
-    page.locator("#discover-map").click()
+    discover_route(page, "explore")
     page.locator("#j-more").click()
     page.locator("#place-search").fill("합성 카페")
     page.locator("#venue-form").get_by_role("button", name="검색", exact=True).click()
@@ -286,7 +286,7 @@ def run(browser, origin, server, width, output):
     expect(page.get_by_role("dialog", name="추억 기록")).to_contain_text("지난 가을 소풍")
     page.evaluate("window.danduriBack()")
     page.locator("#tabs [data-act=discover]").click()
-    page.locator(".discover-search [data-act=saved]").click()
+    discover_route(page, "saved")
 
     def saved_detail():
         page.locator("#personal-place-list [data-act=detail]").filter(has_text="합성 카페").first.click()
@@ -317,7 +317,7 @@ def run(browser, origin, server, width, output):
     server.allowed = True
     page.evaluate("window.danduriBack()")
     page.locator("#tabs [data-act=discover]").click()
-    page.locator(".discover-search [data-act=saved]").click()
+    discover_route(page, "saved")
     saved_detail()
     page.locator("#sheet [data-act=nearbyCourse]").click()
     page.locator("#ai-course [name=budget]").fill("83500")
@@ -332,7 +332,7 @@ def run(browser, origin, server, width, output):
     page.evaluate("window.danduriBack()")
     page.locator("#tabs [data-act=home]").click()
     page.locator("#tabs [data-act=discover]").click()
-    page.locator("[data-find=events]").click()
+    discover_route(page, "events")
     page.get_by_text("진행 중인 검증 행사", exact=True).click()
     page.locator("#event-save").click()
     page.locator("#event-plan").click()
@@ -342,7 +342,7 @@ def run(browser, origin, server, width, output):
     page.evaluate("window.danduriBack()")
     context.add_cookies([{"name": "test_movies", "value": "1", "url": origin}])
     page.locator("#tabs [data-act=discover]").click()
-    page.locator("[data-find=movies]").click()
+    discover_route(page, "movies")
     page.reload()
     expect(page.locator("#events-period, #event-list")).to_have_count(0)
     page.get_by_role("button", name="검증용 장기 상영작", exact=False).click()
@@ -355,7 +355,7 @@ def run(browser, origin, server, width, output):
     expect(page.locator("#sheet")).not_to_contain_text("공식 행사 장소")
     page.evaluate("window.danduriBack()")
     page.locator("#tabs [data-act=discover]").click()
-    page.locator(".discover-search [data-act=saved]").click()
+    discover_route(page, "saved")
     page.locator("[data-act=discoverySaves]").click()
     expect(page.locator("[data-discovery-remove]")).to_have_count(2)
     page.locator("[data-discovery-remove]").first.click()
@@ -370,7 +370,7 @@ def run(browser, origin, server, width, output):
     page.goto(origin + "/together/")
     expect(page.locator("#connection-banner")).to_contain_text("지금은 함께 저장한 내용을 볼 수 없어요")
     page.locator("#tabs [data-act=discover]").click()
-    page.locator("#discover-map").click()
+    discover_route(page, "explore")
     page.locator("#j-more").click()
     expect(page.locator("#place-search")).to_be_editable()
     page.screenshot(path=output / f"offline-{width}.png", full_page=True)

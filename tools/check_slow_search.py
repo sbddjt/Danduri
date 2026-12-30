@@ -1,3 +1,4 @@
+from check_mobile import discover_route
 from check_journey_screens import Screens, ThreadingHTTPServer, Thread, partial, ROOT, sync_playwright, expect
 import time,sys,json
 class Slow(Screens):
@@ -19,7 +20,7 @@ with sync_playwright() as pw:
         p.goto(origin+"/together/")
         l=p.locator
         l("#tabs [data-act=discover]").click()
-        l("#discover-map").click()
+        discover_route(p, "explore")
         l(".j-result").first.wait_for()
         p.evaluate("""() => {window.m={};new MutationObserver(()=>{if(!m.start)return;
         if(!m.first && document.querySelector('.j-result'))m.first=performance.now()-m.start;

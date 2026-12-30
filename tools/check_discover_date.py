@@ -12,7 +12,7 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright, expect
-from check_mobile import Fixtures, ROOT, today_seoul
+from check_mobile import discover_route, Fixtures, ROOT, today_seoul
 
 ROWS=json.loads((ROOT/"shared/together/search/index.json").read_text(encoding="utf8"))
 KEYS=("id","name","area","group","lat","lng","address","branch","neighborhood","categoryLabel")
@@ -109,25 +109,23 @@ def run(browser,server,origin,width,height,output):
     tab("discover");active("discover")
     expect(l("#page h1")).to_have_class("visually-hidden")
     expect(l("#page h1")).to_have_text("둘러보기")
-    expect(l(".discover-feature-cards [data-find]")).to_have_count(2)
-    expect(l(".discover-feature-cards .discover-type-copy small")).to_have_text(["전시, 공연, 축제","요즘 상영 중인 영화"])
+    expect(l(".discover-feature-cards [data-find], #discover-map, .discover-search [data-act=saved]")).to_have_count(0)
     expect(l("[data-place-filter]")).to_have_count(0)
     expect(l("#discover-query")).to_be_visible()
     expect(l("#j-map")).to_have_count(0)
-    boxes=[row.bounding_box() for row in l(".discover-feature-cards button, #discover-map").all()]
+    boxes=[row.bounding_box() for row in l("#discover-search-form button[type=submit]").all()]
     assert all(box["height"]>=44 for box in boxes),boxes
     expect(l(".discover-import-list .personal-row")).to_have_count(0)
     expect(l(".discover-draft-card")).to_have_count(0)
     page.screenshot(path=output/f"discover-root-{width}.png")
     page.evaluate("document.documentElement.style.fontSize='200%'")
     assert page.evaluate("""() => {
-        const list=document.querySelector('.discover-feature-cards');
         const form=document.querySelector('#discover-search-form');
-        return list.scrollWidth<=list.clientWidth+1 && form.scrollWidth<=form.clientWidth+1 &&
+        return form.scrollWidth<=form.clientWidth+1 &&
              [...form.querySelectorAll('button')].every(b=>b.scrollWidth<=b.clientWidth+1) && document.documentElement.scrollWidth<=innerWidth;
     }""")
     page.evaluate("document.documentElement.style.removeProperty('font-size')")
-    l(".discover-search [data-act=saved]").click()
+    discover_route(page, "saved")
     l("#page [data-act=mapLinkImport]").click()
     expect(page.get_by_role("dialog",name="지도 링크 가져오기")).to_be_visible()
     page.evaluate("window.danduriBack()")
@@ -136,7 +134,7 @@ def run(browser,server,origin,width,height,output):
     expect(page.get_by_role("dialog",name="인스타에서 담기")).to_be_visible()
     page.evaluate("window.danduriBack()")
     tab("discover")
-    l("#discover-map").click()
+    discover_route(page, "explore")
     add(HAKRIM)
     expect(l("#j-draft-review")).to_contain_text("1곳")
     add(IMUN)

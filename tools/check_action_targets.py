@@ -6,7 +6,7 @@ from pathlib import Path
 from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
-from check_mobile import Fixtures, ROOT, PLACE, PRIVATE, today_seoul
+from check_mobile import discover_route, Fixtures, ROOT, PLACE, PRIVATE, today_seoul
 
 
 def run(browser, server, output, width, height):
@@ -49,10 +49,13 @@ def run(browser, server, output, width, height):
     expect(page.locator("#past-date-query")).to_be_visible()
     page.evaluate("window.danduriBack()")
     target("#tabs [data-act=discover]").tap()
+    target("#discover-search-form button[type=submit]", True)
+    discover_route(page, "saved")
     target("[data-act=mapLinkImport]", True).tap()
     expect(page.get_by_role("dialog", name="지도 링크 가져오기")).to_be_visible()
     page.evaluate("window.danduriBack()")
-    target("#discover-map", True).tap()
+    target("#tabs [data-act=discover]").tap()
+    discover_route(page, "explore")
     expect(page.locator(".j-pick").first).to_be_visible()
     for button in page.locator("#j-query button").all():
         expect(button).to_be_in_viewport(ratio=1)

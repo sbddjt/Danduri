@@ -53,7 +53,7 @@ assert.equal(asset.subarray(0,4).toString(),"RIFF");assert.equal(asset.subarray(
 const css=readFileSync(new URL("../shared/together/pocket.css",import.meta.url),"utf8");
 assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.discover-heart[^}]+animation:none!important/);
 assert.match(css,/grid-template-columns:38px minmax\(0,1fr\)/);
-assert.doesNotMatch(root,/discover-import-list|data-discover-add|data-place-filter/);
+assert.doesNotMatch(root,/discover-import-list|data-discover-add|data-place-filter|discover-shortcuts|data-find|data-act="saved"|discover-action-card/);
 assert.equal(drafts.length,0);
 const send=async text=>{node("#discover-query").value=text;await node("#discover-search-form").onsubmit({preventDefault(){}});};
 await send("탕화쿵푸 구산역점");assert.deepEqual(submitted,["탕화쿵푸 구산역점"]);
@@ -89,7 +89,9 @@ assert.match(node("#discover-conversation").innerHTML,/장소를 확인/);assert
 node("#discover-new-chat").onclick();
 vm.runInContext("ot=ROWS.map(Ss)",c);complete();
 await inFlight;assert.equal(node("#discover-conversation").innerHTML,"","reset wins over delayed catalog reply");assert.equal(node(".discover-chat").dataset.active,"false");
-node("#discover-map").onclick();assert.equal(route,"explore");
+for(const [message,dest] of [["지도 보여줘","explore"],["장소 찾기","explore"],["영화 보여줘","movies"],["공연·행사 보여줘","events"],["저장한 장소 보여줘","saved"]]){
+  c.n.tab="discover";c.discoveryPage();await send(message);assert.equal(route,dest);assert.equal(drafts.length,1);
+}
 // Optional provider path, with no actual external or account access. The
 // synthetic transport observes every field and never contacts Gemini.
 c.window.DanduriWeb=true;c.window.location={protocol:"https:"};c.n.tab="discover";scope++;

@@ -25,7 +25,7 @@ window.kakao={maps:{load:f=>f(),LatLng:class{constructor(a,b){this.getLat=()=>a;
  this.setCenter(o.center);this.setLevel(o.level);this.layouts=0;this.relayout=()=>this.layouts++;setTimeout(()=>this.tilesloaded(),20)}},
  Marker:class{constructor(o){this.b=document.createElement('button');this.b.textContent='mock';this.b.onclick=()=>this.click();document.body.prepend(this.b)}
  setMap(){this.b.remove()}},event:{addListener:(o,k,f)=>o[k]=f}}}"""
-from check_mobile import Fixtures,ROOT,ThreadingHTTPServer,partial,Thread,sync_playwright,expect
+from check_mobile import discover_route, Fixtures,ROOT,ThreadingHTTPServer,partial,Thread,sync_playwright,expect
 import json
 from pathlib import Path
 out=Path(os.environ.get("MAP_OUTPUT","."))
@@ -62,7 +62,7 @@ with sync_playwright() as pw:
         def enter():
             p.goto(origin+"/together/")
             assert not calls and not l(".j-provider-map").count()
-            l("#tabs [data-act=discover]").tap();l("#discover-map").tap()
+            l("#tabs [data-act=discover]").tap();discover_route(p, "explore")
             q=l("#j-query input");q.fill("역촌동 근처 카페");q.press("Enter")
             expect(l(".j-pick")).to_have_count(6,timeout=12000)
         enter()
@@ -142,7 +142,7 @@ with sync_playwright() as pw:
             r.fulfill(status=404,body="disabled")
         c.route(origin+"/map-view",unavailable)
         l("#tabs [data-act=discover]").tap()
-        l("#discover-map").tap()
+        discover_route(p, "explore")
         expect(l("#j-map")).to_be_visible()
         expect(l("#j-kakao")).to_be_visible(timeout=14500)
         expect(l(".j-provider-map")).to_have_count(0)
@@ -150,7 +150,7 @@ with sync_playwright() as pw:
         p.goto(origin+"/together/")
         p.evaluate("Object.defineProperty(navigator,'onLine',{value:false})")
         l("#tabs [data-act=discover]").tap()
-        l("#discover-map").tap()
+        discover_route(p, "explore")
         expect(l("#j-kakao")).to_be_visible()
         expect(l(".j-provider-map")).to_have_count(0)
         expect(l("#j-map")).to_be_visible()
@@ -158,7 +158,7 @@ with sync_playwright() as pw:
         p.goto(origin+"/together/")
         l("#tabs [data-act=discover]").tap()
         p.evaluate("window.DanduriNative={}")
-        l("#discover-map").tap()
+        discover_route(p, "explore")
         expect(l("#j-map")).to_be_visible()
         expect(l("#j-kakao,.j-provider-map")).to_have_count(0)
         assert len(disabled)==1
@@ -174,7 +174,7 @@ with sync_playwright() as pw:
         p.set_default_timeout(12000)
         p.goto(origin+"/together/")
         l("#tabs [data-act=discover]").tap()
-        l("#discover-map").tap()
+        discover_route(p, "explore")
         l("#j-more").tap()
         q=l("#place-search")
         q.fill("역촌동 근처 카페");q.press("Enter")

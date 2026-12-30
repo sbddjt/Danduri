@@ -8,7 +8,7 @@ from threading import Thread
 from urllib.parse import quote
 
 from playwright.sync_api import expect, sync_playwright
-from check_mobile import Fixtures, ROOT, PLACE, PRIVATE, today_seoul
+from check_mobile import discover_route, Fixtures, ROOT, PLACE, PRIVATE, today_seoul
 
 
 def run(browser, server, output, width, height):
@@ -86,7 +86,7 @@ def run(browser, server, output, width, height):
         if find("#sheet").is_visible():
             page.evaluate("window.danduriBack()")
     find("#tabs [data-act=discover]").tap()
-    find(".discover-search [data-act=saved]").tap()
+    discover_route(page, "saved")
     measure("#personal-map", "내 지도 보기")
     find(".saved-shared-shortcut button").tap()
     measure("#saved-map", "공동 지도 보기")

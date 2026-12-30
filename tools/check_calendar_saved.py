@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 from playwright.sync_api import sync_playwright, expect
-from check_mobile import Fixtures, ROOT, PLACE, PRIVATE, today_seoul
+from check_mobile import discover_route, Fixtures, ROOT, PLACE, PRIVATE, today_seoul
 
 
 def run(browser, server, origin, width, height, output):
@@ -116,7 +116,7 @@ def run(browser, server, origin, width, height, output):
     page.screenshot(path=output/f"calendar-day-{width}.png")
     calendar.get_by_role("button",name="닫기").click()
     l("#tabs [data-act=discover]").click()
-    l(".discover-search [data-act=saved]").click()
+    discover_route(page, "saved")
     expect(l("#page").get_by_role("heading",name="내 장소 · 나만 보기")).to_be_visible()
     private_list=l("#personal-place-list")
     expect(private_list).to_contain_text(PRIVATE["name"])
@@ -143,7 +143,7 @@ def run(browser, server, origin, width, height, output):
                              has_touch=True,service_workers="block")
     solo.route("**/*",lambda route:route.continue_() if route.request.url.startswith(origin+"/") else route.abort())
     p=solo.new_page();p.goto(origin+"/together/");expect(p.locator(".phone")).not_to_have_attribute("inert","")
-    p.locator("#tabs [data-act=discover]").click();p.locator(".discover-search [data-act=saved]").click()
+    p.locator("#tabs [data-act=discover]").click();discover_route(p, "saved")
     expect(p.locator(".saved-shared-shortcut")).to_have_count(0)
     solo.close()
     print(f"PASS {width}×{height}: selected date, explicit day/month switch, refresh/error, Back/save, private/shared and solo",flush=True)

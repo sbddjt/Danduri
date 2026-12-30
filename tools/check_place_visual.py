@@ -10,7 +10,7 @@ from threading import Thread
 from http.server import ThreadingHTTPServer
 import io
 import json
-from check_mobile import Fixtures, ROOT
+from check_mobile import discover_route, Fixtures, ROOT
 from playwright.sync_api import sync_playwright, expect
 
 ROWS = json.loads((ROOT/"shared/together/search/index.json").read_text(encoding="utf-8"))
@@ -63,7 +63,7 @@ def run(browser, server, origin, width, height, output):
     expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible(timeout=10000)
     l=page.locator
     page.locator("#tabs [data-act=discover]").click()
-    l("#discover-map").click()
+    discover_route(page, "explore")
     l("#j-more").click()
     def search(text):
         l("#place-search").fill(text)
@@ -109,7 +109,7 @@ def run(browser, server, origin, width, height, output):
     page.screenshot(path=output/f"date-image-fallback-{width}.png")
     l("#sheet [data-act=close]").click()
     page.locator("#tabs [data-act=discover]").click()
-    l("#discover-map").click()
+    discover_route(page, "explore")
     l("#j-query input").fill("학림다방")
     l("#j-query input").press("Enter")
     card=l(f'[data-pick="{HAKRIM["id"]}"]')
@@ -139,7 +139,7 @@ def run(browser, server, origin, width, height, output):
     expect(l("#shared-place-list .place-thumb img.loaded")).to_be_visible()
     l("#sheet [data-act=close]").click()
     l("#tabs [data-act=discover]").click()
-    l(".discover-search [data-act=saved]").click()
+    discover_route(page, "saved")
     expect(l("#personal-place-list .place-thumb img.loaded")).to_be_visible()
     assert not errors, errors
     # Existing app may deliberately expose external links, but no external
