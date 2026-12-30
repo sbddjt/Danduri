@@ -144,5 +144,58 @@ const fallback=await c.discoverProviderChoose(vmCourses,"none",{signal:controlle
 controller.abort();assert.equal(fallback,null);assert.equal(timeoutCalls,1);
 let blockedCalls=0;const invalidResult=await c.discoverProviderChoose([[{id:"kakao-1"}],vmCourses[0]],"none",{signal:new AbortController().signal,current:()=>true,quotaScope:"invalid-fixture",post:()=>{blockedCalls++;}});
 assert.equal(invalidResult,null);assert.equal(blockedCalls,0);
+// Multi-turn continuity with actual bundled places. No real provider.
+// Each accepted follow-up edits just the requested structured fields.
+c.window.DanduriWeb=false;c.n.tab="discover";scope++;c.discoveryPage();
+const draftCount=drafts.length;
+const conditions=()=>node("#discover-conversation").innerHTML.match(/<p class="meta discover-course-conditions">([^<]+)<\/p>/)?.[1]||"";
+const accepted=()=>({conditions:conditions(),ids:ids()});
+const assertLimits=(minutes=120)=>{
+  assert(conditions().includes("전체 "+minutes+"분 이내"));
+  assert.match(conditions(),/50,000원/);
+};
+await send("토요일에 연남동에서 5만원으로 2시간 데이트 코스 2곳 추천");
+assert.match(conditions(),/hongdae · 2027-01-02 · 2곳/);assertLimits();
+const first=accepted();
+await send("성수로 바꿔줘");
+assert.match(conditions(),/seongsu · 2027-01-02 · 2곳/);assertLimits();assert.notDeepEqual(ids(),first.ids);
+const seongsu=accepted();
+await send("일요일로 바꿔줘");
+assert.match(conditions(),/seongsu · 2027-01-03 · 2곳/);assertLimits();assert.deepEqual(ids(),seongsu.ids,"date-only edit keeps valid places");
+const twoPlaces=accepted();
+await send("3곳으로 해줘");
+assert.deepEqual(accepted(),twoPlaces,"infeasible 3-stop/2h request must keep old accepted plan");
+assert.match(node("#discover-conversation").innerHTML,/이전 추천/);
+await send("3시간 이내로 3곳 해줘");
+assert.match(conditions(),/seongsu · 2027-01-03 · 3곳/);assertLimits(180);assert.equal(ids().length,3);
+await send("실내 위주로");
+assert.match(conditions(),/실내 우선/);assert.match(conditions(),/seongsu · 2027-01-03 · 3곳/);assertLimits(180);
+assert(ids().every(id=>c.ga(id).group!=="walk"));
+const indoor=accepted();
+await send("산책은 빼줘");
+assert.deepEqual(accepted(),indoor,"already excluded walk preserves all choices");
+const original=accepted();
+await send("토요일이나 일요일로 바꿔줘");assert.deepEqual(accepted(),original);
+for(const ambiguous of ["예산 5만원에서 3만원으로 바꿔줘","2시간에서 3시간으로 늘려줘","3곳에서 2곳으로","오후 2시에서 오후 4시로","5만원이나 3만원으로"]){
+  await send(ambiguous);assert.deepEqual(accepted(),original);assert.match(node("#discover-conversation").innerHTML,/조건을 하나로/);
+}
+assert.equal(c.discoverCourseOptions("실내 빼줘",{indoors:true,excluded:["walk"]}).indoors,false);
+await send("조용한 곳으로 바꿔줘");assert.deepEqual(accepted(),original);
+await send("1분 이내로 해줘");assert.deepEqual(accepted(),original);assert.match(node("#discover-conversation").innerHTML,/이전 추천/);
+await send("주말로 바꿔줘");assert.deepEqual(accepted(),original);assert.match(node("#discover-conversation").innerHTML,/방문할 요일/);
+await send("토요일");assert.match(conditions(),/seongsu · 2027-01-02 · 3곳/);assertLimits(180);
+await send("오후 3시 출발");assert.match(conditions(),/15:00/);assertLimits(180);
+const previous=accepted();
+await send("2번만 바꿔줘");assert.equal(ids()[0],previous.ids[0]);assert.equal(ids()[2],previous.ids[2]);assert.notEqual(ids()[1],previous.ids[1]);
+const stable=accepted();
+await send("탕화쿵푸 구산역점");assert.equal(submitted.at(-1),"탕화쿵푸 구산역점");assert.deepEqual(accepted(),stable);
+for(const name of ["청담 오후","티앙팡 오후의 홍차","난이네실내포차","오후의 사진관"]){
+  assert(c.discoverOrdinaryPlace(name),"actual catalog exact name: "+name);
+  await send(name);assert.equal(submitted.at(-1),name);assert.deepEqual(accepted(),stable);
+}
+assert.equal(drafts.length,draftCount,"no auto draft on any edits");
+node("#discover-course-apply").onclick();assert.equal(drafts.length,draftCount+1);assert.equal(drafts.at(-1).initial.date,"2027-01-02");assert.equal(drafts.at(-1).initial.start,"15:00");
+scope++;node("#discover-course-apply").onclick();assert.equal(drafts.length,draftCount+1,"stale edits cannot apply");
+console.log("Discover multi-turn continuation: real catalog area/date/count/indoor/slot edits, unchanged budget/time, failed/conflicting conditions, explicit draft and stale scope passed.");
 console.log("Discover Gemini chooser: exact ID-only payload, explicit request, local fallback, quota block, private/stale/timeout/provider candidate guards passed.");
 console.log("Discover conversation: real OSM catalog, exact name search, local privacy, no automatic draft, replacement stability and stale-seat guard passed.");
