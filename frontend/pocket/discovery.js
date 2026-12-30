@@ -79,10 +79,26 @@ function discoverRefineSlot(text,list) {
   const matches=list.map((p,i)=>p.group===type?i:-1).filter(i=>i>=0);
   return matches.length===1?matches[0]:-1;
 }
+// Original Discover-only character. Decorative in dialogue; adjacent text
+// communicates the actual loading/answer state to assistive technology.
+function discoverHeart(state="idle",hero=false) {
+  const mode=["idle","thinking","answer","rest"].includes(state)?state:"rest";
+  const face=mode==="thinking"
+    ? '<g class="discover-heart-eyes"><ellipse cx="30" cy="37" rx="2.6" ry="3.7"/><ellipse cx="43" cy="37" rx="2.6" ry="3.7"/></g><circle cx="36" cy="44" r="1.7"/>'
+    : '<g class="discover-heart-eyes"><ellipse cx="27.5" cy="36.5" rx="2.7" ry="3.8"/><ellipse cx="40.5" cy="36.5" rx="2.7" ry="3.8"/></g><path d="M29 44 Q34 48.5 39 44" fill="none" stroke="#54283f" stroke-width="2.4" stroke-linecap="round"/>';
+  return '<span class="discover-heart '+mode+'" '+(hero?'role="img" aria-label="단둘이 하트 캐릭터"':'aria-hidden="true"')+'>'+
+    '<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">'+
+      '<g class="discover-heart-body"><path d="M36 63C32 63 8 43 8 25.5C8 13.5 22 8 31 17L36 22L41 17C50 8 64 13.5 64 25.5C64 43 40 63 36 63Z" fill="#B84E76"/>'+
+      '<path d="M17 24Q18 18 24 18" fill="none" stroke="#F5B6CC" stroke-width="4" stroke-linecap="round"/>'+
+      '<ellipse cx="22.5" cy="43" rx="4" ry="2.1" fill="#F0A4BC" opacity=".85"/><ellipse cx="45.5" cy="43" rx="4" ry="2.1" fill="#F0A4BC" opacity=".85"/>'+
+      '<g fill="#54283f">'+face+'</g></g>'+
+      (mode==="answer"?'<path class="discover-heart-spark" d="M62 4Q62 11 69 11Q62 11 62 18Q62 11 55 11Q62 11 62 4Z" fill="#E6A3BA"/>':"")+
+    '</svg></span>';
+}
 function discoveryPage() {
   const categories=[["events","공연·행사","culture","전시, 공연, 축제"],["movies","영화","experience","요즘 상영 중인 영화"]];
   personalPage("둘러보기",
-    '<div class="discover-chat"><div class="discover-chat-hero"><span class="discover-chat-mark" aria-hidden="true">'+S("danduriAI",58)+'</span>'+
+    '<div class="discover-chat"><div class="discover-chat-hero"><span class="discover-chat-mark">'+discoverHeart("idle",true)+'</span>'+
     '<p class="discover-welcome">우리, 이번엔 어디 갈까?</p><p class="discover-chat-sub">장소 이름이나 원하는 데이트를 말해 주세요. 개인정보는 적지 마세요.</p></div>'+
     '<button type="button" id="discover-new-chat" class="secondary" hidden>새 대화</button><div id="discover-conversation" role="log" aria-live="polite"></div>'+
     '<form id="discover-search-form" class="discover-search" role="search">'+
@@ -111,8 +127,10 @@ function discoveryPage() {
     k("#discover-new-chat").hidden=messages.length===0;
     const estimate=places.length?discoverCourseEstimates(options,places):null;
     const existing=pairReady()&&Boolean(storedDateDraft());
-    log.innerHTML=messages.map(m=>'<p class="assistant-message '+(m.role==="user"?"user":"reply")+'">'+h(m.text)+'</p>').join("")+
-      (pending?'<p class="assistant-message reply" role="status">장소를 확인하고 있어요…</p>':"")+
+    log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>':
+      '<div class="discover-reply-row">'+discoverHeart(!pending&&i===messages.length-1?"answer":"rest")+
+      '<p class="assistant-message reply">'+h(m.text)+'</p></div>').join("")+
+      (pending?'<div class="discover-reply-row">'+discoverHeart("thinking")+'<p class="assistant-message reply" role="status">장소를 확인하고 있어요…</p></div>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"")+
       (!pending&&places.length?'<section class="discover-course-preview">'+(baseQuestion?'<p class="meta">아래는 이전 추천이에요.</p>':'')+'<p class="meta">영업시간·가격은 방문 전에 확인해 주세요. 가격·이동 시간은 계획용 추정치예요.</p>'+
        '<p class="meta discover-course-conditions">'+h([options.date,options.start,
