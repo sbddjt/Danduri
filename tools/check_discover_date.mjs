@@ -7,7 +7,7 @@ let draft=null, paired=true, scope="space:1", writes=0, gets=0, reviews=0, opene
 const rows=[{id:"semas-one",name:"합성 식당",group:"food",lat:37.55,lng:126.92},{id:"semas-two",name:"합성 카페",group:"cafe",lat:37.56,lng:126.92}];
 const n={tab:"explore",searchMode:"",map:null}, Ue={dataset:{},querySelectorAll:()=>[]};
 const els=new Map(), k=sel=>{
-  if(!els.has(sel))els.set(sel,{scrollTop:57,innerHTML:"",hidden:false,classList:{remove(){}},focus(){},scrollIntoView(){},querySelectorAll(){return[];},setAttribute(){}});
+  if(!els.has(sel))els.set(sel,{scrollTop:57,innerHTML:"",hidden:false,dataset:{},querySelector:s=>k(s),classList:{remove(){}},focus(){},scrollIntoView(){},querySelectorAll(){return[];},setAttribute(){}});
   return els.get(sel);
 };
 let title="", sections="", hiddenHeading=false, plan=null;

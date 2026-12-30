@@ -2990,46 +2990,61 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 
 
 /* Discover: one composer, contextual course actions, no unsolicited feed. */
-.discover-chat{padding:6px 0;display:grid;gap:12px;min-width:0}
-.discover-chat-hero{text-align:center;padding:clamp(24px,9vh,76px) 0 14px}
+#page[data-page=discover]{height:calc(100vh - 118px - var(--safe-top) - var(--safe-bottom));height:calc(100dvh - 118px - var(--safe-top) - var(--safe-bottom));min-height:0;padding:0;background:linear-gradient(165deg,#fffdfc,#fcf7f7)}
+#page[data-page=discover]>.personal-page{height:100%;min-height:0;padding:8px var(--gutter) 6px;display:flex;flex-direction:column}
+.discover-chat{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.discover-scroll{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-anchor:none;padding:4px 2px 12px}
+.discover-chat-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(10px,3vh,24px) 0 12px;gap:12px}
+.discover-greeting-bubble{max-width:100%;padding:15px 18px;background:white;border:1px solid #f0e4e9;border-radius:22px;box-shadow:0 5px 16px #6e304610}
 /* The character is scoped to Discover, never the global brand/app icon. */
-.discover-chat-mark{display:inline-grid;place-items:center;width:88px;height:88px;border-radius:31px;background:#FBEFF3;box-shadow:0 8px 20px #5929430d}
+#discover-hero-slot,#discover-reply-slot{display:grid;place-items:center;min-width:0}
+#discover-companion{display:inline-grid;place-items:center;transform-origin:top left;flex:none}
 .discover-heart{display:inline-grid;place-items:center;width:38px;height:38px;flex:none}
 .discover-heart-media{display:block;position:relative;width:100%;height:100%;transform-origin:center}
 .discover-heart-media svg{display:block;width:100%;height:100%;overflow:visible}
 .discover-heart-media .discover-heart-photo,.discover-heart-media .discover-heart-face{display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .discover-heart-media.ready .discover-heart-photo,.discover-heart-media.ready .discover-heart-face{display:block}
 .discover-heart-media.ready .discover-heart-fallback{visibility:hidden}
-.discover-chat-mark .discover-heart{width:86px;height:86px}
+#discover-hero-slot .discover-heart{width:70px;height:70px}
 .discover-heart-body,.discover-heart-eyes{transform-box:fill-box;transform-origin:center}
-.discover-heart.idle .discover-heart-media{animation:discover-heart-float 3.8s ease-in-out 3}
-.discover-heart.idle .discover-heart-eyes{animation:discover-heart-blink 4.4s ease-in-out 2}
-.discover-heart.thinking .discover-heart-media{animation:discover-heart-think 1.6s ease-in-out 8}
-.discover-heart.answer .discover-heart-media{animation:discover-heart-settle .6s ease-out 1}
-.discover-heart-spark{opacity:0;transform-box:fill-box;transform-origin:center;animation:discover-heart-spark .65s ease-out 1}
-.discover-reply-row{display:grid;grid-template-columns:38px minmax(0,1fr);gap:6px;align-items:start;justify-self:start;width:100%;min-width:0}
+.discover-heart .discover-heart-media{animation:discover-heart-float 3.8s ease-in-out infinite}
+.discover-heart .discover-heart-eyes{animation:discover-heart-blink 4.4s ease-in-out infinite}
+.discover-heart.thinking .discover-heart-media{animation:discover-heart-think 1.6s ease-in-out infinite}
+.discover-heart-smile{opacity:0}
+.discover-heart.answer .discover-heart-smile{opacity:1}
+#discover-companion[data-visible=false] *,#discover-companion[data-paused=true] *{animation-play-state:paused!important}
+.discover-heart-spark{opacity:0;transform-box:fill-box;transform-origin:center}.discover-heart.answer .discover-heart-spark{animation:discover-heart-spark .65s ease-out 1}
+.discover-reply-row{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;align-items:start;justify-self:start;width:100%;min-width:0;padding-inline-start:44px}
+.discover-reply-row.latest{grid-template-columns:38px minmax(0,1fr);padding-inline-start:0}
 .discover-reply-row .assistant-message.reply{min-width:0;max-width:100%;justify-self:start}
 @keyframes discover-heart-float{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.025)}}
 @keyframes discover-heart-blink{0%,41%,48%,100%{transform:scaleY(1)}44%,45%{transform:scaleY(.12)}}
 @keyframes discover-heart-think{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-1px) scale(.965,1.03)}}
 @keyframes discover-heart-settle{0%{transform:scale(.92)}45%{transform:scale(1.05)}100%{transform:scale(1)}}
 @keyframes discover-heart-spark{0%,100%{opacity:0;transform:scale(.6)}45%{opacity:.9;transform:scale(1)}}
-@media(prefers-reduced-motion:reduce){.discover-heart .discover-heart-media,.discover-heart .discover-heart-eyes,.discover-heart-spark{animation:none!important}}
-.discover-welcome{font-size:clamp(1.2rem,5vw,1.5rem);line-height:1.35;font-weight:760;margin:12px 0 6px;color:var(--j-ink,#30252b)}
+@media(prefers-reduced-motion:reduce){.discover-heart .discover-heart-media,.discover-heart .discover-heart-eyes,.discover-heart-spark,.discover-course-preview,.discover-course-preview li{animation:none!important}.discover-chat button{transition:none!important}}
+.discover-welcome{font-size:clamp(1.2rem,5vw,1.5rem);line-height:1.35;font-weight:760;margin:0 0 6px;color:var(--j-ink,#30252b);overflow-wrap:anywhere}
 .discover-chat-sub,.discover-chat-disclaimer{font-size:.83rem;line-height:1.45;color:var(--muted);margin:0;overflow-wrap:anywhere}
-.discover-chat-disclaimer{padding-inline:2px}
-#discover-conversation{display:grid;gap:12px;min-width:0;max-height:min(49vh,460px);max-height:min(49dvh,460px);overflow:auto;overscroll-behavior:contain;padding:4px 0 9px;scrollbar-width:thin}
-#discover-new-chat{justify-self:end;min-height:44px;padding:8px 12px;font-size:.85rem}
+.discover-chat-disclaimer{flex:none;text-align:center;padding-inline:4px;font-size:.7rem}
+#discover-conversation{display:grid;gap:14px;min-width:0;padding:4px 0 9px}
+#discover-new-chat{display:block;margin:0 0 8px auto;min-height:44px;padding:8px 12px;font-size:.85rem}
 #discover-new-chat[hidden],.discover-chat-hero[hidden]{display:none}
 #discover-conversation:empty{display:none}
-#discover-conversation .assistant-message{margin:0;overflow-wrap:anywhere}
-#discover-conversation .assistant-message.user{justify-self:end;background:#f4e7eb;border-radius:19px 19px 5px 19px;color:#392632}
-#discover-conversation .assistant-message.reply{justify-self:start;background:#fff;border-color:#eee6e8;border-radius:5px 19px 19px 19px;color:#30252b}
-.discover-course-preview{min-width:0;display:grid;gap:8px;margin-inline-start:44px;border:1px solid #eee7e9;border-radius:18px;padding:12px;background:#fff}
+#discover-conversation .assistant-message{margin:0;overflow-wrap:anywhere;padding:12px 14px;line-height:1.55}
+#discover-conversation .assistant-message.user{justify-self:end;background:#f4e7eb;border-radius:19px 19px 5px 19px;color:#392632;box-shadow:0 2px 7px #65344b0c}
+#discover-conversation .assistant-message.reply{justify-self:start;background:#fff;border-color:#eee6e8;border-radius:5px 19px 19px 19px;color:#30252b;box-shadow:0 4px 12px #65344b0b}
+.discover-course-preview{min-width:0;display:grid;gap:8px;margin-inline-start:44px;border:1px solid #eee7e9;border-radius:22px;padding:14px;background:#fff;box-shadow:0 7px 24px #65344b12;animation:discover-card-enter .28s ease-out both}
+.discover-course-title{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:13px;background:linear-gradient(115deg,#f9edf1,#fdf6f7);font-weight:750;color:var(--j-wine);overflow-wrap:anywhere}
+.discover-course-title small{font-weight:650;white-space:nowrap;color:var(--muted)}
+@keyframes discover-card-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 #discover-route-fallback{height:240px}
 #discover-course-map,#discover-course-apply{min-height:48px}
-.discover-course-preview .course-recommendation-list{margin:8px 0}
-#discover-search-form{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:5px;min-width:0;padding:5px;background:white;border:1px solid #e5dce1;border-radius:22px;box-shadow:0 3px 14px #54283f0a}
+.discover-course-preview .course-recommendation-list{margin:3px 0;gap:9px}
+.discover-course-preview .course-recommendation-list li{box-shadow:0 3px 9px #65344b0b;animation:discover-card-enter .26s ease-out both;overflow-wrap:anywhere}
+.discover-course-preview .course-recommendation-list li:nth-child(2){animation-delay:.04s}
+.discover-course-preview .course-recommendation-list li:nth-child(3){animation-delay:.08s}
+.discover-course-preview .course-recommendation-list li:nth-child(4){animation-delay:.12s}
+#discover-search-form{flex:none;display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:5px;min-width:0;padding:5px;background:white;border:1px solid #e5dce1;border-radius:22px;box-shadow:0 -2px 18px #54283f0d,0 4px 10px #54283f0a}
 #discover-search-form input{min-width:0;width:100%;height:48px;padding:8px 9px;border:0;border-radius:16px;background:#fff;color:inherit;font:inherit}
 #discover-search-form button{min-height:48px;min-width:44px;padding:6px;border-radius:16px}
 #discover-search-form button[type=submit]{background:var(--j-wine);border:1px solid var(--j-wine);color:#fff;font-size:1.2rem;font-weight:700}
@@ -3045,7 +3060,9 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-chat[data-active=true]+.discover-shortcuts .discover-shortcut{min-height:56px;padding:8px 4px;grid-template-columns:minmax(0,1fr);gap:3px;font-size:.85rem;align-content:center}
 .discover-chat[data-active=true]+.discover-shortcuts .discover-shortcut small{display:none}
 .discover-chat[data-active=true]+.discover-shortcuts .discover-shortcut>svg:first-child{width:20px;height:20px}
-@media(max-width:350px){.discover-chat{padding:4px 0}.discover-course-preview{margin-inline-start:0;padding:10px}.discover-shortcut{gap:5px;padding:9px 4px}}
+ .discover-chat button{transition:transform .12s ease,box-shadow .12s ease}.discover-chat button:active{transform:scale(.97)}
+@media(max-width:350px){.discover-course-preview{margin-inline-start:0;padding:10px}.discover-reply-row{padding-inline-start:38px}.discover-reply-row.latest{padding-inline-start:0;grid-template-columns:32px minmax(0,1fr)}#discover-reply-slot .discover-heart{width:32px;height:32px}}
+@media(max-height:450px){.discover-chat-hero{padding:4px 0 8px;gap:6px}#discover-hero-slot .discover-heart{width:52px;height:52px}.discover-greeting-bubble{padding:10px 12px}.discover-chat-disclaimer{font-size:.65rem}.discover-chat{gap:4px}}
 /* Recommendation reasons stay factual and attach to the current route. */
 .course-reason{border:1px solid var(--j-line);border-radius:16px;background:var(--j-soft);padding:14px;margin-bottom:14px;overflow-wrap:anywhere}
 .course-reason>div:first-child{display:flex;align-items:center;gap:10px;color:var(--j-wine);line-height:1.5}

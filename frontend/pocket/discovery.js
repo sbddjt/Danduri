@@ -280,14 +280,14 @@ function discoverHeartFallback(state="idle") {
 }
 // Local 3D body, independently animated vector face. The fallback stays
 // visible until the decoder confirms the bundled WebP loaded successfully.
-function discoverHeart(state="idle",hero=false) {
+function discoverHeart(state="idle",hero=false,live=false) {
   const mode=["idle","thinking","answer","rest"].includes(state)?state:"rest";
   const eyes=mode==="thinking"
     ? '<g class="discover-heart-eyes"><ellipse cx="44.5" cy="48" rx="2.25" ry="3.35"/><ellipse cx="58.5" cy="48" rx="2.25" ry="3.35"/></g>'
     : '<g class="discover-heart-eyes"><ellipse cx="43" cy="48" rx="2.25" ry="3.35"/><ellipse cx="57" cy="48" rx="2.25" ry="3.35"/></g>';
   const face='<svg class="discover-heart-face" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><g fill="#66334b">'+eyes+
-    (mode==="answer"?'<path d="M46.5 55.5 Q50 59 53.5 55.5" fill="none" stroke="#66334b" stroke-width="1.7" stroke-linecap="round"/>':"")+'</g>'+
-    (mode==="answer"?'<path class="discover-heart-spark" d="M85 9Q85 14 90 14Q85 14 85 19Q85 14 80 14Q85 14 85 9Z" fill="#eab0c2"/>':"")+'</svg>';
+    (mode==="answer"||live?'<path class="discover-heart-smile" d="M46.5 55.5 Q50 59 53.5 55.5" fill="none" stroke="#66334b" stroke-width="1.7" stroke-linecap="round"/>':"")+'</g>'+
+    (mode==="answer"||live?'<path class="discover-heart-spark" d="M85 9Q85 14 90 14Q85 14 85 19Q85 14 80 14Q85 14 85 9Z" fill="#eab0c2"/>':"")+'</svg>';
   return '<span class="discover-heart '+mode+'" '+(hero?'role="img" aria-label="단둘이 하트 캐릭터"':'aria-hidden="true"')+'>'+
     '<span class="discover-heart-media">'+discoverHeartFallback(mode)+
     '<img class="discover-heart-photo" src="./danduri-heart-body.webp" width="384" height="384" alt="" decoding="async">'+face+'</span></span>';
@@ -300,6 +300,11 @@ function bindDiscoverHeartAssets(root) {
     if(photo.complete)ready();
   });
 }
+// One app-lifetime listener, no per-page listener accumulation.
+if(typeof document!=="undefined")document.addEventListener?.("visibilitychange",()=>{
+  const companion=document.getElementById?.("discover-companion");
+  if(companion)companion.dataset.paused=String(document.hidden);
+});
 // Explicit chat navigation only; arbitrary sentences remain in the safe parser.
 function discoverNavigationIntent(text) {
   const query=text.trim().replace(/[.!?？]+$/g,"").replace(/\s+/g," ");
@@ -313,9 +318,9 @@ function discoverNavigationIntent(text) {
 }
 function discoveryPage() {
   personalPage("둘러보기",
-    '<div class="discover-chat" data-active="false"><div class="discover-chat-hero"><span class="discover-chat-mark">'+discoverHeart("idle",true)+'</span>'+
-    '<p class="discover-welcome">우리, 이번엔 어디 갈까?</p><p class="discover-chat-sub">원하는 데이트를 말해 주세요. 함께 코스를 만들어 볼게요.</p></div>'+
-    '<button type="button" id="discover-new-chat" class="secondary" hidden>새 대화</button><div id="discover-conversation" role="log" aria-live="polite"></div>'+
+    '<div class="discover-chat" data-active="false"><div class="discover-scroll"><div class="discover-chat-hero"><span id="discover-hero-slot"><span id="discover-companion" data-state="idle">'+discoverHeart("idle",true,true)+'</span></span>'+
+    '<div class="discover-greeting-bubble"><p class="discover-welcome">우리, 이번엔 어디 갈까?</p><p class="discover-chat-sub">원하는 데이트를 말해 주세요. 함께 코스를 만들어 볼게요.</p></div></div>'+
+    '<button type="button" id="discover-new-chat" class="secondary" hidden>새 대화</button><div id="discover-conversation" role="log" aria-live="polite"></div></div>'+
     '<form id="discover-search-form" class="discover-search" role="search">'+
       '<label class="visually-hidden" for="discover-query">장소 검색 또는 코스 추천 요청</label>'+
       '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="예: 홍대에서 2시간 데이트 코스">'+
@@ -323,25 +328,41 @@ function discoveryPage() {
     '<p class="discover-chat-disclaimer">공개 장소 후보로 추천해요. AI 연결이 가능할 때만 후보를 비교하고, 아니면 기기에서 추천해요.</p></div>'+
     "","",true);
   bindDiscoverHeartAssets(Ue);
-  const form=k("#discover-search-form"),log=k("#discover-conversation");
+  const form=k("#discover-search-form"),log=k("#discover-conversation"),scroll=k(".discover-scroll"),companion=k("#discover-companion");
+  // Reparent the same decoded body/face, not a second avatar per reply.
+  const heart=companion.querySelector(".discover-heart");
+  if(typeof IntersectionObserver!=="undefined"){
+    const observer=new IntersectionObserver(entries=>{
+      if(!companion.isConnected){observer.disconnect();return;}
+      companion.dataset.visible=String(entries[0]?.isIntersecting===true);
+    });observer.observe(companion);
+  }
+  if(typeof document!=="undefined")companion.dataset.paused=String(document.hidden);
   const scope=venueSearchContext(),draftScope=dateDraftKey();
   const quotaScope=scope+":"+seoulDay();
   const current=()=>n.tab==="discover"&&k("#discover-search-form")===form&&venueSearchContext()===scope&&dateDraftKey()===draftScope;
-  let options=null,places=[],pending=false,messages=[],waiting=null,ambiguousQuery="",turn=0;
+  let options=null,places=[],pending=false,messages=[],waiting=null,ambiguousQuery="",turn=0,followNext=false;
   const push=(role,text)=>{messages=[...messages,{role,text}].slice(-6);};
   function paint() {
     if(!current())return;
+    const before=companion.getBoundingClientRect?.();
+    companion.getAnimations?.().forEach(animation=>animation.cancel());
+    const oldTop=scroll.scrollTop||0;
+    const nearBottom=followNext||(scroll.scrollHeight||0)-(scroll.clientHeight||0)-oldTop<64;
+    followNext=false;
+    companion.remove?.();
     k(".discover-chat").dataset.active=String(messages.length>0);
     k(".discover-chat-hero").hidden=messages.length>0;
     k("#discover-new-chat").hidden=messages.length===0;
     const estimate=places.length?discoverCourseEstimates(options,places):null;
     const existing=pairReady()&&Boolean(storedDateDraft());
+    const lastReply=messages.findLastIndex(m=>m.role==="assistant");
     log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>':
-      '<div class="discover-reply-row">'+discoverHeart(!pending&&i===messages.length-1?"answer":"rest")+
+      '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
       '<p class="assistant-message reply">'+h(m.text)+'</p></div>').join("")+
-      (pending?'<div class="discover-reply-row">'+discoverHeart("thinking")+'<p class="assistant-message reply" role="status">장소를 확인하고 있어요…</p></div>':"")+
+      (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">장소를 확인하고 있어요…</p></div>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"")+
-      (!pending&&places.length?'<section class="discover-course-preview">'+(waiting?'<p class="meta">아래는 이전 추천이에요.</p>':'')+'<p class="meta">영업시간·가격은 방문 전에 확인해 주세요. 가격·이동 시간은 계획용 추정치예요.</p>'+
+      (!pending&&places.length?'<section class="discover-course-preview"><div class="discover-course-title"><span>우리의 데이트 코스</span><small>'+places.length+'곳</small></div>'+(waiting?'<p class="meta">아래는 이전 추천이에요.</p>':'')+'<p class="meta">영업시간·가격은 방문 전에 확인해 주세요. 가격·이동 시간은 계획용 추정치예요.</p>'+
        '<p class="meta discover-course-conditions">'+h([_(options.area),options.date,options.start,places.length+"곳",options.indoors?"실내 우선":"",
        ...(options.groups||[]).map(g=>discoverGroupWords[g]),...(options.excluded||[]).map(g=>discoverGroupWords[g]+" 제외"),
        options.time!=null?"전체 "+options.time+"분 이내":"",
@@ -350,7 +371,16 @@ function discoveryPage() {
        '<button type="button" id="discover-course-map" class="secondary wide">코스 지도 보기</button>'+
        (pairReady()?(existing?'<p class="meta">작성 중인 일정의 날짜·시간은 그대로 유지돼요.</p>':"")+'<button type="button" id="discover-course-apply" class="primary wide">'+(existing?"작성 중인 일정에 장소 추가":"데이트에 담고 확인하기")+'</button>':
         '<button type="button" id="discover-course-apply" class="primary wide">코스 확인하기</button>')+'</section>':"");
-    bindDiscoverHeartAssets(log);
+    const mode=pending?"thinking":messages.length?"answer":"idle";
+    companion.dataset.state=mode;
+    if(heart)heart.className="discover-heart "+mode;
+    const slot=messages.length?k("#discover-reply-slot"):k("#discover-hero-slot");
+    slot?.append?.(companion);
+    const after=companion.getBoundingClientRect?.();
+    if(before?.width&&after?.width&&companion.animate&&!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches&&
+       (Math.abs(before.x-after.x)>3||Math.abs(before.y-after.y)>3||before.width!==after.width)){
+      companion.animate([{transform:`translate(${before.x-after.x}px,${before.y-after.y}px) scale(${before.width/after.width})`},{transform:"none"}],{duration:320,easing:"cubic-bezier(.2,.7,.3,1)"});
+    }
     const search=log.querySelector("#discover-confirm-search");
     if(search)search.onclick=()=>{const query=ambiguousQuery;if(current()&&query&&discoverSafeQuery(query)){ambiguousQuery="";gt("",query);}};
     const apply=log.querySelector("#discover-course-apply");
@@ -385,7 +415,14 @@ function discoveryPage() {
         drawPlacesMap(fallback,status,rows,()=>{},valid);
       },{title:"데이트 코스 지도"});
     };
-    log.scrollTop=log.scrollHeight;
+    if(!messages.length)scroll.scrollTop=0;
+    else if(nearBottom){
+      const latest=log.querySelector(".discover-reply-row.latest");
+      if(!pending&&places.length&&latest?.getBoundingClientRect&&scroll.getBoundingClientRect){
+        const top=latest.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;
+        scroll.scrollTop=Math.max(0,top-10);
+      }else scroll.scrollTop=scroll.scrollHeight;
+    }else scroll.scrollTop=oldTop;
   }
   k("#discover-new-chat").onclick=()=>{
     if(!current())return;
@@ -410,7 +447,7 @@ function discoveryPage() {
       else if(navigation==="draft"){
         if(pairReady()&&storedDateDraft())openExplorerDraft();
         else if(!pairReady()&&courseBasket.size)createSearchCourse();
-        else {input.value="";push("user",query);push("assistant","아직 작성 중인 일정이 없어요. 원하는 데이트를 먼저 말해 주세요.");paint();}
+        else {input.value="";followNext=true;push("user",query);push("assistant","아직 작성 중인 일정이 없어요. 원하는 데이트를 먼저 말해 주세요.");paint();}
       }else H(navigation);
       return;
     }
@@ -425,7 +462,7 @@ function discoveryPage() {
     // subsequent short message into a recommendation.
     if(!slotEdit&&!explicitPlan&&!structured&&!genericRefine&&!waiting&&discoverOrdinaryPlace(query))return gt("",query);
     if(waiting&&!explicitPlan&&!structured&&!followArea&&!genericRefine&&discoverOrdinaryPlace(query))return gt("",query);
-    input.value="";ambiguousQuery="";push("user",query);
+    input.value="";ambiguousQuery="";followNext=true;push("user",query);
     if(discoverChoicePrivate(query)){
       push("assistant","개인정보는 필요하지 않아요. 동네나 원하는 데이트 조건만 알려 주세요.");paint();return;
     }

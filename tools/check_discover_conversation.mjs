@@ -36,6 +36,8 @@ assert(!c.discoverOrdinaryPlace("우리 집 주소는 123456789"));
 c.discoveryPage();
 assert.match(root,/우리, 이번엔 어디 갈까/);
 assert.match(root,/class="discover-heart idle" role="img" aria-label="단둘이 하트 캐릭터"/);
+assert.equal((root.match(/class="discover-heart idle"/g)||[]).length,1);
+const avatar=node("#discover-companion");
 assert.match(c.discoverHeart("thinking"),/discover-heart thinking/);
 assert.match(c.discoverHeart("answer"),/discover-heart answer/);
 assert.doesNotMatch(c.discoverHeart("rest"),/discover-heart-spark/);
@@ -53,6 +55,8 @@ assert.equal(asset.subarray(0,4).toString(),"RIFF");assert.equal(asset.subarray(
 const css=readFileSync(new URL("../shared/together/pocket.css",import.meta.url),"utf8");
 assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.discover-heart[^}]+animation:none!important/);
 assert.match(css,/grid-template-columns:38px minmax\(0,1fr\)/);
+assert.match(css,/discover-heart-float 3\.8s ease-in-out infinite/);
+assert.match(css,/discover-scroll\{flex:1;min-height:0;min-width:0;overflow:auto/);
 assert.doesNotMatch(root,/discover-import-list|data-discover-add|data-place-filter|discover-shortcuts|data-find|data-act="saved"|discover-action-card/);
 assert.equal(drafts.length,0);
 const send=async text=>{node("#discover-query").value=text;await node("#discover-search-form").onsubmit({preventDefault(){}});};
@@ -64,7 +68,7 @@ await send("오롯");assert.equal(submitted.length,1);assert.match(node("#discov
 node("#discover-confirm-search").onclick();assert.equal(submitted.at(-1),"오롯");
 await send("토요일에 연남동에서 5만원으로 실내 데이트하고 싶어");
 assert.match(node("#discover-conversation").innerHTML,/2027-01-02/);assert.match(node("#discover-conversation").innerHTML,/50,000원/);
-assert.match(node("#discover-conversation").innerHTML,/코스 지도 보기/);assert.match(node("#discover-conversation").innerHTML,/discover-heart answer/);assert.equal(node(".discover-chat").dataset.active,"true");assert.doesNotMatch(node("#discover-conversation").innerHTML,/discover-heart thinking/);assert.equal(drafts.length,0);
+assert.match(node("#discover-conversation").innerHTML,/코스 지도 보기/);assert.equal(avatar.dataset.state,"answer");assert.equal((node("#discover-conversation").innerHTML.match(/id="discover-reply-slot"/g)||[]).length,1);assert.equal(node(".discover-chat").dataset.active,"true");assert.doesNotMatch(node("#discover-conversation").innerHTML,/discover-heart thinking/);assert.equal(drafts.length,0);
 await send("예산을 줄여줘");assert.match(node("#discover-conversation").innerHTML,/숫자로 알려/);
 await send("오후 3시 출발");assert.match(node("#discover-conversation").innerHTML,/15:00/);
 await send("영화를 포함해서 연남동 데이트 코스 추천");assert.match(node("#discover-conversation").innerHTML,/상영·공연·행사 정보/);
@@ -88,10 +92,10 @@ c.discoveryPage();node("#discover-new-chat").onclick();assert.equal(node("#disco
 vm.runInContext("ot=[]",c);
 let complete; c.ke=()=>new Promise(resolve=>{complete=resolve;});
 const inFlight=send("홍대 데이트 코스 2곳 추천");
-assert.match(node("#discover-conversation").innerHTML,/장소를 확인/);assert.match(node("#discover-conversation").innerHTML,/discover-heart thinking/);assert.doesNotMatch(node("#discover-conversation").innerHTML,/discover-heart answer/);
+assert.match(node("#discover-conversation").innerHTML,/장소를 확인/);assert.equal(avatar.dataset.state,"thinking");assert.equal((node("#discover-conversation").innerHTML.match(/id="discover-reply-slot"/g)||[]).length,1);assert.doesNotMatch(node("#discover-conversation").innerHTML,/discover-heart answer/);
 node("#discover-new-chat").onclick();
 vm.runInContext("ot=ROWS.map(Ss)",c);complete();
-await inFlight;assert.equal(node("#discover-conversation").innerHTML,"","reset wins over delayed catalog reply");assert.equal(node(".discover-chat").dataset.active,"false");
+await inFlight;assert.equal(node("#discover-conversation").innerHTML,"","reset wins over delayed catalog reply");assert.equal(avatar.dataset.state,"idle");assert.equal(node(".discover-chat").dataset.active,"false");
 for(const [message,dest] of [["지도 보여줘","explore"],["장소 찾기","explore"],["영화 보여줘","movies"],["공연·행사 보여줘","events"],["저장한 장소 보여줘","saved"]]){
   c.n.tab="discover";c.discoveryPage();await send(message);assert.equal(route,dest);assert.equal(drafts.length,1);
 }

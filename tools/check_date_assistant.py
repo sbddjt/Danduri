@@ -33,6 +33,20 @@ def check(browser, server, width, height, preview=False):
     expect(page.locator(".phone")).not_to_have_attribute("inert","")
     page.locator("#tabs [data-act=discover]").click()
     expect(page.locator(".discover-chat-hero")).to_be_visible()
+    expect(page.locator("#discover-companion .discover-heart")).to_have_count(1)
+    expect(page.locator(".top")).to_be_visible()
+    expect(page.locator("#tabs")).to_be_visible()
+    page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")
+    def assert_layout():
+        assert page.evaluate("""() => {
+            const composer=document.querySelector('#discover-search-form').getBoundingClientRect();
+            const tabs=document.querySelector('#tabs').getBoundingClientRect();
+            const top=document.querySelector('.top').getBoundingClientRect();
+            return composer.bottom <= tabs.top+1 && composer.top >= top.bottom && tabs.top-composer.bottom < 80 && document.documentElement.scrollWidth <= innerWidth;
+        }""")
+        assert page.evaluate("() => document.querySelector('#discover-companion') === window.qaHeart")
+        expect(page.locator(".discover-heart")).to_have_count(1)
+    assert_layout()
     if preview:
         wait_for_page_condition(page, "() => document.querySelector('.discover-heart-photo')?.naturalWidth > 0", 3500)
         emit_preview(page, "greeting")
@@ -41,6 +55,8 @@ def check(browser, server, width, height, preview=False):
     expect(page.locator(".discover-course-preview li")).to_have_count(2,timeout=15000)
     assert draft(page) is None and not server.saves
     expect(page.locator(".discover-chat-hero")).to_be_hidden()
+    expect(page.locator("#discover-reply-slot #discover-companion")).to_have_count(1)
+    assert_layout()
     names_before = page.locator(".discover-course-preview li strong").all_text_contents()
     if preview:
         emit_preview(page, "course")
@@ -64,6 +80,8 @@ def check(browser, server, width, height, preview=False):
     else:
         page.locator("#discover-new-chat").click()
         expect(page.locator(".discover-chat-hero")).to_be_visible()
+        expect(page.locator("#discover-hero-slot #discover-companion")).to_have_count(1)
+        assert_layout()
         assert draft(page) is None and not server.saves
         page.locator("#tabs [data-act=plans]").click()
         page.locator("#page [data-act=sharedPlans]").click()
