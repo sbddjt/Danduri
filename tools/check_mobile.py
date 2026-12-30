@@ -14,10 +14,26 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 from threading import Thread
 from time import sleep
-from time import time
+from time import time, monotonic
 from urllib.parse import urlparse
 
 from playwright.sync_api import expect, sync_playwright
+
+
+def wait_for_page_condition(page, predicate, timeout_ms=30000):
+    """Poll an explicit browser function without string-eval in injected helpers.
+
+    WebKit can reject Playwright wait_for_function under strict script-src self.
+    Keep the same predicate and deadline; a false final value still fails QA.
+    """
+    deadline = monotonic() + timeout_ms / 1000
+    while True:
+        if page.evaluate(predicate):
+            return
+        remaining_ms = (deadline - monotonic()) * 1000
+        if remaining_ms <= 0:
+            raise AssertionError(f"Browser condition did not become true within {timeout_ms} ms: {predicate}")
+        page.wait_for_timeout(min(50, remaining_ms))
 
 
 def discover_route(page, destination):
@@ -388,7 +404,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.get_by_text("진행 중인 검증 행사")).to_be_visible()
     page.get_by_text("진행 중인 검증 행사").click()
     expect(page.get_by_role("img", name="진행 중인 검증 행사 포스터")).to_be_visible()
-    page.wait_for_function("document.querySelector('#event-poster')?.naturalWidth > 0")
+    wait_for_page_condition(page, "() => document.querySelector('#event-poster')?.naturalWidth > 0")
     expect(page.get_by_text("10:00~19:00", exact=True)).to_be_visible()
     expect(page.get_by_text("전시 안내문")).to_be_visible()
     expect(page.get_by_text("예약 페이지 열기", exact=True)).to_be_visible()
@@ -834,7 +850,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.locator("#sheet")).to_be_hidden()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
-        page.wait_for_function("navigator.serviceWorker.controller !== null")
+        wait_for_page_condition(page, "() => navigator.serviceWorker.controller !== null")
         keys = page.evaluate("caches.keys()")
         assert len(keys) == 1 and keys[0].startswith("danduri-shell-v70-")
         context.set_offline(True)
@@ -925,7 +941,7 @@ def verify_shell_update(browser, origin, server, width, height, output):
     def update(phase, resume=False):
         if resume:
             page.bring_to_front()
-            page.wait_for_function("document.visibilityState === 'visible'")
+            wait_for_page_condition(page, "() => document.visibilityState === 'visible'")
         server.shell_phase = phase
         return page.evaluate("""async resume => {
           const registration = await navigator.serviceWorker.ready;
@@ -1044,7 +1060,7 @@ def main():
                 page = chromium.new_page(viewport={"width": 390, "height": 844}, is_mobile=True,
                                          has_touch=True, reduced_motion="reduce")
                 page.goto(origin + "/together/", wait_until="domcontentloaded")
-                page.wait_for_function("""() => ['#session-startup','#welcome'].some(selector => {
+                wait_for_page_condition(page, """() => ['#session-startup','#welcome'].some(selector => {
                   const element = document.querySelector(selector);
                   return element && element.getClientRects().length > 0;
                 })""")

@@ -1,6 +1,7 @@
 """Synthetic browser test. Only loopback fixture traffic is permitted."""
 from check_native_date_editor import (RecordingFixtures, ROOT, ThreadingHTTPServer, Thread,
                                       partial, sync_playwright, plan, expect, draft, order)
+from check_mobile import wait_for_page_condition
 from pathlib import Path
 import base64
 import os
@@ -33,7 +34,7 @@ def check(browser, server, width, height, preview=False):
     page.locator("#tabs [data-act=discover]").click()
     expect(page.locator(".discover-chat-hero")).to_be_visible()
     if preview:
-        page.wait_for_function("document.querySelector('.discover-heart-photo')?.naturalWidth > 0")
+        wait_for_page_condition(page, "() => document.querySelector('.discover-heart-photo')?.naturalWidth > 0", 3500)
         emit_preview(page, "greeting")
     page.locator("#discover-query").fill("홍대 데이트 코스 2곳 추천")
     page.locator("#discover-search-form button[type=submit]").click()
@@ -51,9 +52,9 @@ def check(browser, server, width, height, preview=False):
     assert page.locator(".discover-course-preview li strong").all_text_contents() == names_before
     page.locator("#discover-course-map").click()
     expect(page.get_by_role("dialog",name="코스 지도")).to_be_visible()
-    assert page.evaluate("window.danduriBack()")
+    assert page.evaluate("() => window.danduriBack()")
     expect(page.get_by_role("dialog",name="코스 지도")).to_be_hidden()
-    page.wait_for_function("!history.state?.dateOrderHelp && !history.state?.dateOrderBase")
+    wait_for_page_condition(page, "() => !history.state?.dateOrderHelp && !history.state?.dateOrderBase", 3500)
     expect(page.locator("#discover-route-map iframe")).to_have_count(0)
     assert draft(page) is None and not server.saves
     if width == 320:
@@ -81,16 +82,16 @@ def check(browser, server, width, height, preview=False):
     expect(page.locator("#sheet-title")).to_have_text(original_title)
     expect(budget).to_be_focused()
     assert not server.saves and draft(page) == expected
-    assert page.evaluate("!history.state?.dateOrderBase && !history.state?.dateOrderHelp")
+    assert page.evaluate("() => !history.state?.dateOrderBase && !history.state?.dateOrderHelp")
     visit = page.locator("#date-visit-open")
     visit.click()
-    assert page.evaluate("window.danduriBack()")
+    assert page.evaluate("() => window.danduriBack()")
     expect(page.locator("#date-details-screen")).to_be_hidden()
-    page.wait_for_function("!history.state?.dateOrderHelp && !history.state?.dateOrderBase")
+    wait_for_page_condition(page, "() => !history.state?.dateOrderHelp && !history.state?.dateOrderBase", 3500)
     budget.click()
     page.keyboard.press("Escape")
     expect(page.locator("#date-details-screen")).to_be_hidden()
-    page.wait_for_function("!history.state?.dateOrderHelp && !history.state?.dateOrderBase")
+    wait_for_page_condition(page, "() => !history.state?.dateOrderHelp && !history.state?.dateOrderBase", 3500)
     assert not server.saves and draft(page) == expected
     before, names = draft(page), order(page)
     button = page.locator(".date-order-help")
@@ -105,16 +106,16 @@ def check(browser, server, width, height, preview=False):
     page.go_back()
     expect(page.locator("#couple-form")).to_be_visible()
     assert page.locator("#sheet-body").evaluate("el=>el.scrollTop") == scroll
-    assert page.evaluate("!history.state?.dateOrderBase && !history.state?.dateOrderHelp")
+    assert page.evaluate("() => !history.state?.dateOrderBase && !history.state?.dateOrderHelp")
     expect(dialog).to_have_count(0)
     button.click()
-    assert page.evaluate("window.danduriBack()")
+    assert page.evaluate("() => window.danduriBack()")
     expect(dialog).to_have_count(0)
-    page.wait_for_function("!history.state?.dateOrderHelp && !history.state?.dateOrderBase")
+    wait_for_page_condition(page, "() => !history.state?.dateOrderHelp && !history.state?.dateOrderBase", 3500)
     button.click()
     page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
-    page.wait_for_function("!history.state?.dateOrderHelp && !history.state?.dateOrderBase")
+    wait_for_page_condition(page, "() => !history.state?.dateOrderHelp && !history.state?.dateOrderBase", 3500)
     button.click()
     ctx.set_offline(True)
 
