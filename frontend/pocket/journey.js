@@ -326,9 +326,28 @@ function explorerResults(x) {
   const key=p=>normalize(p.name) && normalize(p.address) ?
     JSON.stringify([normalize(p.name),normalize(p.address)]) : null;
   const local=new Set(x.rows.map(key).filter(Boolean));
+  // Providers may abbreviate Seoul, insert shop-name spaces, or omit a floor.
+  // Only broaden matching for the same fully specified Seoul road address,
+  // same category and nearby verified coordinates. Never guess by name alone.
+  const compactName=p=>normalize(p.name).replace(/\s+/g,"");
+  const roadAddress=p=>normalize(p.address).replace(/^서울(?:특별시|시)\s+/,"서울 ")
+    .match(/^(서울\s+\S+구\s+\S+(?:로|길)\s+\d+(?:-\d+)?)(?:\s+(.+))?$/);
+  const localByName=new Map();
+  for(const p of x.rows) {
+    const name=compactName(p);
+    if(name) localByName.set(name,[...(localByName.get(name)||[]),p]);
+  }
+  const isSameRoadPlace=(a,b)=>{
+    if(!a.group || a.group!==b.group || !hasPoint(a) || !hasPoint(b) || venueDistance(a,b)>40) return false;
+    const left=roadAddress(a), right=roadAddress(b);
+    if(!left || !right || left[1]!==right[1]) return false;
+    const first=left[2]||"", second=right[2]||"";
+    return first===second || ((!first || !second) && /^(?:지하\s*)?\d+\s*층$/.test(first||second));
+  };
   const rows=x.rows.map(p=>({p,link:false}));
   for(const p of x.remote||[]) {
-    if(/^kakao-\d{1,20}$/.test(p.id) && !local.has(key(p))) rows.push({p,link:true});
+    if(/^kakao-\d{1,20}$/.test(p.id) && !local.has(key(p)) &&
+       !(localByName.get(compactName(p))||[]).some(own=>isSameRoadPlace(own,p))) rows.push({p,link:true});
   }
   const term=ye(x.query||"");
   const exact=({p,link})=>Boolean(term && ye(link?p.name:he(p))===term);
@@ -336,12 +355,16 @@ function explorerResults(x) {
   return rows.sort((a,b)=>Number(exact(b))-Number(exact(a)) ||
     (x.center ? distance(a.p)-distance(b.p) : 0));
 }
+// Present familiar category labels across sources; provider taxonomy stays out of the list.
+function explorerLinkLine(p) {
+  return placeLine(Object.hasOwn(le,p.group)?{...p,categoryLabel:le[p.group]}:p);
+}
 function explorerLinkCard(p) {
   return '<article class="j-result"><button type="button" class="j-pick j-link-place" data-link-place="'+O(p.id)+'">'+miniArt(p)+
-    '<span><strong>'+h(p.name)+'</strong><small>'+h(placeLine(p))+'</small></span>'+S("chevron",18)+'</button></article>';
+    '<span><strong>'+h(p.name)+'</strong><small>'+h(explorerLinkLine(p))+'</small></span>'+S("chevron",18)+'</button></article>';
 }
 function explorerLinkDetail(p) {
-  return '<div class="j-detail">'+miniArt(p)+'<div><h2>'+h(p.name)+'</h2><small>'+h(placeLine(p))+'</small></div></div>'+
+  return '<div class="j-detail">'+miniArt(p)+'<div><h2>'+h(p.name)+'</h2><small>'+h(explorerLinkLine(p))+'</small></div></div>'+
     '<div class="j-link-info">'+(p.phone?'<p>'+h(p.phone)+'</p>':'')+
     '<p>카카오맵 제공 · 일정에 추가되지 않으며 링크만 저장돼요.</p>'+
     '<button type="button" class="secondary wide" data-kakao-save="'+O(p.id)+'">지도 링크 저장</button>'+

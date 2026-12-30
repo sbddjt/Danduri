@@ -123,6 +123,7 @@ Object.assign(ctx,{
     element("#place-search").value=html.match(/id="place-search"[^>]*value="([^"]*)"/)?.[1]||"";},
 });
 load(ctx,"frontend/pocket/journey.js");
+const actualPlaceLine=ctx.placeLine;
 load(ctx,"frontend/pocket/seoul-search.js");
 // The app loads index asynchronously; replace only the map painting and display-art dependencies.
 ctx.dateStopPayload=p=>ctx.couplePlacePayload(p);ctx.cancelDateStopDrag=()=>{};ctx.miniArt=()=>"";ctx.paintExplorer=()=>{};ctx.placeLine=()=>"";ctx.ke=()=>Promise.resolve(records);
@@ -300,6 +301,24 @@ const mixed=ctx.explorerResults({query:provider1.name,rows:[{...place,address:"�
 assert.deepEqual(Array.from(mixed,r=>r.p.id),[provider1.id,place.id,provider3.id]);
 assert.equal(mixed[0].link,true);
 assert.equal(ctx.explorerResults({rows:[{...place,address:""}],remote:[{...provider1,name:place.name,address:""}]}).length,2);
+// Synthetic equivalents of city-name, shop-name spacing and missing-floor mismatches.
+// Do not copy live provider data into test fixtures.
+const duplicateLocal={...place,name:"가상 카페",address:"서울특별시 가상구 가상로3길 24 1층",...center};
+const duplicateRemote={...provider1,name:"가상카페",address:"서울 가상구 가상로3길 24",...center};
+const duplicateResults=(local,remote)=>ctx.explorerResults({rows:[local],remote:[remote]}).map(row=>row.p.id);
+assert.deepEqual(Array.from(duplicateResults(duplicateLocal,duplicateRemote)),[place.id],"same road address, spacing and one missing floor");
+assert.deepEqual(Array.from(duplicateResults({...duplicateLocal,address:"서울시 가상구 가상로3길 24"},duplicateRemote)),[place.id],"city aliases");
+assert.equal(duplicateResults(duplicateLocal,{...duplicateRemote,address:"서울 가상구 가상로3길 24 2층"}).length,2,"different floors");
+assert.equal(duplicateResults(duplicateLocal,{...duplicateRemote,address:"서울 가상구 가상로3길 25"}).length,2,"different buildings");
+assert.equal(duplicateResults(duplicateLocal,{...duplicateRemote,...other}).length,2,"conflicting coordinates");
+assert.equal(duplicateResults(duplicateLocal,{...duplicateRemote,lat:undefined}).length,2,"unknown coordinates");
+assert.equal(duplicateResults(duplicateLocal,{...duplicateRemote,group:"food"}).length,2,"different category");
+assert.equal(duplicateResults({...duplicateLocal,address:"서울특별시 가상구 가상동 24"},{...duplicateRemote,address:"서울 가상구 가상동 24"}).length,2,"do not guess lot addresses");
+const mockedPlaceLine=ctx.placeLine;
+ctx.placeLine=actualPlaceLine;
+assert.equal(ctx.explorerLinkLine({...duplicateRemote,categoryLabel:"음식점 > 카페 > 커피전문점"}),"카페 · 서울 가상구 가상로3길 24");
+ctx.placeLine=mockedPlaceLine;
+
 for(const id of [provider2.id,provider3.id]) element('[data-kakao-save="'+id+'"]').closest=()=>null;
 ctx.showExplorerPanel();
 more.disabled=false;
