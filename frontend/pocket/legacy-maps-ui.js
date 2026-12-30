@@ -213,7 +213,7 @@ var Se = () => {
   },
   He = [];
 function H(e, t = !0, refresh = true) {
-  if(e!==n.tab){n.cancelDiscoverProvider?.();n.stopDiscoverMotion?.();}
+  if(e!==n.tab){n.stopDiscoverView?.();n.cancelDiscoverProvider?.();n.stopDiscoverMotion?.();}
   if (e !== n.tab) k("#toast").classList.remove("show");
   var a, s;
   if (

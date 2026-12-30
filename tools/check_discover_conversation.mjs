@@ -8,15 +8,15 @@ const nodes=new Map(),node=sel=>{
   if(!nodes.has(sel))nodes.set(sel,{value:"",innerHTML:"",isConnected:true,dataset:{},focus(){},querySelector:s=>node(s),querySelectorAll:()=>[]});
   return nodes.get(sel);
 };
-let submitted=[],drafts=[],scope=1,route="",root="",opened=0,stopped=0,mapPoints=[];
+let submitted=[],drafts=[],scope=1,route="",root="",opened=0,stopped=0,mapPoints=[],storedDraft=null;
 const c=vm.createContext({
   n:{tab:"discover"},dateReturn:null,beginDateHistory(){},finishDateHistory(){},Ue:{querySelectorAll:()=>[]},k:node,window:{},F:{open:false,close(){this.open=false;}},
   venueSearchContext:()=>scope,dateDraftKey:()=>String(scope),setTimeout,clearTimeout,AbortController,personalPage:(_t,html)=>{root=html;},personalRow:()=>"",
-  pairReady:()=>true,storedDateDraft:()=>null,courseBasket:new Map(),
+  pairReady:()=>true,storedDateDraft:()=>storedDraft,openExplorerDraft:()=>{c.H("plans");},courseBasket:new Map(),
   createSearchCourse(){},h:value=>String(value).replaceAll("<","&lt;").replaceAll(">","&gt;"),O:String,
   S:()=>"",u:()=>"",fe:()=>"2027-01-01",seoulDay:()=>"2027-01-01",_:s=>s,hasPoint:p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng),
   transientDatePlace:p=>p.source==="KAKAO",courseRecommendationCards:places=>places.map(p=>'<li>'+p.id+'</li>').join(""),
-  gt:(_m,q)=>submitted.push(q),H:t=>{route=t;c.n.tab=t;},resetExplorer(){},E:()=>{opened++;c.F.open=true;c.n.dialogKey="discoverCourseMap";},
+  gt:(_m,q)=>submitted.push(q),H:t=>{if(t!==c.n.tab)c.n.stopDiscoverView?.();route=t;c.n.tab=t;},resetExplorer(){},E:()=>{opened++;c.F.open=true;c.n.dialogKey="discoverCourseMap";},
   appendToDate:(places,minutes,_review,_stay,initial)=>drafts.push({ids:places.map(p=>p.id),minutes:places.map(minutes),initial}),
   N(){},publicResultMap:(_t,_s,points)=>{mapPoints=points.map(p=>p.id);return ()=>{stopped++;};},drawPlacesMap(){},ROWS:rows,
 });
@@ -211,6 +211,47 @@ for(const name of ["청담 오후","티앙팡 오후의 홍차","난이네실내
 assert.equal(drafts.length,draftCount,"no auto draft on any edits");
 node("#discover-course-apply").onclick();assert.equal(drafts.length,draftCount+1);assert.equal(drafts.at(-1).initial.date,"2027-01-02");assert.equal(drafts.at(-1).initial.start,"15:00");
 scope++;node("#discover-course-apply").onclick();assert.equal(drafts.length,draftCount+1,"stale edits cannot apply");
+// Same-seat ephemeral conversation survives ordinary browsing/redraw and
+// canonical rehydration, while provider/automatic draft writes stay absent.
+c.window.DanduriWeb=false;scope++;c.n.tab="discover";c.discoveryPage();
+const beforeSessionDrafts=drafts.length;
+await send("토요일에 연남동에서 5만원으로 2시간 데이트 코스 2곳 추천");
+const priorSession=accepted();assert.equal(priorSession.ids.length,2);
+for(const [message,dest] of [["영화 보여줘","movies"],["저장한 장소 보여줘","saved"],["장소 찾기","explore"],["공연·행사 보여줘","events"]]){
+  await send(message);assert.equal(route,dest);c.n.tab="discover";c.discoveryPage();assert.deepEqual(accepted(),priorSession);
+}
+storedDraft={body:{stops:[]}};await send("작성 중인 일정 보여줘");assert.equal(route,"plans");c.n.tab="discover";c.discoveryPage();assert.deepEqual(accepted(),priorSession);storedDraft=null;
+c.discoveryPage();assert.deepEqual(accepted(),priorSession,"same-seat redraw retains accepted state");
+await send("2번만 바꿔줘");assert.equal(ids()[0],priorSession.ids[0]);assert.notEqual(ids()[1],priorSession.ids[1]);
+assert.equal(conditions(),priorSession.conditions);
+const acceptedAfterSwap=accepted();
+await send("홍길동 주민등록번호 950101");assert.doesNotMatch(node("#discover-conversation").innerHTML,/950101|홍길동/);
+await send("영화 보여줘");c.n.tab="discover";c.discoveryPage();assert.doesNotMatch(node("#discover-conversation").innerHTML,/950101|홍길동/);assert.deepEqual(accepted(),acceptedAfterSwap);
+// Pending capability is cancelled by a same-seat redraw; never applied on
+// the new DOM and never automatically restarted.
+c.window.DanduriWeb=true;c.window.location={protocol:"https:"};
+let lateResolve;let sessionCalls=0;
+c.datePost=()=>{sessionCalls++;return new Promise(resolve=>{lateResolve=resolve;});};
+const interrupted=send("홍대에서 새로 데이트 코스 2곳 추천");
+assert.equal(sessionCalls,1,"fixture must have a pending capability call");
+c.discoveryPage();assert.deepEqual(accepted(),acceptedAfterSwap);assert.match(node("#discover-conversation").innerHTML,/추천을 중단/);
+lateResolve({ticket:testTicket});await interrupted;assert.equal(sessionCalls,1);assert.deepEqual(accepted(),acceptedAfterSwap);
+// Real invalidation function, even if signed/seat/stub context is unchanged.
+const stateSource=read("couple-api-state");
+vm.runInContext('const venueRequests=new Map();let venueEpoch=0;'+stateSource.slice(stateSource.indexOf("function invalidateVenueSearch()"),stateSource.indexOf("function venueSearchContext()")),c);
+c.invalidateVenueSearch();assert.equal(node("#discover-conversation").innerHTML,"");c.discoveryPage();assert.equal(ids().length,0);
+assert.equal(drafts.length,beforeSessionDrafts,"navigation/refinement never writes draft");
+// Catalogue load is shared but an obsolete view stops waiting immediately.
+vm.runInContext("ot=[]",c);let finishCatalog;
+c.ke=()=>new Promise(resolve=>{finishCatalog=resolve;});
+const localPending=send("홍대 데이트 코스 2곳 추천");
+assert.match(node("#discover-conversation").innerHTML,/장소를 확인/);
+c.H("movies");c.n.tab="discover";c.discoveryPage();assert.match(node("#discover-conversation").innerHTML,/추천을 중단/);
+assert.equal(ids().length,0);vm.runInContext("ot=ROWS.map(Ss)",c);finishCatalog();await localPending;assert.equal(ids().length,0);
+for(let i=0;i<12;i++)await send("오롯");
+assert((node("#discover-conversation").innerHTML.match(/assistant-message/g)||[]).length<=20,"bounded in-memory transcript");
+c.window.DanduriWeb=false;await send("홍대 데이트 코스 2곳 추천");node("#discover-new-chat").onclick();await send("영화 보여줘");c.n.tab="discover";c.discoveryPage();assert.equal(node("#discover-conversation").innerHTML,"");
+console.log("Ephemeral Discover session: film/saved/explore/draft and same-seat redraw retain accepted constraints, redaction/clear and no automatic draft passed.");
 console.log("Discover multi-turn continuation: real catalog area/date/count/indoor/slot edits, unchanged budget/time, failed/conflicting conditions, explicit draft and stale scope passed.");
 console.log("Discover Gemini chooser: exact ID-only payload, explicit request, local fallback, quota block, private/stale/timeout/provider candidate guards passed.");
 console.log("Discover conversation: real OSM catalog, exact name search, local privacy, no automatic draft, replacement stability and stale-seat guard passed.");

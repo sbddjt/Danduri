@@ -16,6 +16,7 @@ const placesBeingSaved = new Set();
 const venueRequests = new Map();
 let venueScope = null, venueEpoch = 0;
 function invalidateVenueSearch() {
+  if (typeof clearDiscoverSession === "function") clearDiscoverSession();
   if (typeof n !== "undefined") {n.closeDateAssistant?.();n.closeDiscoverCourseMap?.();n.cancelDiscoverProvider?.();}
   venueRequests.clear();
   venueEpoch++;

@@ -99,6 +99,16 @@ def check(browser, server, width, height, preview=False):
     wait_for_page_condition(page, "() => !history.state?.dateOrderHelp && !history.state?.dateOrderBase", 3500)
     expect(page.locator("#discover-route-map iframe")).to_have_count(0)
     assert draft(page) is None and not server.saves
+    # Browsing another feature on the same seat must not discard the course.
+    page.locator("#discover-query").fill("영화 보여줘")
+    page.locator("#discover-search-form button[type=submit]").click()
+    expect(page.locator("#discover-query")).to_have_count(0)
+    page.go_back()
+    expect(page.locator(".discover-course-preview li")).to_have_count(2)
+    assert page.locator(".discover-course-preview li strong").all_text_contents() == names_before
+    assert draft(page) is None and not server.saves
+    page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")
+    assert_layout("same_seat_return")
     if width == 320:
         page.locator("#discover-course-apply").click()
         expect(page.locator("#tabs [data-act=plans]")).to_have_attribute("aria-current","page")

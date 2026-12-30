@@ -329,7 +329,27 @@ function discoverNavigationIntent(text) {
   if(/^작성 중인 일정(?:을)?\s*(?:보여\s*줘|열어\s*줘)$/.test(query))return "draft";
   return "";
 }
+// One ephemeral session, never persisted or passed to the model. A verified
+// account/seat epoch change discards both the session and any live view.
+let discoverSession=null;
+function clearDiscoverSession(){
+  const visible=n.tab==="discover"&&Boolean(n.stopDiscoverView);
+  n.stopDiscoverView?.(true);
+  if(discoverSession)Object.assign(discoverSession,{options:null,ids:[],messages:[],waiting:null,ambiguousQuery:"",scrollTop:0});
+  discoverSession=null;
+  // Invalidation can happen without a changed seat/signed flag. Rebind an
+  // empty view after the epoch increments unless authentication already did.
+  if(visible&&typeof queueMicrotask==="function")queueMicrotask(()=>{
+    if(n.tab==="discover"&&!n.stopDiscoverView)discoveryPage();
+  });
+}
+function discoverWaitingSnapshot(waiting){
+  if(!waiting)return null;
+  return {field:waiting.field,options:{...discoverAcceptedOptions(waiting.options),
+    missingDate:Boolean(waiting.options.missingDate),weekMode:waiting.options.weekMode||""}};
+}
 function discoveryPage() {
+  n.stopDiscoverView?.();
   n.stopDiscoverMotion?.();
   personalPage("둘러보기",
     '<div class="discover-chat" data-active="false"><div class="discover-scroll"><div class="discover-chat-hero"><span id="discover-hero-slot"><span id="discover-companion" data-state="idle">'+discoverHeart("idle",true,true)+'</span></span>'+
@@ -356,9 +376,52 @@ function discoveryPage() {
   if(typeof document!=="undefined")companion.dataset.paused=String(document.hidden);
   const scope=venueSearchContext(),draftScope=dateDraftKey();
   const quotaScope=scope+":"+seoulDay();
-  const current=()=>n.tab==="discover"&&k("#discover-search-form")===form&&venueSearchContext()===scope&&dateDraftKey()===draftScope;
-  let options=null,places=[],pending=false,messages=[],waiting=null,ambiguousQuery="",turn=0,followNext=false;
-  const push=(role,text)=>{messages=[...messages,{role,text}].slice(-6);};
+  if(!discoverSession||discoverSession.scope!==scope||discoverSession.draftScope!==draftScope)
+    discoverSession={scope,draftScope,options:null,ids:[],messages:[],waiting:null,ambiguousQuery:"",scrollTop:0};
+  const session=discoverSession;
+  let active=true,options=session.options?discoverAcceptedOptions(session.options):null,places=session.ids.map(id=>ga(id)),pending=false,
+    messages=[...session.messages],waiting=discoverWaitingSnapshot(session.waiting),ambiguousQuery=session.ambiguousQuery,turn=0,followNext=false,cancelCatalog=null;
+  // Rehydrate only canonical bundled public rows, never a temporary/provider
+  // object or a previously cached copy of a place. Invalid accepted plans are
+  // discarded explicitly instead of being applied to a new catalogue.
+  const push=(role,text)=>{messages=[...messages,{role,text}].slice(-20);};
+  if(session.ids.length&&(!options||options.date<seoulDay()||!places.every(p=>p&&be(p.id)&&!p.custom&&!transientDatePlace(p)&&hasPoint(p))||!discoverCourseAllowed(options,places))){
+    options=null;places=[];waiting=null;ambiguousQuery="";
+    push("assistant","장소 정보가 달라져 이전 코스는 다시 확인해야 해요. 원하는 조건을 알려 주세요.");
+  }
+  const current=()=>{
+    const currentScope=venueSearchContext();
+    return active&&discoverSession===session&&n.tab==="discover"&&k("#discover-search-form")===form&&currentScope===scope&&dateDraftKey()===draftScope;
+  };
+  const snapshot=()=>{
+    if(discoverSession!==session)return;
+    session.options=options?discoverAcceptedOptions(options):null;
+    session.ids=places.map(p=>p.id);
+    session.messages=[...messages];session.waiting=discoverWaitingSnapshot(waiting);
+    session.ambiguousQuery=ambiguousQuery&&discoverSafeQuery(ambiguousQuery)&&!discoverChoicePrivate(ambiguousQuery)?ambiguousQuery:"";
+    session.scrollTop=scroll.scrollTop||0;
+  };
+  const cancelTurn=()=>{turn++;cancelCatalog?.();cancelCatalog=null;n.cancelDiscoverProvider?.();};
+  const stopView=(discard=false)=>{
+    if(!active)return;
+    cancelTurn();
+    if(discard){
+      options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
+      session.options=null;session.ids=[];session.messages=[];session.waiting=null;session.ambiguousQuery="";session.scrollTop=0;
+      // Erase sensitive conversation immediately even if account changes do
+      // not rebuild the visible DOM until a later authentication response.
+      log.innerHTML="";k("#discover-query").value="";k("#discover-new-chat").hidden=true;
+      k(".discover-chat").dataset.active="false";k(".discover-chat-hero").hidden=false;
+      companion.dataset.state="idle";if(heart)heart.className="discover-heart idle";
+      k("#discover-hero-slot")?.append?.(companion);
+    }else{
+      if(pending)push("assistant","화면이 바뀌어 추천을 중단했어요. "+(places.length?"이전 코스는 그대로예요. ":"")+"다시 요청해 주세요.");
+      snapshot();
+    }
+    pending=false;active=false;
+    if(n.stopDiscoverView===stopView)delete n.stopDiscoverView;
+  };
+  n.stopDiscoverView=stopView;
   function paint() {
     if(!current())return;
     const before=companion.getBoundingClientRect?.();
@@ -439,10 +502,11 @@ function discoveryPage() {
         scroll.scrollTop=Math.max(0,top-10);
       }else scroll.scrollTop=scroll.scrollHeight;
     }else scroll.scrollTop=oldTop;
+    snapshot();
   }
   k("#discover-new-chat").onclick=()=>{
     if(!current())return;
-    turn++;n.cancelDiscoverProvider?.();pending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
+    cancelTurn();pending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
     paint();k("#discover-query").focus();
   };
   form.onsubmit=async event=>{
@@ -478,8 +542,10 @@ function discoveryPage() {
     // subsequent short message into a recommendation.
     if(!slotEdit&&!explicitPlan&&!structured&&!genericRefine&&!waiting&&discoverOrdinaryPlace(query))return gt("",query);
     if(waiting&&!explicitPlan&&!structured&&!followArea&&!genericRefine&&discoverOrdinaryPlace(query))return gt("",query);
-    input.value="";ambiguousQuery="";followNext=true;push("user",query);
-    if(discoverChoicePrivate(query)){
+    input.value="";ambiguousQuery="";followNext=true;
+    const privateQuery=discoverChoicePrivate(query);
+    push("user",privateQuery?"개인정보가 포함된 메시지":query);
+    if(privateQuery){
       push("assistant","개인정보는 필요하지 않아요. 동네나 원하는 데이트 조건만 알려 주세요.");paint();return;
     }
     if(/영화|공연|팝업|축제/.test(query)&&(explicitPlan||structured||hasPlan)){
@@ -542,7 +608,7 @@ function discoveryPage() {
     pending=true;const ticket=++turn;paint();
     let timeout;
     try {
-      if(!$().length)await Promise.race([ke(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("catalog_timeout")),12000);})]);
+      if(!$().length)await Promise.race([ke(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("catalog_timeout")),12000);}),new Promise(resolve=>{cancelCatalog=resolve;})]);
       if(!current()||ticket!==turn)return;
       const candidates=discoverPublicCandidates(next.area);
       const result=discoverRankedCourse(next,candidates);
@@ -569,8 +635,10 @@ function discoveryPage() {
         (selected?"Gemini가 검증된 공개 후보 중 "+selected.reason+"를 골랐어요.":"기기에서 "+result.reason+"을 기준으로 추천했어요.")+
         (places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":""));
     }catch{if(current()&&ticket===turn)push("assistant","장소 목록을 불러오지 못했어요. 다시 시도해 주세요.");}
-    finally{clearTimeout(timeout);if(ticket===turn){pending=false;paint();}}
+    finally{clearTimeout(timeout);if(ticket===turn){cancelCatalog=null;pending=false;paint();}}
   };
+  const savedScroll=session.scrollTop;
+  if(messages.length){paint();scroll.scrollTop=savedScroll;}
 }
 
 function loadEvents() {
