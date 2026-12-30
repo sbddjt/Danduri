@@ -26,7 +26,15 @@ jobs:
       - run: node tools/build-pocket.mjs --check
       - run: |
           git ls-files -z -- '*.js' '*.mjs' | xargs -0 -r -n 1 node --check
-          npm test --prefix backend/d1
+      - name: Run frontend runtime regressions
+        run: |
+          set -e
+          for test in tools/check_*.mjs; do
+            echo "::group::$test"
+            node "$test"
+            echo "::endgroup::"
+          done
+      - run: npm test --prefix backend/d1
       - run: python -m pip install -r backend/requirements-ci.txt
       - run: |
           ruff check --select E9,F63,F7,F82 backend tools
