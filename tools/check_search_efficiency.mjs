@@ -154,7 +154,7 @@ for (const native of [false,true]) {
   v.el("#date-place-query").value="연남동 카페";v.el("#date-place-submit").onclick();await flush();
   assert.equal(typeof add.onclick,"function");
   add.onclick();assert.equal(stops[0].id,"fixture");assert.equal(add.disabled,true);
-  v.el("#date-results-map").open=true;
+  out.contains=()=>true; // focused result is not replaced by a delayed online response
   v.requests[0].resolve(reply("online","온라인 카페"));await flush();
   assert.doesNotMatch(out.innerHTML,/온라인 카페/);
   assert.match(v.el("#date-search-pending").innerHTML,/전체 검색 결과 보기/);
@@ -180,6 +180,17 @@ for (const native of [false,true]) {
   v.requests[0].resolve(null);await flush();
   assert.match(v.el("#date-place-results").innerHTML,/연남동 카페/);
   assert.match(v.el("#date-place-results").innerHTML,/연결하지 못했어요/);
+  // Provider-only matches are immediately visible in the same list, but never addable.
+  v=setup(native);v.n.dialogKey="couplePlan";v.F.open=true;
+  v.c.setupDatePlaceSearch(()=>{throw Error("transient place cannot be added");},[]);
+  v.el("#date-place-query").value="탕화쿵푸 구산역점";v.el("#date-place-submit").onclick();await flush();
+  v.requests[0].resolve({candidates:[],kakao:[{...record("kakao-901","탕화쿵푸 구산역점"),source:"KAKAO",address:"합성 주소"}],kakao_status:"ok",nextPage:2});await flush();
+  const unified=v.el("#date-place-results").innerHTML;
+  assert.match(unified,/탕화쿵푸 구산역점/);
+  assert.match(unified,/data-date-pick="0"/);
+  assert.match(unified,/data-kakao-save="kakao-901"/);
+  assert.match(unified,/더 찾기/);
+  assert.doesNotMatch(unified,/data-date-add|provider-results|provider-count|결과 지도 보기|지도에서 검색|검색 결과가 없어요/);
   console.log(mode+": date local-first, early add, map-safe update, stale query, empty and offline passed.");
   v=setup(native);
   const same=v.c.coupleRequest(query);
@@ -227,4 +238,41 @@ for (const native of [false,true]) {
   v.requests[2].resolve(reply("fallback","대체 결과"));await flush();
   assert(v.n.lastResults.some(p=>p.id==="fallback"));
   console.log(mode+": delayed Enter 2→1, same area 2→1, A→B→A 3→2, advanced filter 2→1, stale reopen 2→1; fresh retry, scope isolation, distinct reads, mutation independence and current-only fallback passed.");
+}
+
+
+// Display-only selected-place map: verify exact handshake, escaped opaque
+// origin, destruction, timeout/error, and native/manual no SDK transfer.
+{
+  let listeners={}, timer, frames=[], sent=[], removed=0, fallback=0, closed=0;
+  const target={isConnected:true,append(frame){frames.push(frame);}};
+  const status={textContent:""};
+  const window={DanduriWeb:{},isSecureContext:true,addEventListener:(event,fn)=>listeners[event]=fn,
+    removeEventListener:(event)=>delete listeners[event]};
+  window.top=window;
+  const ctx=vm.createContext({window,navigator:{onLine:true},document:{body:{},createElement(){
+      return {contentWindow:{},setAttribute(k,v){this[k]=v;},classList:{add(k){this[k]=true;}},
+        addEventListener(){},remove(){removed++;}};
+    }},crypto:{getRandomValues:b=>b.fill(1)},MutationObserver:class{observe(){}disconnect(){}},
+    transientDatePlace:p=>p.id.startsWith("kakao-"),datePublicPlace:()=>null,
+    hasPoint:p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng),
+    setTimeout:fn=>{timer=fn;return 1;},clearTimeout(){timer=null;}});
+  vm.runInContext(read("date-editor"),ctx);
+  const place={id:"kakao-99",lat:37.55,lng:126.92};
+  const run=p=>ctx.dateResultMap(target,status,p,()=>true,()=>fallback++);
+  let stop=run(place);
+  const frame=frames[0];assert.equal(frame.sandbox,"allow-scripts");assert.equal(frame.referrerPolicy,"no-referrer");
+  const port={postMessage:m=>sent.push(JSON.stringify(m)),close:()=>closed++};
+  const event={origin:"null",source:frame.contentWindow,data:"danduri-map-view-1:"+("01".repeat(16)),ports:[port]};
+  listeners.message({...event,source:{}});listeners.message({...event,origin:"https://example.com"});
+  assert.equal(sent.length,0);
+  listeners.message(event);
+  assert.equal(sent[0],JSON.stringify([1,37.55,126.92,4,0,[[37.55,126.92]]]));
+  port.onmessage({data:["tiles"]});assert.equal(frame.classList.ready,true);assert.equal(timer,null);
+  stop();assert.equal(removed,1);assert.equal(closed,1);assert.equal(fallback,0);
+  stop=run(place);timer();assert.equal(fallback,1);assert.equal(removed,2);
+  run({id:"osm-n99",custom:true,source:"manual",lat:37.55,lng:126.92});
+  assert.equal(fallback,2);assert.equal(frames.length,2);
+  window.DanduriNative={};run(place);assert.equal(fallback,3);assert.equal(frames.length,2);
+  console.log("Selected date map: opaque channel, coordinate-only payload, detach, timeout, private/native fallback passed.");
 }

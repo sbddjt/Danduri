@@ -46,142 +46,178 @@ function dateAddressLabel(place) {
   return datePublicAddress(place) || (place?.custom || /^pin-/.test(place?.id || "") ? "직접 찍은 위치" : "주소 정보 없음");
 }
 
+// A selected search result gets exactly one isolated, display-only map.
+// No account, draft, provider name, or private pin crosses this channel.
+function dateResultMap(target, status, place, current, fallback) {
+  const known = !transientDatePlace(place) && !place.custom && place.source!=="manual" ? datePublicPlace(place) : null;
+  const eligible = (/^kakao-\d{1,20}$/.test(place.id) || !transientDatePlace(place) && !place.custom && place.source!=="manual" &&
+    (known && known.lat===place.lat && known.lng===place.lng ||
+      /^semas-[A-Za-z0-9]{1,30}$/.test(place.id) && place.source === "SEMAS")) &&
+    hasPoint(place) && place.lat>=37.4 && place.lat<=37.75 && place.lng>=126.7 && place.lng<=127.25;
+  if (!eligible || !window.DanduriWeb || window.DanduriNative || window!==window.top ||
+      !window.isSecureContext || navigator.onLine===false) {
+    fallback(); return ()=>{};
+  }
+  const frame=document.createElement("iframe");
+  frame.title="선택한 장소 지도";frame.className="date-provider-map";
+  frame.setAttribute("sandbox","allow-scripts");frame.referrerPolicy="no-referrer";
+  const challenge=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,"0")).join("");
+  frame.src="/map-view#"+challenge;
+  let port,stopped=false,ready=false;
+  const valid=()=>!stopped && target.isConnected && current();
+  const observer=new MutationObserver(()=>{if(!valid()) stop();});
+  function stop(error=false) {
+    if(stopped) return;
+    stopped=true;clearTimeout(timer);observer.disconnect();window.removeEventListener("message",connect);
+    port?.close();frame.remove();
+    if(error && target.isConnected && current()) fallback();
+  }
+  function connect(event) {
+    if(port || !valid() || event.origin!=="null" || event.source!==frame.contentWindow ||
+      event.data!=="danduri-map-view-1:"+challenge || event.ports.length!==1) return;
+    port=event.ports[0];
+    port.onmessage=({data})=>{
+      if(!valid()) return stop();
+      if(!Array.isArray(data) || data.length!==1) return;
+      if(data[0]==="error") return stop(true);
+      if(data[0]==="tiles" && !ready) {
+        ready=true;clearTimeout(timer);frame.classList.add("ready");status.textContent="";
+      }
+    };
+    port.postMessage([1,place.lat,place.lng,4,0,[[place.lat,place.lng]]]);
+  }
+  const timer=setTimeout(()=>stop(true),12000);
+  status.textContent="지도를 불러오는 중이에요.";
+  observer.observe(document.body,{childList:true,subtree:true});
+  window.addEventListener("message",connect);
+  frame.addEventListener("load",()=>frame.addEventListener("load",()=>stop(true),{once:true}),{once:true});
+  target.append(frame);
+  return stop;
+}
 function setupDatePlaceSearch(addPlace, stops) {
-  const input = k("#date-place-query"),
-    output = k("#date-place-results");
-  let sequence = 0;
+  const input=k("#date-place-query"), output=k("#date-place-results");
+  let sequence=0, selected=null, stopMap;
+  function clearMap() {
+    stopMap?.();stopMap=null;selected=null;
+    const old=output.querySelector(".date-inline-map");
+    if(old) {
+      old.remove();n.routeMap?.destroy();n.routeMap=null;
+    }
+    output.querySelectorAll("[data-date-pick]").forEach(button=>button.setAttribute("aria-expanded","false"));
+  }
   function syncButtons() {
-    output.querySelectorAll("[data-date-add]").forEach((button) => {
-      button.disabled = stops.some((place) => place.id === button.dataset.placeId);
-      button.textContent = button.disabled ? "추가됨" : "추가";
+    output.querySelectorAll("[data-date-add]").forEach(button=>{
+      button.disabled=stops.some(place=>place.id===button.dataset.placeId);
+      button.textContent=button.disabled?"추가됨":"추가";
     });
   }
   async function search() {
-    const query = input.value.trim();
-    if (!query) {
-      input.focus();
-      return;
-    }
-    const request = ++sequence, scope = venueSearchContext();
-    const current = () => request === sequence && F.open && output.isConnected &&
-      n.dialogKey === "couplePlan" && scope === venueSearchContext();
-    input.blur();
-    if (k("#date-map-view")?.onclick) {
-      n.routeMap?.destroy();
-      n.routeMap = null;
-    }
-    output.textContent = "장소를 찾는 중이에요…";
-    // Start the online request in parallel, but don't make the existing
-    // on-device catalog wait for Render or the provider to respond.
-    let onlineReady = false;
-    const online = coupleRequest({ action: "venueSearch", query }).then(result =>
-      current() && result?.detail === "invalid_action" ? coupleRequest({action:"searchCatalog", query, scope:"date"}) : result
-    ).catch(() => null).then(result => { onlineReady = true; return result; });
-    const indexed = await ke().catch(() => []);
-    if (!current()) return;
-    const local = Mt([...pe, ...indexed], query, "", "", 12);
-    function render(places, response, partial = false) {
-      if (!current()) return;
-      if (k("#date-map-view")?.onclick) {
-        n.routeMap?.destroy();
-        n.routeMap = null;
-      }
-      const mapped = places.some((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
-      const params = {action:"venueSearch", query};
-      const remote = kakaoRows(response?.kakao);
-      const next = kakaoPage(response);
-      const provider = partial ? "" : providerSection(params, remote, Array.isArray(response?.candidates)
-        ? response.kakao_status : "unavailable", next, places.length);
-      output.innerHTML = (partial ? '<div id="date-search-pending" role="status" class="meta">내장 장소 · 온라인 결과를 찾는 중이에요.</div>' : "") + provider +
-        (mapped
-          ? '<details id="date-results-map" class="personal-options"><summary>결과 지도 보기</summary>' +
-            '<p id="date-map-status" class="meta" role="status"></p>' +
-            '<div id="date-map-view" class="mapbox" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div></div>' +
-            '<a class="textlink" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></details>'
-          : "") +
-        (places.length
-          ? places
-              .map(
-                (place, index) =>
-                  '<div class="date-search-result">' + placeThumbnail(place) +
-                  "<div><strong>" +
-                  h(he(place)) +
-                  "</strong><small>" +
-                  h([le[place.group], place.address || _(place.area)].filter(Boolean).join(" · ")) +
-                  "</small>" +
-                  (place.source_status === "historic" ? "<small>이전 상가정보 · 방문 전 확인</small>" : "") +
-                  "</div>" +
-                  '<button class="secondary" type="button" data-date-add="' +
-                  index +
-                  '" data-place-id="' +
-                  O(place.id) +
-                  '" aria-label="' +
-                  O(he(place) + " 일정에 추가") +
-                  '">추가</button></div>',
-              )
-              .join("")
-          : remote.length ? "" : '<p class="meta" role="status">' +
-            (response && Array.isArray(response.candidates)
-              ? "검색 결과가 없어요. 가게 이름이나 동네를 바꿔 보세요."
-              : "장소 검색에 연결하지 못했어요. 다시 검색하거나 네이버 지도에서 확인할 수 있어요.") +
-            "</p>" +
-            T("https://map.naver.com/p/search/" + encodeURIComponent(query), "네이버 지도에서 검색"));
-      if (provider) bindProvider(output,params,remote,next,places.length,current);
-      const map = k("#date-results-map");
-      if (map)
-        map.ontoggle = () => {
-          if (map.open)
-            drawPlacesMap(k("#date-map-view"), k("#date-map-status"), places, (id) => {
-              output
-                .querySelector('[data-date-add="' + places.findIndex((place) => place.id === id) + '"]')
-                ?.focus();
-            });
-        };
-      output.querySelectorAll("[data-date-add]").forEach(
-        (button) =>
-          (button.onclick = () => {
-            addPlace(places[Number(button.dataset.dateAdd)]);
-            syncButtons();
-          }),
-      );
+    const query=input.value.trim();
+    if(!query){input.focus();return;}
+    const request=++sequence, scope=venueSearchContext();
+    const current=()=>request===sequence && F.open && output.isConnected &&
+      n.dialogKey==="couplePlan" && scope===venueSearchContext();
+    input.blur();clearMap();output.textContent="장소를 찾는 중이에요…";
+    let onlineReady=false;
+    const online=coupleRequest({action:"venueSearch",query}).then(result=>
+      current() && result?.detail==="invalid_action" ? coupleRequest({action:"searchCatalog",query,scope:"date"}) : result
+    ).catch(()=>null).then(result=>{onlineReady=true;return result;});
+    const indexed=await ke().catch(()=>[]);
+    if(!current()) return;
+    const local=Mt([...pe,...indexed],query,"","",12).filter(p=>!transientDatePlace(p));
+    function render(places,response,partial=false,remote=kakaoRows(response?.kakao),next=kakaoPage(response)) {
+      if(!current()) return;
+      clearMap();
+      const rows=explorerResults({query,rows:places.filter(p=>!transientDatePlace(p)),remote});
+      const status=response?.kakao_status;
+      const offline=!partial && !Array.isArray(response?.candidates);
+      const unavailable=offline || (!partial && status && status!=="ok");
+      output.innerHTML=(partial?'<div id="date-search-pending" role="status" class="meta">온라인 결과를 찾는 중이에요.</div>':"")+
+        (unavailable?'<p class="meta" role="status">'+(status==="quota_reached"?"오늘 검색 한도에 도달했어요.":"일부 장소 검색에 연결하지 못했어요.")+'</p>':"")+
+        (rows.length?rows.map(({p:place,link},index)=>
+          '<article class="date-search-result"><button type="button" class="date-result-pick" data-date-pick="'+index+'" aria-expanded="false">'+
+          placeThumbnail(place)+'<span><strong>'+h(link?place.name:he(place))+'</strong><small>'+
+          h(link?explorerLinkLine(place):[le[place.group],place.address||_(place.area)].filter(Boolean).join(" · "))+'</small>'+
+          (place.source_status==="historic"?'<small>이전 상가정보 · 방문 전 확인</small>':"")+'</span></button>'+
+          (link?'<button type="button" class="secondary" data-kakao-save="'+O(place.id)+'">링크 저장</button>':
+            '<button type="button" class="secondary" data-date-add="'+index+'" data-place-id="'+O(place.id)+'" aria-label="'+O(he(place)+" 일정에 추가")+'">추가</button>')+
+          '</article>').join(""):
+          '<p class="meta" role="status">'+(unavailable?"다시 검색해 주세요.":"검색 결과가 없어요. 가게 이름이나 동네를 바꿔 보세요.")+'</p>')+
+        (next?'<button type="button" class="secondary wide" data-date-more>더 찾기</button>':"");
+      output.querySelectorAll("[data-date-pick]").forEach(button=>button.onclick=()=>{
+        const row=rows[Number(button.dataset.datePick)];
+        if(!current() || !row) return;
+        const {p:place,link}=row, wasSelected=selected===place.id;
+        clearMap();
+        if(wasSelected) return;
+        selected=place.id;button.setAttribute("aria-expanded","true");
+        const panel=document.createElement("div");panel.className="date-inline-map";
+        panel.innerHTML='<p class="meta" role="status"></p><div id="date-map-view" class="mapbox" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div></div>'+
+          '<a class="date-osm-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" hidden>© OpenStreetMap</a>'+
+          (link?'<p class="meta">카카오맵 제공 · 이 장소는 지도 링크만 저장할 수 있어요.</p>':"");
+        button.closest("article").append(panel);
+        const map=panel.querySelector("#date-map-view"),status=panel.querySelector("[role=status]");
+        const active=()=>current() && selected===place.id && panel.isConnected;
+        stopMap=dateResultMap(panel,status,place,active,()=>{
+          if(!active())return;
+          if(link || !hasPoint(place)){status.textContent="지금은 위치 지도를 표시할 수 없어요.";return;}
+          panel.querySelector(".date-osm-credit").hidden=false;
+          drawPlacesMap(map,status,[place],()=>{}).then(()=>{
+            if(active() && !map.hidden) status.textContent="기본 지도로 표시 중이에요.";
+          });
+        });
+      });
+      output.querySelectorAll("[data-date-add]").forEach(button=>button.onclick=()=>{
+        const row=rows[Number(button.dataset.dateAdd)];
+        if(current() && row && !row.link) addPlace(row.p);
+        syncButtons();
+      });
+      output.querySelectorAll("[data-kakao-save]").forEach(button=>button.onclick=()=>{
+        const row=rows.find(row=>row.link&&row.p.id===button.dataset.kakaoSave);
+        if(!current() || !row) return;
+        const saved=saveKakaoLink(row.p);
+        button.textContent=saved?"링크 저장됨":"다시 시도";button.disabled=Boolean(saved);
+      });
+      const more=output.querySelector("[data-date-more]");
+      if(next && more) more.onclick=async()=>{
+        if(!current()||more.disabled)return;
+        more.disabled=true;more.textContent="찾는 중…";
+        const result=await coupleRequest({action:"venueSearch",query,page:next}).catch(()=>null);
+        if(!current()||!more.isConnected)return;
+        if(!Array.isArray(result?.candidates)||result.kakao_status!=="ok"){
+          more.disabled=false;more.textContent="다시 시도";
+          if(result?.kakao_status==="quota_reached"||result?.kakao_status==="rate_limited"){
+            more.disabled=true;more.textContent="검색 한도에 도달했어요.";
+          }
+          return;
+        }
+        render(Le([...places,...result.candidates]).slice(0,48),result,false,
+          kakaoRows([...remote,...(result.kakao||[])]),kakaoPage(result,next));
+      };
       syncButtons();
     }
-    const shownLocal = local.length > 0 && !onlineReady;
-    if (shownLocal) render(local, null, true);
-    const response = await online;
-    if (!current()) return;
-    const candidates = Array.isArray(response?.candidates) ? response.candidates : [];
-    const places = Le([...candidates, ...local]).slice(0, 16);
-    // Never replace a map the user is exploring or a result with keyboard
-    // focus. Offer the completed results instead of moving their controls.
-    if (shownLocal && (k("#date-results-map")?.open || output.contains(document.activeElement))) {
-      const pending = k("#date-search-pending");
-      if (pending?.isConnected) {
-        pending.innerHTML = '<p class="meta">'+(Array.isArray(response?.candidates) ?
-          "온라인 검색을 마쳤어요." : "온라인 검색에 연결하지 못했어요.")+'</p>'+
+    const shownLocal=local.length>0 && !onlineReady;
+    if(shownLocal)render(local,null,true);
+    const response=await online;
+    if(!current())return;
+    const places=Le([...(Array.isArray(response?.candidates)?response.candidates:[]),...local]).slice(0,16);
+    if(shownLocal && (selected || output.contains(document.activeElement))){
+      const pending=k("#date-search-pending");
+      if(pending?.isConnected){
+        pending.innerHTML='<p class="meta">'+(Array.isArray(response?.candidates)?"온라인 검색을 마쳤어요.":"온라인 검색에 연결하지 못했어요.")+'</p>'+
           '<button type="button" id="date-search-update" class="secondary wide">'+
-          (Array.isArray(response?.candidates) ? "전체 검색 결과 보기" : "검색 상태 보기")+'</button>';
-        k("#date-search-update").onclick = () => render(places, response);
+          (Array.isArray(response?.candidates)?"전체 검색 결과 보기":"검색 상태 보기")+'</button>';
+        k("#date-search-update").onclick=()=>render(places,response);
         return;
       }
     }
-    render(places, response);
+    render(places,response);
   }
-  input.onkeydown = (event) => {
-    if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
-      event.preventDefault();
-      search();
-    }
+  input.onkeydown=event=>{
+    if(event.key==="Enter"&&!event.isComposing&&event.keyCode!==229){event.preventDefault();search();}
   };
-  input.oninput = () => {
-    sequence++;
-    if (k("#date-map-view")?.onclick) {
-      n.routeMap?.destroy();
-      n.routeMap = null;
-    }
-    output.textContent = "";
-  };
-  k("#date-place-submit").onclick = search;
+  input.oninput=()=>{sequence++;clearMap();output.textContent="";};
+  k("#date-place-submit").onclick=search;
   return syncButtons;
 }
 function drawVisitDetails(stops) {

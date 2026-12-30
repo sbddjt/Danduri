@@ -3013,3 +3013,15 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .j-link-info a.textlink[data-ext] { background:none; border:0; color:var(--j-wine); text-decoration:underline; }
 
 .j-explore[data-stage=detail] .j-handle { min-height:48px; }
+
+/* One date result list; only the selected row opens a map. */
+#sheet[data-view="couplePlan"] .date-search-result { grid-template-columns:minmax(0,1fr) auto; }
+.date-result-pick { display:grid; grid-template-columns:48px minmax(0,1fr); align-items:center; gap:10px;
+  width:100%; min-height:52px; padding:6px; text-align:left; border:1px solid var(--line);
+  border-radius:12px; background:transparent; color:inherit; }
+.date-result-pick[aria-expanded="true"] { border-color:var(--date-accent); }
+.date-inline-map { grid-column:1/-1; min-width:0; display:grid; gap:6px; }
+.date-inline-map [role="status"]:empty { display:none; }
+.date-provider-map { display:block; width:100%; height:215px; border:0; border-radius:14px; visibility:hidden; }
+.date-provider-map.ready { height:215px; visibility:visible; }
+.date-osm-credit:not([hidden]) { font-size:12px; justify-self:end; }
