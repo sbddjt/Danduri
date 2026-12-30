@@ -3052,3 +3052,18 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-place-pick small{margin-top:4px;color:var(--muted)}
 .discover-place-add{min-height:48px;min-width:48px;border-radius:12px;padding:8px;display:grid;place-items:center}
 @media(max-width:350px){.discover-nudge{grid-template-columns:20px minmax(0,1fr);}.discover-nudge button{grid-column:2;justify-self:start}.discover-feature-art{height:90px}}
+
+
+/* Recommendation reasons stay factual and attach to the current route. */
+.course-reason{border:1px solid var(--j-line);border-radius:16px;background:var(--j-soft);padding:14px;margin-bottom:14px;overflow-wrap:anywhere}
+.course-reason>div:first-child{display:flex;align-items:center;gap:10px;color:var(--j-wine);line-height:1.5}
+.course-reason>div:first-child svg{flex:none}
+.course-reason p{margin:8px 0 0}
+.course-reason-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.course-reason-chips span{border:1px solid var(--j-line);background:#fff;padding:5px 10px;border-radius:20px;font-size:.85rem;color:var(--j-wine)}
+.course-recommendation-list{list-style:none;padding:0;display:grid;gap:8px;margin:12px 0}
+.course-recommendation-list li{display:grid;grid-template-columns:26px 56px minmax(0,1fr);gap:10px;align-items:center;background:#fff;border:1px solid var(--j-line);border-radius:14px;padding:9px}
+.course-stop-index{display:grid;place-items:center;color:var(--j-wine);background:var(--j-soft);width:26px;height:26px;border-radius:50%;font-weight:750}
+.course-recommendation-list small{display:block;color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+
+.ai-stop-card{border:1px solid var(--j-line);border-radius:14px;padding:12px;margin:8px 0;background:#fff}.ai-stop-card .field{margin:0}.ai-stop-card small{display:block;margin-top:5px}

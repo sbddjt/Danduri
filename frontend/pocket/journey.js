@@ -589,7 +589,7 @@ function showSuggestions(body,place) {
     '<p class="meta j-added-hint">새로 담은 내용은 아직 공유 전이에요.</p>'+
     '<div class="j-added-actions"><button id="j-edit" type="button" class="primary wide">일정 확인하기</button>'+
     '<button id="j-direct" type="button" class="secondary wide">장소 더 담기</button></div>'+
-    '<details id="j-ai" class="j-recommend-options"><summary>'+S("sparkle",20)+
+    '<details id="j-ai" class="j-recommend-options"><summary>'+S("danduriAI",22)+
     '주변 코스 추천 (선택)</summary><div id="j-ai-content"></div></details>';
   k("#j-edit").onclick=openExplorerDraft;
   k("#j-direct").onclick=()=>{

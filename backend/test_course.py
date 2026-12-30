@@ -28,6 +28,14 @@ class CourseTest(TestCase):
             with self.assertRaises(ValueError):
                 validate_order({"ids": order}, anchor, allowed, minutes)
 
+    def test_model_reason_is_not_shown_if_place_types_are_not_diverse(self):
+        anchor = {"id": "a", "name": "A", "group": "cafe", "lat": 37.58, "lng": 126.98}
+        close = {"id": "b", "name": "B", "group": "cafe", "lat": 37.581, "lng": 126.98}
+        result = validate_order({"ids": ["b"], "reason": "varied_stops"}, anchor, {"b": close}, 180)
+        self.assertNotIn("서로 다른", result["reason"])
+        result = validate_order({"ids": ["b"], "reason": "varied_stops"}, anchor, {"b": {**close, "group": "food"}}, 180)
+        self.assertIn("서로 다른", result["reason"])
+
     def test_longer_order_is_reversed_and_local_fallback_is_diverse(self):
         anchor = {"id": "a", "name": "Anchor", "group": "food", "lat": 37.580, "lng": 126.98}
         close = {"id": "b", "name": "Cafe", "group": "cafe", "lat": 37.581, "lng": 126.98}

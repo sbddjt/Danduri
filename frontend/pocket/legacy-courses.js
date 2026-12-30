@@ -146,21 +146,23 @@ function showAIPlan(anchor, places, fields, result) {
     .slice(1)
     .map(
       (id) =>
-        '<label class="field">방문 장소<select class="ai-stop"><option value="">제외</option>' +
+        '<article class="ai-stop-card"><label class="field">방문 장소<select class="ai-stop"><option value="">제외</option>' +
         eventOptions(
           places.map((place) => [place.id, he(place)]),
           id,
         ) +
-        "</select></label>",
+        '</select></label><small class="ai-stop-reason meta"></small></article>',
     )
     .join("");
   E(
     "코스 미리보기",
     "<p><strong>" +
       h(he(anchor)) +
-      "</strong>에서 출발</p><p>" +
-      h(result.reason) +
-      "</p>" +
+      '</strong>에서 출발</p><section class="course-reason"><div>'+S("danduriAI",26)+
+      "<strong>이렇게 묶어봤어.</strong></div><p>"+h(result.reason)+
+      '</p><div class="course-reason-chips"><span>'+h(fields.minutes)+"분 요청</span><span>"+
+      h(Number(fields.budget).toLocaleString("ko-KR"))+"원 예산 요청</span></div>"+
+      '<p class="meta">예산은 요청 조건이며 실제 가격은 확인이 필요해요.</p></section>' +
       choices +
       '<p class="meta" id="course-estimate" role="status"></p><p class="meta">거리와 시간은 직선거리 기준이에요. 영업시간과 요금은 방문 전에 확인해 주세요.</p>' +
       '<button type="button" id="ai-save" class="primary wide">' + (storedDateDraft() ? "작성 중인 일정에 장소 추가" : "공동 일정에 추가") + '</button>',
@@ -175,7 +177,14 @@ function showAIPlan(anchor, places, fields, result) {
     const metres = stops.slice(1).reduce((sum, place, index) => sum + Q(stops[index], place), 0);
     const minutes = Math.ceil(metres / 65) + 30 * stops.length;
     k("#course-estimate").textContent =
-      fields.day + " · " + fields.start + " 출발 · 약 " + Vt(metres) + " · 체류 포함 " + minutes + "분";
+      fields.day + " · " + fields.start + " 출발 · 직선 " + Vt(metres) + " · 체류 포함 추정 " + minutes + "분";
+    let previous=anchor;
+    F.querySelectorAll(".ai-stop").forEach(field=>{
+      const place=U(field.value),hint=field.closest(".ai-stop-card").querySelector(".ai-stop-reason");
+      const distance=place?Q(previous,place):null;
+      hint.textContent=place?(Number.isFinite(distance)?"앞 장소에서 직선 "+Vt(distance):"이동 거리 확인 필요"):"";
+      if(place)previous=place;
+    });
     k("#ai-save").disabled =
       stops.length < 2 || new Set(stops.map((place) => place.id)).size !== stops.length;
   };
@@ -288,6 +297,21 @@ function bt(e = "", t = {}) {
     "rec",
   );
 }
+function courseReasonSummary(area,places,result) {
+  const reasons=String(result.reason||"").split(" · ").filter(Boolean).slice(0,5);
+  return '<section class="course-reason"><div>'+S("danduriAI",26)+'<strong>'+
+    h(_(area))+"에서 "+places.length+"곳을 골라봤어."+'</strong></div>'+
+    (reasons.length?'<div class="course-reason-chips" aria-label="추천 기준">'+reasons.map(reason=>'<span>'+h(reason)+'</span>').join("")+'</div>':"")+
+    '<p class="meta">실제 위치와 선택 조건을 기준으로 묶었어요. 영업시간과 가격은 확인이 필요해요.</p></section>';
+}
+function courseRecommendationCards(places) {
+  return '<ol class="course-recommendation-list">'+places.map((place,index)=>{
+    const distance=index?Q(places[index-1],place):null;
+    const reason=index===0?"첫 번째 장소":Number.isFinite(distance)?"앞 장소에서 직선 "+Vt(distance):"이동 거리 확인 필요";
+    return '<li><span class="course-stop-index">'+(index+1)+'</span>'+placeThumbnail(place)+
+      '<div><strong>'+h(he(place))+'</strong><small>'+h(le[place.group]||"장소")+'</small><small>'+h(reason)+'</small></div></li>';
+  }).join("")+'</ol>';
+}
 async function Qa() {
   var r, l, c, p;
   let e = k("#rec-text").value.trim(),
@@ -338,16 +362,8 @@ async function Qa() {
     }),
     E(
       "\uCD94\uCC9C \uCF54\uC2A4",
-      '<span class="kicker">' +
-        h(_(t)) +
-        " \xB7 " +
-        i.length +
-        '\uACF3</span><p class="helperbox">' +
-        S("sparkle", 16) +
-        " " +
-        h(o.reason) +
-        "</p>" +
-        Qe(i) +
+      courseReasonSummary(t,i,o) +
+        courseRecommendationCards(i) +
         '<div class="meta">\uC7A5\uC18C \uAC04 \uC9C1\uC120\uAC70\uB9AC \uD569 ' +
         Vt(Ke(i)) +
         ' \xB7 \uC774\uB3D9\uBD84\uC740 \uC9C1\uC120\uAC70\uB9AC \xD7 1.25, \uBD84\uB2F9 65m \uAC00\uC815\uC774\uC5D0\uC694. \uC2E4\uC81C \uAE38\uC740 \uAE38\uCC3E\uAE30\uC5D0\uC11C \uD655\uC778\uD574\uC694.</div><p class="helperbox">\uC608\uC0C1 \uCD1D ' +
@@ -359,7 +375,7 @@ async function Qa() {
         "\uBD84) \xB7 2\uC778 \uACC4\uD68D \uC608\uC0B0 " +
         (o.cost == null ? "\uBBF8\uC815" : o.cost.toLocaleString("ko-KR") + "\uC6D0") +
         "<br>\uD3B8\uC9D1\uC2E4 \uACC4\uD68D\uAC12\uC774\uBA70 \uAD50\uD1B5\xB7\uC1FC\uD551\uBE44\uB294 \uBCC4\uB3C4\uC608\uC694. \uC601\uC5C5\uACFC \uC608\uC57D\uC740 \uC7A5\uC18C\uBCC4 \uC548\uB0B4\uC5D0\uC11C \uD655\uC778\uD574 \uC8FC\uC138\uC694.</p>" +
-        u("alternate", "\uB9C8\uC9C0\uB9C9 \uC7A5\uC18C \uBC14\uAFD4\uBCF4\uAE30", "textlink", "route") +
+        u("alternate", "마지막 장소 바꿔보기", "secondary wide", "route") +
         ((p = o.unmatched) != null && p.length
           ? '<p class="muted">\uC774 \uB3D9\uC120\uC5D0 \uB2F4\uC9C0 \uBABB\uD55C \uCDE8\uD5A5 \xB7 ' +
             h(o.unmatched.join(", ")) +
@@ -372,10 +388,15 @@ async function Qa() {
           : "") +
         '<div class="actions grow">' +
         u("adjust", "\uC870\uAC74 \uBC14\uAFB8\uAE30", "secondary") +
-        u("keepCourse", "\uC6B0\uB9AC \uCF54\uC2A4\uC5D0 \uB2F4\uAE30", "primary", "route") +
-        "</div>",
+        u("keepCourse", pairReady()?"코스만 저장":"우리 코스에 담기", pairReady()?"secondary":"primary", "route") +
+        "</div>"+(pairReady()?'<button type="button" id="rec-draft-add" class="primary wide">데이트에 담기</button>':""),
       "recResult",
     ));
+  const add=k("#rec-draft-add"),scope=pairReady()?dateDraftKey():null;
+  if(add)add.onclick=()=>{
+    if(!F.open||n.dialogKey!=="recResult"||!pairReady()||dateDraftKey()!==scope)return;
+    appendToDate(i,45,true);
+  };
 }
 function ft(e) {
   var s;

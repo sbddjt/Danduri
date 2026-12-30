@@ -40,7 +40,7 @@ function discoveryPage() {
       '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="장소, 동네, 원하는 데이트">'+
       '<button type="submit" aria-label="장소 검색">'+S("search",22)+'</button>'+
       u("saved","저장","","bookmark")+'</form>'+
-    '<aside class="discover-nudge">'+S("sparkle",22)+'<span>오늘 둘이 뭘 하면 좋을까?</span>'+
+    '<aside class="discover-nudge">'+S("danduriAI",24)+'<span>오늘 둘이 뭘 하면 좋을까?</span>'+
       '<button type="button" id="discover-recommend">추천받기</button></aside>'+
     personalSection("이번 주 뭐 하지?",
       '<div class="discover-feature-cards">'+categories.map(([key,label,icon,description])=>

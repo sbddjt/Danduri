@@ -89,6 +89,10 @@ def validate_order(output, anchor, allowed, minutes):
     reason = output.get("reason")
     if reason == "event" and not any("event" in allowed[i] for i in order):
         reason = None
+    if reason == "varied_stops":
+        groups = {row.get("group") for row in (anchor, *(allowed[i] for i in order))} - {None, ""}
+        if len(groups) < 2:
+            reason = None
     return {"ids": [anchor["id"], *order], "metres": metres, "estimated_minutes": estimate,
             "reason": REASONS.get(reason, "확인된 주변 장소로 코스를 구성했어요.")}
 
