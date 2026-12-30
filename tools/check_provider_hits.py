@@ -129,6 +129,18 @@ def run(browser, server, output, width, height):
     l(".discover-search [data-act=explore]").tap()
     # Hold the search response while the old map gets a ResizeObserver callback.
     expect(l("#j-map [data-place]").first).to_be_attached()
+    # Transient links do not belong on the bundled map. Their arrival should
+    # neither shrink the gesture surface nor force the user into list mode.
+    submit(l("#j-query input"),l("#j-query button[type=submit]"),"단독합성점")
+    expect(l("#j-panel .provider-card strong").first).to_have_text("단독합성점")
+    expect(l("#j-map [data-place]")).to_have_count(0)
+    expect(l(".j-handle")).to_have_attribute("aria-expanded","false")
+    assert l("#j-map").bounding_box()["height"] >= 160
+    calls=len(server.calls)
+    l(".j-handle").tap()
+    expect(l("#j-panel .provider-card").first).to_be_in_viewport(ratio=1)
+    l(".j-handle").tap()
+    assert len(server.calls)==calls
     server.release_map=Event()
     with p.expect_request(lambda r:r.url==origin+"/v1/couple" and r.method=="POST" and
                           r.post_data_json.get("query")==TERM+"본점"):
@@ -144,6 +156,8 @@ def run(browser, server, output, width, height):
     server.release_map.set()
     expect(l(".j-pick").first).to_be_visible()
     expect(l('#j-map [data-place^="semas-sample"]').first).to_be_attached()
+    assert l("#j-map").bounding_box()["height"] >= 160
+    expect(l('#j-map [data-place^="kakao-"]')).to_have_count(0)
     with p.expect_response(lambda r:r.url==origin+"/v1/couple" and r.request.method=="POST" and "lat" in r.request.post_data_json):
         l("#j-here").tap()
     expect(l(".j-scope")).to_contain_text("5km")

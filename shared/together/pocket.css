@@ -2934,3 +2934,74 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
   background:#ffeaf1; color:#5b3444; font-size:15px; line-height:1.45; word-break:keep-all;
 }
 #update-ready strong { display:block; color:#94204a; font-size:17px; margin-bottom:4px }
+
+/* Keep controls on a single rail. Keep the map mounted while reading the list. */
+.j-explore { position: relative; }
+/* Map mode reserves gesture space regardless of which search source finishes first.
+   Let the page scroll at large text sizes instead of squeezing the map to zero. */
+.j-explore[data-stage=list] { overflow-y: auto; }
+.j-explore[data-stage=list] #j-panel { flex-basis: 41%; min-height: max(130px, 7.5em); padding-inline: 12px; }
+.j-explore[data-stage=list] #j-query { gap: 6px; padding-bottom: 6px; }
+.j-explore[data-stage=list] #j-panel.expanded { flex: 1; }
+.j-explore[data-expanded=true] .j-stage { position: absolute; inset: 30% 0 10%; visibility: hidden; pointer-events: none; }
+.j-explore .j-panel-nav {
+  display: flex; justify-content: space-between; gap: 6px; padding-block: 5px;
+}
+.j-panel-nav .j-handle, .j-panel-nav .j-draft-review {
+  flex: 1; justify-content: center; margin: 0; font-size: 14px; padding: 4px;
+}
+.j-panel-nav .j-handle { max-width: 156px; }
+.j-panel-nav #j-more { display: flex; align-items: center; gap: 4px; padding-inline: 9px; min-height: 44px; }
+#j-panel .j-count { font-size: 15px; color: var(--j-wine); }
+#j-panel .provider-results { margin-block: 5px; padding: 8px 10px; }
+#j-panel .provider-count, #j-panel .j-waiting { margin: 0; font-size: 14px; }
+#j-panel .provider-card { padding-block: 4px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+#j-panel .provider-card > :is(strong,p) { grid-column: 1/-1; margin: 0; }
+#j-panel .provider-card > :is(a,button) {
+  margin: 0; min-height: 48px; width: 100%; font-size: 15px; padding: 6px 3px; white-space: normal; overflow-wrap: anywhere;
+}
+#j-panel .j-progress[hidden], #j-panel .j-waiting[hidden] { display: none; }
+#j-panel .j-progress { min-height: 44px; }
+#j-panel { scroll-padding-top: 56px; }
+/* Reserve the controls row so even the bottom pin remains tappable. */
+.j-explore[data-stage=list] .j-stage {
+  display: grid; grid-template-columns: minmax(0,2fr) minmax(0,3fr);
+  grid-template-rows: minmax(160px,1fr) auto; align-items: center; min-height: min-content;
+}
+.j-explore[data-stage=list] #j-map {
+  position: relative; grid-column: 1/-1; height: 100%; min-height: 0;
+}
+.j-explore[data-stage=list] .j-source, #j-here {
+  position: static; transform: none; justify-self: center; min-height: 44px;
+  display: flex; align-items: center; justify-content: center; max-width: 100%;
+  white-space: normal; overflow-wrap: anywhere; padding: 4px; margin-block: 3px;
+}
+.j-explore[data-stage=list] .j-source { color: #644850; font-size: 12px; }
+.j-explore[data-stage=list] #j-here { padding-inline: 10px; font-size: 15px; background: #fff2f6; box-shadow: inset 0 0 0 1px #edcdd9; }
+.j-explore:not([data-stage=list]) .j-source { bottom: 2px; }
+@media(max-width: 360px) {
+  .j-panel-nav .j-draft-review svg { display: none; }
+  .j-panel-nav #j-more svg { display: none; }
+}
+/* Swap the pending label for the explicit update action without moving a focused card. */
+#j-panel .j-waiting, #j-panel .j-progress {
+  display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 0;
+}
+
+@media(max-height: 660px) {
+  .j-explore[data-expanded=false][data-stage=list] .j-pick { padding-block: 6px; }
+  .j-explore[data-expanded=false][data-stage=list] .j-pick .place-thumb { width: 50px; height: 50px; }
+  .j-explore[data-expanded=false] #j-panel .provider-results { margin-top: 2px; padding-block: 2px; }
+  .j-explore[data-expanded=false] #j-panel .provider-card { padding-top: 0; row-gap: 1px; }
+}
+
+/* Explicit web preview only. Preserve attribution and the existing search bar. */
+#j-kakao { position:absolute; right:6px; top:5px; z-index:6; min-height:44px; padding:8px 12px; border-radius:16px; background:white; border:1px solid #edcdd9; color:var(--j-pink); font-weight:700; }
+.j-provider-map { position:absolute; inset:0; width:100%; height:100%; border:0; z-index:5; visibility:hidden; }
+.j-explore[data-stage=list] .j-provider-map { position:relative; grid-column:1/-1; grid-row:1; }
+.j-stage:has(.j-provider-map) #j-map { grid-row:1; }
+.j-stage.provider-on .j-provider-map { visibility:inherit; }
+.provider-on #j-map, .provider-on .j-source { visibility:hidden; }
+.j-explore[data-stage=list] .provider-on #j-kakao { position:static; grid-row:2; grid-column:1; justify-self:center; }
+.j-explore[data-stage=list] .provider-on #j-here { grid-row:2; grid-column:2; }
+.j-explore[data-stage=list] .provider-on .j-source { display:none; }

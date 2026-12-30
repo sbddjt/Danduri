@@ -91,6 +91,7 @@ window.addEventListener("popstate", () => {
   if (n.tab === "explore" && location.hash === "#explore") {
     if (F.open) Se();
     explorer.stage = history.state?.stage || "list";
+    if (k("#j-map")?.updateView && explorer.loaded && !explorer.busy) return showExplorerPanel();
     explorePage();
   }
 });

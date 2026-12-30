@@ -18,6 +18,7 @@ function setup(native) {
   };
   const form=el("#j-query"), input=el("map-input"),
     buttons=["food","cafe","experience"].map(group=>Object.assign(el("chip-"+group),{dataset:{group}}));
+  input.addEventListener=(name,fn)=>{events[name]=fn;};
   form.querySelector=()=>input;form.querySelectorAll=()=>buttons;
   const window={addEventListener(){}};
   const F={open:false,addEventListener(){},querySelectorAll(){return[];},close(){this.open=false;}};
@@ -74,6 +75,29 @@ const query={action:"venueSearch",query:"연남동 카페"};
 for (const native of [false,true]) {
   const mode=native?"native":"web";
   let v=setup(native);
+  for (const trailingInput of [false,true]) {
+    v=setup(native);v.c.explorePage();
+    const input=v.el("map-input");
+    input.value="홍대 근처 카페";input.oninput({isComposing:true});
+    await v.advance(500);assert.equal(v.requests.length,0);
+    v.events.compositionend();
+    if (trailingInput) input.oninput({isComposing:false});
+    await v.advance(420);assert.equal(v.requests.length,1);
+    assert.equal(v.requests[0].payload.query,input.value);
+  }
+  console.log(mode,"IME composition end with/without trailing input: one request");
+  v=setup(native);
+  let localReady;
+  v.c.ke=()=>new Promise(resolve=>{localReady=resolve;});
+  v.c.explorePage();v.mapType("가상 식당");v.mapEnter();await flush();
+  v.requests[0].resolve({candidates:[],kakao:[record("kakao-101","가상 식당")],kakao_status:"ok",nextPage:2});
+  await v.advance(5000);
+  console.log(mode,"provider first",v.x.loaded,v.x.busy,v.x.remote.length);
+  assert(v.x.loaded && !v.x.busy && v.x.partial && v.x.remote.length===1);
+  assert.equal(v.x.providerNext,2);
+  localReady([]);await flush();
+  assert(!v.x.partial && v.x.remote.length===1 && v.requests.length===1);
+  v=setup(native);
   v.c.explorePage();v.mapType("연");await v.advance(150);v.mapType("연남");await v.advance(150);
   v.mapType("연남동 카페");await v.advance(300);assert.equal(v.requests.length,0);
   v.mapEnter();await v.advance(500);assert.equal(v.requests.length,1);
@@ -113,6 +137,49 @@ for (const native of [false,true]) {
   v.c.setupDatePlaceSearch(()=>{},[]);v.el("#date-place-query").value="연남동 카페";
   v.el("#date-place-query").onkeydown({key:"Enter",preventDefault(){}});v.el("#date-place-submit").onclick();await flush();
   assert.equal(v.requests.length,1);
+  assert.match(v.el("#date-place-results").innerHTML,/연남동 카페/, "Local results must be usable while remote search is pending");
+  assert.match(v.el("#date-place-results").innerHTML,/온라인 결과/, "Partial search must be explicitly indicated");
+  await v.advance(5000);
+  assert.match(v.el("#date-place-results").innerHTML,/연남동 카페/, "Local list remains usable through a five-second provider delay");
+  v.requests[0].resolve(reply("new-date-place","온라인 가게"));await flush();
+  assert.match(v.el("#date-place-results").innerHTML,/온라인 가게/);
+  assert.equal(v.requests.length,1);
+  // Results and an open map remain usable while the provider is slow.
+  v=setup(native);v.n.dialogKey="couplePlan";v.F.open=true;
+  const stops=[], out=v.el("#date-place-results"), add=v.el("date-local-add");
+  add.dataset={dateAdd:0,placeId:"fixture"};
+  out.querySelectorAll=sel=>sel==="[data-date-add]"?[add]:[];
+  v.c.setupDatePlaceSearch(place=>stops.push(place),stops);
+  v.el("#date-place-query").value="연남동 카페";v.el("#date-place-submit").onclick();await flush();
+  assert.equal(typeof add.onclick,"function");
+  add.onclick();assert.equal(stops[0].id,"fixture");assert.equal(add.disabled,true);
+  v.el("#date-results-map").open=true;
+  v.requests[0].resolve(reply("online","온라인 카페"));await flush();
+  assert.doesNotMatch(out.innerHTML,/온라인 카페/);
+  assert.match(v.el("#date-search-pending").innerHTML,/전체 검색 결과 보기/);
+  v.el("#date-search-update").onclick();
+  assert.match(out.innerHTML,/온라인 카페/);
+  assert.equal(stops.length,1);assert.equal(add.disabled,true);
+  assert.equal(v.requests.length,1);
+  // New query invalidates delayed online results; empty search isn't reported
+  // until the provider has actually responded.
+  v=setup(native);v.n.dialogKey="couplePlan";v.F.open=true;
+  v.c.setupDatePlaceSearch(()=>{},[]);
+  const dateInput=v.el("#date-place-query");
+  dateInput.value="연남동 카페";v.el("#date-place-submit").onclick();await flush();
+  dateInput.value="없는 장소";dateInput.oninput();v.el("#date-place-submit").onclick();await flush();
+  v.requests[0].resolve(reply("stale-date","옛 검색 결과"));await flush();
+  assert.doesNotMatch(v.el("#date-place-results").innerHTML,/옛 검색 결과/);
+  v.requests[1].resolve({candidates:[],kakao:[],kakao_status:"ok"});await flush();
+  assert.match(v.el("#date-place-results").innerHTML,/검색 결과가 없어요/);
+  // A failed provider leaves usable local results and an accurate status.
+  v=setup(native);v.n.dialogKey="couplePlan";v.F.open=true;
+  v.c.setupDatePlaceSearch(()=>{},[]);
+  v.el("#date-place-query").value="연남동 카페";v.el("#date-place-submit").onclick();await flush();
+  v.requests[0].resolve(null);await flush();
+  assert.match(v.el("#date-place-results").innerHTML,/연남동 카페/);
+  assert.match(v.el("#date-place-results").innerHTML,/연결하지 못했어요/);
+  console.log(mode+": date local-first, early add, map-safe update, stale query, empty and offline passed.");
   v=setup(native);
   const same=v.c.coupleRequest(query);
   const normalized=v.c.coupleRequest({action:"venueSearch",query:"  연남동   카페 ",district:"",group:"",sort:"relevance",page:1});

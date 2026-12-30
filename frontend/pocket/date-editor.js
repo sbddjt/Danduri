@@ -71,75 +71,101 @@ function setupDatePlaceSearch(addPlace, stops) {
       n.routeMap = null;
     }
     output.textContent = "장소를 찾는 중이에요…";
-    const [indexed, response] = await Promise.all([
-      ke().catch(() => []),
-      coupleRequest({ action: "venueSearch", query }).then(result =>
-        current() && result?.detail === "invalid_action" ? coupleRequest({action:"searchCatalog", query, scope:"date"}) : result
-      ).catch(() => null),
-    ]);
+    // Start the online request in parallel, but don't make the existing
+    // on-device catalog wait for Render or the provider to respond.
+    let onlineReady = false;
+    const online = coupleRequest({ action: "venueSearch", query }).then(result =>
+      current() && result?.detail === "invalid_action" ? coupleRequest({action:"searchCatalog", query, scope:"date"}) : result
+    ).catch(() => null).then(result => { onlineReady = true; return result; });
+    const indexed = await ke().catch(() => []);
     if (!current()) return;
     const local = Mt([...pe, ...indexed], query, "", "", 12);
+    function render(places, response, partial = false) {
+      if (!current()) return;
+      if (k("#date-map-view")?.onclick) {
+        n.routeMap?.destroy();
+        n.routeMap = null;
+      }
+      const mapped = places.some((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
+      const params = {action:"venueSearch", query};
+      const remote = kakaoRows(response?.kakao);
+      const next = kakaoPage(response);
+      const provider = partial ? "" : providerSection(params, remote, Array.isArray(response?.candidates)
+        ? response.kakao_status : "unavailable", next, places.length);
+      output.innerHTML = (partial ? '<div id="date-search-pending" role="status" class="meta">내장 장소 · 온라인 결과를 찾는 중이에요.</div>' : "") + provider +
+        (mapped
+          ? '<details id="date-results-map" class="personal-options"><summary>결과 지도 보기</summary>' +
+            '<p id="date-map-status" class="meta" role="status"></p>' +
+            '<div id="date-map-view" class="mapbox" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div></div>' +
+            '<a class="textlink" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></details>'
+          : "") +
+        (places.length
+          ? places
+              .map(
+                (place, index) =>
+                  '<div class="date-search-result">' + placeThumbnail(place) +
+                  "<div><strong>" +
+                  h(he(place)) +
+                  "</strong><small>" +
+                  h([le[place.group], place.address || _(place.area)].filter(Boolean).join(" · ")) +
+                  "</small>" +
+                  (place.source_status === "historic" ? "<small>이전 상가정보 · 방문 전 확인</small>" : "") +
+                  "</div>" +
+                  '<button class="secondary" type="button" data-date-add="' +
+                  index +
+                  '" data-place-id="' +
+                  O(place.id) +
+                  '" aria-label="' +
+                  O(he(place) + " 일정에 추가") +
+                  '">추가</button></div>',
+              )
+              .join("")
+          : remote.length ? "" : '<p class="meta" role="status">' +
+            (response && Array.isArray(response.candidates)
+              ? "검색 결과가 없어요. 가게 이름이나 동네를 바꿔 보세요."
+              : "장소 검색에 연결하지 못했어요. 다시 검색하거나 네이버 지도에서 확인할 수 있어요.") +
+            "</p>" +
+            T("https://map.naver.com/p/search/" + encodeURIComponent(query), "네이버 지도에서 검색"));
+      if (provider) bindProvider(output,params,remote,next,places.length,current);
+      const map = k("#date-results-map");
+      if (map)
+        map.ontoggle = () => {
+          if (map.open)
+            drawPlacesMap(k("#date-map-view"), k("#date-map-status"), places, (id) => {
+              output
+                .querySelector('[data-date-add="' + places.findIndex((place) => place.id === id) + '"]')
+                ?.focus();
+            });
+        };
+      output.querySelectorAll("[data-date-add]").forEach(
+        (button) =>
+          (button.onclick = () => {
+            addPlace(places[Number(button.dataset.dateAdd)]);
+            syncButtons();
+          }),
+      );
+      syncButtons();
+    }
+    const shownLocal = local.length > 0 && !onlineReady;
+    if (shownLocal) render(local, null, true);
+    const response = await online;
+    if (!current()) return;
     const candidates = Array.isArray(response?.candidates) ? response.candidates : [];
     const places = Le([...candidates, ...local]).slice(0, 16);
-    const mapped = places.some((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
-    const params = {action:"venueSearch", query};
-    const remote = kakaoRows(response?.kakao);
-    const next = kakaoPage(response);
-    const provider = providerSection(params, remote, Array.isArray(response?.candidates)
-      ? response.kakao_status : "unavailable", next, places.length);
-    output.innerHTML = provider +
-      (mapped
-        ? '<details id="date-results-map" class="personal-options"><summary>결과 지도 보기</summary>' +
-          '<p id="date-map-status" class="meta" role="status"></p>' +
-          '<div id="date-map-view" class="mapbox" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div></div>' +
-          '<a class="textlink" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></details>'
-        : "") +
-      (places.length
-        ? places
-            .map(
-              (place, index) =>
-                '<div class="date-search-result">' + placeThumbnail(place) +
-                "<div><strong>" +
-                h(he(place)) +
-                "</strong><small>" +
-                h([le[place.group], place.address || _(place.area)].filter(Boolean).join(" · ")) +
-                "</small>" +
-                (place.source_status === "historic" ? "<small>이전 상가정보 · 방문 전 확인</small>" : "") +
-                "</div>" +
-                '<button class="secondary" type="button" data-date-add="' +
-                index +
-                '" data-place-id="' +
-                O(place.id) +
-                '" aria-label="' +
-                O(he(place) + " 일정에 추가") +
-                '">추가</button></div>',
-            )
-            .join("")
-        : remote.length || provider ? "" : '<p class="meta">' +
-          (response && Array.isArray(response.candidates)
-            ? "검색 결과가 없어요. 가게 이름이나 동네를 바꿔 보세요."
-            : "장소 검색에 연결하지 못했어요. 다시 검색하거나 네이버 지도에서 확인할 수 있어요.") +
-          "</p>" +
-          T("https://map.naver.com/p/search/" + encodeURIComponent(query), "네이버 지도에서 검색"));
-    if (provider) bindProvider(output,params,remote,next,places.length,current);
-    const map = k("#date-results-map");
-    if (map)
-      map.ontoggle = () => {
-        if (map.open)
-          drawPlacesMap(k("#date-map-view"), k("#date-map-status"), places, (id) => {
-            output
-              .querySelector('[data-date-add="' + places.findIndex((place) => place.id === id) + '"]')
-              ?.focus();
-          });
-      };
-    output.querySelectorAll("[data-date-add]").forEach(
-      (button) =>
-        (button.onclick = () => {
-          addPlace(places[Number(button.dataset.dateAdd)]);
-          syncButtons();
-        }),
-    );
-    syncButtons();
+    // Never replace a map the user is exploring or a result with keyboard
+    // focus. Offer the completed results instead of moving their controls.
+    if (shownLocal && (k("#date-results-map")?.open || output.contains(document.activeElement))) {
+      const pending = k("#date-search-pending");
+      if (pending?.isConnected) {
+        pending.innerHTML = '<p class="meta">'+(Array.isArray(response?.candidates) ?
+          "온라인 검색을 마쳤어요." : "온라인 검색에 연결하지 못했어요.")+'</p>'+
+          '<button type="button" id="date-search-update" class="secondary wide">'+
+          (Array.isArray(response?.candidates) ? "전체 검색 결과 보기" : "검색 상태 보기")+'</button>';
+        k("#date-search-update").onclick = () => render(places, response);
+        return;
+      }
+    }
+    render(places, response);
   }
   input.onkeydown = (event) => {
     if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {

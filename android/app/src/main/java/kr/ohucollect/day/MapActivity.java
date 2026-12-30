@@ -63,6 +63,8 @@ public final class MapActivity extends Activity {
     private RecordExport records;
     private String pending;
     private boolean ready;
+    // UI thread only. Never retain the grant, verifier or session here.
+    private boolean socialReturnPending;
     private ValueCallback<Uri[]> files;
     private GeolocationPermissions.Callback locationPermission;
     private String locationOrigin;
@@ -125,8 +127,11 @@ public final class MapActivity extends Activity {
                 if(req.isForMainFrame() && req.hasGesture()) launchExternal(req.getUrl().toString());
                 return true;
             }
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                ready = false;
+            }
             @Override public void onPageFinished(WebView v,String url) {
-                if(HOME.equals(url.split("#",2)[0])) {ready=true; deliver();}
+                if(HOME.equals(url.split("#",2)[0])) {ready=true; deliverSocialReturn(); deliver();}
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -307,6 +312,13 @@ public final class MapActivity extends Activity {
         return value == null ? 0 : value.length();
     }
     private void deliver(){if(ready && pending!=null){String s=pending;pending=null;web.evaluateJavascript("window.danduriReceive("+JSONObject.quote(s).replace("\u2028","\\u2028").replace("\u2029","\\u2029")+")",null);}}
+    private void deliverSocialReturn() {
+        if (!ready || !socialReturnPending) return;
+        String current = web.getUrl();
+        if (current == null || !HOME.equals(current.split("#", 2)[0])) return;
+        socialReturnPending = false;
+        web.evaluateJavascript("window.danduriSocialReturn?.()", null);
+    }
     private void openCouple(Uri uri,boolean localAction){startActivityForResult(new Intent(this,CoupleActivity.class).setData(uri).putExtra("pickedHere",localAction),COUPLE);}
     private void launchExternal(String u){
         Uri uri=Uri.parse(u);
@@ -498,7 +510,8 @@ public final class MapActivity extends Activity {
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 if (redeemed) {
-                    if (ready) web.evaluateJavascript("window.danduriSocialReturn?.()", null);
+                    socialReturnPending = true;
+                    deliverSocialReturn();
                 } else Toast.makeText(this, "로그인 연결을 완료하지 못했어요. 다시 시도해 주세요.", Toast.LENGTH_SHORT).show();
             });
             return;

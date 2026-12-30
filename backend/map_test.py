@@ -46,3 +46,19 @@ def map_test(request: Request):
     # from known character sets; neither request input nor app session is used.
     html = _PAGE.read_text(encoding="utf-8").replace("__MAP_NONCE__", nonce).replace("__MAP_JS_KEY__", key)
     return HTMLResponse(html, headers={**_HEADERS, "Content-Security-Policy": _policy(nonce)})
+
+
+@router.get("/map-view", include_in_schema=False)
+def map_view(request: Request):
+    # Separate deployment gate. Never inherit the standalone demo's enable flag.
+    key = os.getenv("DANDURI_KAKAO_MAP_JS_KEY", "")
+    if (os.getenv("DANDURI_KAKAO_WEB_VIEW_ENABLED") != "true"
+            or not re.fullmatch(r"[0-9a-fA-F]{32}", key) or request.scope.get("query_string")
+            or request.headers.get("sec-fetch-dest", "iframe") != "iframe"):
+        return PlainTextResponse("Not found", status_code=404, headers={**_HEADERS,
+            "Content-Security-Policy": "sandbox; default-src 'none'; frame-ancestors 'none'"})
+    nonce = secrets.token_urlsafe(24)
+    html = Path(__file__).with_name("map_view.html").read_text(encoding="utf-8")
+    policy = _policy(nonce).replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+    return HTMLResponse(html.replace("__MAP_NONCE__", nonce).replace("__MAP_JS_KEY__", key),
+                        headers={**_HEADERS, "Content-Security-Policy": policy})

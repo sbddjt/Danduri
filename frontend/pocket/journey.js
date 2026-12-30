@@ -1,7 +1,7 @@
 // The map and its bottom panel share a selection. Only public catalog places can become stops.
 const explorer = { query:"", group:"", stage:"list", rows:[], sequence:0, paint:0, listExpanded:false };
 function resetExplorer() {
-  Object.assign(explorer,{pendingResults:null,partial:false,providerStatus:null,providerNext:null,preferences:null,listPose:null,listExpanded:false,remote:[],scroll:0,query:"",group:"",stage:"list",rows:[],center:null,pose:null,id:null,loaded:false,sequence:explorer.sequence+1});
+  Object.assign(explorer,{pendingResults:null,partial:false,providerStatus:null,providerNext:null,providerExpanded:false,preferences:null,listPose:null,listExpanded:false,remote:[],scroll:0,query:"",group:"",stage:"list",rows:[],center:null,pose:null,id:null,loaded:false,sequence:explorer.sequence+1});
 }
 function shortDay(date) {
   if (!date) return "날짜 선택";
@@ -28,15 +28,16 @@ function journeyArea(target, pose) {
 function mapViewport(places, target) {
   const lat=places.map(p=>p.lat), lng=places.map(p=>p.lng);
   return {lat:(Math.min(...lat)+Math.max(...lat))/2,lng:(Math.min(...lng)+Math.max(...lng))/2,
-    scale:Math.max(2.4,(Math.max(...lat)-Math.min(...lat))*111200/Math.max(80,target.clientHeight-94),
+    scale:Math.max(2.4,(Math.max(...lat)-Math.min(...lat))*111200/(target.id==="j-map" ? Math.max(16,target.clientHeight-64) : Math.max(80,target.clientHeight-94)),
       (Math.max(...lng)-Math.min(...lng))*88500/Math.max(120,target.clientWidth-72))};
 }
 function hasPoint(place) {
   return Number.isFinite(place?.lng) && Number.isFinite(place?.lat);
 }
 function mapFrame(id) {
+  const source='<a class="j-source" data-ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>';
   return '<div id="'+id+'" class="mapbox j-map"><canvas aria-hidden="true"></canvas><div class="markers"></div>'+
-    '<a class="j-source" data-ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></div>';
+    (id==="j-map" ? '</div>'+source : source+'</div>');
 }
 function exploreBack() {
   if (explorer.stage === "list") return false;
@@ -49,6 +50,94 @@ function changeStage(stage) {
   if (window.DanduriWeb && location.hash==="#explore" && history.state?.stage!==stage) history.pushState({stage},"",location.href);
   showExplorerPanel();
 }
+// Web-only preview. Do not send queries, account data, saved places or GPS.
+// Keep the bundled renderer underneath so failure needs no navigation or fetch.
+const previewWebMap=globalThis.location?.search==="?map=kakao";
+function offerWebMap() {
+  if(!window.DanduriWeb || window.DanduriNative || window!==window.top ||
+     !window.isSecureContext || !previewWebMap) return;
+  const target=k("#j-map"), stage=target.parentElement, x=explorer;
+  const button=document.createElement("button");
+  button.type="button";button.id="j-kakao";button.textContent="카카오맵 열기";
+  stage.append(button);
+  button.onclick=()=>{
+    if(window.DanduriNative || x.busy || !target.isConnected) return;
+    if(target.stopView) return target.stopView();
+    const frame=document.createElement("iframe"), scope=venueSearchContext();
+    frame.title="카카오맵";frame.className="j-provider-map";
+    frame.setAttribute("sandbox","allow-scripts");
+    frame.referrerPolicy="no-referrer";
+    const challenge=Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      byte=>byte.toString(16).padStart(2,"0")).join("");
+    frame.src="/map-view#"+challenge;
+    let port, pins=[], revision=0, ready=false, stopped=false, last, list;
+    const current=()=>!stopped && target.isConnected && scope===venueSearchContext() && !window.DanduriNative;
+    const observer=new MutationObserver(()=>{if(!current()) stop();});
+    const stop=(error=false)=>{
+      if(stopped) return;
+      stopped=true;clearTimeout(timer);observer.disconnect();
+      window.removeEventListener("message",connect);
+      port?.close();frame.remove();stage.classList.remove("provider-on");
+      delete target.stopView;delete target.updateView;
+      button.textContent="카카오맵 열기";
+      if(target.isConnected) {
+        if(error) N("카카오맵을 열 수 없어 기본 지도를 사용해요.");
+        if(ready) paintExplorer();
+      }
+    };
+    const send=()=>{
+      if(!current()) return stop();
+      if(!port) return;
+      pins=x.rows.filter(p=>(be(p.id)||(/^semas-[A-Za-z0-9]{1,30}$/.test(p.id)&&p.source==="SEMAS")) &&
+        hasPoint(p)&&p.lat>=37.4&&p.lat<=37.75&&p.lng>=126.7&&p.lng<=127.25).slice(0,40);
+      const active=pins.findIndex(p=>p.id===x.id);
+      if(list!==x.rows && !x.center) last=null;
+      list=x.rows;
+      const view=active>=0 ? {...pins[active],scale:3} : last ||
+        (pins.length?mapViewport(pins,target):{lat:37.563,lng:126.985,scale:65});
+      const level=Math.max(1,Math.min(14,Math.ceil(Math.log2(view.scale))+2));
+      if(active<0) {
+        last={lat:view.lat,lng:view.lng,scale:2**(level-2)};
+        if(ready) x.pose={...last};
+      }
+      port.postMessage([++revision,view.lat,view.lng,level,active,pins.map(p=>[p.lat,p.lng])]);
+    };
+    function connect(event) {
+      if(port || !current() || event.origin!=="null" || event.source!==frame.contentWindow ||
+        event.data!=="danduri-map-view-1:"+challenge || event.ports.length!==1) return;
+      port=event.ports[0];
+      port.onmessage=({data:v})=>{
+        if(!current()) return stop();
+        if(!Array.isArray(v) || v.length>5 || typeof v[0]!=="string" || v[0].length>5) return;
+        if(v.length===1 && v[0]==="error") return stop(true);
+        if(v.length===1 && v[0]==="tiles" && !ready) {
+          clearTimeout(timer);ready=true;stage.classList.add("provider-on");
+          button.textContent="기본 지도";if(last) x.pose={...last};
+          return;
+        }
+        if(!ready || v[1]!==revision || x.busy || list!==x.rows) return;
+        if(v[0]==="pick" && v.length===3 && Number.isInteger(v[2]) && pins[v[2]] && x.stage==="list")
+          selectExplorer(pins[v[2]].id);
+        if(v[0]==="pose" && v.length===5 && Number.isFinite(v[2]) && Number.isFinite(v[3]) &&
+           v[2]>=37.4 && v[2]<=37.75 && v[3]>=126.7 && v[3]<=127.25 &&
+           Number.isInteger(v[4]) && v[4]>=1 && v[4]<=14) {
+          x.pose={lat:v[2],lng:v[3],scale:2**(v[4]-2)};
+          if(x.stage==="list") last={...x.pose};
+        }
+      };
+      send();
+    }
+    const timer=setTimeout(()=>stop(true),12000);
+    target.stopView=stop;target.updateView=send;
+    button.textContent="연결 취소";
+    observer.observe(document.body,{childList:true,subtree:true});
+    window.addEventListener("message",connect);
+    frame.addEventListener("load",()=>{
+      frame.addEventListener("load",()=>stop(true),{once:true});
+    },{once:true});
+    stage.append(frame);
+  };
+}
 function explorePage() {
   const x=explorer;
   Ue.innerHTML='<section class="j-explore"><form id="j-query" role="search">'+
@@ -60,6 +149,7 @@ function explorePage() {
     u("saved","저장","","bookmark")+'</div></form>'+
     '<div class="j-stage">'+mapFrame("j-map")+'<button type="button" id="j-here">'+S("pin",17)+'이 지역에서 검색</button></div>'+
     '<section id="j-panel" aria-label="장소 목록"></section></section>';
+  offerWebMap();
   const form=k("#j-query"), input=form.querySelector("input");
   const submit=()=>{
     clearTimeout(x.timer);
@@ -78,7 +168,7 @@ function explorePage() {
     clearTimeout(x.timer);x.sequence++;x.loaded=false;x.query=input.value;
     if(!e.isComposing) x.timer=setTimeout(submit,420);
   };
-  input.oncompositionend=()=>{clearTimeout(x.timer);x.timer=setTimeout(submit,420);};
+  input.addEventListener("compositionend",()=>{clearTimeout(x.timer);x.timer=setTimeout(submit,420);});
   form.querySelectorAll("[data-group]").forEach(button=>button.onclick=()=>{
     x.group=x.group===button.dataset.group?"":button.dataset.group;
     input.blur(); submit();
@@ -94,7 +184,7 @@ async function searchExplorer() {
   const x=explorer, seq=++x.sequence, panel=k("#j-panel"), scope=venueSearchContext();
   if(!panel) return;
   if (history.state?.stage) history.replaceState(null,"",location.href);
-  x.busy=true; x.listPose=null; x.scroll=0; x.stage="list"; x.loaded=false; x.id=null;
+  x.busy=true; x.listPose=null; x.scroll=0; x.stage="list"; x.loaded=false; x.id=null; x.providerExpanded=false;
   for(const button of Ue.querySelectorAll("[data-group]")) button.setAttribute("aria-pressed",String(x.group===button.dataset.group));
   panel.innerHTML=waitingRows("장소 검색 중");
   const center=x.center;
@@ -112,11 +202,22 @@ async function searchExplorer() {
       if(term) rows.sort((a,b)=>rank(a)-rank(b));
     }
     rows=rows.slice(0,40);
-    if(partial && !rows.length) return;
-    const results={rows,remote:kakaoRows(response?.kakao,center,center?"distance":"relevance"),
+    const remote=kakaoRows(response?.kakao,center,center?"distance":"relevance");
+    const waitingFor=partial?(serverDone?"내장 장소 확인 중":"온라인 장소 확인 중"):"";
+    if(partial && !rows.length && !remote.length) {
+      if(panel.isConnected) panel.innerHTML='<p class="j-waiting" role="status">'+waitingFor+'</p>'+waitingRows(waitingFor);
+      return;
+    }
+    const results={rows,remote,waitingFor,
       providerStatus:response?.kakao_status || (active && serverDone && !Array.isArray(response?.candidates) ? "unavailable" : undefined),providerNext:kakaoPage(response),
       offline:active&&serverDone&&!Array.isArray(response?.candidates),partial};
+    // A manual page may already have completed while the local index was loading.
+    if(x.providerExpanded) Object.assign(results,{remote:x.remote,providerNext:x.providerNext,providerStatus:x.providerStatus});
     const live=k("#j-panel");
+    if(!partial) {
+      const waiting=live?.querySelector(".j-waiting");
+      if(waiting) waiting.hidden=true;
+    }
     // A slow reply with no additional places shouldn't repaint the list or map.
     if (x.loaded && !partial && (results.providerStatus===x.providerStatus || results.offline) && results.providerNext===x.providerNext && rows.length === x.rows.length &&
         rows.every((row, i) => row.id === x.rows[i].id) &&
@@ -127,18 +228,16 @@ async function searchExplorer() {
       const status=live?.querySelector(".j-progress");
       if (results.offline && rows.length && status) {
         status.hidden=false;
-        const heading=live.querySelector(".j-between h2");
-        if (heading) heading.textContent="검색 결과 "+rows.length+"곳 (일부)";
         if (!live.querySelector(".provider-results")) {
           const params = {query:x.query};
-          status.insertAdjacentHTML("beforebegin", providerSection(params,[],results.providerStatus,null,rows.length));
+          status.parentElement.insertAdjacentHTML("beforeend", providerSection(params,[],results.providerStatus,null,rows.length));
         }
         status.textContent="일부 장소만 보여요 · 다시 검색";
         status.onclick=searchExplorer;
       } else status?.remove();
       return;
     }
-    if(x.loaded && (x.stage!=="list" || live?.scrollTop>0 || live?.contains(document.activeElement))) {
+    if(x.loaded && (x.stage!=="list" || live?.scrollTop>0 || live?.contains(document.activeElement) || live?.querySelector(".provider-results details")?.open || live?.querySelector("[data-provider-more]")?.disabled)) {
       x.pendingResults=results;
       const status=live?.querySelector(".j-progress");
       if(status) {
@@ -182,7 +281,8 @@ async function paintExplorer() {
   n.map?.destroy();
   const pose=x.pose || (x.rows.length ? mapViewport(x.rows,target) : {lat:37.563,lng:126.985,scale:65});
   n.map=new _e(target,{area:journeyArea(target,pose),pose,places:x.rows,start:[pose.lng,pose.lat],
-    active:x.id || x.rows[0]?.id,onPose:value=>{if(generation===x.paint) x.pose={...value};}});
+    active:x.id || x.rows[0]?.id,onPose:value=>{if(generation===x.paint && !target.parentElement?.classList.contains("provider-on")) x.pose={...value};}});
+  target.updateView?.();
   target.onclick=event=>{
     const pin=event.target.closest("[data-place]");
     if(pin){event.stopPropagation();selectExplorer(pin.dataset.place);}
@@ -209,7 +309,12 @@ function showExplorerPanel() {
   const review=draft ? '<button type="button" id="j-draft-review" class="j-draft-review" aria-label="'+
     O((draft.body.stops.length ? "담은 "+draft.body.stops.length+"곳" : "작성 중인 데이트")+" · 일정 확인하기")+'">'+
     S("calendar",17)+'<span>'+ (draft.body.stops.length ? draft.body.stops.length+"곳 · " : "")+'일정 확인</span>'+S("chevron",14)+'</button>' : "";
-  panel.innerHTML=review ? '<div class="j-panel-nav">'+handle+review+'</div>' : handle;
+  const heading=(x.query||x.group||x.center?"검색 결과":"둘이 가볼 곳");
+  const count='<h2 class="j-count'+(review?' visually-hidden':'')+'"><span class="visually-hidden">'+heading+' </span><span class="j-total">'+
+    (x.rows.length+(x.remote?.length||0))+'곳</span></h2>';
+  const filter='<button type="button" class="textlink" id="j-more" aria-label="지역·정렬·최근 검색">'+S("layers",18)+'필터</button>';
+  panel.innerHTML=list ? '<div class="j-panel-nav">'+handle+count+review+filter+'</div>' : handle;
+  panel.parentElement.dataset.expanded=String(list && Boolean(x.listExpanded));
   if(review) k("#j-draft-review").onclick=openExplorerDraft;
   panel.scrollTop=0;
   panel.classList.toggle("expanded",list && Boolean(x.listExpanded));
@@ -218,6 +323,7 @@ function showExplorerPanel() {
     if(list) {
       x.listExpanded=!x.listExpanded;
       panel.classList.toggle("expanded",x.listExpanded);
+      panel.parentElement.dataset.expanded=String(x.listExpanded);
       handleButton.setAttribute("aria-expanded",String(x.listExpanded));
       handleButton.querySelector("span").textContent=handleLabel();
     } else if(window.DanduriWeb && history.state?.stage===x.stage) history.back();
@@ -228,26 +334,38 @@ function showExplorerPanel() {
   if(list) {
     const selected=new Set((storedDateDraft()?.body.stops||[]).map(p=>p.id));
     const params={action:"venueSearch",query:x.query,group:x.group,...(x.center||{}),sort:x.center?"distance":"relevance"};
-    const provider=providerSection(params,x.remote||[],x.providerStatus,x.providerNext,x.rows.length);
-    body.innerHTML='<div class="j-between"><h2>'+(provider ? "검색 결과" : (x.query||x.group||x.center?"검색 결과 ":"둘이 가볼 곳 ")+x.rows.length+"곳"+(x.offline&&x.rows.length?" (일부)":""))+'</h2>'+
-      '<div><button type="button" class="textlink" id="j-more" aria-label="지역·정렬·최근 검색">'+S("layers",18)+'필터</button>'+
-      u("discover","영화·행사","textlink")+'</div></div>'+
+    const provider=providerSection(params,x.remote||[],x.providerStatus,x.providerNext,x.rows.length,true);
+    const term=ye(x.query);
+    const featured=!x.rows.length || (term && x.remote?.some(p=>ye(p.name)===term));
+    body.innerHTML=(x.partial?'<p class="j-waiting" role="status">'+x.waitingFor+'</p>':"")+
+      (x.partial?'<button type="button" class="textlink wide j-progress" hidden></button>':"")+
       (x.center?'<div class="j-scope"><small>선택한 위치에서 5km · 직선거리순</small><button type="button" id="j-all" class="textlink">서울 전체</button></div>':"")+
-      provider+
+      (featured?provider:"")+
       (!x.rows.length && !x.remote?.length ? (x.offline ?
         '<p class="personal-empty">지금은 이 장소를 찾을 수 없어요.</p><button type="button" class="secondary wide" id="j-retry">다시 검색하기</button>' :
         '<p class="personal-empty">이 지역에 맞는 장소가 없어요. 검색어나 필터를 바꿔 보세요.</p>'):"")+
       x.rows.map(p=>'<article class="j-result"><button class="j-pick" data-pick="'+O(p.id)+'">'+miniArt(p)+
         '<span><strong>'+h(he(p))+(selected.has(p.id)?'<em class="j-badge">담음</em>':'')+'</strong><small>'+h(placeLine(p))+'</small></span></button>'+
         '<button class="j-heart" aria-pressed="'+personalSaved(p.id)+'" data-private="'+O(p.id)+'" aria-label="'+O(he(p))+' 나만 보기 저장">'+S("heart",23)+'</button></article>').join("")+
-      (x.partial?'<button type="button" class="textlink wide j-progress" hidden></button>':
-        x.offline&&x.rows.length?'<button type="button" class="textlink wide j-progress">일부 장소만 보여요 · 다시 검색</button>':"")+
+      (featured?"":provider)+
+      (x.offline&&x.rows.length?'<button type="button" class="textlink wide j-progress">일부 장소만 보여요 · 다시 검색</button>':"")+
       '<p class="meta">하트는 나만 보는 저장이에요. 영업 여부는 방문 전에 확인해 주세요.</p>';
     body.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>selectExplorer(b.dataset.pick));
     if (provider) {
       const token=x.sequence, scope=venueSearchContext();
-      bindProvider(body,params,x.remote,x.providerNext,x.rows.length,
-        ()=>token===x.sequence && scope===venueSearchContext() && body.isConnected);
+      const current=()=>token===x.sequence && scope===venueSearchContext() && body.isConnected;
+      const rememberPage=(remote,providerStatus,providerNext)=>{
+        if(!current()) return;
+        // Provider rows are transient search state only, never saved as catalog places.
+        const page={remote,providerStatus,providerNext};
+        Object.assign(x,page,{providerExpanded:true});
+        if(x.pendingResults) Object.assign(x.pendingResults,page);
+        const total=panel.querySelector(".j-total");
+        if(total) total.textContent=(x.rows.length+remote.length)+"곳";
+      };
+      const details=body.querySelector(".provider-results details");
+      if(details && x.providerExpanded) details.open=true;
+      bindProvider(body,params,x.remote,x.providerNext,x.rows.length,current,undefined,rememberPage);
     }
     const retry = body.querySelector("#j-retry");
     if (retry) retry.onclick = searchExplorer;

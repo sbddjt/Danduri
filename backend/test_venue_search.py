@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from zipfile import ZipFile
 
 import httpx
@@ -20,6 +20,45 @@ from .venue_search import DISTRICTS, KakaoSearch, local_search, search, validate
 
 
 class CatalogMetadataTests(unittest.TestCase):
+    def test_area_phrases_are_local_only(self):
+        catalog = PlaceCatalog(ROOT / "shared/together/search/index.json")
+        self.assertEqual(len(catalog.records), 26973)
+        for query, area, group, count in (
+            ("역촌동 근처 카페", "eunpyeong", "cafe", 6),
+            ("진관동 주변 카페", "eunpyeong", "cafe", 15),
+            ("역삼동 인근 카페", "gangnam", "cafe", 20),
+            ("여의도동 근처 카페", "yeongdeungpo", "cafe", 19),
+            ("홍대 근처 카페", "mapo", "cafe", 10),
+            ("연남동 주변 맛집", "mapo", "food", 45),
+            ("성수동2가 인근 카페", "seongdong", "cafe", 13),
+            ("망원동 근처 식당", "mapo", "food", 45),
+            ("서교동 주변 맛집", "mapo", "food", 45),
+        ):
+            with self.subTest(query=query):
+                rows = local_search(catalog, query)
+                self.assertEqual(len(rows), count)
+                self.assertTrue(all((r["area"], r["group"]) == (area, group) and "distance_m" not in r for r in rows))
+        for district, count in (("", 37), ("gangnam", 21), ("eunpyeong", 16)):
+            rows = local_search(catalog, "신사동 주변 카페", district)
+            self.assertEqual(len(rows), count)
+            self.assertTrue(all(catalog.context[r["id"]][1] == "신사동"
+                                and (not district or district == r["area"]) for r in rows))
+        self.assertEqual(len(local_search(catalog, "은평구 근처 카페", limit=500)), 52)
+        self.assertFalse(local_search(catalog, "은평구 근처 카페", "gangnam"))
+        self.assertFalse(local_search(catalog, "성수동2가 근처 카페", "eunpyeong"))
+        for query in ("가상동 주변 카페", "서울 근처 카페", "서울 근처", "카페 어니언 근처", "가짜없는동 근처 카페", "가짜상호 주변 맛집",
+                      "홍대 근처 가짜상호", "연남동 주변 맛집 가짜상호", "강남구 연남동 근처 맛집"):
+            self.assertEqual(local_search(catalog, query), [], query)
+        self.assertFalse(local_search(catalog, "홍대 근처 카페", district="gangnam"))
+        self.assertFalse(local_search(catalog, "홍대 근처 카페", group="food"))
+        self.assertEqual(local_search(catalog, "근처식당")[0]["name"], "근처식당")
+        remote = AsyncMock()
+        remote.search.return_value = ([], "ok", False)
+        result = asyncio.run(search(catalog, remote, {"query": "홍대 근처 카페"}))
+        remote.search.assert_awaited_once_with("홍대 근처 카페", "", "", "relevance", 1, None)
+        self.assertIsNone(result["radius_m"])
+        self.assertEqual(len(result["candidates"]), 10)
+
     def test_osm_search_only_metadata(self):
         catalog = PlaceCatalog(ROOT / "shared/together/search/index.json")
         for query, pid in (
@@ -40,6 +79,34 @@ class CatalogMetadataTests(unittest.TestCase):
 
 
 class VenueSearchTests(unittest.TestCase):
+    def test_area_phrase_semas_literal_and_distance(self):
+        path = Path(self.temp.name) / "phrase.sqlite3"
+        path.write_bytes(self.index.read_bytes())
+        query = "연남동 근처 카페"
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("DELETE FROM place")
+            def row(name, locality, north):
+                return (name, name, "mapo", "cafe", 37.5+north/111200, 127, "서울 마포구", "",
+                        locality, "마포구", "서울특별시", "카페", name, "", (name+locality).replace(" ", ""))
+            db.executemany("INSERT INTO place VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [
+                row("가게", "연남동", 100), row(query, "", 200), row("연남동풍", "합성동", 50),
+                row("신사동정상", "신사동", 110), row("신사동오인", "합성동", 90),
+                row("경계밖", "연남동", 5001), row("가짜동", "가짜동", 20)])
+            db.execute("UPDATE place SET area='eunpyeong', district='은평구', address='서울 은평구' WHERE name LIKE '신사동%'")
+            db.execute("INSERT INTO search_fts(search_fts) VALUES ('rebuild')")
+            db.commit()
+        catalog = PlaceCatalog(ROOT / "shared/together/search/index.json", path)
+        rows = local_search(catalog, "신사동 근처 카페", "eunpyeong")
+        self.assertEqual([r["name"] for r in rows if r.get("source") == "SEMAS"], ["신사동정상"])
+        catalog = PlaceCatalog(ROOT / "shared/together/search/index.json", path)
+        catalog.records = {}
+        center = {"lat": 37.5, "lng": 127.0}
+        self.assertEqual([r["name"] for r in local_search(catalog, query, group="cafe", center=center)],
+                         [query, "가게"])
+        rows = local_search(catalog, query, district="mapo", sort="distance", center=center)
+        self.assertEqual([(r["name"], r["distance_m"]) for r in rows], [("가게", 100), (query, 200)])
+        self.assertFalse(local_search(catalog, "가짜동 근처 카페"))
+
     def test_radius_before_limit_and_inclusive_boundary(self):
         path = Path(self.temp.name) / "dense.sqlite3"
         path.write_bytes(self.index.read_bytes())

@@ -299,12 +299,27 @@ function venueRadiusResults(rows, center, sort = "distance", deduplicate = true)
   if (sort === "distance") unique.sort((a,b) => distances.get(a) - distances.get(b));
   return unique.map(place => ({...place, distance_m: Math.round(distances.get(place))}));
 }
+// Text evidence only, matching backend/venue_search.py. Never infer a map center.
+function venueAreaText(place, area) {
+  const district = B[place.area]?.district;
+  if (!district || (place.district && place.district !== district)) return false;
+  if (area === district) return true;
+  if (be(place.id) && place.neighborhood === area) return true;
+  // Keep previously verified address/branch fallbacks scoped to their original districts.
+  if (!["홍대","연남동","망원동","서교동","성수동2가"].includes(area)) return false;
+  if (place.area !== (area === "성수동2가" ? "seongdong" : "mapo")) return false;
+  if (area === "홍대") return (place.branch || "").startsWith("홍대") || /홍대[가-힣0-9]*점$/.test(ye(place.name));
+  return [place.neighborhood,place.locality,place.address].join(" ").split(/[\s,()]+/).includes(area);
+}
 function Mt(e, t = "", a = "", s = "", o = 32, {center = null, sort = "relevance"} = {}) {
   var d, y;
-  let i = String(t)
-      .trim()
-      .toLowerCase()
-      .split(/\s+/)
+  const parts = String(t).trim().toLowerCase().split(/\s+/);
+  const literal = parts.length > 1 && parts.some(word=>["근처","주변","인근"].includes(word)) ? ye(t) : "";
+  const relation = literal && /^(홍대|[가-힣0-9]+[동가구]) (근처|주변|인근) (카페|맛집|식당|음식점)$/.exec(parts.join(" "));
+  if (relation && s && s !== "all" && s !== St[relation[3]]) return [];
+  const named = relation && Object.keys(B).find(key=>B[key].district===relation[1]);
+  if (named && a && a !== named && a !== B[named].district) return [];
+  let i = (relation ? [relation[1],relation[3]] : parts)
       .filter(
         (b) => b && !["\uC11C\uC6B8", "\uC11C\uC6B8\uC2DC", "\uC11C\uC6B8\uD2B9\uBCC4\uC2DC"].includes(b),
       ),
@@ -313,6 +328,7 @@ function Mt(e, t = "", a = "", s = "", o = 32, {center = null, sort = "relevance
     c = ((d = B[a]) == null ? void 0 : d.name) || a,
     p = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
   for (let b of e) {
+    if (relation && ((named && b.area !== named) || (a && B[b.area]?.district !== c))) continue;
     if ((a && b.district !== c && b.area !== a && !String(b.address || "").includes(c)) || !st(b, s, p))
       continue;
     const meters = center ? venueDistance(center, b) : 0;
@@ -322,12 +338,15 @@ function Mt(e, t = "", a = "", s = "", o = 32, {center = null, sort = "relevance
       l.push({p: b, score: be(b.id) ? 0 : 6, meters});
       continue;
     }
+    const exact = literal && (ye(b.name) === literal || ye(he(b)) === literal);
+    if (relation && !st(b, St[relation[3]], p)) continue;
+    if (literal && !exact && !(relation && venueAreaText(b,relation[1]))) continue;
     let m = ye(he(b)),
       x = b.aliases || [],
       C = ye(b.address),
-      j = ye((b.neighborhood || "") + (b.locality || "") + (b.district || "")),
+      j = ye((b.neighborhood || "") + (b.locality || "") + (b.district || (named && B[named].district) || "")),
       v = ye([b.categoryLabel, ...(b.tags || [])].join(" ")),
-      I = 0,
+      I = exact ? 200 : 0,
       M = !0;
     for (let P = 0; P < i.length; P++) {
       let g = r[P],

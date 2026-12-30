@@ -119,8 +119,46 @@ def local_search(catalog, query, district="", group="", sort="relevance", center
     return rows
 
 
+# District names come from SEOUL. A suffix alone is never location evidence.
+_RELATION = re.compile(r"(홍대|[가-힣0-9]+[동가구]) (근처|주변|인근) (카페|맛집|식당|음식점)")
+
+
+def _area_text(catalog, row, area):
+    district = DISTRICTS.get(row["area"])
+    if not district or row.get("district", district) != district:
+        return False
+    if area == district:
+        return True
+    context = getattr(catalog, "context", {}).get(row["id"])
+    if context and context[1] == area:
+        return True
+    if area not in {"홍대", "연남동", "망원동", "서교동", "성수동2가"}:
+        # SEMAS locality may include aliases. Require an independently attested
+        # district + neighborhood pair, not just a name, address or alias.
+        return (row.get("source") == "SEMAS" and area in row["locality"].split()
+                and (row["area"], area) in catalog._venue_neighborhoods)
+    if row["area"] != ("seongdong" if area == "성수동2가" else "mapo"):
+        return False
+    if area == "홍대":
+        branch = context[0] if context else row.get("branch", "")
+        return branch.startswith("홍대") or bool(re.search(r"홍대[가-힣0-9]*점$", normalize(row["name"])))
+    return area in re.split(
+        r"[\s,()]+", " ".join(row.get(k, "") for k in ("neighborhood", "locality", "address"))
+    )
+
+
 def _local_search(catalog, query, district="", group="", sort="relevance", center=None, limit=45):
-    tokens = [normalize(t) for t in query.split() if t not in {"서울", "서울시", "서울특별시"}]
+    parts = query.split()
+    literal = normalize(query) if len(parts) > 1 and {"근처", "주변", "인근"}.intersection(parts) else ""
+    relation = _RELATION.fullmatch(" ".join(parts)) if literal else None
+    if relation:
+        if group and group != ALIASES[relation[3]]:
+            return []
+        named = next((key for key, label in DISTRICTS.items() if label == relation[1]), "")
+        if named and district and named != district:
+            return []
+        parts = [relation[1], relation[3]]
+    tokens = [normalize(t) for t in parts if t not in {"서울", "서울시", "서울특별시"}]
     if not district:
         district = next((area for area, name in DISTRICTS.items() if normalize(name) in tokens), "")
     if district:
@@ -173,6 +211,12 @@ def _local_search(catalog, query, district="", group="", sort="relevance", cente
             if labels:
                 label, text = normalized[pid]
                 normalized[pid] = label, " ".join([text, *labels])
+        if catalog.public:
+            catalog._venue_neighborhoods = {
+                (catalog.records[pid]["area"], context[1])
+                for pid, context in getattr(catalog, "context", {}).items()
+                if pid in normalized and re.fullmatch(r"[가-힣0-9]+[동가]", context[1])
+            }
         catalog._venue_text = normalized
     records = list(catalog.records.values())
     if catalog.public:
@@ -221,8 +265,12 @@ def _local_search(catalog, query, district="", group="", sort="relevance", cente
         if center and sort == "distance":
             order = DISTANCE_SQL + ", name, id"
             args.extend(point)
-        elif words:
+        elif words or literal:
             scores = []
+            if literal:
+                # Preserve full names even before the SQL candidate cap.
+                scores.append("CASE WHEN instr(search_text, ?) = 1 THEN 200 ELSE 0 END")
+                args.append(literal)
             for word in words:
                 scores.append(
                     "CASE WHEN instr(search_text, ?) = 1 THEN 65 WHEN instr(name, ?) > 0 THEN 45 ELSE 10 END"
@@ -273,12 +321,15 @@ def _local_search(catalog, query, district="", group="", sort="relevance", cente
             )
         if any(word not in text for word in words):
             continue
+        exact = literal and literal in (label, normalize(row["name"]), normalize(row.get("registered_name", "")))
+        if literal and not exact and not (relation and _area_text(catalog, row, relation[1])):
+            continue
         meters = distance(row, center) if center else None
         if meters is not None:
             if meters > RADIUS_BOUND:
                 continue
             meters = round(meters)
-        score = sum(
+        score = (200 if exact else 0) + sum(
             100 if word == label else 65 if label.startswith(word) else 45 if word in label else 10
             for word in words
         )

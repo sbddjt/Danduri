@@ -36,6 +36,41 @@ console.table(summary);
 const center={lat:37.55,lng:126.92};
 const other={lat:37.48,lng:127.05};
 const cafe=(id,name,position,extra={})=>({id,name,group:"cafe",area:"mapo",...position,...extra});
+for (const [query,area,group,count] of [
+  ["역촌동 근처 카페","eunpyeong","cafe",6],["진관동 주변 카페","eunpyeong","cafe",15],
+  ["역삼동 인근 카페","gangnam","cafe",20],["여의도동 근처 카페","yeongdeungpo","cafe",19],
+  ["홍대 근처 카페","mapo","cafe",10],["연남동 주변 맛집","mapo","food",45],
+  ["성수동2가 인근 카페","seongdong","cafe",13],["망원동 근처 식당","mapo","food",45],
+  ["서교동 주변 맛집","mapo","food",45],
+]) {
+  const rows=ctx.Mt(bundled,query,"","",45);
+  assert.equal(rows.length,count,query);
+  assert(rows.every(r=>r.area===area && r.group===group && !("distance_m" in r)));
+}
+for (const [area,count] of [["",37],["gangnam",21],["eunpyeong",16]]) {
+  const rows=ctx.Mt(bundled,"신사동 주변 카페",area,"",45);
+  assert.equal(rows.length,count);
+  assert(rows.every(r=>r.neighborhood==="신사동" && (!area || area===r.area)));
+}
+assert.equal(ctx.Mt(bundled,"은평구 근처 카페","","",500).length,52);
+assert.equal(ctx.Mt(bundled,"은평구 근처 카페","gangnam").length,0);
+assert.equal(ctx.Mt(bundled,"성수동2가 근처 카페","eunpyeong").length,0);
+for (const q of ["가상동 주변 카페","서울 근처 카페","서울 근처","카페 어니언 근처","가짜없는동 근처 카페","홍대 근처 가짜상호","강남구 연남동 근처 맛집"])
+  assert.equal(ctx.Mt(bundled,q).length,0,q);
+assert.equal(ctx.Mt(bundled,"성수동2가 카페 어니언")[0].id,"osm-n5941351285");
+assert.equal(ctx.Mt(bundled,"근처식당")[0].name,"근처식당");
+const phrase="연남동 근처 카페";
+const nearby=[
+  cafe("near","가게",center,{neighborhood:"연남동"}),
+  cafe("literal",phrase,{...center,lat:37.551}),
+  cafe("wrong","연남동풍",center,{neighborhood:"합성동"}),
+  cafe("far","먼 곳",other,{neighborhood:"연남동"}),
+];
+assert.deepEqual(ids(ctx.Mt(nearby,phrase,"","cafe",45,{center})),["literal","near"]);
+assert.deepEqual(ids(ctx.Mt(nearby,phrase,"mapo","",45,{center,sort:"distance"})),["near","literal"]);
+assert.equal(ctx.Mt(nearby,phrase,"gangnam").length,0);
+assert.equal(ctx.Mt(nearby,phrase,"","food").length,0);
+console.log("Area phrases: five OSM cases, literal priority, district, category and radius passed.");
 const records=[
   ...Array.from({length:500},(_,i)=>cafe("far-"+i,"가까운 카페 "+i,other)),
   cafe("close","가까운 카페", {lat:37.5502,lng:126.92}),
@@ -246,4 +281,141 @@ ctx.showSuggestions(element("panel-body"),place);
 element("#j-direct").onclick();
 assert.equal(x.stage,"list");
 assert.equal(localDraft.body.stops.length,1);
+// Loaded Kakao pages survive a public place detail/back repaint. They remain
+// transient and never enter the public catalog or itinerary.
+const provider1=cafe("kakao-101","가상 카페 1",center);
+const provider2=cafe("kakao-102","가상 카페 2",center);
+const provider3=cafe("kakao-103","가상 카페 3",center);
+let providerScope="fixture:1";
+ctx.venueSearchContext=()=>providerScope;
+Object.assign(x,{stage:"list",id:null,rows:[place],remote:[provider1],providerNext:2,
+  providerStatus:"ok",providerExpanded:false,partial:false,busy:false,pendingResults:null,
+  query:"가상 카페",center,scroll:0});
+const more=element("[data-provider-more]");
+const providerDetails=element(".provider-results details");
+for(const id of [provider2.id,provider3.id]) element('[data-kakao-save="'+id+'"]').closest=()=>null;
+ctx.showExplorerPanel();
+more.disabled=false;
+const page2=more.onclick();
+assert.equal(requests.at(-1).payload.page,2);
+requests.at(-1).resolve({kakao:[provider2,provider1],kakao_status:"ok",kakaoNextPage:3});
+await page2;
+assert.deepEqual(ids(x.remote),[provider1.id,provider2.id]);
+assert.equal(x.providerNext,3);
+assert.equal(x.providerExpanded,true);
+assert.equal(x.rows.length,1);
+assert.equal(localDraft.body.stops.length,1);
+ctx.selectExplorer(place.id);
+ctx.exploreBack();
+assert.equal(x.stage,"list");
+assert.match(element("panel-body").innerHTML,/가상 카페 2/);
+assert.equal(providerDetails.open,true);
+more.disabled=false;
+const failedPage3=more.onclick();
+assert.equal(requests.at(-1).payload.page,3,"Returning must not request page 2 again");
+requests.at(-1).resolve(null);
+await failedPage3;
+assert.deepEqual(ids(x.remote),[provider1.id,provider2.id]);
+assert.equal(x.providerNext,3,"A transient failure allows an explicit retry");
+more.disabled=false;
+const stalePage3=more.onclick();
+providerScope="fixture:2";
+requests.at(-1).resolve({kakao:[provider3],kakao_status:"ok"});
+await stalePage3;
+assert.deepEqual(ids(x.remote),[provider1.id,provider2.id],"An old account response must not append");
+providerScope="fixture:1";
+more.disabled=false;
+const page3=more.onclick();
+requests.at(-1).resolve({kakao:[provider3],kakao_status:"ok"});
+await page3;
+assert.deepEqual(ids(x.remote),[provider1.id,provider2.id,provider3.id]);
+assert.equal(x.providerNext,null);
+assert.equal(localDraft.body.stops.length,1);
+Object.assign(x,{remote:[provider1],providerNext:2,providerStatus:"ok"});
+ctx.showExplorerPanel();
+more.disabled=false;
+const quota=more.onclick();
+requests.at(-1).resolve({kakao_status:"quota_reached"});
+await quota;
+assert.equal(x.providerNext,null,"Quota limit must stop pagination");
+assert.deepEqual(ids(x.remote),[provider1.id]);
+Object.assign(x,{providerNext:2,providerStatus:"ok"});
+ctx.showExplorerPanel();
+more.disabled=false;
+const staleQuery=more.onclick();
+ctx.resetExplorer();
+requests.at(-1).resolve({kakao:[provider2],kakao_status:"ok",kakaoNextPage:3});
+await staleQuery;
+assert.deepEqual(ids(x.remote),[]);
+assert.equal(x.providerNext,null);
+assert.equal(x.providerExpanded,false);
+console.log("Kakao pagination: page 2→detail/back→page 3, transient failure retry, account scope guard, no itinerary mutation and reset passed.");
+// A slow GPS result must not override a district or sorting choice made
+// after the request. Test only synthetic coordinates; never access location.
+const geo=[];
+ctx.navigator.geolocation={getCurrentPosition: (success,error)=>geo.push({success,error})};
+ctx.gt("","",null,"");
+const sort=element("#search-sort"), district=element("#search-district"), locate=element("#venue-locate");
+const position=element("#venue-position");
+const point={coords:{latitude:37.55,longitude:126.92,accuracy:20}};
+sort.value="distance";sort.onchange();
+assert.equal(geo.length,1);
+district.value="guro";district.onchange();
+ctx.aa(element("#place-search").value);
+await settle();
+const districtRequest=requests.at(-1);
+assert.equal(districtRequest.payload.district,"guro");
+let beforeGps=requests.length;
+geo[0].success(point);
+await settle();
+assert.equal(requests.length,beforeGps,"Stale GPS must not start another search");
+assert.equal(district.value,"guro");
+assert.equal(sort.value,"relevance");
+assert.equal(locate.disabled,false);
+assert.match(position.textContent,/자치구/);
+districtRequest.resolve({candidates:[],kakao:[]});
+await settle();
+sort.value="distance";sort.onchange();
+assert.equal(geo.length,2);
+sort.value="relevance";sort.onchange();
+await settle();
+beforeGps=requests.length;
+geo[1].error({code:1});
+geo[1].success(point);
+await settle();
+assert.equal(requests.length,beforeGps);
+assert.equal(sort.value,"relevance");
+assert.equal(locate.disabled,false);
+assert.doesNotMatch(position.textContent,/권한이 꺼져/);
+requests.at(-1).resolve({candidates:[],kakao:[]});
+await settle();
+sort.value="distance";sort.onchange();
+geo[2].success(point);
+await settle();
+assert.equal(requests.at(-1).payload.lat,37.55);
+assert.equal(requests.at(-1).payload.lng,126.92);
+assert.equal(district.value,"");
+assert.equal(sort.value,"distance");
+assert.equal(locate.disabled,false);
+requests.at(-1).resolve({candidates:[],kakao:[]});
+await settle();
+ctx.gt("","",null,"");
+sort.value="distance";sort.onchange();
+const priorScope=providerScope;
+providerScope="fixture:changed";
+beforeGps=requests.length;
+geo[3].success(point);
+await settle();
+assert.equal(requests.length,beforeGps,"A location callback from another account cannot search");
+providerScope=priorScope;
+ctx.gt("","",null,"");
+sort.value="distance";sort.onchange();
+ctx.F.open=false;
+beforeGps=requests.length;
+geo[4].success(point);
+await settle();
+assert.equal(requests.length,beforeGps,"Closed search ignores location results");
+ctx.gt("","",null,"");
+assert.equal(locate.disabled,false);
+console.log("GPS scope: late success/error ignored after district/sort/account/close; fresh location still works.");
 console.log("Map search runtime: nearest 40/75, text/category/aliases, radius/dedup, scope, stale replies, partial coverage, advanced search, reset, map expansion/return, local add/review, optional recommendation passed.");

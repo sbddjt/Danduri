@@ -1,5 +1,7 @@
 let Ja = 0;
 let venueCenter = null;
+let venueLocationRequest = 0;
+let venueLocationPending = false;
 let venuePage = 1;
 let venueRows = [];
 let venueRemote = [];
@@ -35,6 +37,13 @@ function ta(place) {
   if (place && place.source !== "KAKAO") Qt.set(place.id, place);
 }
 function updateVenueScope(center, label) {
+  // Explicit scope choices supersede any outstanding geolocation callback.
+  venueLocationRequest++;
+  if (venueLocationPending) {
+    venueLocationPending = false;
+    const button = k("#venue-locate");
+    if (button) button.disabled = false;
+  }
   venueCenter = center;
   k("#venue-position").textContent = label || (center ? "선택한 위치에서 5km 안을 검색해요." : "서울 25개 자치구에서 찾아요.");
   k("#venue-scope-clear").hidden = !center;
@@ -75,7 +84,7 @@ function gt(mode = "", query = "", center = null, group = "") {
   updateVenueScope(center);
   // Choosing a district explicitly replaces the map radius; the delegated change handler runs the search.
   k("#search-district").onchange = () => {
-    if (venueCenter) k("#search-sort").value = "relevance";
+    if (venueCenter || venueLocationPending) k("#search-sort").value = "relevance";
     updateVenueScope(null, k("#search-district").value ? "선택한 자치구에서 찾아요." : undefined);
   };
   k("#venue-scope-clear").onclick = () => {
@@ -87,21 +96,30 @@ function gt(mode = "", query = "", center = null, group = "") {
   form.onsubmit = event => { event.preventDefault(); clearTimeout(n.searchTimer); rememberSearch(input.value); input.blur(); aa(input.value); };
   k("#search-sort").onchange = () => {
     if (k("#search-sort").value === "distance" && !venueCenter) locate();
-    else aa(input.value);
+    else {
+      if (venueLocationPending) updateVenueScope(venueCenter,
+        k("#search-district").value ? "선택한 자치구에서 찾아요." : undefined);
+      aa(input.value);
+    }
   };
   function locate() {
     const status = k("#venue-position"), button = k("#venue-locate");
+    const request = ++venueLocationRequest, scope = venueSearchContext();
+    const current = () => request === venueLocationRequest && status.isConnected &&
+      F.open && n.dialogKey === "search" && scope === venueSearchContext();
     const reset = message => {
-      if (!status.isConnected) return;
+      if (!current()) return;
+      venueLocationPending = false;
       status.textContent = message;
       button.disabled = false;
       if (!venueCenter) k("#search-sort").value = "relevance";
     };
     if (!navigator.geolocation) return reset("위치를 확인할 수 없어요. 지역을 선택해 주세요.");
+    venueLocationPending = true;
     button.disabled = true;
     status.textContent = "현재 위치를 확인하고 있어요…";
     navigator.geolocation.getCurrentPosition(({coords}) => {
-      if (!status.isConnected) return;
+      if (!current()) return;
       if (coords.latitude < 37.4 || coords.latitude > 37.72 || coords.longitude < 126.75 || coords.longitude > 127.2)
         return reset("서울 밖에서는 지역을 선택해 검색해 주세요.");
       updateVenueScope({lat: Number(coords.latitude.toFixed(3)), lng: Number(coords.longitude.toFixed(3))},
@@ -442,7 +460,7 @@ function kakaoPage(response, page = 1) {
   const next = response?.kakaoNextPage === undefined ? response?.nextPage : response.kakaoNextPage;
   return response?.kakao_status === "ok" && next === page + 1 && next <= 3 ? next : null;
 }
-function providerSection(params, rows, status, next, localCount) {
+function providerSection(params, rows, status, next, localCount, compact=false) {
   const query = params.query || "";
   const messages = {
     not_configured:"카카오맵 검색이 설정되지 않았어요.",
@@ -463,16 +481,16 @@ function providerSection(params, rows, status, next, localCount) {
   const featured = rows.length && (exact(sorted[0]) || !localCount || rows.length===1) ? cards.shift() : "";
   return '<section class="provider-results" aria-label="카카오맵 검색 결과">'+
     '<p class="provider-count" role="status">카카오맵 '+(unavailable && !rows.length ? "확인 불가" : rows.length+"곳")+
-    ' · 일정에 담을 수 있는 장소 '+localCount+'곳</p>'+
+    (compact && rows.length ? ' · 핀 없이 링크만 저장' : ' · 일정에 담을 수 있는 장소 '+localCount+'곳')+'</p>'+
     (unavailable ? '<p role="status">'+h(messages[status] || messages.unavailable)+'</p>' : "")+
-    (rows.length ? '<p>카카오맵 제공 · 지도 링크만 저장할 수 있어요.</p>' : "")+
+    (rows.length && !compact ? '<p>카카오맵 제공 · 지도 링크만 저장할 수 있어요.</p>' : "")+
     featured+
     (cards.length ? '<details class="personal-options"><summary>카카오맵 결과 '+cards.length+'곳 더 보기</summary>'+cards.join("")+'</details>' : "")+
     (next ? '<button type="button" class="secondary wide" data-provider-more>카카오에서 더 찾기</button>' : "")+
     (query && (unavailable || !rows.length) ? T("https://map.kakao.com/link/search/"+encodeURIComponent(query),"카카오맵에서 직접 검색") : "")+
     "</section>";
 }
-function bindProvider(root, params, rows, next, localCount, current, onPage) {
+function bindProvider(root, params, rows, next, localCount, current, onPage, onUpdate) {
   const panel = root.querySelector(".provider-results");
   if (!panel) return;
   panel.querySelectorAll("[data-kakao-save]").forEach(button => button.onclick = () => {
@@ -493,9 +511,13 @@ function bindProvider(root, params, rows, next, localCount, current, onPage) {
     if (!current() || !panel.isConnected) return;
     const center = Number.isFinite(params.lat) ? params : null;
     const merged = kakaoRows([...rows,...(Array.isArray(response?.kakao) ? response.kakao : [])],center,params.sort);
-    const following = kakaoPage(response,next);
-    panel.outerHTML = providerSection(params,merged,response?.kakao_status || "unavailable",following,localCount);
-    bindProvider(root,params,merged,following,localCount,current);
+    const status = response?.kakao_status || "unavailable";
+    // A transient connection failure may retry the same page explicitly; quota and
+    // rate limits still stop pagination. Keep the already displayed results.
+    const following = onUpdate && status === "unavailable" ? next : kakaoPage(response,next);
+    onUpdate?.(merged,status,following);
+    panel.outerHTML = providerSection(params,merged,status,following,localCount,Boolean(onUpdate));
+    bindProvider(root,params,merged,following,localCount,current,undefined,onUpdate);
     const list = root.querySelector(".provider-results details");
     if (list) list.open = true;
     const added = merged.find(p=>!rows.some(old=>old.id===p.id));
