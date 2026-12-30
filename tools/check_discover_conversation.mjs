@@ -11,7 +11,7 @@ const nodes=new Map(),node=sel=>{
 let submitted=[],drafts=[],scope=1,route="",root="",opened=0,stopped=0,mapPoints=[];
 const c=vm.createContext({
   n:{tab:"discover"},dateReturn:null,beginDateHistory(){},finishDateHistory(){},Ue:{querySelectorAll:()=>[]},k:node,window:{},F:{open:false,close(){this.open=false;}},
-  venueSearchContext:()=>scope,dateDraftKey:()=>String(scope),setTimeout,clearTimeout,personalPage:(_t,html)=>{root=html;},personalRow:()=>"",
+  venueSearchContext:()=>scope,dateDraftKey:()=>String(scope),setTimeout,clearTimeout,AbortController,personalPage:(_t,html)=>{root=html;},personalRow:()=>"",
   pairReady:()=>true,storedDateDraft:()=>null,courseBasket:new Map(),
   createSearchCourse(){},h:value=>String(value).replaceAll("<","&lt;").replaceAll(">","&gt;"),O:String,
   S:()=>"",u:()=>"",fe:()=>"2027-01-01",seoulDay:()=>"2027-01-01",_:s=>s,hasPoint:p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng),
@@ -79,4 +79,59 @@ node("#discover-new-chat").onclick();
 vm.runInContext("ot=ROWS.map(Ss)",c);complete();
 await inFlight;assert.equal(node("#discover-conversation").innerHTML,"","reset wins over delayed catalog reply");
 node("#discover-map").onclick();assert.equal(route,"explore");
+// Optional provider path, with no actual external or account access. The
+// synthetic transport observes every field and never contacts Gemini.
+c.window.DanduriWeb=true;c.window.location={protocol:"https:"};c.n.tab="discover";scope++;
+let calls=[],behavior="valid";
+const testTicket="1234567890."+"a".repeat(64);
+c.datePost=async payload=>{
+  calls.push(JSON.parse(JSON.stringify(payload)));
+  if(payload.capability){
+    if(behavior==="404")throw Error("disabled");
+    if(behavior==="stale"){scope++;return {ticket:testTicket};}
+    return {ticket:testTicket};
+  }
+  if(behavior==="429")return {quotaReached:true};
+  if(behavior==="invalid")return {index:99,reason:"short_route"};
+  if(behavior==="extra")return {index:0,reason:"varied_stops",reply:"untrusted"};
+  const lengths=payload.courses.map(rows=>c.discoverProviderMetres(rows.map(id=>c.ga(id))));
+  return {index:lengths.indexOf(Math.min(...lengths)),reason:"short_route"};
+};
+c.discoveryPage();assert.equal(calls.length,0);
+await send("탕화쿵푸 구산역점");assert.equal(calls.length,0);
+await send("5만원으로 데이트 코스 추천");assert.equal(calls.length,0);
+await send("토요일에 연남동에서 5만원으로 실내 데이트하고 싶어");assert.equal(calls.length,2);
+assert.match(node("#discover-conversation").innerHTML,/Gemini가 검증된 공개 후보/);
+assert.deepEqual(calls[0],{capability:true});
+assert.deepEqual(Object.keys(calls[1]).sort(),["courses","intent","kind","ticket"]);
+assert.equal(calls[1].kind,"choose_course");assert.equal(calls[1].intent,"indoors");
+const providerCourses=calls[1].courses;
+assert(providerCourses.length>=2&&providerCourses.length<=3);
+assert.equal(new Set(providerCourses.map(x=>x.join("|"))).size,providerCourses.length);
+assert(providerCourses.every(x=>x.length>=2&&x.length<=4&&x.every(id=>/^osm-[nwr]\d+$/.test(id))));
+assert(providerCourses.every(ids=>{const rows=ids.map(id=>c.ga(id));return c.discoverCourseAllowed(demo,rows)&&c.Ke(rows)<=5000;}));
+assert.equal(drafts.length,1);
+await send("홍길동 주민등록번호 950101 홍대 데이트 코스 추천");assert.equal(calls.length,2);
+for(const mode of ["404","invalid","extra","429"]){
+  behavior=mode;calls=[];scope++;c.discoveryPage();
+  await send("홍대 데이트 코스 2곳 추천");
+  assert.equal(calls.length,mode==="404"?1:2);
+  assert.match(node("#discover-conversation").innerHTML,/기기에서/);
+  assert.doesNotMatch(node("#discover-conversation").innerHTML,/Gemini가/);
+  if(mode==="429"){await send("홍대 데이트 코스 2곳 추천");assert.equal(calls.length,2,"no retry after quota");}
+}
+behavior="stale";calls=[];scope++;c.discoveryPage();
+await send("홍대 데이트 코스 2곳 추천");assert.equal(calls.length,1,"scope change after capability prevents actual provider call");
+scope++;c.discoveryPage();let finishCapability;calls=[];
+c.datePost=payload=>{calls.push(payload);return new Promise(resolve=>{finishCapability=resolve;});};
+const providerPending=send("홍대 데이트 코스 2곳 추천");
+assert.equal(calls.length,1);node("#discover-new-chat").onclick();finishCapability({ticket:testTicket});await providerPending;
+assert.equal(calls.length,1);assert.equal(node("#discover-conversation").innerHTML,"","reset aborts late provider capability");
+const vmCourses=vm.runInContext('discoverCourseAlternatives(discoverCourseOptions("홍대 데이트 코스 2곳 추천"),Sa(discoverPublicCandidates("hongdae"),"hongdae","",[],"홍대 데이트 코스 2곳 추천",2,{}).list,discoverPublicCandidates("hongdae"))',c);
+let timeoutCalls=0;const controller=new AbortController();
+const fallback=await c.discoverProviderChoose(vmCourses,"none",{signal:controller.signal,current:()=>true,quotaScope:"timeout-fixture",timeoutMs:10,post:()=>{timeoutCalls++;return new Promise(()=>{});}});
+controller.abort();assert.equal(fallback,null);assert.equal(timeoutCalls,1);
+let blockedCalls=0;const invalidResult=await c.discoverProviderChoose([[{id:"kakao-1"}],vmCourses[0]],"none",{signal:new AbortController().signal,current:()=>true,quotaScope:"invalid-fixture",post:()=>{blockedCalls++;}});
+assert.equal(invalidResult,null);assert.equal(blockedCalls,0);
+console.log("Discover Gemini chooser: exact ID-only payload, explicit request, local fallback, quota block, private/stale/timeout/provider candidate guards passed.");
 console.log("Discover conversation: real OSM catalog, exact name search, local privacy, no automatic draft, replacement stability and stale-seat guard passed.");

@@ -16,7 +16,7 @@ const placesBeingSaved = new Set();
 const venueRequests = new Map();
 let venueScope = null, venueEpoch = 0;
 function invalidateVenueSearch() {
-  if (typeof n !== "undefined") {n.closeDateAssistant?.();n.closeDiscoverCourseMap?.();}
+  if (typeof n !== "undefined") {n.closeDateAssistant?.();n.closeDiscoverCourseMap?.();n.cancelDiscoverProvider?.();}
   venueRequests.clear();
   venueEpoch++;
   // The same verified account/session transition invalidates private photo reads.

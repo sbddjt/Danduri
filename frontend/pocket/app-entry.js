@@ -4,7 +4,7 @@ F.addEventListener("close",()=>queueMicrotask(()=>{
 }));
 bindPlacePhotos();
 window.addEventListener("pagehide",cancelDateStopDrag);
-window.addEventListener("pagehide",()=>n.closeDiscoverCourseMap?.(false));
+window.addEventListener("pagehide",()=>{n.closeDiscoverCourseMap?.(false);n.cancelDiscoverProvider?.();});
 document.addEventListener("visibilitychange",()=>{if(document.hidden) cancelDateStopDrag();});
 F.addEventListener("close",cancelDateStopDrag);
 F.addEventListener("close",()=>{if(!F.open)n.closeDiscoverCourseMap?.();});
