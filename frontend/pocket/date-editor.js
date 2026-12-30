@@ -48,22 +48,29 @@ function dateAddressLabel(place) {
 
 // A selected search result gets exactly one isolated, display-only map.
 // No account, draft, provider name, or private pin crosses this channel.
-function dateResultMap(target, status, place, current, fallback) {
-  const known = !transientDatePlace(place) && !place.custom && place.source!=="manual" ? datePublicPlace(place) : null;
-  const eligible = (/^kakao-\d{1,20}$/.test(place.id) || !transientDatePlace(place) && !place.custom && place.source!=="manual" &&
-    (known && known.lat===place.lat && known.lng===place.lng ||
-      /^semas-[A-Za-z0-9]{1,30}$/.test(place.id) && place.source === "SEMAS")) &&
+function publicResultMapPoint(place) {
+  if (!place || place.custom || place.source==="manual") return false;
+  const known=!transientDatePlace(place)?datePublicPlace(place):null;
+  return (/^kakao-\d{1,20}$/.test(place.id) && place.source==="KAKAO" ||
+    !transientDatePlace(place) && (known && known.lat===place.lat && known.lng===place.lng ||
+      /^semas-[A-Za-z0-9]{1,30}$/.test(place.id) && place.source==="SEMAS")) &&
     hasPoint(place) && place.lat>=37.4 && place.lat<=37.75 && place.lng>=126.7 && place.lng<=127.25;
-  if (!eligible || !window.DanduriWeb || window.DanduriNative || window!==window.top ||
+}
+function publicResultMap(target,status,points,initial,current,fallback,options={}) {
+  if (!points.length || points.length>40 || !points.every(publicResultMapPoint) ||
+      !window.DanduriWeb || window.DanduriNative || window!==window.top ||
       !window.isSecureContext || navigator.onLine===false) {
     fallback(); return ()=>{};
   }
+  const validPose=p=>Number.isFinite(p?.lat)&&Number.isFinite(p?.lng)&&
+    p.lat>=37.4&&p.lat<=37.75&&p.lng>=126.7&&p.lng<=127.25&&Number.isInteger(p.level)&&p.level>=1&&p.level<=14;
+  if(!validPose(initial)||!Number.isInteger(initial.active??0)||(initial.active??0)<-1||(initial.active??0)>=points.length){fallback();return ()=>{};}
   const frame=document.createElement("iframe");
-  frame.title="선택한 장소 지도";frame.className="date-provider-map";
+  frame.title=options.title||"선택한 장소 지도";frame.className="date-provider-map";
   frame.setAttribute("sandbox","allow-scripts");frame.referrerPolicy="no-referrer";
   const challenge=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,"0")).join("");
   frame.src="/map-view#"+challenge;
-  let port,stopped=false,ready=false;
+  let port,stopped=false,ready=false,revision=0,pose=initial,active=initial.active??0;
   const valid=()=>!stopped && target.isConnected && current();
   const observer=new MutationObserver(()=>{if(!valid()) stop();});
   function stop(error=false) {
@@ -72,19 +79,35 @@ function dateResultMap(target, status, place, current, fallback) {
     port?.close();frame.remove();
     if(error && target.isConnected && current()) fallback();
   }
+  function send() {
+    if(!valid()||!port)return;
+    port.postMessage([++revision,pose.lat,pose.lng,pose.level,active,points.map(p=>[p.lat,p.lng])]);
+  }
+  stop.select=(index,center=false)=>{
+    if(!valid()||!Number.isInteger(index)||index<0||index>=points.length)return;
+    active=index;
+    if(center)pose={lat:points[index].lat,lng:points[index].lng,level:4};
+    send();
+  };
   function connect(event) {
     if(port || !valid() || event.origin!=="null" || event.source!==frame.contentWindow ||
       event.data!=="danduri-map-view-1:"+challenge || event.ports.length!==1) return;
     port=event.ports[0];
     port.onmessage=({data})=>{
       if(!valid()) return stop();
-      if(!Array.isArray(data) || data.length!==1) return;
-      if(data[0]==="error") return stop(true);
-      if(data[0]==="tiles" && !ready) {
-        ready=true;clearTimeout(timer);frame.classList.add("ready");status.textContent="";
+      if(!Array.isArray(data)) return;
+      if(data.length===1&&data[0]==="error") return stop(true);
+      if(data.length===1&&data[0]==="tiles" && !ready) {
+        ready=true;clearTimeout(timer);frame.classList.add("ready");status.textContent="";options.onReady?.();return;
+      }
+      if(!ready||data[1]!==revision)return;
+      if(data[0]==="pick"&&data.length===3&&Number.isInteger(data[2])&&points[data[2]]) options.onPick?.(data[2]);
+      if(data[0]==="pose"&&data.length===5){
+        const next={lat:data[2],lng:data[3],level:data[4]};
+        if(validPose(next)){pose=next;options.onPose?.(next);}
       }
     };
-    port.postMessage([1,place.lat,place.lng,4,0,[[place.lat,place.lng]]]);
+    send();
   }
   const timer=setTimeout(()=>stop(true),12000);
   status.textContent="지도를 불러오는 중이에요.";
@@ -93,6 +116,9 @@ function dateResultMap(target, status, place, current, fallback) {
   frame.addEventListener("load",()=>frame.addEventListener("load",()=>stop(true),{once:true}),{once:true});
   target.append(frame);
   return stop;
+}
+function dateResultMap(target,status,place,current,fallback) {
+  return publicResultMap(target,status,[place],{lat:place.lat,lng:place.lng,level:4,active:0},current,fallback);
 }
 function setupDatePlaceSearch(addPlace, stops) {
   const input=k("#date-place-query"), output=k("#date-place-results");
@@ -162,7 +188,7 @@ function setupDatePlaceSearch(addPlace, stops) {
           if(!active())return;
           if(link || !hasPoint(place)){status.textContent="지금은 위치 지도를 표시할 수 없어요.";return;}
           panel.querySelector(".date-osm-credit").hidden=false;
-          drawPlacesMap(map,status,[place],()=>{}).then(()=>{
+          drawPlacesMap(map,status,[place],()=>{},active).then(()=>{
             if(active() && !map.hidden) status.textContent="기본 지도로 표시 중이에요.";
           });
         });

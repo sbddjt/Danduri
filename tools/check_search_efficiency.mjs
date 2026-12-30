@@ -272,7 +272,7 @@ for (const native of [false,true]) {
     hasPoint:p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng),
     setTimeout:fn=>{timer=fn;return 1;},clearTimeout(){timer=null;}});
   vm.runInContext(read("date-editor"),ctx);
-  const place={id:"kakao-99",lat:37.55,lng:126.92};
+  const place={id:"kakao-99",source:"KAKAO",lat:37.55,lng:126.92};
   const run=p=>ctx.dateResultMap(target,status,p,()=>true,()=>fallback++);
   let stop=run(place);
   const frame=frames[0];assert.equal(frame.sandbox,"allow-scripts");assert.equal(frame.referrerPolicy,"no-referrer");
@@ -287,6 +287,80 @@ for (const native of [false,true]) {
   stop=run(place);timer();assert.equal(fallback,1);assert.equal(removed,2);
   run({id:"osm-n99",custom:true,source:"manual",lat:37.55,lng:126.92});
   assert.equal(fallback,2);assert.equal(frames.length,2);
-  window.DanduriNative={};run(place);assert.equal(fallback,3);assert.equal(frames.length,2);
-  console.log("Selected date map: opaque channel, coordinate-only payload, detach, timeout, private/native fallback passed.");
+  // Multiple public results use the same one channel. A stale revision or
+  // out-of-range pin/pose cannot change the selected card or trigger a search.
+  const second={...place,id:"kakao-100",lat:37.56};
+  let picked=[],poses=[],readyCount=0;
+  const multi=()=>ctx.publicResultMap(target,status,[place,second],{lat:37.55,lng:126.92,level:4,active:0},
+    ()=>true,()=>fallback++,{onReady:()=>readyCount++,onPick:i=>picked.push(i),onPose:p=>poses.push(p)});
+  stop=multi();const mframe=frames.at(-1);
+  listeners.message({...event,source:mframe.contentWindow});
+  assert.equal(sent.at(-1),JSON.stringify([1,37.55,126.92,4,0,[[37.55,126.92],[37.56,126.92]]]));
+  port.onmessage({data:["tiles"]});assert.equal(readyCount,1);
+  port.onmessage({data:["pick",0,1]});port.onmessage({data:["pick",1,9]});
+  assert.deepEqual(picked,[]);
+  port.onmessage({data:["pose",1,15,126.92,4]});assert.equal(poses.length,0);
+  port.onmessage({data:["pose",1,37.56,126.93,5]});assert.equal(poses.length,1);
+  port.onmessage({data:["pick",1,1]});assert.deepEqual(picked,[1]);
+  stop.select(1);assert.equal(sent.at(-1),JSON.stringify([2,37.56,126.93,5,1,[[37.55,126.92],[37.56,126.92]]]));
+  port.onmessage({data:["pick",1,0]});assert.deepEqual(picked,[1]);stop();
+  const before=frames.length;
+  ctx.publicResultMap(target,status,[place,{...second,id:"pin-private",custom:true,source:"manual"}],
+    {lat:37.55,lng:126.92,level:4,active:0},()=>true,()=>fallback++);
+  assert.equal(frames.length,before);
+  window.DanduriNative={};run(place);assert.equal(fallback,4);assert.equal(frames.length,before);
+  console.log("Selected date & public search map: opaque channel, bounded coordinate-only payload, stale pin/pose, detach, timeout, private/native fallback passed.");
+}
+
+
+// Actual showVenueMap orchestration (without SDK/network): repeated row
+// selection reuses one controller, failure retains latest choice, and
+// location-scoped searches never initialize the provider channel.
+{
+  const elements=new Map(), n={dialogKey:"search"}, F={open:true};
+  const k=key=>{
+    if(!elements.has(key))elements.set(key,{hidden:false,isConnected:true,value:"",innerHTML:"",textContent:"",
+      classList:{add(){},remove(){}},setAttribute(){},removeAttribute(){},scrollIntoView(){},querySelectorAll(){return[];}});
+    return elements.get(key);
+  };
+  let mounts=[],locals=[],selects=[],finishLocal;
+  const ctx=vm.createContext({k,n,F,we:{querySelectorAll:()=>[]},window:{DanduriWeb:{},isSecureContext:true},
+    navigator:{onLine:true},venueSearchContext:()=>"scope",h:String,O:String,he:p=>p.name,_:()=>"",
+    hasPoint:p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng),publicResultMapPoint:p=>p.source==="SEMAS",
+    mapViewport:p=>({...p[0],scale:3}),
+    publicResultMap(target,status,points,pose,current,fallback,options){
+      const record={points,pose,current,fallback,options,stops:0};
+      mounts.push(record);
+      const stop=()=>record.stops++;stop.select=(index,center)=>selects.push([index,center]);return stop;
+    },
+    drawPlacesMap(target,status,points,select,current){
+      locals.push({points,current});
+      return new Promise(resolve=>{finishLocal=()=>{
+        target.onclick=()=>{};n.routeMap={pose:{lat:37.55,lng:126.92},active:null,paint(){},recenter(){},destroy(){}};resolve();
+      };});
+    }});
+  ctx.window.top=ctx.window;
+  vm.runInContext(read("seoul-search"),ctx);
+  const places=[{id:"semas-a",name:"첫 가게",lat:37.55,lng:126.92,source:"SEMAS"},
+    {id:"semas-b",name:"두 번째",lat:37.56,lng:126.93,source:"SEMAS"}];
+  assert(ctx.publicVenueMatches(places,places));
+  assert(!ctx.publicVenueMatches([{...places[0],id:"semas-fabricated"}],places));
+  assert(!ctx.publicVenueMatches([{...places[0],lat:37.6}],places));
+  ctx.showVenueMap(places,"semas-a",true);
+  assert.equal(mounts.length,1);
+  ctx.showVenueMap(places,"semas-b",true);
+  assert.equal(mounts.length,1);
+  assert.deepEqual(selects,[[1,true]]);
+  assert.match(k("#venue-map-card").innerHTML,/두 번째/);
+  mounts[0].options.onReady();
+  assert.equal(k("#venue-map-here").hidden,false);
+  mounts[0].fallback();assert.equal(k("#venue-map-here").hidden,true);
+  assert.equal(locals.length,1);
+  ctx.showVenueMap(places,"semas-b",true);assert.equal(mounts.length,1);assert.equal(locals.length,1);
+  finishLocal();await flush();assert.match(k("#venue-map-card").innerHTML,/두 번째/);
+  assert.equal(k("#venue-map-here").hidden,false);
+  vm.runInContext("venueCenter={lat:37.55,lng:126.92};Ja++",ctx);
+  ctx.showVenueMap([...places],"semas-a",true);
+  assert.equal(mounts.length,1);assert.equal(locals.length,2);
+  console.log("Advanced map controller: single SDK per search, selected-row fallback, and private center isolation passed.");
 }

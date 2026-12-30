@@ -3025,3 +3025,8 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .date-provider-map { display:block; width:100%; height:215px; border:0; border-radius:14px; visibility:hidden; }
 .date-provider-map.ready { height:215px; visibility:visible; }
 .date-osm-credit:not([hidden]) { font-size:12px; justify-self:end; }
+
+/* Public search map overlays only its own local canvas; private scopes never load it. */
+#venue-map-view.venue-provider-active { position:relative; }
+#venue-map-view.venue-provider-active > canvas,#venue-map-view.venue-provider-active > .markers { visibility:hidden; }
+#venue-map-view.venue-provider-active > .date-provider-map { position:absolute; inset:0; width:100%; height:100%; }

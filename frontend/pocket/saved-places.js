@@ -172,7 +172,7 @@ async function openSavedMap(places, shared = true) {
     else ze(U(id));
   });
 }
-async function drawPlacesMap(target, status, places, select) {
+async function drawPlacesMap(target, status, places, select, current = () => true) {
   const points = places.filter((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
   status.textContent = "";
   if (!points.length) return;
@@ -180,7 +180,7 @@ async function drawPlacesMap(target, status, places, select) {
   target.setAttribute("aria-busy", "true");
   try {
     await ls(true);
-    if (!F.open || !target.isConnected || !points.length) return;
+    if (!F.open || !target.isConnected || !points.length || !current()) return;
     const lats = points.map((place) => place.lat),
       lngs = points.map((place) => place.lng);
     const lat = (Math.min(...lats) + Math.max(...lats)) / 2,
@@ -214,10 +214,12 @@ async function drawPlacesMap(target, status, places, select) {
       }
     };
   } catch {
-    target.hidden = true;
-    if (status.isConnected) status.textContent = "지금은 지도를 볼 수 없어요. 목록에서 장소를 골라 주세요.";
+    if (current()) {
+      target.hidden = true;
+      if (status.isConnected) status.textContent = "지금은 지도를 볼 수 없어요. 목록에서 장소를 골라 주세요.";
+    }
   } finally {
-    target.removeAttribute("aria-busy");
+    if (current()) target.removeAttribute("aria-busy");
   }
 }
 function pickPlanForPlace(place, event) {

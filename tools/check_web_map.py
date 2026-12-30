@@ -34,7 +34,7 @@ class Local(Fixtures):
         data=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert data['action']=='venueSearch'
         self.server.queries.append(data)
-        remote = [dict(id="kakao-701",name="합성지도점",group="cafe",address="가상길 5",lat=37.56,lng=126.92)] if data.get("query")=="합성지도점" else []
+        remote = [dict(id="kakao-701",name="합성지도점",group="cafe",address="가상길 5",lat=37.56,lng=126.92,source="KAKAO")] if data.get("query")=="합성지도점" else []
         self.respond(dict(candidates=[],kakao=remote,kakao_status="ok"))
 s=ThreadingHTTPServer(('127.0.0.1',0),partial(Local,directory=ROOT/'shared'))
 s.baseline,s.shell_phase,s.invite,s.posts={},"original","",[]
@@ -163,6 +163,41 @@ with sync_playwright() as pw:
         expect(l("#j-kakao,.j-provider-map")).to_have_count(0)
         assert len(disabled)==1
         print(w,"opaque frame, 6 public pins, detail/back, resize + repeated idle + center/level + distance query, load + async fallback, bridge guard OK")
+        c.close()
+        # Separate clean public advanced search: real isolated iframe with a
+        # mocked SDK, same channel across selection, latest selection on failure.
+        calls=[]
+        c=b.new_context(is_mobile=True,has_touch=True,viewport=dict(width=w,height=h),reduced_motion="reduce",service_workers="block")
+        c.route("**/*",route)
+        p=c.new_page();l=p.locator;err=[]
+        p.on("pageerror",lambda e:err.append(str(e)))
+        p.set_default_timeout(12000)
+        p.goto(origin+"/together/")
+        l("#tabs [data-act=discover]").tap()
+        l(".discover-search [data-act=explore]").tap()
+        l("#j-more").tap()
+        q=l("#place-search")
+        q.fill("역촌동 근처 카페");q.press("Enter")
+        expect(l("#search-results")).to_have_attribute("aria-busy","false")
+        locate=l("[data-venue-locate]")
+        expect(locate.first).to_be_visible()
+        locate.first.tap()
+        expect(l("#venue-map-view .date-provider-map.ready")).to_have_count(1)
+        advanced_frame=l("#venue-map-view .date-provider-map")
+        src=advanced_frame.get_attribute("src")
+        frame=next(fr for fr in p.frames if fr.url.endswith(src))
+        count=len(calls)
+        locate.nth(1).tap()
+        expect(advanced_frame).to_have_attribute("src",src)
+        selected=l("#venue-map-card strong").inner_text()
+        assert len(calls)==count
+        frame.evaluate("window.dispatchEvent(new Event('error'))")
+        expect(advanced_frame).to_have_count(0)
+        expect(l("#venue-map-card strong")).to_have_text(selected)
+        expect(l("#venue-map-view canvas")).to_be_visible()
+        locate.first.tap()
+        assert len(calls)==count and not err,err
+        print(w,"advanced public Kakao map reuse and latest-selected local fallback OK")
         c.close()
     b.close()
 s.shutdown()

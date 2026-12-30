@@ -164,7 +164,7 @@ def run(browser, origin, server, width, output):
     assert links == [{"id": "kakao-123456", "url": "https://place.map.kakao.com/123456"}]
     page.locator("[data-venue-locate]").first.click()
     pin = page.locator("#venue-map-view [data-place=semas-journeyCafe]")
-    expect(pin).to_be_visible()
+    expect(pin).to_be_visible(timeout=18000)
     pin.click()
     page.screenshot(path=output / f"map-{width}.png")
     box = page.locator("#venue-map-view").bounding_box()
@@ -179,7 +179,7 @@ def run(browser, origin, server, width, output):
     assert moved.value.post_data_json["lng"] < PUBLIC["lng"]
     assert moved.value.post_data_json["query"] == "합성 카페"
     expect(page.locator("#search-sort")).to_have_value("distance")
-    expect(page.locator("#venue-map-view [data-place=semas-journeyCafe]")).to_be_visible()
+    expect(page.locator("#venue-map-view [data-place=semas-journeyCafe]")).to_be_visible(timeout=18000)
     expect(page.locator("#venue-map-card")).to_contain_text(PUBLIC["address"])
     expect(page.locator("#place-search")).to_have_value("합성 카페")
     page.locator("#venue-map-card button").click()

@@ -178,7 +178,15 @@ function syncCourseButtons() {
   }
 }
 
-function showVenueMap(matches, focusId) {
+function publicVenueMatches(matches,sources) {
+  const knownById=new Map(sources.map(p=>[p.id,p]));
+  return matches.filter(hasPoint).every(p=>{
+    const known=knownById.get(p.id);
+    return known && p.name===known.name && p.group===known.group &&
+      p.lat===known.lat && p.lng===known.lng && publicResultMapPoint(p);
+  });
+}
+function showVenueMap(matches, focusId, publicAllowed=false) {
   const panel = k("#venue-map-panel");
   const toggle = k("#venue-map-toggle");
   if (!panel) return;
@@ -191,10 +199,22 @@ function showVenueMap(matches, focusId) {
   toggle.textContent = "지도 접기";
   toggle.setAttribute("aria-expanded", "true");
   const target = k("#venue-map-view");
+  const existing=target.venueController;
+  if(existing?.matches===matches && existing.current() && (!focusId||existing.points.some(p=>p.id===focusId))) {
+    if(focusId)existing.select(focusId,true);
+    return;
+  }
+  target.stopVenueMap?.();
+  target.stopVenueMap=null;
+  target.classList?.remove("venue-provider-active");
+  const searchId=Ja, scope=venueSearchContext(), mapRevision=(target.venueMapRevision||0)+1;
+  target.venueMapRevision=mapRevision;
+  const current=()=>searchId===Ja&&scope===venueSearchContext()&&F.open&&n.dialogKey==="search"&&target.isConnected&&!panel.hidden&&target.venueMapRevision===mapRevision;
+  let selectedId=selected.id, providerActive=false;
   function select(id, center = false) {
     const place = points.find(p => p.id === id);
-    if (!place || !panel.isConnected) return;
-    n.venueSelection = id;
+    if (!place || !current()) return;
+    selectedId=n.venueSelection = id;
     for (const row of we.querySelectorAll("[data-venue-locate]")) {
       row.setAttribute("aria-pressed", String(row.dataset.venueLocate === id));
     }
@@ -209,19 +229,67 @@ function showVenueMap(matches, focusId) {
       else n.routeMap.paint();
     }
   }
-  drawPlacesMap(target, k("#venue-map-status"), points, id => select(id)).then(() => {
-    if (!target.isConnected || panel.hidden || !target.onclick) return;
-    select(selected.id, Boolean(focusId));
-    if (focusId) panel.scrollIntoView({block:"center"});
-    k("#venue-map-here").hidden = false;
-    k("#venue-map-here").onclick = () => {
-      const {lat, lng} = n.routeMap.pose;
-      updateVenueScope({lat, lng}, "지도 중심에서 5km 안 · 직선거리순");
-      k("#search-district").value = "";
-      k("#search-sort").value = "distance";
+  const status=k("#venue-map-status"), here=k("#venue-map-here");
+  here.hidden=true;
+  function enableSearch(pose) {
+    if(!current())return;
+    here.hidden=false;
+    here.onclick=()=>{
+      if(!current())return;
+      const {lat,lng}=pose();
+      updateVenueScope({lat,lng},"지도 중심에서 5km 안 · 직선거리순");
+      k("#search-district").value="";
+      k("#search-sort").value="distance";
       aa(k("#place-search").value);
     };
-  });
+  }
+  // Keep private saved/manual and location-scoped searches on the local map.
+  // Public search pins only, never send the user's search string or GPS center.
+  const publicPins=points.slice(0,40);
+  let attemptedProvider=false, providerPose=null;
+  target.venueController={matches,points,current,select(id,center){
+    select(id,center);
+    if(!providerActive)return;
+    const index=publicPins.findIndex(p=>p.id===id);
+    if(index>=0){
+      if(center&&providerPose)providerPose={lat:publicPins[index].lat,lng:publicPins[index].lng,level:4};
+      target.stopVenueMap?.select?.(index,center);
+    } else {target.stopVenueMap?.();fallback();}
+  }};
+  if((typeof publicAllowed==="function"?publicAllowed():publicAllowed) && !venueCenter && points.every(publicResultMapPoint) && publicPins.includes(selected) &&
+      window.DanduriWeb && !window.DanduriNative && window.isSecureContext && window===window.top && navigator.onLine!==false) {
+    attemptedProvider=providerActive=true;
+    n.routeMap?.destroy();n.routeMap=null;target.onclick=null;
+    target.hidden=false;target.removeAttribute("aria-busy");target.classList.add("venue-provider-active");
+    select(selected.id);
+    const view=focusId?{lat:selected.lat,lng:selected.lng,scale:3}:mapViewport(publicPins,target);
+    providerPose={lat:view.lat,lng:view.lng,level:Math.max(1,Math.min(14,Math.ceil(Math.log2(view.scale))+2)),active:publicPins.indexOf(selected)};
+    target.stopVenueMap=publicResultMap(target,status,publicPins,providerPose,current,fallback,{
+      title:"검색 결과 지도",
+      onReady:()=>{
+        if(points.length>publicPins.length)status.textContent="지도에는 최대 "+publicPins.length+"곳을 표시해요.";
+        enableSearch(()=>providerPose);
+        if(focusId)panel.scrollIntoView({block:"center"});
+      },
+      onPick:index=>target.venueController.select(publicPins[index].id,false),
+      onPose:value=>{providerPose=value;}
+    });
+  } else fallback();
+  function fallback() {
+    if(!current())return;
+    providerActive=false;
+    here.hidden=true;
+    target.classList.remove("venue-provider-active");
+    target.onclick=null;
+    select(selectedId);
+    drawPlacesMap(target,status,points,id=>select(id),current).then(()=>{
+      if(!current()||!target.onclick)return;
+      if(attemptedProvider) status.textContent="기본 지도로 표시 중이에요.";
+      select(selectedId,Boolean(focusId)||selectedId!==selected.id);
+      if(focusId)panel.scrollIntoView({block:"center"});
+      enableSearch(()=>n.routeMap.pose);
+    });
+  }
 }
 
 function scheduleBasket() {
@@ -325,7 +393,7 @@ async function aa(query, page = 1) {
   if (page === 1) { venueRows = []; venueRemote = []; venuePage = 1; }
   const current = () => id === Ja && F.open && output.isConnected && n.dialogKey === "search" &&
     scope === venueSearchContext();
-  let selectedMap = null, afterMap = null;
+  let selectedMap = null, afterMap = null, indexedPublic = [];
   function render(rows, state = "", remote = page > 1 ? venueRemote : [], response = null) {
     if (!current()) return;
     // Keep the map under the user's fingers until they close it.
@@ -346,13 +414,19 @@ async function aa(query, page = 1) {
     n.lastResults = matches;
     output.setAttribute("aria-busy", String(state === "loading"));
     const hint = !active ? "가고 싶은 동네와 가게를 찾아서 우리 코스에 모아 보세요." : "";
-    if (k("#venue-map-view")?.onclick) { n.routeMap?.destroy(); n.routeMap = null; }
+    const previousMap=k("#venue-map-view");
+    previousMap?.stopVenueMap?.();
+    if (previousMap?.onclick) { n.routeMap?.destroy(); n.routeMap = null; }
     if (state === "loading" && !matches.length) {
       if (!output.querySelector(".wait-rows")) output.innerHTML = waitingRows("장소 검색 중");
       k("#venue-more").hidden = true;
       return;
     }
     const canMap = !mode && matches.some(p => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+    // Verify provenance against this public search's independent catalog/server
+    // records; a saved/manual/derived-only match must not enter a third-party map.
+    const publicAllowed=()=>canMap&&active&&!center&&window.DanduriWeb&&!window.DanduriNative&&
+      publicVenueMatches(matches,[...pe,...indexedPublic,...venueRows]);
     const params = {action:"venueSearch",query,district,group,sort,...(center||{})};
     const next = kakaoPage(response,page);
     const unified = !mode && active;
@@ -394,10 +468,13 @@ async function aa(query, page = 1) {
       toggle.onclick = () => {
         if (panel.hidden) {
           selectedMap = panel;
-          return showVenueMap(matches);
+          return showVenueMap(matches,undefined,publicAllowed);
         }
         n.venueMapOpen = false;
         panel.hidden = true;
+        const map=k("#venue-map-view");
+        map?.stopVenueMap?.();
+        if(map){map.venueMapRevision=(map.venueMapRevision||0)+1;map.removeAttribute("aria-busy");}
         toggle.textContent = "결과를 지도에서 보기";
         toggle.setAttribute("aria-expanded", "false");
         for (const row of output.querySelectorAll("[data-venue-locate]")) row.setAttribute("aria-pressed","false");
@@ -406,9 +483,9 @@ async function aa(query, page = 1) {
       output.querySelectorAll("[data-venue-locate]").forEach(button =>
         button.onclick = () => {
           selectedMap = panel;
-          showVenueMap(matches, button.dataset.venueLocate);
+          showVenueMap(matches, button.dataset.venueLocate,publicAllowed);
         });
-      if (n.venueMapOpen) showVenueMap(matches);
+      if (n.venueMapOpen) showVenueMap(matches,undefined,publicAllowed);
     }
     output.querySelectorAll('[data-venue-save]').forEach(button => button.onclick = async () => {
       button.disabled = true;
@@ -460,6 +537,7 @@ async function aa(query, page = 1) {
     return result;
   })() : Promise.resolve(null);
   const indexed = await localPromise;
+  indexedPublic=indexed;
   if (!current()) return;
   if (!active) return;
   render([...own,...indexed], 'loading');
