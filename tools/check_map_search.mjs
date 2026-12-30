@@ -112,7 +112,7 @@ form.querySelectorAll=()=>groupButtons;
 const n={}, Ue={querySelectorAll:()=>groupButtons};
 Object.assign(ctx,{
   n,Ue,we:element("sheet"),Qt:new Map(),f:{pins:[],directory:[]},
-  $:()=>[],pe:[],navigator:{onLine:true},history:{state:null},location:{href:""},
+  $:()=>[],pe:[],window:{},navigator:{onLine:true},history:{state:null},location:{href:""},
   document:{activeElement:null,createElement:()=>element("panel-body")},
   h:String,O:String,S:()=>"",placeThumbnail:()=>"",u:()=>"",T:()=>"",_:()=>"",
   k:element,waitingRows:()=>"",personalSaved:()=>false,pairReady:()=>false,storedDateDraft:()=>null,
