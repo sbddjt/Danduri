@@ -56,7 +56,7 @@ const css=readFileSync(new URL("../shared/together/pocket.css",import.meta.url),
 assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.discover-heart[^}]+animation:none!important/);
 assert.match(css,/grid-template-columns:38px minmax\(0,1fr\)/);
 assert.match(css,/discover-heart-float 3\.8s ease-in-out infinite/);
-assert.match(css,/discover-scroll\{flex:1;min-height:0;min-width:0;overflow:auto/);
+assert.match(css,/discover-scroll\{flex:1 1 0;min-height:0;min-width:0;overflow:auto/);
 assert.doesNotMatch(root,/discover-import-list|data-discover-add|data-place-filter|discover-shortcuts|data-find|data-act="saved"|discover-action-card/);
 assert.equal(drafts.length,0);
 const send=async text=>{node("#discover-query").value=text;await node("#discover-search-form").onsubmit({preventDefault(){}});};

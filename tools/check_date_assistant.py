@@ -5,6 +5,7 @@ from check_mobile import wait_for_page_condition
 from pathlib import Path
 import base64
 import os
+import json
 
 
 
@@ -37,37 +38,54 @@ def check(browser, server, width, height, preview=False):
     expect(page.locator(".top")).to_be_visible()
     expect(page.locator("#tabs")).to_be_visible()
     page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")
-    def assert_layout():
-        assert page.evaluate("""() => {
-            const composer=document.querySelector('#discover-search-form').getBoundingClientRect();
-            const tabs=document.querySelector('#tabs').getBoundingClientRect();
-            const top=document.querySelector('.top').getBoundingClientRect();
-            return composer.bottom <= tabs.top+1 && composer.top >= top.bottom && tabs.top-composer.bottom < 80 && document.documentElement.scrollWidth <= innerWidth;
+    def assert_layout(stage):
+        metrics = page.evaluate("""() => {
+            const inspect=selector=>{
+              const el=document.querySelector(selector),r=el.getBoundingClientRect(),s=getComputedStyle(el);
+              return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height,
+                      clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,clientHeight:el.clientHeight,scrollHeight:el.scrollHeight,
+                      display:s.display,position:s.position,flex:s.flex,heightCss:s.height,minHeight:s.minHeight,
+                      paddingTop:s.paddingTop,paddingBottom:s.paddingBottom,overflowY:s.overflowY};
+            };
+            const composer=inspect('#discover-search-form'),tabs=inspect('#tabs'),top=inspect('.top');
+            const viewport=window.visualViewport;
+            const overflowing=[...document.querySelectorAll('.phone *')].map(el=>({el,r:el.getBoundingClientRect()}))
+              .filter(({r})=>r.width>0&&(r.right>innerWidth+1||r.left< -1)).slice(0,12)
+              .map(({el,r})=>({tag:el.tagName,id:el.id,className:String(el.className).slice(0,100),left:r.left,right:r.right}));
+            return {composer,tabs,top,phone:inspect('.phone'),page:inspect('#page'),personal:inspect('#page>.personal-page'),
+                    chat:inspect('.discover-chat'),scroll:inspect('.discover-scroll'),disclaimer:inspect('.discover-chat-disclaimer'),
+                    overflowing,innerWidth,innerHeight,docWidth:document.documentElement.scrollWidth,docHeight:document.documentElement.scrollHeight,
+                    visual:viewport?{width:viewport.width,height:viewport.height,offsetTop:viewport.offsetTop,scale:viewport.scale}:null,
+                    checks:{aboveTabs:composer.bottom<=tabs.top+1,belowHeader:composer.top>=top.bottom,
+                            nearTabs:tabs.top-composer.bottom<80,noXOverflow:document.documentElement.scrollWidth<=innerWidth}};
         }""")
+        if not all(metrics["checks"].values()) or preview:
+            print("DANDURI_QA_LAYOUT_"+stage+"="+json.dumps(metrics,separators=(",",":")),flush=True)
+        assert all(metrics["checks"].values()), metrics
         assert page.evaluate("() => document.querySelector('#discover-companion') === window.qaHeart")
         expect(page.locator(".discover-heart")).to_have_count(1)
-    assert_layout()
+    if preview:
+        wait_for_page_condition(page, "() => document.querySelector('.discover-heart-photo')?.naturalWidth > 0", 3500)
+        emit_preview(page, "greeting")
+    assert_layout("greeting")
     # The real offline listener inserts a banner above Discover; composer must
     # remain in reach instead of extending underneath the fixed footer.
     ctx.set_offline(True)
     expect(page.locator("#offline-banner")).to_be_visible()
-    assert_layout()
+    assert_layout("offline")
     ctx.set_offline(False)
     expect(page.locator("#offline-banner")).to_have_count(0)
-    assert_layout()
-    if preview:
-        wait_for_page_condition(page, "() => document.querySelector('.discover-heart-photo')?.naturalWidth > 0", 3500)
-        emit_preview(page, "greeting")
+    assert_layout("reconnect")
     page.locator("#discover-query").fill("홍대 데이트 코스 2곳 추천")
     page.locator("#discover-search-form button[type=submit]").click()
     expect(page.locator(".discover-course-preview li")).to_have_count(2,timeout=15000)
     assert draft(page) is None and not server.saves
     expect(page.locator(".discover-chat-hero")).to_be_hidden()
     expect(page.locator("#discover-reply-slot #discover-companion")).to_have_count(1)
-    assert_layout()
-    names_before = page.locator(".discover-course-preview li strong").all_text_contents()
     if preview:
         emit_preview(page, "course")
+    assert_layout("course")
+    names_before = page.locator(".discover-course-preview li strong").all_text_contents()
     page.locator("#discover-query").fill("지도 보여줘")
     page.locator("#discover-search-form button[type=submit]").click()
     expect(page.get_by_role("dialog",name="코스 지도")).to_be_visible()
@@ -89,7 +107,7 @@ def check(browser, server, width, height, preview=False):
         page.locator("#discover-new-chat").click()
         expect(page.locator(".discover-chat-hero")).to_be_visible()
         expect(page.locator("#discover-hero-slot #discover-companion")).to_have_count(1)
-        assert_layout()
+        assert_layout("reset")
         assert draft(page) is None and not server.saves
         page.locator("#tabs [data-act=plans]").click()
         page.locator("#page [data-act=sharedPlans]").click()
