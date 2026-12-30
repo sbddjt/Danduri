@@ -180,6 +180,12 @@ for(const ambiguous of ["예산 5만원에서 3만원으로 바꿔줘","2시간�
   await send(ambiguous);assert.deepEqual(accepted(),original);assert.match(node("#discover-conversation").innerHTML,/조건을 하나로/);
 }
 assert.equal(c.discoverCourseOptions("실내 빼줘",{indoors:true,excluded:["walk"]}).indoors,false);
+const banned=c.discoverCourseOptions("홍대 데이트 코스 추천 산책은 빼줘");
+const indoorsLater=c.discoverCourseOptions("실내 위주로",banned);
+const cleared=c.discoverCourseOptions("실내 빼줘",indoorsLater);
+assert(!cleared.indoors&&cleared.excluded.includes("walk"),"separate explicit walk ban survives indoor removal");
+const duplicates=[c.ga("osm-n13946954593"),c.ga("osm-n3949311381")];
+assert(duplicates.every(Boolean));assert(!c.discoverCourseAllowed(c.discoverCourseOptions("홍대 데이트 코스 2곳 추천"),duplicates),"same physical venue cannot fill two stops");
 await send("조용한 곳으로 바꿔줘");assert.deepEqual(accepted(),original);
 await send("1분 이내로 해줘");assert.deepEqual(accepted(),original);assert.match(node("#discover-conversation").innerHTML,/이전 추천/);
 await send("주말로 바꿔줘");assert.deepEqual(accepted(),original);assert.match(node("#discover-conversation").innerHTML,/방문할 요일/);

@@ -85,7 +85,7 @@ function discoverCourseOptions(text,previous=null) {
     [...text.matchAll(/(?:오전|오후)?\s*\d{1,2}:\d{2}|(?:오전|오후)\s*\d{1,2}시(?:\s*\d{1,2}분)?/g)].length>1;
   const clearCost=/예산\s*(?:제한\s*)?(?:없이|없애|미정)/.test(text),clearTime=/전체\s*시간\s*(?:제한\s*)?(?:없이|없애|미정)/.test(text);
   const cost=clearCost?null:limits.cost??previous?.cost??null,time=clearTime?null:limits.time??previous?.time??null;
-  const groups=new Set(previous?.groups||[]),excluded=new Set(previous?.excluded||[]);
+  const groups=new Set(previous?.groups||[]),excluded=new Set(previous?.explicitExcluded||((!previous?.indoors&&previous?.excluded)||[]));
   const clearIndoor=/실내\s*(?:조건\s*)?(?:은|는|을|를)?\s*(?:빼|제외|없애|상관없)/.test(text);
   const indoorSet=!clearIndoor&&/실내|비 오는|비가|우천|추운/.test(text),outdoorSet=/야외\s*(?:위주|도|포함)|산책(?:도|을)\s*(?:포함|추가)/.test(text);
   let indoors=indoorSet?true:outdoorSet||clearIndoor?false:Boolean(previous?.indoors);
@@ -98,11 +98,11 @@ function discoverCourseOptions(text,previous=null) {
       excluded.delete(group);groups.add(group);
     }
   }
+  const explicitExcluded=[...excluded];
   if(indoors){excluded.add("walk");groups.delete("walk");}
-  else if(outdoorSet||clearIndoor)excluded.delete("walk");
   const normalized=[indoors?"실내":"",...[...groups].map(g=>discoverGroupWords[g])].filter(Boolean).join(" ");
   const conflictingPreference=indoorSet&&outdoorSet;
-  return {area,date,start,count,missingDate,weekMode,time,cost,text:normalized,indoors,groups:[...groups],excluded:[...excluded],
+  return {area,date,start,count,missingDate,weekMode,time,cost,text:normalized,indoors,groups:[...groups],excluded:[...excluded],explicitExcluded,
     invalidClock:Boolean(clock&&!validClock),conflictingArea,conflictingDate,conflictingPreference,conflictingQuantity,
     ambiguousDate:Boolean(/주말|이번\s*주|다음\s*주/.test(text)&&!weekday&&!explicit&&!monthDay&&!relative),
     countStrict:Boolean(countMatch)||Boolean(previous?.countStrict),explicitCount:Boolean(countMatch),explicitClock:Boolean(clock||clearStart),explicitTime:limits.time!=null||clearTime,
@@ -111,8 +111,8 @@ function discoverCourseOptions(text,previous=null) {
 function discoverAcceptedOptions(parsed) {
   // Explicitly retain only structured, validated fields, not transient parser
   // flags or raw messages from earlier turns.
-  const {area,date,start,count,countStrict,time,cost,text,indoors,groups,excluded,providerAllowed}=parsed;
-  return {area,date,start,count,countStrict,time,cost,text,indoors,groups:[...groups],excluded:[...excluded],providerAllowed};
+  const {area,date,start,count,countStrict,time,cost,text,indoors,groups,excluded,explicitExcluded,providerAllowed}=parsed;
+  return {area,date,start,count,countStrict,time,cost,text,indoors,groups:[...groups],excluded:[...excluded],explicitExcluded:[...explicitExcluded],providerAllowed};
 }
 function discoverCourseEstimates(options,list) {
   const stats=list.map(p=>Et(p,options.date));
@@ -120,7 +120,7 @@ function discoverCourseEstimates(options,list) {
     cost:stats.some(p=>p.cost==null)?null:stats.reduce((n,p)=>n+p.cost,0)};
 }
 function discoverCourseAllowed(options,list) {
-  if(list.length<2||new Set(list.map(p=>p.id)).size!==list.length||list.length>options.count||(options.countStrict&&list.length!==options.count)||
+  if(list.length<2||new Set(list.map(p=>p.id)).size!==list.length||Le(list).length!==list.length||list.length>options.count||(options.countStrict&&list.length!==options.count)||
       (options.area&&list.some(p=>!Dt(p,options.area)))||
       (options.groups||[]).some(g=>!list.some(p=>p.group===g))||
       list.some(p=>(options.excluded||[]).includes(p.group)))return false;
