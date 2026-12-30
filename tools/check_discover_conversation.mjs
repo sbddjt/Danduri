@@ -5,7 +5,7 @@ import vm from "node:vm";
 const read=name=>readFileSync(new URL("../frontend/pocket/"+name+".js",import.meta.url),"utf8");
 const rows=JSON.parse(readFileSync(new URL("../shared/together/search/index.json",import.meta.url),"utf8"));
 const nodes=new Map(),node=sel=>{
-  if(!nodes.has(sel))nodes.set(sel,{value:"",innerHTML:"",isConnected:true,focus(){},querySelector:s=>node(s),querySelectorAll:()=>[]});
+  if(!nodes.has(sel))nodes.set(sel,{value:"",innerHTML:"",isConnected:true,dataset:{},focus(){},querySelector:s=>node(s),querySelectorAll:()=>[]});
   return nodes.get(sel);
 };
 let submitted=[],drafts=[],scope=1,route="",root="",opened=0,stopped=0,mapPoints=[];
@@ -53,7 +53,7 @@ await send("오롯");assert.equal(submitted.length,1);assert.match(node("#discov
 node("#discover-confirm-search").onclick();assert.equal(submitted.at(-1),"오롯");
 await send("토요일에 연남동에서 5만원으로 실내 데이트하고 싶어");
 assert.match(node("#discover-conversation").innerHTML,/2027-01-02/);assert.match(node("#discover-conversation").innerHTML,/50,000원/);
-assert.match(node("#discover-conversation").innerHTML,/코스 지도 보기/);assert.match(node("#discover-conversation").innerHTML,/discover-heart answer/);assert.doesNotMatch(node("#discover-conversation").innerHTML,/discover-heart thinking/);assert.equal(drafts.length,0);
+assert.match(node("#discover-conversation").innerHTML,/코스 지도 보기/);assert.match(node("#discover-conversation").innerHTML,/discover-heart answer/);assert.equal(node(".discover-chat").dataset.active,"true");assert.doesNotMatch(node("#discover-conversation").innerHTML,/discover-heart thinking/);assert.equal(drafts.length,0);
 await send("예산을 줄여줘");assert.match(node("#discover-conversation").innerHTML,/숫자로 알려/);
 await send("오후 3시 출발");assert.match(node("#discover-conversation").innerHTML,/15:00/);
 await send("영화를 포함해서 연남동 데이트 코스 추천");assert.match(node("#discover-conversation").innerHTML,/상영·공연·행사 정보/);
@@ -77,7 +77,7 @@ const inFlight=send("홍대 데이트 코스 2곳 추천");
 assert.match(node("#discover-conversation").innerHTML,/장소를 확인/);assert.match(node("#discover-conversation").innerHTML,/discover-heart thinking/);assert.doesNotMatch(node("#discover-conversation").innerHTML,/discover-heart answer/);
 node("#discover-new-chat").onclick();
 vm.runInContext("ot=ROWS.map(Ss)",c);complete();
-await inFlight;assert.equal(node("#discover-conversation").innerHTML,"","reset wins over delayed catalog reply");
+await inFlight;assert.equal(node("#discover-conversation").innerHTML,"","reset wins over delayed catalog reply");assert.equal(node(".discover-chat").dataset.active,"false");
 node("#discover-map").onclick();assert.equal(route,"explore");
 // Optional provider path, with no actual external or account access. The
 // synthetic transport observes every field and never contacts Gemini.

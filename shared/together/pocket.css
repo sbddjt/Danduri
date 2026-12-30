@@ -2990,13 +2990,13 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 
 
 /* Discover: one composer and three direct modes, no unsolicited feed. */
-.discover-chat{border:1px solid #eadce4;border-radius:24px;padding:18px;background:linear-gradient(160deg,#fff,#fff7fa);display:grid;gap:10px}
-.discover-chat-hero{text-align:center;padding:12px 0 4px}
+.discover-chat{padding:6px 0;display:grid;gap:12px;min-width:0}
+.discover-chat-hero{text-align:center;padding:18px 0 12px}
 /* The character is scoped to Discover, never the global brand/app icon. */
 .discover-chat-mark{display:inline-grid;place-items:center;width:88px;height:88px;border-radius:31px;background:#FBEFF3;box-shadow:0 8px 20px #5929430d}
 .discover-heart{display:inline-grid;place-items:center;width:38px;height:38px;flex:none}
 .discover-heart svg{display:block;width:100%;height:100%;overflow:visible}
-.discover-chat-mark .discover-heart{width:72px;height:72px}
+.discover-chat-mark .discover-heart{width:86px;height:86px}
 .discover-heart-body,.discover-heart-eyes{transform-box:fill-box;transform-origin:center}
 .discover-heart.idle .discover-heart-body{animation:discover-heart-float 3.8s ease-in-out 3}
 .discover-heart.idle .discover-heart-eyes{animation:discover-heart-blink 4.4s ease-in-out 2}
@@ -3014,20 +3014,20 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-welcome{font-size:clamp(1.2rem,5vw,1.5rem);line-height:1.35;font-weight:760;margin:12px 0 6px;color:var(--j-ink,#30252b)}
 .discover-chat-sub,.discover-chat-disclaimer{font-size:.83rem;line-height:1.45;color:var(--muted);margin:0;overflow-wrap:anywhere}
 .discover-chat-disclaimer{padding-inline:2px}
-#discover-conversation{display:grid;gap:9px;min-width:0;max-height:45vh;overflow:auto;overscroll-behavior:contain}
-#discover-new-chat{justify-self:end;min-height:44px;padding:8px 12px}
+#discover-conversation{display:grid;gap:12px;min-width:0;max-height:min(49vh,460px);max-height:min(49dvh,460px);overflow:auto;overscroll-behavior:contain;padding:4px 0 9px;scrollbar-width:thin}
+#discover-new-chat{justify-self:end;min-height:44px;padding:8px 12px;font-size:.85rem}
 #discover-new-chat[hidden],.discover-chat-hero[hidden]{display:none}
 #discover-conversation:empty{display:none}
 #discover-conversation .assistant-message{margin:0;overflow-wrap:anywhere}
-#discover-conversation .assistant-message.user{justify-self:end}
-#discover-conversation .assistant-message.reply{justify-self:start}
-.discover-course-preview{min-width:0;display:grid;gap:8px}
+#discover-conversation .assistant-message.user{justify-self:end;background:#f4e7eb;border-radius:19px 19px 5px 19px;color:#392632}
+#discover-conversation .assistant-message.reply{justify-self:start;background:#fff;border-color:#eee6e8;border-radius:5px 19px 19px 19px;color:#30252b}
+.discover-course-preview{min-width:0;display:grid;gap:8px;margin-inline-start:44px;border:1px solid #eee7e9;border-radius:18px;padding:12px;background:#fff}
 #discover-route-fallback{height:240px}
 #discover-course-map,#discover-course-apply{min-height:48px}
 .discover-course-preview .course-recommendation-list{margin:8px 0}
-#discover-search-form{display:grid;grid-template-columns:minmax(0,1fr) 46px max-content;gap:5px;min-width:0}
-#discover-search-form input{min-width:0;width:100%;height:52px;padding:10px 12px;border:1px solid var(--j-line);border-radius:14px;background:#fff;color:inherit;font:inherit}
-#discover-search-form button{min-height:52px;min-width:44px;padding:6px;border-radius:14px}
+#discover-search-form{display:grid;grid-template-columns:minmax(0,1fr) 46px max-content;gap:5px;min-width:0;padding:5px;background:white;border:1px solid #e5dce1;border-radius:22px;box-shadow:0 3px 14px #54283f0a}
+#discover-search-form input{min-width:0;width:100%;height:48px;padding:8px 9px;border:0;border-radius:16px;background:#fff;color:inherit;font:inherit}
+#discover-search-form button{min-height:48px;min-width:44px;padding:6px;border-radius:16px}
 #discover-search-form button[type=submit]{background:var(--j-wine);border:1px solid var(--j-wine);color:#fff;font-size:1.2rem;font-weight:700}
 #discover-search-form button:last-child{padding-inline:8px;max-width:100%}
 .discover-shortcuts{margin:14px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px;align-items:stretch}
@@ -3038,7 +3038,10 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-shortcut strong,.discover-shortcut small{display:block}
 .discover-shortcut strong{color:var(--j-ink,#30252b)}
 .discover-shortcut small{font-size:.78rem;color:var(--muted);line-height:1.45;margin-top:3px}
-@media(max-width:350px){.discover-chat{padding:12px}.discover-shortcut{gap:5px;padding:9px 4px}}
+.discover-chat[data-active=true]+.discover-shortcuts .discover-shortcut{min-height:56px;padding:8px 4px;grid-template-columns:minmax(0,1fr);gap:3px;font-size:.85rem;align-content:center}
+.discover-chat[data-active=true]+.discover-shortcuts .discover-shortcut small{display:none}
+.discover-chat[data-active=true]+.discover-shortcuts .discover-shortcut>svg:first-child{width:20px;height:20px}
+@media(max-width:350px){.discover-chat{padding:4px 0}.discover-course-preview{margin-inline-start:0;padding:10px}.discover-shortcut{gap:5px;padding:9px 4px}}
 /* Recommendation reasons stay factual and attach to the current route. */
 .course-reason{border:1px solid var(--j-line);border-radius:16px;background:var(--j-soft);padding:14px;margin-bottom:14px;overflow-wrap:anywhere}
 .course-reason>div:first-child{display:flex;align-items:center;gap:10px;color:var(--j-wine);line-height:1.5}

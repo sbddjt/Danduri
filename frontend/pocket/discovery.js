@@ -184,7 +184,7 @@ function discoverHeart(state="idle",hero=false) {
 function discoveryPage() {
   const categories=[["events","공연·행사","culture","전시, 공연, 축제"],["movies","영화","experience","요즘 상영 중인 영화"]];
   personalPage("둘러보기",
-    '<div class="discover-chat"><div class="discover-chat-hero"><span class="discover-chat-mark">'+discoverHeart("idle",true)+'</span>'+
+    '<div class="discover-chat" data-active="false"><div class="discover-chat-hero"><span class="discover-chat-mark">'+discoverHeart("idle",true)+'</span>'+
     '<p class="discover-welcome">우리, 이번엔 어디 갈까?</p><p class="discover-chat-sub">장소 이름이나 원하는 데이트를 말해 주세요. 개인정보는 적지 마세요.</p></div>'+
     '<button type="button" id="discover-new-chat" class="secondary" hidden>새 대화</button><div id="discover-conversation" role="log" aria-live="polite"></div>'+
     '<form id="discover-search-form" class="discover-search" role="search">'+
@@ -210,6 +210,7 @@ function discoveryPage() {
   const push=(role,text)=>{messages=[...messages,{role,text}].slice(-6);};
   function paint() {
     if(!current())return;
+    k(".discover-chat").dataset.active=String(messages.length>0);
     k(".discover-chat-hero").hidden=messages.length>0;
     k("#discover-new-chat").hidden=messages.length===0;
     const estimate=places.length?discoverCourseEstimates(options,places):null;
