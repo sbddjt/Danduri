@@ -50,19 +50,21 @@ function changeStage(stage) {
   if (window.DanduriWeb && location.hash==="#explore" && history.state?.stage!==stage) history.pushState({stage},"",location.href);
   showExplorerPanel();
 }
-// Web-only preview. Do not send queries, account data, saved places or GPS.
-// Keep the bundled renderer underneath so failure needs no navigation or fetch.
-const previewWebMap=globalThis.location?.search==="?map=kakao";
+// Pause automatic loads after failure until an explicit retry.
+let mapAutoPaused=false;
 function offerWebMap() {
   if(!window.DanduriWeb || window.DanduriNative || window!==window.top ||
-     !window.isSecureContext || !previewWebMap) return;
+     !window.isSecureContext || typeof IntersectionObserver==="undefined") return;
   const target=k("#j-map"), stage=target.parentElement, x=explorer;
   const button=document.createElement("button");
   button.type="button";button.id="j-kakao";button.textContent="카카오맵 열기";
+  button.hidden=true;
   stage.append(button);
-  button.onclick=()=>{
-    if(window.DanduriNative || x.busy || !target.isConnected) return;
-    if(target.stopView) return target.stopView();
+  const start=()=>{
+    if(window.DanduriNative || !target.isConnected || target.stopView || document.hidden || !target.getClientRects().length) return;
+    if(navigator.onLine===false) { button.hidden=false; return; }
+    button.hidden=true;
+    mapAutoPaused=false;
     const frame=document.createElement("iframe"), scope=venueSearchContext();
     frame.title="카카오맵";frame.className="j-provider-map";
     frame.setAttribute("sandbox","allow-scripts");
@@ -79,18 +81,20 @@ function offerWebMap() {
       window.removeEventListener("message",connect);
       port?.close();frame.remove();stage.classList.remove("provider-on");
       delete target.stopView;delete target.updateView;
-      button.textContent="카카오맵 열기";
+      if(error && target.isConnected) { mapAutoPaused=true; button.hidden=false; }
       if(target.isConnected) {
-        if(error) N("카카오맵을 열 수 없어 기본 지도를 사용해요.");
         if(ready) paintExplorer();
       }
     };
     const send=()=>{
       if(!current()) return stop();
-      if(!port) return;
-      // Only the isolated preview receives transient coordinates, never the bundled catalog.
-      pins=explorerResults(x).map(row=>row.p).filter(p=>(/^kakao-\d{1,20}$/.test(p.id)||be(p.id)||(/^semas-[A-Za-z0-9]{1,30}$/.test(p.id)&&p.source==="SEMAS")) &&
-        hasPoint(p)&&p.lat>=37.4&&p.lat<=37.75&&p.lng>=126.7&&p.lng<=127.25).slice(0,40);
+      if(!port || x.busy || !x.loaded) return;
+      // Only the isolated map receives transient coordinates, never the bundled catalog.
+      const eligible=explorerResults(x).map(row=>row.p).filter(p=>(/^kakao-\d{1,20}$/.test(p.id)||be(p.id)||(/^semas-[A-Za-z0-9]{1,30}$/.test(p.id)&&p.source==="SEMAS")) &&
+        hasPoint(p)&&p.lat>=37.4&&p.lat<=37.75&&p.lng>=126.7&&p.lng<=127.25);
+      pins=eligible.slice(0,40);
+      const selected=eligible.find(p=>p.id===x.id);
+      if(selected && !pins.includes(selected)) pins[39]=selected;
       const active=pins.findIndex(p=>p.id===x.id);
       if(list!==x.rows && !x.center) last=null;
       list=x.rows;
@@ -113,18 +117,13 @@ function offerWebMap() {
         if(v.length===1 && v[0]==="error") return stop(true);
         if(v.length===1 && v[0]==="tiles" && !ready) {
           clearTimeout(timer);ready=true;stage.classList.add("provider-on");
-          button.textContent="기본 지도";if(last) x.pose={...last};
+          if(last && x.stage==="list") x.pose={...last};
           return;
         }
         if(!ready || v[1]!==revision || x.busy || list!==x.rows) return;
         if(v[0]==="pick" && v.length===3 && Number.isInteger(v[2]) && pins[v[2]] && x.stage==="list") {
           const id=pins[v[2]].id;
-          if(!id.startsWith("kakao-")) return selectExplorer(id);
-          const detail=k('#j-panel [data-link-place="'+id+'"]');
-          if(detail) {
-            detail.open=true;
-            detail.scrollIntoView({block:"nearest"});
-          }
+          selectExplorer(id);
         }
         if(v[0]==="pose" && v.length===5 && Number.isFinite(v[2]) && Number.isFinite(v[3]) &&
            v[2]>=37.4 && v[2]<=37.75 && v[3]>=126.7 && v[3]<=127.25 &&
@@ -137,7 +136,6 @@ function offerWebMap() {
     }
     const timer=setTimeout(()=>stop(true),12000);
     target.stopView=stop;target.updateView=send;
-    button.textContent="연결 취소";
     observer.observe(document.body,{childList:true,subtree:true});
     window.addEventListener("message",connect);
     frame.addEventListener("load",()=>{
@@ -145,6 +143,25 @@ function offerWebMap() {
     },{once:true});
     stage.append(frame);
   };
+  button.onclick=start;
+  if(mapAutoPaused) { button.hidden=false; return; }
+  const visible=new IntersectionObserver(entries=>{
+    if(!target.isConnected) return cleanup();
+    if(entries.some(entry=>entry.isIntersecting) && !document.hidden) {
+      cleanup();
+      start();
+    }
+  });
+  const watch=()=>{if(!target.isConnected) cleanup();else if(!document.hidden) visible.observe(target);};
+  const removed=new MutationObserver(()=>{if(!target.isConnected) cleanup();});
+  function cleanup(){
+    visible.disconnect();
+    removed.disconnect();
+    document.removeEventListener("visibilitychange",watch);
+  }
+  document.addEventListener("visibilitychange",watch);
+  removed.observe(document.body,{childList:true,subtree:true});
+  watch();
 }
 function explorePage() {
   const x=explorer;
@@ -244,7 +261,7 @@ async function searchExplorer() {
       } else status?.remove();
       return;
     }
-    if(x.loaded && (x.stage!=="list" || live?.scrollTop>0 || live?.contains(document.activeElement) || live?.querySelector(".j-link-place[open]")?.open || live?.querySelector("[data-provider-more]")?.disabled)) {
+    if(x.loaded && (x.stage!=="list" || live?.scrollTop>0 || live?.contains(document.activeElement) || live?.querySelector("[data-provider-more]")?.disabled)) {
       x.pendingResults=results;
       const status=live?.querySelector(".j-progress");
       if(status) {
@@ -271,24 +288,32 @@ async function searchExplorer() {
   render();
 }
 function selectExplorer(id) {
-  const x=explorer, p=x.rows.find(row=>row.id===id);
+  const x=explorer, p=explorerResults(x).find(row=>row.p.id===id)?.p;
   if(!p || x.busy) return;
   if(x.stage==="list") {
     if(x.pose) x.listPose={...x.pose};
     x.scroll=k("#j-panel")?.scrollTop||0;
   }
-  x.id=id; x.pose={lat:p.lat,lng:p.lng,scale:Math.min(4,x.pose?.scale||3)};
+  x.id=id;
+  if(!id.startsWith("kakao-") && hasPoint(p)) x.pose={lat:p.lat,lng:p.lng,scale:Math.min(4,x.pose?.scale||3)};
   changeStage("detail");
 }
 async function paintExplorer() {
   const target=k("#j-map"), x=explorer, generation=++x.paint;
   if(!target) return;
-  try { await ls(true); } catch { if(target.isConnected) target.querySelector(".markers").textContent="아래 목록에서 장소를 골라 주세요."; return; }
+  try { await ls(true); } catch {
+    if(target.isConnected && generation===x.paint) {
+      target.querySelector(".markers").textContent="아래 목록에서 장소를 골라 주세요.";
+      target.updateView?.();
+    }
+    return;
+  }
   if(!target.isConnected || generation!==x.paint) return;
   n.map?.destroy();
-  const pose=x.pose || (x.rows.length ? mapViewport(x.rows,target) : {lat:37.563,lng:126.985,scale:65});
-  n.map=new _e(target,{area:journeyArea(target,pose),pose,places:x.rows,start:[pose.lng,pose.lat],
-    active:x.id || x.rows[0]?.id,onPose:value=>{if(generation===x.paint && !target.parentElement?.classList.contains("provider-on")) x.pose={...value};}});
+  const transient=x.id?.startsWith("kakao-");
+  const pose=(transient?x.listPose:x.pose) || (x.rows.length ? mapViewport(x.rows,target) : {lat:37.563,lng:126.985,scale:65});
+  n.map=new _e(target,{area:journeyArea(target,pose),pose,places:transient?[]:x.rows,start:[pose.lng,pose.lat],
+    active:transient?null:(x.id || x.rows[0]?.id),onPose:value=>{if(generation===x.paint && !target.parentElement?.classList.contains("provider-on")) x.pose={...value};}});
   target.updateView?.();
   target.onclick=event=>{
     const pin=event.target.closest("[data-place]");
@@ -307,16 +332,20 @@ function explorerResults(x) {
   }
   const term=ye(x.query||"");
   const exact=({p,link})=>Boolean(term && ye(link?p.name:he(p))===term);
+  const distance=p=>Number.isFinite(p.distance_m)?p.distance_m:venueDistance(x.center,p);
   return rows.sort((a,b)=>Number(exact(b))-Number(exact(a)) ||
-    (x.center ? a.p.distance_m-b.p.distance_m : 0));
+    (x.center ? distance(a.p)-distance(b.p) : 0));
 }
 function explorerLinkCard(p) {
-  return '<details class="j-link-place" data-link-place="'+O(p.id)+'"><summary class="j-pick">'+miniArt(p)+
-    '<span><strong>'+h(p.name)+'</strong><small>'+h(placeLine(p))+'</small></span>'+S("chevron",18)+'</summary>'+
+  return '<article class="j-result"><button type="button" class="j-pick j-link-place" data-link-place="'+O(p.id)+'">'+miniArt(p)+
+    '<span><strong>'+h(p.name)+'</strong><small>'+h(placeLine(p))+'</small></span>'+S("chevron",18)+'</button></article>';
+}
+function explorerLinkDetail(p) {
+  return '<div class="j-detail">'+miniArt(p)+'<div><h2>'+h(p.name)+'</h2><small>'+h(placeLine(p))+'</small></div></div>'+
     '<div class="j-link-info">'+(p.phone?'<p>'+h(p.phone)+'</p>':'')+
     '<p>카카오맵 제공 · 일정에 추가되지 않으며 링크만 저장돼요.</p>'+
     '<button type="button" class="secondary wide" data-kakao-save="'+O(p.id)+'">지도 링크 저장</button>'+
-    T("https://place.map.kakao.com/"+p.id.slice(6),"카카오맵에서 열기")+'</div></details>';
+    T("https://place.map.kakao.com/"+p.id.slice(6),"카카오맵에서 열기")+'</div>';
 }
 function showExplorerPanel() {
   const panel=k("#j-panel"), x=explorer;
@@ -325,10 +354,11 @@ function showExplorerPanel() {
     Object.assign(x,x.pendingResults,{pendingResults:null});
     x.rows.forEach(ta);
   }
-  const place=x.rows.find(p=>p.id===x.id);
+  const link=x.stage==="detail" && explorerResults(x).find(row=>row.link && row.p.id===x.id)?.p;
+  const place=link || x.rows.find(p=>p.id===x.id);
   if(!place) x.stage="list";
   const list=x.stage==="list";
-  if(list && x.listPose) { x.pose=x.listPose; x.listPose=null; x.id=null; }
+  if(list) { if(x.listPose) x.pose=x.listPose; x.listPose=null; x.id=null; }
   if(!list) k("#toast").classList.remove("show");
   panel.parentElement.dataset.stage=x.stage;
   const handleLabel=()=>list?(x.listExpanded?"지도 크게 보기":"목록 크게 보기"):
@@ -382,7 +412,8 @@ function showExplorerPanel() {
       (x.offline&&x.rows.length?'<button type="button" class="textlink wide j-progress">일부 장소만 보여요 · 다시 검색</button>':"")+
       '<p class="meta">영업 여부는 방문 전에 확인해 주세요.</p>';
     body.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>selectExplorer(b.dataset.pick));
-    if (x.remote?.length || x.providerNext) {
+    body.querySelectorAll("[data-link-place]").forEach(b=>b.onclick=()=>selectExplorer(b.dataset.linkPlace));
+    if (x.providerNext) {
       const token=x.sequence, scope=venueSearchContext();
       const current=()=>token===x.sequence && scope===venueSearchContext() && body.isConnected;
       const rememberPage=(remote,providerStatus,providerNext)=>{
@@ -392,9 +423,7 @@ function showExplorerPanel() {
         Object.assign(x,page,{providerExpanded:true});
         if(x.pendingResults) Object.assign(x.pendingResults,page);
         x.scroll=panel.scrollTop;
-        const opened=[...body.querySelectorAll(".j-link-place[open]")].map(el=>el.dataset.linkPlace);
         showExplorerPanel();
-        panel.querySelectorAll(".j-link-place").forEach(el=>el.open=opened.includes(el.dataset.linkPlace));
         panel.scrollTop=x.scroll;
       };
       bindProvider(body,params,x.remote,x.providerNext,x.rows.length,current,undefined,rememberPage);
@@ -409,6 +438,17 @@ function showExplorerPanel() {
       if (status) status.onclick=searchExplorer;
     }
     panel.scrollTop=x.scroll||0;
+  } else if(link) {
+    const scope=venueSearchContext(), token=x.sequence;
+    body.innerHTML=explorerLinkDetail(link);
+    const save=body.querySelector("[data-kakao-save]");
+    save.onclick=()=>{
+      if(!body.isConnected || x.sequence!==token || scope!==venueSearchContext() ||
+         x.stage!=="detail" || x.id!==link.id || !x.remote.includes(link)) return;
+      const saved=saveKakaoLink(link);
+      save.textContent=saved?"지도 링크 저장됨":"저장 실패 · 다시 시도";
+      save.disabled=Boolean(saved);
+    };
   } else if(x.stage==="detail"){
     const inDraft=pairReady() && storedDateDraft()?.body.stops.some(stop=>stop.id===place.id);
     body.innerHTML='<div class="j-detail">'+miniArt(place)+'<div><h2>'+h(he(place))+'</h2><small>'+h([placeLine(place),publicPlaceLabel(place)].filter(Boolean).join(" · "))+'</small></div></div>'+

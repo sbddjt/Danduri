@@ -292,6 +292,9 @@ Object.assign(x,{stage:"list",id:null,rows:[place],remote:[provider1],providerNe
   providerStatus:"ok",providerExpanded:false,partial:false,busy:false,pendingResults:null,
   query:"가상 카페",center,scroll:0});
 const more=element("[data-provider-more]");
+const distanceRows=ctx.explorerResults({center,query:"",rows:[{...place,...other,distance_m:undefined}],
+  remote:[{...provider1,...center,distance_m:0}]});
+assert.deepEqual(Array.from(distanceRows,r=>r.p.id),[provider1.id,place.id]);
 const mixed=ctx.explorerResults({query:provider1.name,rows:[{...place,address:"동일 주소"}],
   remote:[provider1,{...provider2,name:place.name,address:"동일 주소"},{...provider3,name:place.name,address:"다른 주소"}]});
 assert.deepEqual(Array.from(mixed,r=>r.p.id),[provider1.id,place.id,provider3.id]);

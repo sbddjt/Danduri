@@ -73,10 +73,15 @@ def run(browser, server, output, width, height):
             expect(root.locator(".provider-count,.provider-results")).to_have_count(0)
             expect(root.locator(".j-pick strong").first).to_have_text(value)
             expect(root.locator("[data-provider-more]")).to_have_count(1)
-            panel.locator(".j-link-place summary").first.tap()
+            expect(root.locator(".j-total")).to_have_text(str(root.locator(".j-pick").count())+"곳")
+            shot("unified-list")
+            panel.locator(".j-link-place").first.tap()
+            expect(l(".j-explore")).to_have_attribute("data-stage","detail")
+            expect(root.locator("#j-add,[data-private],.j-near")).to_have_count(0)
+            expect(l("#j-map [data-place]")).to_have_count(0)
         expect(panel).to_be_visible()
-        first=panel.locator(card).first
-        expect(first.locator("strong")).to_have_text(value)
+        first=panel if unified else panel.locator(card).first
+        expect(first.locator(".j-detail h2" if unified else "strong")).to_have_text(value)
         expect(first).to_contain_text(ADDRESS)
         expect(first.locator("a")).to_have_attribute("href","https://place.map.kakao.com/2")
         assert not first.locator("[data-date-add],[data-venue-add],[data-pick]").count()
@@ -94,17 +99,33 @@ def run(browser, server, output, width, height):
         assert p.evaluate("JSON.parse(localStorage.getItem('danduri:kakao-links:v1'))")==[
             {"id":"kakao-2","url":"https://place.map.kakao.com/2"}]
         assert ADDRESS not in p.evaluate("JSON.stringify([localStorage,sessionStorage])")
+        if unified:
+            before=len(server.calls)
+            p.go_back()
+            expect(l(".j-explore")).to_have_attribute("data-stage","list")
+            expect(root.locator("[data-link-place=kakao-2]")).to_be_visible()
+            assert len(server.calls)==before
         req=server.calls[-1]
         for page in (2,3):
             count=len(server.calls)
             panel.locator("[data-provider-more]").tap()
-            expect(panel.locator(f'a[href="https://place.map.kakao.com/{page+1}"]')).to_have_count(1)
-            if unified:
-                expect(first).to_have_attribute("open","")
+            if not unified:
+                expect(panel.locator(f'a[href="https://place.map.kakao.com/{page+1}"]')).to_have_count(1)
+            else:
+                expect(root.locator(f'[data-link-place="kakao-{page+1}"]')).to_have_count(1)
                 expect(root.locator(".j-total")).to_have_text(str(root.locator(".j-pick").count())+"곳")
             assert len(server.calls)==count+1 and server.calls[-1]==dict(req,page=page),server.calls
         expect(panel.locator("[data-provider-more]")).to_have_count(0)
         expect(panel.locator(card)).to_have_count(4)
+        if unified:
+            last=root.locator("[data-link-place=kakao-4]")
+            last.scroll_into_view_if_needed()
+            scroll=root.evaluate("el=>el.scrollTop")
+            last.tap()
+            expect(root.locator("[data-kakao-save=kakao-4]")).to_be_visible()
+            root.locator(".j-handle").tap()
+            expect(last).to_be_visible()
+            assert abs(root.evaluate("el=>el.scrollTop")-scroll)<2
         print("PASS", width, name, "exact, canonical link only, one request per page, 3-page cap")
 
     p.goto(origin+"/together/")

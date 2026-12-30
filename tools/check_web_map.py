@@ -34,14 +34,15 @@ class Local(Fixtures):
         data=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert data['action']=='venueSearch'
         self.server.queries.append(data)
-        self.respond(dict(candidates=[],kakao=[],kakao_status="ok"))
+        remote = [dict(id="kakao-701",name="합성지도점",group="cafe",address="가상길 5",lat=37.56,lng=126.92)] if data.get("query")=="합성지도점" else []
+        self.respond(dict(candidates=[],kakao=remote,kakao_status="ok"))
 s=ThreadingHTTPServer(('127.0.0.1',0),partial(Local,directory=ROOT/'shared'))
 s.baseline,s.shell_phase,s.invite,s.posts={},"original","",[]
 s.mode,s.items,s.personal="paired",[],[]
 Thread(target=s.serve_forever,daemon=True).start()
 origin=f"http://127.0.0.1:{s.server_port}"
 with sync_playwright() as pw:
-    b=pw.chromium.launch(executable_path='/usr/bin/chromium')
+    b=pw.chromium.launch(executable_path=os.environ.get('MAP_BROWSER','/usr/bin/chromium'))
     for w,h in [(320,568),(390,844)]:
         s.queries=[]
         c=b.new_context(is_mobile=True,has_touch=True,viewport=dict(width=w,height=h),reduced_motion="reduce",service_workers="block")
@@ -59,14 +60,14 @@ with sync_playwright() as pw:
         p.set_default_timeout(6500)
         p.on("pageerror",lambda e:err.append(str(e)))
         def enter():
-            p.goto(origin+"/together/?map=kakao")
+            p.goto(origin+"/together/")
+            assert not calls and not l(".j-provider-map").count()
             l("#tabs [data-act=discover]").tap();l(".discover-search [data-act=explore]").tap()
             q=l("#j-query input");q.fill("역촌동 근처 카페");q.press("Enter")
             expect(l(".j-pick")).to_have_count(6,timeout=12000)
         enter()
-        assert not calls
-        l("#j-kakao").tap()
-        expect(l("#j-kakao")).to_have_text("기본 지도")
+        expect(l(".j-stage")).to_have_class("j-stage provider-on")
+        expect(l("#j-kakao")).to_be_hidden()
         f=p.frame_locator(".j-provider-map")
         expect(f.locator("button")).to_have_count(6)
         child=next(fr for fr in p.frames if fr.url.startswith(origin+"/map-view#"))
@@ -95,16 +96,30 @@ with sync_playwright() as pw:
         l(".j-handle").tap()
         expect(l(".j-explore")).to_have_attribute("data-stage","list")
         child.wait_for_function("demo.getLevel()===5 && demo.getCenter().getLat()===37.6")
-        l("#j-here").tap()
+        with p.expect_response(lambda r:r.url==origin+"/v1/couple" and r.request.method=="POST" and "lat" in r.request.post_data_json):
+            l("#j-here").tap()
         expect(l("#j-all")).to_be_attached()
         last=s.queries[-1]
         assert (last["lat"],last["lng"],last["sort"])==(37.6,126.92,"distance"),last
+        l("#j-all").tap()
+        q=l("#j-query input")
+        q.fill("합성지도점")
+        q.press("Enter")
+        expect(l("[data-link-place=kakao-701]")).to_have_count(1)
+        expect(f.locator("button")).to_have_count(1)
+        child.evaluate("document.querySelector('button').click()")
+        expect(l(".j-detail h2")).to_have_text("합성지도점")
+        expect(l("#j-add,[data-private]")).to_have_count(0)
+        p.go_back()
+        expect(l(".j-explore")).to_have_attribute("data-stage","list")
+        assert len(calls)==1
         child.evaluate("setTimeout(()=>window.dispatchEvent(new Event('error')),50)")
         expect(l(".j-provider-map")).to_have_count(0)
         expect(l("#j-map")).to_be_visible()
         assert len(calls)==1 and not err,err
         c.route("https://dapi.kakao.com/**",lambda r:r.abort())
         l("#j-kakao").tap()
+        expect(l("#j-kakao")).to_be_visible(timeout=14500)
         expect(l("#j-kakao")).to_have_text("카카오맵 열기")
         expect(l("#j-map")).to_be_visible()
         if w==320:
@@ -120,6 +135,33 @@ with sync_playwright() as pw:
         p.evaluate("window.DanduriNative={}")
         l("#j-kakao").tap()
         assert not l(".j-provider-map").count()
+        p.goto(origin+"/together/")
+        disabled=[]
+        def unavailable(r):
+            disabled.append(1)
+            r.fulfill(status=404,body="disabled")
+        c.route(origin+"/map-view",unavailable)
+        l("#tabs [data-act=discover]").tap()
+        l(".discover-search [data-act=explore]").tap()
+        expect(l("#j-map")).to_be_visible()
+        expect(l("#j-kakao")).to_be_visible(timeout=14500)
+        expect(l(".j-provider-map")).to_have_count(0)
+        assert len(calls)==1 and len(disabled)==1
+        p.goto(origin+"/together/")
+        p.evaluate("Object.defineProperty(navigator,'onLine',{value:false})")
+        l("#tabs [data-act=discover]").tap()
+        l(".discover-search [data-act=explore]").tap()
+        expect(l("#j-kakao")).to_be_visible()
+        expect(l(".j-provider-map")).to_have_count(0)
+        expect(l("#j-map")).to_be_visible()
+        assert len(disabled)==1
+        p.goto(origin+"/together/")
+        l("#tabs [data-act=discover]").tap()
+        p.evaluate("window.DanduriNative={}")
+        l(".discover-search [data-act=explore]").tap()
+        expect(l("#j-map")).to_be_visible()
+        expect(l("#j-kakao,.j-provider-map")).to_have_count(0)
+        assert len(disabled)==1
         print(w,"opaque frame, 6 public pins, detail/back, resize + repeated idle + center/level + distance query, load + async fallback, bridge guard OK")
         c.close()
     b.close()
