@@ -2604,30 +2604,21 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
   min-height: 48px;
   min-width: 48px;
 }
-#sheet[data-view="couplePlan"] .date-info-row {
-  margin: .35rem 0;
-  border-bottom: 1px solid var(--line);
+#sheet[data-view="couplePlan"] .date-detail-entry {
+  display:flex;align-items:center;gap:12px;width:100%;min-height:58px;
+  margin:10px 0;padding:12px;border-radius:13px;text-align:left;
+  border:1px solid var(--line);background:#fff9fb;color:var(--ink);
 }
-#sheet[data-view="couplePlan"] .date-info-row > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .5rem;
-  min-height: 48px;
-  color: var(--ink);
-  font-weight: 650;
-  list-style: none;
-}
-#sheet[data-view="couplePlan"] .date-info-row > summary::after {
-  content: "";
-  border: solid var(--muted);
-  border-width: 0 1.8px 1.8px 0;
-  padding: 3.5px;
-  transform: rotate(45deg);
-  flex: none;
-  margin-right: .3rem;
-}
-#sheet[data-view="couplePlan"] .date-info-row[open] > summary::after { transform: rotate(225deg); }
+#sheet[data-view="couplePlan"] .date-detail-entry[hidden]{display:none}
+.date-detail-entry>span{min-width:0;flex:1;display:grid;gap:3px;overflow-wrap:anywhere}
+.date-detail-entry>svg{flex:none;color:var(--date-accent)}
+.date-detail-entry small{display:block;color:var(--muted);font-weight:500}
+#sheet[data-view="couplePlan"][data-date-details] .date-editor-section,
+#sheet[data-view="couplePlan"][data-date-details] #couple-form>p,
+#sheet[data-view="couplePlan"][data-date-details] :is(.plan-footer,.plan-management,.date-management-action,#plan-memory){display:none}
+#date-details-screen[hidden],#date-visit-panel[hidden],#date-budget-panel[hidden]{display:none}
+#date-details-back{min-height:52px;margin-top:18px}
+#date-details-screen #date-budget-items input{min-height:48px}
 #sheet[data-view="couplePlan"] .date-secondary-action,
 #sheet[data-view="couplePlan"] .date-danger-action {
   display: flex;
@@ -2880,13 +2871,6 @@ a.textlink[data-ext]:is([href^="https://map.naver.com/"], [href^="https://map.ka
 #page[data-page=home] .home-route > button.textlink { margin-top: 0; min-height: 52px; font-size: 1rem; }
 #personal-map, #saved-map, #venue-map-toggle, #venue-links, #j-here,
 button[data-venue-locate] { min-height: 48px; font-size: 1rem; }
-#sheet[data-view="couplePlan"] .date-info-row:has(#date-visit-info) > summary {
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fff6f9;
-  font-size: 1rem;
-}
 a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
 
 /* Transient map results stay separate from editable itinerary stops. */
@@ -3075,3 +3059,28 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .import-alternatives { display:grid;gap:8px;padding-block:8px; }
 .import-alternatives [hidden] { display:none !important; }
 .import-alternatives > .secondary { min-height:44px; }
+.assistant-sheet{display:grid;grid-template-rows:auto auto minmax(96px,1fr) auto;gap:10px;min-height:0;max-height:min(72dvh,580px);padding:16px;background:#fffcfa;color:#2b232b;border-radius:24px 24px 0 0}
+.assistant-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.assistant-heading>div{display:flex;align-items:center;gap:8px;font-size:1.15rem}
+.assistant-heading button{min-width:44px;min-height:44px;border-radius:12px;font-size:1.4rem}
+.assistant-context{margin:0;justify-self:start;max-width:100%;overflow-wrap:anywhere;background:#f8e9ee;color:#85314f;border-radius:20px;padding:7px 12px;font-size:.85rem}
+.assistant-log{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;overscroll-behavior:contain}
+.assistant-message{max-width:86%;margin:0;padding:10px 13px;border-radius:15px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.assistant-message.user{align-self:flex-end;background:#f8e9ee;color:#442843}
+.assistant-message.reply{align-self:flex-start;background:white;border:1px solid #eadde3}
+.assistant-error{color:#94204a;padding:8px;overflow-wrap:anywhere}
+.assistant-offer{background:white;border:1px solid #eadde3;border-radius:15px;padding:12px;overflow-wrap:anywhere}
+.assistant-offer p,.assistant-offer small{margin:6px 0}
+.assistant-offer-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px}
+.assistant-offer-actions button{min-height:48px;border-radius:13px}
+.assistant-composer{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:8px;align-items:end}
+.assistant-composer textarea{min-width:0;min-height:48px;max-height:120px;resize:vertical;border:1px solid #e5d8df;border-radius:13px;padding:10px;font:inherit;background:white}
+.assistant-composer button{min-width:48px;min-height:48px;border-radius:13px;font-size:1.2rem}
+#sheet .date-order-help{display:grid;place-items:center;width:48px;height:48px;margin:8px 0 8px auto;padding:0;border-radius:50%;background:#f8e9ee;color:#94204a}
+#sheet .date-order-help[hidden]{display:none}
+.date-order-dialog{padding:0 0 var(--safe-bottom);background:#fffcfa}
+.date-order-dialog .assistant-sheet{height:min(82dvh,600px,var(--order-height,82dvh));max-height:82dvh;grid-template-columns:minmax(0,1fr)}
+.assistant-log>*{flex:none}
+.assistant-heading strong{overflow-wrap:anywhere}
+.assistant-composer textarea{width:100%;font-size:max(16px,1rem)}
+.assistant-offer-actions button{padding:6px;overflow-wrap:anywhere}

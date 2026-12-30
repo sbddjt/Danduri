@@ -449,6 +449,14 @@ async def analyze(request: Request):
         return finish(result)
 
 
+@APP.post("/v1/date-assistant")
+async def date_assistant_turn(request: Request):
+    from . import date_assistant, main
+    result = await date_assistant.handle(request, main)
+    return Response(json.dumps(result, ensure_ascii=False), media_type="application/json",
+                    headers={"Cache-Control": "private, no-store"})
+
+
 @APP.post("/v1/courses/recommend")
 async def recommend_course(request: Request):
     account = await analysis_account(request)

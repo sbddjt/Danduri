@@ -44,6 +44,7 @@ function mo(e, t, a) {
       break;
     }
     case "sharedPlans":
+      if (returnFromDateDetails()) break;
       if (n.dialogKey === "couplePlan" && F.open && k("#couple-form")?.elements.namedItem("savePlan")?.disabled) {
         N("일정을 처리하고 있어요. 잠시만 기다려 주세요.");
         break;
@@ -215,6 +216,7 @@ function mo(e, t, a) {
       break;
     case "memoryEditBack":
     case "close":
+      if (returnFromDateDetails()) break;
       if (n.dialogKey === "memoryEdit" && returnToMemoryView()) break;
       Se();
       break;
@@ -497,6 +499,7 @@ function mo(e, t, a) {
       openCouplePartner();
       break;
     case "dateCalendarBack":
+      if (returnFromDateDetails()) break;
       returnToDateCalendar();
       break;
     case "calendarDay":

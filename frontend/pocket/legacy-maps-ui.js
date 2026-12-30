@@ -172,6 +172,9 @@ function E(e, t, a = "", calendarOrigin = null) {
   cancelDateStopDrag();
   if (n.dialogKey === "search" || a === "search") cancelVenueSearchTimer();
   captureDateDraft();
+  if (n.dateDetailsBack) finishDateHistory("details");
+  n.dateDetailsBack = null;
+  if (F.dataset) delete F.dataset.dateDetails;
   const dateEditor = a === "couplePlan";
   ((n.dialogKey = a),
     (n.dateCalendarReturn = calendarOrigin),
@@ -200,6 +203,9 @@ var Se = () => {
     cancelDateStopDrag();
     if (n.dialogKey === "search") cancelVenueSearchTimer();
     captureDateDraft();
+    if (n.dateDetailsBack) finishDateHistory("details");
+    n.dateDetailsBack = null;
+    if (F.dataset) delete F.dataset.dateDetails;
     F.open && F.close();
     n.dateCalendarReturn = null;
   },

@@ -594,6 +594,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(proposal.get_by_text("이전 장소에서 직선", exact=False)).to_be_visible()
     expect(proposal.get_by_role("link", name="영업시간·휴무 확인")).to_have_count(2)
     shot("27-visit-info")
+    page.evaluate("window.danduriBack()")
+    expect(proposal.get_by_label("일정 이름")).to_have_value("산책 데이트")
     proposal.get_by_text("두 사람 예상 비용", exact=True).click()
     expect(proposal.locator("#date-budget-total")).to_have_text("비용 미정")
     proposal.locator("[data-stop-cost='0']").fill("16000")
@@ -601,6 +603,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
     proposal.locator("[data-stop-cost='1']").fill("0")
     expect(proposal.locator("#date-budget-total")).to_have_text("두 사람 예상 합계 16,000원")
     shot("28-date-budget")
+    proposal.get_by_role("button", name="일정 편집으로 돌아가기").click()
+    expect(proposal.locator("#date-budget-preview")).to_have_text("두 사람 예상 합계 16,000원")
     proposal.get_by_role("button", name=SEARCH_CAFE["name"] + " 빼기").click()
     expect(add).to_be_enabled()
     add.click()
@@ -897,9 +901,12 @@ def verify_shell_update(browser, origin, server, width, height, output):
     old_cache, = page.evaluate("caches.keys()")
     assert old_cache.startswith("danduri-shell-v29-")
 
-    def update(phase):
+    def update(phase, resume=False):
+        if resume:
+            page.bring_to_front()
+            page.wait_for_function("document.visibilityState === 'visible'")
         server.shell_phase = phase
-        return page.evaluate("""async () => {
+        return page.evaluate("""async resume => {
           const registration = await navigator.serviceWorker.ready;
           const outcome = new Promise((resolve, reject) => {
             const timeout = setTimeout(() => reject(new Error('worker update timed out')), 12000);
@@ -913,9 +920,17 @@ def verify_shell_update(browser, origin, server, width, height, output):
               });
             }, {once: true});
           });
-          await registration.update();
+          if (resume) {
+            // Simulate the already-running app returning after five minutes
+            // rather than calling registration.update directly from the test.
+            const realNow = Date.now;
+            try {
+              Date.now = () => realNow() + 6 * 60_000;
+              window.dispatchEvent(new Event('pageshow'));
+            } finally { Date.now = realNow; }
+          } else await registration.update();
           return outcome;
-        }""")
+        }""", resume)
 
     try:
         notice = page.locator("#notification-toggle .notice-dot")
@@ -930,7 +945,7 @@ def verify_shell_update(browser, origin, server, width, height, output):
         editor.locator(".date-start-primary").tap()
         title = editor.locator('[name=title]')
         title.fill("합성 편집 유지")
-        assert update("complete") == "installed"
+        assert update("complete", resume=True) == "installed"
         expect(notice).to_be_visible()
         expect(title).to_have_value("합성 편집 유지")
         expect(editor.locator("#update-ready")).to_have_count(0)

@@ -22,7 +22,7 @@ class Quota:
             )
         )
 
-    def reserve(self, provider: str) -> bool:
+    def reserve(self, provider: str, *, assistant: str | None = None) -> bool:
         now = int(time.time())
         current = datetime.fromtimestamp(now, UTC)
         day = int(current.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
@@ -40,6 +40,17 @@ class Quota:
             if any(count >= limit for count, limit in zip(counts, self.limits)):
                 LOGGER.info("analysis quota provider=%s allowed=false minute=%d day=%d month=%d", provider, *counts)
                 return False
+            if assistant is not None:
+                # Both limits and the shared provider reservation use one lock/transaction.
+                db.execute("CREATE TABLE IF NOT EXISTS date_attempts (at BIGINT NOT NULL, seat_hash TEXT NOT NULL)")
+                db.execute("DELETE FROM date_attempts WHERE at < ?", (min(day, now - 59),))
+                total, recent, own = db.execute(
+                    "SELECT count(CASE WHEN at >= ? THEN 1 END), count(CASE WHEN at >= ? THEN 1 END), "
+                    "count(CASE WHEN at >= ? AND seat_hash = ? THEN 1 END) FROM date_attempts",
+                    (day, now - 59, day, assistant)).fetchone()
+                if total >= 4 or recent >= 2 or own >= 2:
+                    return False
+                db.execute("INSERT INTO date_attempts VALUES (?, ?)", (now, assistant))
             db.execute("INSERT INTO ai_attempts VALUES (?)", (now,))
         LOGGER.info("analysis quota provider=%s allowed=true minute=%d day=%d month=%d",
                     provider, *(count + 1 for count in counts))

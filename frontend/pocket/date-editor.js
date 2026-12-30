@@ -144,21 +144,19 @@ function setupDatePlaceSearch(addPlace, stops) {
     const current=()=>request===sequence && F.open && output.isConnected &&
       n.dialogKey==="couplePlan" && scope===venueSearchContext();
     input.blur();clearMap();output.textContent="장소를 찾는 중이에요…";
-    let onlineReady=false;
-    const online=coupleRequest({action:"venueSearch",query}).then(result=>
-      current() && result?.detail==="invalid_action" ? coupleRequest({action:"searchCatalog",query,scope:"date"}) : result
-    ).catch(()=>null).then(result=>{onlineReady=true;return result;});
-    const indexed=await ke().catch(()=>[]);
-    if(!current()) return;
-    const local=Mt([...pe,...indexed],query,"","",12).filter(p=>!transientDatePlace(p));
-    function render(places,response,partial=false,remote=kakaoRows(response?.kakao),next=kakaoPage(response)) {
+    let local=[], onlinePlaces=[], remote=[], response=null, next=null;
+    let localDone=false, onlineDone=false, shown=false, paging=false, paged=false, pageFailure="";
+    // Each source settles independently: a slow or stalled offline index must
+    // not block a valid online result (and vice versa).
+    function render(places,partial) {
       if(!current()) return;
       clearMap();
       const rows=explorerResults({query,rows:places.filter(p=>!transientDatePlace(p)),remote});
       const status=response?.kakao_status;
-      const offline=!partial && !Array.isArray(response?.candidates);
-      const unavailable=offline || (!partial && status && status!=="ok");
-      output.innerHTML=(partial?'<div id="date-search-pending" role="status" class="meta">온라인 결과를 찾는 중이에요.</div>':"")+
+      const offline=onlineDone && !Array.isArray(response?.candidates);
+      const unavailable=offline || (onlineDone && status && status!=="ok");
+      output.innerHTML=(partial?'<div id="date-search-pending" role="status" class="meta">'+
+        (onlineDone?"저장된 장소도 찾는 중이에요.":"온라인 결과를 찾는 중이에요.")+'</div>':"")+
         (unavailable?'<p class="meta" role="status">'+(status==="quota_reached"?"오늘 검색 한도에 도달했어요.":"일부 장소 검색에 연결하지 못했어요.")+'</p>':"")+
         (rows.length?rows.map(({p:place,link},index)=>
           '<article class="date-search-result"><button type="button" class="date-result-pick" data-date-pick="'+index+'" aria-expanded="false">'+
@@ -168,8 +166,9 @@ function setupDatePlaceSearch(addPlace, stops) {
           (link?'<button type="button" class="secondary" data-kakao-save="'+O(place.id)+'">링크 저장</button>':
             '<button type="button" class="secondary" data-date-add="'+index+'" data-place-id="'+O(place.id)+'" aria-label="'+O(he(place)+" 일정에 추가")+'">추가</button>')+
           '</article>').join(""):
-          '<p class="meta" role="status">'+(unavailable?"다시 검색해 주세요.":"검색 결과가 없어요. 가게 이름이나 동네를 바꿔 보세요.")+'</p>')+
-        (next?'<button type="button" class="secondary wide" data-date-more>더 찾기</button>':"");
+          '<p class="meta" role="status">'+(partial?"장소를 찾는 중이에요…":unavailable?"다시 검색해 주세요.":"검색 결과가 없어요. 가게 이름이나 동네를 바꿔 보세요.")+'</p>')+
+        (next?'<button type="button" class="secondary wide" data-date-more'+(pageFailure==="limit"?" disabled":"")+'>'+
+          (pageFailure==="limit"?"검색 한도에 도달했어요.":pageFailure==="retry"?"다시 시도":"더 찾기")+'</button>':"");
       output.querySelectorAll("[data-date-pick]").forEach(button=>button.onclick=()=>{
         const row=rows[Number(button.dataset.datePick)];
         if(!current() || !row) return;
@@ -205,39 +204,65 @@ function setupDatePlaceSearch(addPlace, stops) {
         button.textContent=saved?"링크 저장됨":"다시 시도";button.disabled=Boolean(saved);
       });
       const more=output.querySelector("[data-date-more]");
-      if(next && more) more.onclick=async()=>{
-        if(!current()||more.disabled)return;
-        more.disabled=true;more.textContent="찾는 중…";
-        const result=await coupleRequest({action:"venueSearch",query,page:next}).catch(()=>null);
-        if(!current()||!more.isConnected)return;
-        if(!Array.isArray(result?.candidates)||result.kakao_status!=="ok"){
-          more.disabled=false;more.textContent="다시 시도";
-          if(result?.kakao_status==="quota_reached"||result?.kakao_status==="rate_limited"){
-            more.disabled=true;more.textContent="검색 한도에 도달했어요.";
+      if(next && more) {
+        more.disabled=pageFailure==="limit";
+        more.onclick=async()=>{
+          if(!current()||more.disabled||paging)return;
+          const page=next, localWasDone=localDone;
+          paging=true;pageFailure="";more.disabled=true;more.textContent="찾는 중…";
+          const result=await coupleRequest({action:"venueSearch",query,page}).catch(()=>null);
+          if(!current()||!more.isConnected)return;
+          paging=false;
+          if(!Array.isArray(result?.candidates)||result.kakao_status!=="ok"){
+            pageFailure=result?.kakao_status==="quota_reached"||result?.kakao_status==="rate_limited"?"limit":"retry";
+            more.disabled=pageFailure==="limit";more.textContent=more.disabled?"검색 한도에 도달했어요.":"다시 시도";
+            // If the index finished during pagination, keep the current list
+            // usable and offer its results without discarding the failed page.
+            if(!localWasDone && localDone) refresh();
+            return;
           }
+          paged=true;response=result;
+          onlinePlaces=Le([...onlinePlaces,...result.candidates]).slice(0,48);
+          remote=kakaoRows([...remote,...(result.kakao||[])]);
+          next=kakaoPage(result,page);
+          refresh(true);
+        };
+      }
+      syncButtons();
+      shown=true;
+    }
+    function refresh(force=false) {
+      if(!current() || paging) return;
+      if(!shown && !onlineDone && !local.length) return;
+      const partial=!localDone || !onlineDone;
+      if(shown && !force && (selected || output.contains(document.activeElement))){
+        const pending=k("#date-search-pending");
+        if(pending?.isConnected){
+          pending.innerHTML='<p class="meta">'+(Array.isArray(response?.candidates)?"추가 검색을 마쳤어요.":"온라인 검색에 연결하지 못했어요.")+'</p>'+
+            '<button type="button" id="date-search-update" class="secondary wide">'+
+            (Array.isArray(response?.candidates)?"전체 검색 결과 보기":"검색 상태 보기")+'</button>';
+          k("#date-search-update").onclick=()=>refresh(true);
           return;
         }
-        render(Le([...places,...result.candidates]).slice(0,48),result,false,
-          kakaoRows([...remote,...(result.kakao||[])]),kakaoPage(result,next));
-      };
-      syncButtons();
-    }
-    const shownLocal=local.length>0 && !onlineReady;
-    if(shownLocal)render(local,null,true);
-    const response=await online;
-    if(!current())return;
-    const places=Le([...(Array.isArray(response?.candidates)?response.candidates:[]),...local]).slice(0,16);
-    if(shownLocal && (selected || output.contains(document.activeElement))){
-      const pending=k("#date-search-pending");
-      if(pending?.isConnected){
-        pending.innerHTML='<p class="meta">'+(Array.isArray(response?.candidates)?"온라인 검색을 마쳤어요.":"온라인 검색에 연결하지 못했어요.")+'</p>'+
-          '<button type="button" id="date-search-update" class="secondary wide">'+
-          (Array.isArray(response?.candidates)?"전체 검색 결과 보기":"검색 상태 보기")+'</button>';
-        k("#date-search-update").onclick=()=>render(places,response);
-        return;
       }
+      render(Le([...onlinePlaces,...local]).slice(0,paged?48:16),partial);
     }
-    render(places,response);
+    const online=coupleRequest({action:"venueSearch",query}).then(result=>
+      current() && result?.detail==="invalid_action" ? coupleRequest({action:"searchCatalog",query,scope:"date"}) : result
+    ).catch(()=>null).then(result=>{
+      if(!current())return;
+      onlineDone=true;response=result;
+      onlinePlaces=Array.isArray(result?.candidates)?result.candidates:[];
+      remote=kakaoRows(result?.kakao);next=kakaoPage(result);
+      refresh();
+    });
+    const indexed=ke().catch(()=>[]).then(index=>{
+      if(!current())return;
+      local=Mt([...pe,...index],query,"","",12).filter(p=>!transientDatePlace(p));
+      localDone=true;
+      refresh();
+    });
+    await Promise.all([online,indexed]);
   }
   input.onkeydown=event=>{
     if(event.key==="Enter"&&!event.isComposing&&event.keyCode!==229){event.preventDefault();search();}
@@ -249,8 +274,8 @@ function setupDatePlaceSearch(addPlace, stops) {
 function drawVisitDetails(stops) {
   const visit = k("#date-visit-info"),
     costs = k("#date-budget-items");
-  visit.closest("details").hidden = !stops.length;
-  costs.closest("details").hidden = !stops.length;
+  k("#date-visit-open").hidden = !stops.length;
+  k("#date-budget-open").hidden = !stops.length;
   visit.innerHTML = visitRows(stops);
   costs.innerHTML = stops
     .map(
@@ -267,8 +292,63 @@ function drawVisitDetails(stops) {
   updateDateBudget(stops);
 }
 function updateDateBudget(stops) {
-  k("#date-budget-total").textContent = dateBudgetLabel(stops);
+  const label = dateBudgetLabel(stops);
+  k("#date-budget-total").textContent = label;
+  k("#date-budget-preview").textContent = label;
 }
+
+// The optional information is a separate screen in the same live form.
+// Navigation never recreates the editor or shares the local draft.
+function returnFromDateDetails() {
+  return Boolean(n.dateDetailsBack?.());
+}
+function bindDateDetails(form,currentEditor) {
+  const screen = k("#date-details-screen"), visit = k("#date-visit-panel"),
+    budget = k("#date-budget-panel"), visitButton = k("#date-visit-open"),
+    budgetButton = k("#date-budget-open"), back = k("#date-details-back"),
+    title = k("#sheet-title");
+  let selected = "", origin = "", originScroll = 0;
+  const restore = () => {
+    if (!selected || !currentEditor() || !form.isConnected) return false;
+    const focus = selected === "visit" ? visitButton : budgetButton;
+    selected = "";
+    n.dateDetailsBack = null;
+    delete F.dataset.dateDetails;
+    screen.hidden = true;
+    title.textContent = origin;
+    we.scrollTop = originScroll;
+    focus.focus({preventScroll:true});
+    finishDateHistory("details");
+    return true;
+  };
+  const open = (view, trigger) => {
+    if (!currentEditor() || selected || dateReturn || trigger.hidden || form.elements.namedItem("savePlan")?.disabled) return false;
+    selected = view;
+    origin = title.textContent;
+    originScroll = we.scrollTop;
+    n.dateDetailsBack = restore;
+    F.dataset.dateDetails = view;
+    screen.hidden = false;
+    visit.hidden = view !== "visit";
+    budget.hidden = view !== "budget";
+    title.textContent = view === "visit" ? "방문 정보·길찾기" : "두 사람 예상 비용";
+    we.scrollTop = 0;
+    back.focus({preventScroll:true});
+    beginDateHistory("details");
+    return true;
+  };
+  visitButton.onclick = () => open("visit",visitButton);
+  budgetButton.onclick = () => open("budget",budgetButton);
+  back.onclick = restore;
+  // Enter inside a cost field must never share the plan from this sub-screen.
+  form.addEventListener("submit",event=>{
+    if (!selected) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    restore();
+  },true);
+}
+
 
 // One reorder behavior for the edit sheet and date overview. Tap reveals
 // accessible buttons; dragging is limited to rows of this ordered list.
@@ -503,15 +583,19 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
             .join("") +
           "</select></label>"
         : "") +
-      '</div></div><details class="personal-options date-info-row" hidden><summary>방문 정보·길찾기</summary>' +
-      '<ol id="date-visit-info"></ol></details></section>' +
+      '</div></div><button type="button" id="date-visit-open" class="secondary date-detail-entry" hidden>' + S("pin",20) +
+      '<span><strong>방문 정보·길찾기</strong><small>이동 거리와 영업시간 확인</small></span>' + S("chevron",18) + '</button></section>' +
       '<section class="date-editor-section" aria-labelledby="date-optional-heading"><h3 id="date-optional-heading">추가 정보 <span>선택</span></h3>' +
-      '<details class="personal-options date-info-row" hidden><summary>두 사람 예상 비용</summary>' +
-      '<p class="meta">장소별로 두 사람이 쓸 금액을 입력해요. 모르면 비워 두세요.</p>' +
-      '<div id="date-budget-items"></div><p id="date-budget-total" role="status"></p></details>' +
+      '<button type="button" id="date-budget-open" class="secondary date-detail-entry" hidden>' + S("wallet",20) +
+      '<span><strong>두 사람 예상 비용</strong><small id="date-budget-preview">비용 미정</small></span>' + S("chevron",18) + '</button>' +
       '<label class="field">일정 메모<textarea name="note" aria-label="일정 메모" maxlength="500" rows="2">' +
       h(body?.note || "") +
       "</textarea></label></section>" +
+      '<section id="date-details-screen" hidden aria-label="일정 추가 정보">' +
+      '<div id="date-visit-panel" hidden><ol id="date-visit-info" aria-label="방문 순서"></ol></div>' +
+      '<div id="date-budget-panel" hidden><p class="meta">장소별로 두 사람이 쓸 금액을 입력해요. 모르면 비워 두세요.</p>' +
+      '<div id="date-budget-items"></div><p id="date-budget-total" role="status"></p></div>' +
+      '<button type="button" id="date-details-back" class="primary wide">일정 편집으로 돌아가기</button></section>' +
       '</form><div class="plan-footer"><small class="plan-share-hint">저장하면 두 사람의 캘린더에 바로 반영돼요.</small><p role="status"></p>' +
       '<button class="primary wide" type="submit" form="couple-form" name="savePlan">저장하고 함께 보기</button></div>' +
       (item && coupleState.space.dateExperience && body.date <= seoulDay()
@@ -534,7 +618,10 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
   const list = k("#couple-stops");
   const placePicker = k("#date-place-add");
   let removed = null;
+  let refreshAssistant;
   const draw = () => {
+    n.closeDateAssistant?.();
+    refreshAssistant?.();
     k("#date-stop-count").textContent = stops.length ? stops.length + "곳" : "필수";
     k("#date-place-help").textContent = stops.length === 10 ? "최대 10곳까지 담을 수 있어요." :
       stops.length ? "" : "방문할 장소를 한 곳 이상 골라 주세요.";
@@ -632,12 +719,26 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
   const sameEditor = () => dateDraftKey() === editorKey && n.dialogKey === "couplePlan" &&
     form.isConnected && k("#couple-form") === form && n.tab === editorTab;
   const currentEditor = () => F.open && sameEditor();
+  bindDateDetails(form,currentEditor);
   const canEditStops = () => currentEditor() && !form.elements.namedItem("savePlan")?.disabled;
   const captureEditor = () => {if (currentEditor()) captureDateDraft();};
   const draftValue = () => ({item: item?.id || '', revision: item?.revision || 0,
     body: {title: form.elements.title.value, date: form.elements.date.value, start: form.elements.start.value,
       note: form.elements.note.value, stops: stops.map(p => ({...p}))}});
   const initialDraft = JSON.stringify(draftValue());
+  if (typeof mountDateAssistant === "function" && editorKey && !item?.body.completed) {
+    refreshAssistant = mountDateAssistant(form, editorKey, draftValue, () => canEditStops() &&
+      (!item || sharedItems("plan").some(p => p.id === id && p.revision === item.revision)), next => {
+        writeDateDraft(next);
+        keepDraft = true;
+        removed = null;
+        stops.splice(0, stops.length, ...next.body.stops);
+        draw();
+        syncSearch();
+        announce("초안에 적용했어요. 함께 보려면 저장해 주세요.");
+      });
+    refreshAssistant();
+  }
   let keepDraft = Boolean(draft?.resume || draft?.add || (!item && draft?.stops?.length));
   n.captureDateDraft = () => {
     if (dateDraftKey() !== editorKey) return null;

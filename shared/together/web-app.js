@@ -53,8 +53,27 @@
       worker?.addEventListener("statechange", sync);
       sync();
     }
+    // Installed iOS PWAs can return to an already-open document without a
+    // navigation-driven service-worker update check. Check only on a visible
+    // return or reconnect, never poll or force activation/reload.
+    const checkInterval = 5 * 60_000;
+    let lastCheck = Date.now(), checking = false;
+    function resume() {
+      sync();
+      const now = Date.now();
+      if (document.visibilityState !== "visible" || navigator.onLine === false ||
+          !registration.active || registration.installing || registration.waiting ||
+          typeof registration.update !== "function" || checking ||
+          (now >= lastCheck && now - lastCheck < checkInterval)) return;
+      lastCheck = now;
+      checking = true;
+      Promise.resolve().then(() => registration.update()).catch(() => {})
+        .finally(() => { checking = false; sync(); });
+    }
     registration.addEventListener("updatefound", watch);
-    window.addEventListener("pageshow", sync);
+    window.addEventListener("pageshow", resume);
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
     watch();
   }).catch(() => {});
 })();

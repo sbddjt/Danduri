@@ -7,6 +7,7 @@ window.addEventListener("pagehide",cancelDateStopDrag);
 document.addEventListener("visibilitychange",()=>{if(document.hidden) cancelDateStopDrag();});
 F.addEventListener("close",cancelDateStopDrag);
 F.addEventListener("cancel",cancelDateStopDrag);
+F.addEventListener("cancel",event=>{if(returnFromDateDetails()) event.preventDefault();});
 F.addEventListener("cancel",event=>{ if(n.dialogKey==="memoryEdit" && returnToMemoryView()) event.preventDefault(); });
 function consumeIncoming(hash) {
   const codes = new URLSearchParams(hash.slice(1)).getAll("invite");
@@ -49,6 +50,8 @@ window.danduriReceive = (e) => {
   me(e);
 };
 window.danduriBack = () => {
+  if (n.closeDateAssistant) { n.closeDateAssistant(); return true; }
+  if (returnFromDateDetails()) return true;
   if (F.open && n.dialogKey === "memoryEdit" && returnToMemoryView()) return true;
   if (F.open && returnToDateCalendar()) return true;
   if (F.open)
@@ -89,7 +92,8 @@ else if (de.searchParams.has("text") || de.searchParams.has("url")) {
   } catch (t) {}
   window.danduriReceive(e);
 }
-window.addEventListener("popstate", () => {
+window.addEventListener("popstate", event => {
+  if (consumeDateReturn(event)) return;
   if (n.tab === "explore" && location.hash === "#explore") {
     if (F.open) Se();
     explorer.stage = history.state?.stage || "list";

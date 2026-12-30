@@ -205,7 +205,69 @@ for (const native of [false,true]) {
   assert.match(unified,/data-kakao-save="kakao-901"/);
   assert.match(unified,/더 찾기/);
   assert.doesNotMatch(unified,/data-date-add|provider-results|provider-count|결과 지도 보기|지도에서 검색|검색 결과가 없어요/);
-  console.log(mode+": date local-first, early add, map-safe update, stale query, empty and offline passed.");
+  // The inverse latency order matters too: an online exact match cannot wait
+  // on the large local index. Page 2 and selection must survive that late index.
+  v=setup(native);v.n.dialogKey="couplePlan";v.F.open=true;
+  let dateIndex;
+  v.c.ke=()=>new Promise(resolve=>{dateIndex=resolve;});
+  const providerOnly=v.el("#date-place-results");
+  const queryBox=v.el("#date-place-query");
+  v.c.setupDatePlaceSearch(()=>{throw Error("transient place cannot be added");},[]);
+  queryBox.value="탕화쿵푸 구산역점";v.el("#date-place-submit").onclick();await flush();
+  v.requests[0].resolve({candidates:[],kakao:[{...record("kakao-901","탕화쿵푸 구산역점"),source:"KAKAO"}],kakao_status:"ok",nextPage:2});
+  await v.advance(5000);
+  assert.match(providerOnly.innerHTML,/탕화쿵푸 구산역점/,"Online result must show without waiting for local index");
+  assert.match(providerOnly.innerHTML,/저장된 장소도 찾는 중/);
+  assert.doesNotMatch(providerOnly.innerHTML,/data-date-add|검색 결과가 없어요/);
+  v.el("[data-date-more]").onclick();await flush();
+  assert.equal(v.requests[1].payload.page,2);
+  dateIndex([record("public-late","탕화쿵푸 구산역점 별관")]);await flush();
+  assert.doesNotMatch(providerOnly.innerHTML,/별관/,"Late local index must not destroy in-flight pagination");
+  v.requests[1].resolve({candidates:[],kakao:[{...record("kakao-902","탕화쿵푸 구산역점 제2매장"),source:"KAKAO"}],kakao_status:"ok",nextPage:3});await flush();
+  assert.match(providerOnly.innerHTML,/data-kakao-save="kakao-901"/);
+  assert.match(providerOnly.innerHTML,/data-kakao-save="kakao-902"/);
+  assert.match(providerOnly.innerHTML,/별관/);
+  v.el("[data-date-more]").onclick();await flush();
+  assert.equal(v.requests[2].payload.page,3,"Late local index must not reset provider pagination");
+  v.requests[2].resolve({candidates:[],kakao:[],kakao_status:"ok"});await flush();
+  assert.equal(v.requests.length,3);
+  // Preserve an actively used list on local settlement; no new request.
+  v=setup(native);v.n.dialogKey="couplePlan";v.F.open=true;
+  let focusedIndex;
+  v.c.ke=()=>new Promise(resolve=>{focusedIndex=resolve;});
+  v.c.setupDatePlaceSearch(()=>{},[]);
+  v.el("#date-place-query").value="연남동 카페";v.el("#date-place-submit").onclick();await flush();
+  v.requests[0].resolve(reply("provider-first","온라인 카페"));await flush();
+  v.el("#date-place-results").contains=()=>true;
+  focusedIndex([record("local-late","연남동 카페")]);await flush();
+  assert.doesNotMatch(v.el("#date-place-results").innerHTML,/연남동 카페/);
+  assert.match(v.el("#date-search-pending").innerHTML,/전체 검색 결과 보기/);
+  v.el("#date-search-update").onclick();
+  assert.match(v.el("#date-place-results").innerHTML,/연남동 카페/);
+  assert.equal(v.requests.length,1);
+  for(const quota of [false,true]){
+    v=setup(native);v.n.dialogKey="couplePlan";v.F.open=true;
+    let retryIndex;
+    v.c.ke=()=>new Promise(resolve=>{retryIndex=resolve;});
+    v.c.setupDatePlaceSearch(()=>{},[]);
+    v.el("#date-place-query").value="탕화쿵푸 구산역점";v.el("#date-place-submit").onclick();await flush();
+    v.requests[0].resolve({candidates:[],kakao:[{...record("kakao-901","탕화쿵푸 구산역점"),source:"KAKAO"}],kakao_status:"ok",nextPage:2});await flush();
+    const more=v.el("[data-date-more]");
+    more.onclick();await flush();
+    retryIndex([record("late-public","탕화쿵푸 구산역점 별관")]);await flush();
+    v.requests[1].resolve({candidates:[],kakao:[],kakao_status:quota?"quota_reached":"unavailable"});await flush();
+    const results=v.el("#date-place-results").innerHTML;
+    assert.match(results,/data-kakao-save="kakao-901"/);
+    assert.match(results,/별관/);
+    assert.equal(more.disabled,quota);
+    more.onclick();await flush();
+    if(quota) assert.equal(v.requests.length,2);
+    else {
+      assert.equal(v.requests[2].payload.page,2);
+      v.requests[2].resolve({candidates:[],kakao:[],kakao_status:"ok"});await flush();
+    }
+  }
+  console.log(mode+": date independent local/online settlement, pagination, focus, stale query, empty and offline passed.");
   v=setup(native);
   const same=v.c.coupleRequest(query);
   const normalized=v.c.coupleRequest({action:"venueSearch",query:"  연남동   카페 ",district:"",group:"",sort:"relevance",page:1});

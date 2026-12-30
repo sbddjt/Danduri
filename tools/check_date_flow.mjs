@@ -632,3 +632,58 @@ assert.equal(n.dialogKey,"draftConflict");
 assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())),staleItem);
 assert.equal(deleteRequest,null,"Unsaved edits/back/review/reorder cannot write to the server");
 console.log("Date overview regression: current title/date/stops, close redraw, stale review/plus/reorder, scoped metadata and revision conflict passed.");
+
+// Exercise the same editor entry point with a minimal modal DOM double.
+for (const file of ["assistant-draft","assistant-chat","date-history","date-transport","date-assistant"])
+  vm.runInContext(readFileSync(new URL("../frontend/pocket/"+file+".js",import.meta.url),"utf8"),context);
+let modal, epoch=1;
+const composer={value:"",focus(){}};
+Object.assign(context,{
+  AbortController, venueSearchContext:()=>epoch, history:{pushState(){},back(){}},
+  MutationObserver:class {observe(){} disconnect(){}},
+  document:{body:{append(el){modal=el;}},createElement:()=>({
+    setAttribute(){},showModal(){this.open=true;},close(){this.open=false;},remove(){},
+    querySelector:s=>s==="textarea"?composer:s===".assistant-log"?{prepend(){}}:null
+  })}
+});
+element("#couple-stops").after=function(button){this.helper=button;};
+context.window.HTMLDialogElement=class {showModal(){}};
+context.coupleState.signed=true;
+context.clearDateDraft();
+context.editCouplePlan(null,{...reordered.body,resume:true});
+const editor=element("#couple-form");
+editor.elements.note.value="비공개";
+context.captureDateDraft();
+const stored=()=>JSON.stringify(context.storedDateDraft());
+const untouched=stored();
+const askOrder=async message=>{
+  composer.value=message;
+  modal.onsubmit({preventDefault(){}});
+  await new Promise(resolve=>setImmediate(resolve));
+};
+const press=assistant=>modal.onclick({target:{closest:()=>({dataset:{assistant}})}});
+assert.equal(element("#couple-stops").helper.hidden,false);
+element("#couple-stops").helper.onclick();
+await askOrder("어떻게 하지?");
+assert.match(modal.innerHTML,/어느 장소/);
+await askOrder("2번을 1번으로");
+assert.match(modal.innerHTML,/변경할 내용/);
+press("cancel");press("apply");
+assert.equal(stored(),untouched);
+await askOrder("1번을 2번으로");
+assert(context.window.danduriBack());
+press("apply");assert.equal(stored(),untouched);
+element("#couple-stops").helper.onclick();
+await askOrder("2번을 1번으로");
+press("apply");press("apply");
+assert.equal(modal.open,false);
+assert.equal(context.storedDateDraft().body.note,"비공개");
+assert.deepEqual(JSON.parse(stored()).body.stops,reordered.body.stops.slice().reverse());
+const applied=stored();
+element("#couple-stops").helper.onclick();
+await askOrder("1번을 2번으로");
+epoch+=2;
+press("apply");
+assert.equal(stored(),applied);
+assert.equal(deleteRequest,null);
+console.log("Date assistant entry, clarification, cancel, native Back, explicit local apply and ABA passed");

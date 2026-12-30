@@ -78,12 +78,13 @@ def run(browser, server, output, width, height):
     measure(".date-visit-list li:nth-child(2) a:first-child", "이 구간 길찾기", segment)
     shot("segment")
     find("#date-day-edit").tap()
-    find("summary:has-text('방문 정보·길찾기')").tap()
+    find("#date-visit-open").tap()
     measure("#date-visit-info li:first-child a:first-child", "이 장소 길찾기", first)
     shot("editor")
     page.evaluate("window.danduriBack()")
-    if find("#sheet").is_visible():
-        page.evaluate("window.danduriBack()")
+    for _ in range(2):
+        if find("#sheet").is_visible():
+            page.evaluate("window.danduriBack()")
     find("#tabs [data-act=discover]").tap()
     find(".discover-search [data-act=saved]").tap()
     measure("#personal-map", "내 지도 보기")

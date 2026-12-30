@@ -1,0 +1,122 @@
+"""Synthetic browser test. Only loopback fixture traffic is permitted."""
+from check_native_date_editor import (RecordingFixtures, ROOT, ThreadingHTTPServer, Thread,
+                                      partial, sync_playwright, plan, expect, draft, order)
+from pathlib import Path
+
+
+
+def check(browser, server, width, height):
+    server.items, server.personal, server.saves = [plan(2)], [], []
+    origin = f"http://127.0.0.1:{server.server_port}"
+    ctx = browser.new_context(viewport={"width":width,"height":height}, is_mobile=True, has_touch=True,
+                              reduced_motion="reduce", timezone_id="Asia/Seoul", service_workers="block")
+    page = ctx.new_page()
+    page.set_default_timeout(3500)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
+    page.goto(origin+"/together/")
+    expect(page.locator(".phone")).not_to_have_attribute("inert","")
+    if width == 320:
+        page.locator("#tabs [data-act=discover]").click()
+        for index in (0,1):
+            page.locator(f"[data-discover-add='{index}']").click()
+        page.locator("[data-act=dateReviewDraft]").click()
+        expect(page.locator("#tabs [data-act=plans]")).to_have_attribute("aria-current","page")
+        page.locator('#couple-form [name=title]').fill("합성 데이트")
+    else:
+        page.locator("#tabs [data-act=plans]").click()
+        page.locator("#page [data-act=sharedPlans]").click()
+        page.locator('#sheet [data-act="coupleEditPlan"][data-id="native-plan-2"]').click()
+    page.locator('#couple-form [name=note]').fill("합성 비공개 메모")
+    # A browser Back from a nested date detail returns only to the live editor,
+    # keeping edited costs and leaving the shared schedule untouched.
+    budget = page.locator("#date-budget-open")
+    original_title = page.locator("#sheet-title").inner_text()
+    budget.click()
+    expect(page.locator("#date-details-screen")).to_be_visible()
+    page.locator("[data-stop-cost='0']").fill("15000")
+    expected = draft(page)
+    page.go_back()
+    expect(page.locator("#date-details-screen")).to_be_hidden()
+    expect(page.locator("#sheet-title")).to_have_text(original_title)
+    expect(budget).to_be_focused()
+    assert not server.saves and draft(page) == expected
+    assert page.evaluate("!history.state?.dateOrderBase && !history.state?.dateOrderHelp")
+    visit = page.locator("#date-visit-open")
+    visit.click()
+    assert page.evaluate("window.danduriBack()")
+    expect(page.locator("#date-details-screen")).to_be_hidden()
+    page.wait_for_function("!history.state?.dateOrderHelp && !history.state?.dateOrderBase")
+    budget.click()
+    page.keyboard.press("Escape")
+    expect(page.locator("#date-details-screen")).to_be_hidden()
+    page.wait_for_function("!history.state?.dateOrderHelp && !history.state?.dateOrderBase")
+    assert not server.saves and draft(page) == expected
+    before, names = draft(page), order(page)
+    button = page.locator(".date-order-help")
+    expect(button).to_be_visible()
+    assert button.bounding_box()["height"] >= 48
+    if width == 320:
+        page.add_style_tag(content="html{font-size:200%!important}")
+    button.click()
+    dialog = page.locator(".date-order-dialog")
+    expect(dialog).to_be_visible()
+    scroll = page.locator("#sheet-body").evaluate("el=>el.scrollTop")
+    page.go_back()
+    expect(page.locator("#couple-form")).to_be_visible()
+    assert page.locator("#sheet-body").evaluate("el=>el.scrollTop") == scroll
+    assert page.evaluate("!history.state?.dateOrderBase && !history.state?.dateOrderHelp")
+    expect(dialog).to_have_count(0)
+    button.click()
+    assert page.evaluate("window.danduriBack()")
+    expect(dialog).to_have_count(0)
+    page.wait_for_function("!history.state?.dateOrderHelp && !history.state?.dateOrderBase")
+    button.click()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    page.wait_for_function("!history.state?.dateOrderHelp && !history.state?.dateOrderBase")
+    button.click()
+    ctx.set_offline(True)
+
+    def send(message):
+        dialog.locator("textarea").fill(message)
+        dialog.locator("button[type=submit]").click()
+
+    send("어디로 갈까?")
+    expect(dialog).to_contain_text("어느 장소")
+    send("2번을 1번으로")
+    dialog.locator("[data-assistant=cancel]").click()
+    assert draft(page) == before and order(page) == names
+    send("2번을 1번으로")
+    assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    page.screenshot(path=f".handoff/ux/date-{width}.png")
+    dialog.locator("[data-assistant=apply]").click()
+    expect(dialog).to_have_count(0)
+    assert order(page) == names[::-1] and not server.saves
+    before["body"]["stops"].reverse()
+    assert draft(page) == before
+    ctx.set_offline(False)
+    page.get_by_role("button", name="저장하고 함께 보기").click()
+    expect(page.locator("#couple-form")).to_have_count(0)
+    assert len(server.saves)==1 and server.saves[0]["note"] == before["body"]["note"]
+    assert not errors, errors
+    ctx.close()
+    print("PASS",width,flush=True)
+
+
+if __name__ == "__main__":
+    Path(".handoff/ux").mkdir(parents=True,exist_ok=True)
+    server = ThreadingHTTPServer(("127.0.0.1",0),partial(RecordingFixtures,directory=ROOT/"shared"))
+    server.mode, server.invite, server.baseline, server.shell_phase = "paired","",{},"original"
+    Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            for engine in [p.chromium,p.webkit]:
+                browser = engine.launch()
+                for size in [(390,844),(320,568)]:
+                    check(browser,server,*size)
+                browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
