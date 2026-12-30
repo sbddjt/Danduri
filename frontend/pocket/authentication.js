@@ -470,21 +470,21 @@ function accountConfirmation(remove) {
     },
   );
 }
-function wireCoupleForm(payload, after, onConflict) {
+function wireCoupleForm(payload, after, onConflict, contextValid = null) {
   const form = k("#couple-form");
   const editorKey = n.dialogKey === "couplePlan" ? dateDraftKey() : null;
   const editorTab = n.tab;
   // A space key identifies the draft, not a particular edit session. An old
   // response must never close or clear a newly opened editor in the same space.
-  const sameEditor = () => editorKey === null || (editorKey === dateDraftKey() &&
+  const sameEditor = () => contextValid ? contextValid() : editorKey === null || (editorKey === dateDraftKey() &&
     n.dialogKey === "couplePlan" && form.isConnected && k("#couple-form") === form && n.tab === editorTab);
-  const currentEditor = () => sameEditor() && (editorKey === null || F.open);
+  const currentEditor = () => sameEditor() && ((editorKey === null && !contextValid) || F.open);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!currentEditor()) return;
     const button = form.elements.namedItem("savePlan") || form.querySelector("button[type=submit]"),
       status = F.querySelector(".plan-footer [role=status]") || form.querySelector("[role=status]");
-    if (editorKey !== null && button.disabled) return;
+    if ((editorKey !== null || contextValid) && button.disabled) return;
     button.disabled = true;
     status.textContent = "";
     const progress = setTimeout(() => button.setAttribute("aria-busy", "true"), 300);
@@ -513,7 +513,7 @@ function wireCoupleForm(payload, after, onConflict) {
       if (["events","movies"].includes(n.tab) && !eventsData) loadEvents();
       // We closed the successful editor ourselves; only navigate if its view
       // is still the last one and no new dialog/tab appeared during refresh.
-      if (editorKey === null || (sameEditor() && !F.open)) after?.();
+      if ((editorKey === null && !contextValid) || (sameEditor() && !F.open)) after?.();
     } catch (error) {
       if (!currentEditor()) return;
       status.textContent = userFacingError(error?.message, form.elements.username

@@ -1,10 +1,6 @@
 let personalQuery = "";
 let personalCategory = "";
-function $s() {
-  const device = savedPlaces();
-  const places = [...new Map([...device, ...accountPlaces()].map((place) => [place.id, place])).values()];
-  const groups = [...new Set(places.map((place) => place.group))].sort();
-  if (!groups.includes(personalCategory)) personalCategory = "";
+function openDevicePosts() {
   const storedLinks = f.imports
     .map((link) => {
       const place = U(link.place);
@@ -19,6 +15,16 @@ function $s() {
       );
     })
     .join("");
+  E("이 기기에 담은 게시물",
+    '<p class="meta">이 기기에서만 보이는 게시물이에요.</p>' +
+    (storedLinks || '<p class="personal-empty">아직 담아 둔 게시물이 없어요.</p>') +
+    u("import", "게시물 담기", "secondary wide", "link"), "devicePosts");
+}
+function $s() {
+  const device = savedPlaces();
+  const places = [...new Map([...device, ...accountPlaces()].map((place) => [place.id, place])).values()];
+  const groups = [...new Set(places.map((place) => place.group))].sort();
+  if (!groups.includes(personalCategory)) personalCategory = "";
   const matching = () => {
     const query = ye(personalQuery);
     return places.filter(
@@ -39,7 +45,6 @@ function $s() {
     updateList();
     return;
   }
-  const linksOpen = k("#personal-posts")?.open;
   personalPage(
     "저장",
     (pairReady() ? '<div class="saved-shared-shortcut">' +
@@ -66,14 +71,8 @@ function $s() {
           : '<p class="personal-empty">가보고 싶은 식당이나 카페를 찾아 저장해 보세요.</p>'),
     ) + personalSection("다른 저장 항목",
       u('discoverySaves','관심 영화·행사','secondary wide','calendar') +
-      '<button type="button" id="saved-map-links" class="secondary wide">저장한 카카오맵 링크</button>') +
-      (storedLinks
-        ? '<details id="personal-posts" class="personal-options"' +
-          (linksOpen ? " open" : "") +
-          "><summary>이 기기에 담은 게시물</summary><div>" +
-          storedLinks +
-          "</div></details>"
-        : ""),
+      '<button type="button" id="saved-map-links" class="secondary wide">저장한 카카오맵 링크</button>' +
+      personalRow("devicePosts", "이 기기에 담은 게시물", f.imports.length + "건 · 이 기기에서만 보기", "link")),
   );
   const input = k("#personal-search"),
     category = k("#personal-category"),
@@ -131,10 +130,9 @@ function Qs() {
       '<span class="date-start-icon">'+S("search",25)+'</span><span class="date-start-copy"><strong>장소부터 고르기</strong>'+
       '<small>가고 싶은 곳을 담아 일정으로 연결해요.</small></span>'+S("chevron",20)+'</button></div>'+
       personalSection("우리 일정 관리", '<div class="date-manage-list">'+
-        personalRow("sharedPlans","우리 캘린더","함께 잡은 일정 확인","calendar")+
-        personalRow("pastDates","지난 데이트와 추억","함께 다녀온 일정 찾기","book")+'</div>')+
-      personalOptions("코스 추천 (선택)",
-        personalRow("recommend","조건 맞춰 추천받기","시간과 예산에 맞게 찾아요","sparkle"))+
+        personalRow("sharedPlans","우리 캘린더","","calendar")+
+        personalRow("pastDates","지난 데이트와 추억","","book")+
+        personalRow("recommend","조건 맞춰 추천받기","시간과 예산에 맞게 찾아요","sparkle")+'</div>')+
       (f.plans.length?personalSection("내가 만든 코스",f.plans.map(planRow).join("")):""), "", true);
   }
   const primary=paired
@@ -148,12 +146,11 @@ function Qs() {
        '<p class="date-landing-note">'+(paired?"언제 만날지 먼저 정하고 방문 장소를 담아요.":"장소를 모아 내 코스로 저장할 수 있어요.")+'</p>')+primary+
       (paired?'<div class="date-start-option">'+personalRow("explore","장소부터 고르기","둘러보기에서 원하는 장소를 담아요","search")+'</div>':""))+
     (paired?personalSection("일정 관리",
-      personalRow("sharedPlans","우리 캘린더","함께 잡은 일정","calendar")+
+      personalRow("sharedPlans","우리 캘린더","","calendar")+
       personalRow("pastDates","지난 데이트와 추억","","book")):
       coupleState?.signed?personalSection("커플 일정",
         personalRow("couplePartner","상대방 초대","연결하면 함께 캘린더를 써요","heart")):"")+
-    personalOptions("코스 추천 (선택)",
-      personalRow("recommend","조건 맞춰 추천받기","시간과 예산에 맞게 찾아요","sparkle"))+
+    personalRow("recommend","조건 맞춰 추천받기","시간과 예산에 맞게 찾아요","sparkle")+
     (f.plans.length?personalSection("내가 만든 코스",f.plans.map(planRow).join("")):""), "", true);
 }
 function openDeviceRecords() {

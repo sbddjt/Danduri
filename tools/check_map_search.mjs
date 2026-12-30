@@ -211,9 +211,8 @@ assert.equal(requests.length,8);
 // Larger map/list control changes presentation only and retains the old map pose and list scroll.
 const place=cafe("semas-demo","테스트 카페",center);
 let localDraft=null, reviews=0, recommendationWires=0, scopeKey="fixture:1";
-const options=element("#j-ai");
-let onToggle;
-options.addEventListener=(type,listener)=>{if(type==="toggle")onToggle=listener;};
+const options=element("#j-ai-start");
+const requestRecommendation=()=>options.onclick();
 Object.assign(ctx,{
   window:{}, dateDraftKey:()=>scopeKey, pairReady:()=>true, storedDateDraft:()=>localDraft,
   sharedItems:()=>[], writeDateDraft:value=>{localDraft=value;},
@@ -248,6 +247,8 @@ assert.equal(localDraft.body.stops[0].id,place.id);
 assert.match(element("panel-body").innerHTML,/데이트에 담았어요/);
 assert.match(element("panel-body").innerHTML,/아직 공유 전/);
 assert.match(element("panel-body").innerHTML,/id="j-edit"[^>]*>일정 확인하기/);
+assert.match(element("panel-body").innerHTML,/id="j-ai-start"/);
+assert.doesNotMatch(element("panel-body").innerHTML,/<details id="j-ai"/);
 assert.equal(requests.length,beforeAdd,"Adding a place must not call the server.");
 const beforeReview=JSON.stringify(localDraft);
 element("#j-edit").onclick();
@@ -258,26 +259,31 @@ assert.equal(JSON.stringify(localDraft),beforeReview);
 assert.equal(requests.length,beforeAdd,"Reviewing the draft must not share it or request recommendations.");
 // Explicitly return to Discover and the optional recommendation stage.
 n.tab="explore";x.stage="added";x.id=place.id;ctx.showExplorerPanel();
-options.open=true;
-const pending=onToggle();
+const pending=requestRecommendation();
 assert.equal(requests.length,beforeAdd+1);
 assert.deepEqual(JSON.parse(JSON.stringify(requests.at(-1).payload)),{action:"courseOptions"});
 requests.at(-1).resolve({allowed:false});
 await pending;
 assert.match(element("#j-ai-content").innerHTML,/자동 추천을 사용할 수 없어요/);
-await onToggle();
-assert.equal(requests.length,beforeAdd+1,"Reopening the same optional panel must not repeat requests.");
+await requestRecommendation();
+assert.equal(requests.length,beforeAdd+1,"Pressing the same direct action must not repeat requests.");
 ctx.showSuggestions(element("panel-body"),place);
-const available=onToggle(); requests.at(-1).resolve({allowed:true,method:"nearby"}); await available;
+const available=requestRecommendation(); requests.at(-1).resolve({allowed:true,method:"nearby"}); await available;
 assert.match(element("#j-ai-content").innerHTML,/name="minutes"/);
 assert.match(element("#j-ai-content").innerHTML,/name="budget"/);
 assert.equal(recommendationWires,1);
 // A stale recommendation response cannot populate a different couple's screen.
 ctx.showSuggestions(element("panel-body"),place);
-const stale=onToggle(); scopeKey="other:2";
+const stale=requestRecommendation(); scopeKey="other:2";
 requests.at(-1).resolve({allowed:true}); await stale;
 assert.equal(recommendationWires,1);
 scopeKey="fixture:1";
+ctx.showSuggestions(element("panel-body"),place);
+const staleView=requestRecommendation();
+element("#j-ai-content").isConnected=false;
+requests.at(-1).resolve({allowed:true}); await staleView;
+assert.equal(recommendationWires,1);
+element("#j-ai-content").isConnected=true;
 ctx.showSuggestions(element("panel-body"),place);
 element("#j-direct").onclick();
 assert.equal(x.stage,"list");

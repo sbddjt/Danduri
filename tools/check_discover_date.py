@@ -93,8 +93,9 @@ def run(browser,server,origin,width,height,output):
     assert 88<=main_card["height"]<=104 and place_card["height"]>=74
     assert abs(main_card["width"]-place_card["width"])<=1
     assert place_card["y"]-(main_card["y"]+main_card["height"])>=12
-    assert l(".date-manage-list .personal-row").count()==2
-    expect(l("#page .personal-options [data-act=recommend]")).to_be_hidden()
+    assert l(".date-manage-list .personal-row").count()==3
+    expect(l(".date-manage-list [data-act=recommend]")).to_be_visible()
+    expect(l("#page .personal-options [data-act=recommend]")).to_have_count(0)
     page.screenshot(path=output/f"date-root-{width}.png")
     page.evaluate("document.documentElement.style.fontSize='200%'")
     assert page.evaluate("""() => {
@@ -160,7 +161,6 @@ def run(browser,server,origin,width,height,output):
     l('#couple-form [name=date]').fill(date)
     l('#couple-form [name=start]').fill("15:15")
     l('#couple-form [name=note]').fill("보존할 메모")
-    l("#date-place-add > summary").click()
     l("#date-place-query").fill(THIRD["name"])
     l("#date-place-submit").click()
     l(f'[data-place-id="{THIRD["id"]}"]').click()

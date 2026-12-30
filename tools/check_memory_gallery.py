@@ -69,6 +69,8 @@ def run(browser, server, origin, width, height, output):
     assert len(server.reads)<=2 and server.peak<=2
     art=page.locator(".j-gallery .j-art").first
     before_height=art.bounding_box()["height"]
+    expect(art).to_have_css("border-top-width","4px")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     first_reads=server.reads.copy()
     # A fresh session response rebuilds the gallery during pending reads.
     page.clock.run_for(3000)
@@ -84,6 +86,8 @@ def run(browser, server, origin, width, height, output):
     assert len(set(server.reads))==len(server.reads),server.reads
     assert all(key in server.reads for key in first_reads)
     assert art.bounding_box()["height"]==before_height
+    expect(art).to_have_css("border-top-width","4px")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert server.peak<=2,server.peak
     page.screenshot(path=output/f"memory-initial-{width}.png")
     initial=len(server.reads)

@@ -374,6 +374,13 @@ function qe() {
       ((e.place = t.selected.id), (n.autoPlace = e.place)));
   let s = e.place && U(e.place);
   (s && !a.some((c) => c.id === s.id) && (a = [s, ...a]), Xe(e));
+  const alternatives = k("#import-alternatives");
+  if (alternatives) {
+    const linkOnly = alternatives.querySelector('[data-act="keepLink"]');
+    const directPin = alternatives.querySelector('[data-act="customPin"]');
+    if (linkOnly) linkOnly.hidden = !e.url;
+    if (directPin) directPin.hidden = !e.url;
+  }
   let o = k("#ig-source");
   (o &&
     (o.innerHTML = e.url

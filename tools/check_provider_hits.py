@@ -132,8 +132,7 @@ def run(browser, server, output, width, height):
     l("#tabs [data-act=plans]").tap()
     l(".date-start-primary").tap()
     l('[name=title]').fill("합성 초안 유지")
-    if not l("#date-place-query").is_visible():
-        l("#date-place-add > summary").tap()
+    expect(l("#date-place-query")).to_be_visible()
     field,btn=l("#date-place-query"),l("#date-place-submit")
     submit(field,btn,TERM)
     results=l("#date-place-results")

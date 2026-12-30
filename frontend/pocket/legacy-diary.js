@@ -407,7 +407,7 @@ function ho(e, t) {
     '<p class="meta">' +
       a[1] +
       '</p><div class="actions grow">' +
-      u("close", "\uCDE8\uC18C", "secondary") +
+      u(e === "removeLink" && n.dialogKey === "devicePosts" ? "devicePosts" : "close", "\uCDE8\uC18C", "secondary") +
       u("confirmDelete", "\uC0AD\uC81C", "primary", "", a[2] + "|" + t) +
       "</div>",
     "delete",

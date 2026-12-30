@@ -264,13 +264,13 @@ def run(browser,server,width,height,output):
     expect(l(".j-done")).to_contain_text("데이트에 담았어요")
     expect(l(".j-added-hint")).to_contain_text("아직 공유 전")
     expect(l("#j-edit")).to_have_text("일정 확인하기")
-    expect(l("#j-ai[open]")).to_have_count(0)
+    expect(l("#j-ai-start")).to_be_visible()
     expect(l("#j-recommend")).to_have_count(0)
     assert server.course_options==calls_before and server.saved==previous_save
-    for action in (l("#j-edit"),l("#j-direct"),l("#j-ai summary")):
+    for action in (l("#j-edit"),l("#j-direct"),l("#j-ai-start")):
         action.scroll_into_view_if_needed()
         box=action.bounding_box(); assert box and box["height"]>=44 and box["width"]>=44, box
-    l("#j-ai summary").click()
+    l("#j-ai-start").click()
     l("#j-recommend").wait_for()
     assert server.course_options==calls_before+1
     for chip in l(".j-chips label").all():
@@ -297,7 +297,7 @@ def run(browser,server,width,height,output):
     l("#j-add").click()
     expect(l("#j-edit")).to_have_text("일정 확인하기")
     expect(l("#j-recommend")).to_have_count(0)
-    l("#j-ai summary").click()
+    l("#j-ai-start").click()
     expect(l("#j-ai")).to_contain_text("자동 추천을 사용할 수 없어요")
     l("#j-direct").click()
     l('#j-query [data-act=saved]').click()

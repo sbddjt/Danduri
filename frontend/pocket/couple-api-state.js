@@ -133,6 +133,7 @@ async function refreshCoupleState() {
         "draftConflict",
         "dateDay",
         "memory",
+        "memoryEdit",
         "pickPlan",
         "recommendSavedPlace",
       ].includes(n.dialogKey)

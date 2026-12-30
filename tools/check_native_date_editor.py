@@ -45,8 +45,11 @@ def check_view(page, width, count):
         const body=document.querySelector('#sheet-body');
         return document.documentElement.scrollWidth<=innerWidth && body.scrollWidth<=body.clientWidth+1;
     }"""), width
-    expect(page.locator("#date-place-add")).not_to_have_attribute("open", "")
-    expect(page.get_by_label("장소 검색")).to_be_hidden()
+    if count<10:
+        expect(page.get_by_label("장소 검색")).to_be_visible()
+    else:
+        expect(page.get_by_label("장소 검색")).to_be_hidden()
+    expect(page.locator("details#date-place-add")).to_have_count(0)
     expect(page.locator("#couple-stops .j-move")).to_have_count(count)
 
 
@@ -160,7 +163,7 @@ def run(browser, server, origin, width, height, output):
     edit(1)
     expect(page.locator("#couple-stops .j-grip")).to_be_hidden()
     page.locator("#couple-stops [data-remove]").click()
-    expect(page.locator("#date-place-add")).to_have_attribute("open", "")
+    expect(page.locator("#date-place-add")).to_be_visible()
     expect(page.get_by_label("장소 검색")).to_be_focused()
     expect(page.get_by_role("button", name="되돌리기", exact=True)).to_be_visible()
     page.get_by_role("button", name="되돌리기", exact=True).click()
@@ -221,10 +224,8 @@ def run(browser, server, origin, width, height, output):
     page.get_by_role("button", name="작성 중인 일정 이어 쓰기").click()
     expect(page.locator("#couple-stops li")).to_have_count(10)
     assert draft(page)["body"]["stops"] == data
-    page.locator("#date-place-add > summary").click()
-    expect(page.get_by_label("장소 검색")).to_be_visible()
-    page.locator("#date-place-add > summary").click()
     expect(page.get_by_label("장소 검색")).to_be_hidden()
+    expect(page.locator("#date-place-help")).to_contain_text("최대 10곳")
     assert server.saves == []
     page.get_by_role("button", name="저장하고 함께 보기").click()
     expect(page.get_by_role("dialog", name="우리 캘린더")).to_be_visible()

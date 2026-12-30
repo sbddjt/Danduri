@@ -310,7 +310,6 @@ def run(browser, origin, server, width, output):
     page.locator("[data-act=placeNote]").click()
     page.locator("#place-note-delete").click()
     expect(page.locator("#sheet")).not_to_contain_text("테라스도 좋아요")
-    page.get_by_text("주변 코스와 보관 관리", exact=True).click()
     page.locator("#sheet [data-act=nearbyCourse]").click()
     expect(page.locator("#sheet")).to_contain_text("이 계정에서는 자동 추천을 사용할 수 없어요")
     expect(page.locator("#ai-course")).to_have_count(0)
@@ -320,7 +319,6 @@ def run(browser, origin, server, width, output):
     page.locator("#tabs [data-act=discover]").click()
     page.locator(".discover-search [data-act=saved]").click()
     saved_detail()
-    page.get_by_text("주변 코스와 보관 관리", exact=True).click()
     page.locator("#sheet [data-act=nearbyCourse]").click()
     page.locator("#ai-course [name=budget]").fill("83500")
     food = page.locator("#nearby-food").select_option(index=2)[0]

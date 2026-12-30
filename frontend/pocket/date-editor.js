@@ -471,7 +471,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
           (memory ? "사진·추억 보기" : "추억 남기기") +
           "</button>"
         : "") +
-      '<form id="couple-form"><section class="date-editor-section" aria-labelledby="date-basic-heading"><h3 id="date-basic-heading">데이트 정보</h3>' +
+      '<form id="couple-form"><section class="date-editor-section" aria-labelledby="date-basic-heading"><h3 id="date-basic-heading" class="visually-hidden">데이트 정보</h3>' +
       '<label class="field">일정 이름<input name="title" required maxlength="72" placeholder="예: 성수동 데이트" value="' +
       O(body?.title || "") +
       '"></label>' +
@@ -492,20 +492,18 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
       '<ol id="couple-stops" aria-label="방문 순서"></ol><p id="date-stop-announcement" class="visually-hidden" aria-live="polite"></p>' +
       '<div id="date-stop-undo" class="date-undo" hidden><span>장소를 뺐어요</span><button type="button" id="date-undo-remove" class="textlink">되돌리기</button></div>' +
       '<div id="date-suggest"></div>' +
-      '<details id="date-place-add" class="date-add-panel"' + (!stops.length ? ' open' : '') + '><summary>' +
-      S("plus",21) + '<span>장소 추가</span>' + S("down",18) + '</summary><div class="date-add-body">' +
+      '<div id="date-place-add" class="date-add-panel"><div class="date-add-body">' +
       '<div class="date-place-query"><input id="date-place-query" type="search" aria-label="장소 검색" maxlength="100" placeholder="장소 이름이나 동네 검색">' +
       '<button id="date-place-submit" type="button" aria-label="검색">' + S("search",22) + '</button></div>' +
       '<div id="date-place-results" aria-live="polite"></div>' +
       (places.length
-        ? '<details class="personal-options date-info-row"><summary>저장한 장소에서 고르기</summary>' +
-          '<label class="field">저장한 장소<select id="couple-stop-select"><option value="">장소 선택</option>' +
+        ? '<label class="field date-saved-choice">저장한 장소에서 고르기<select id="couple-stop-select"><option value="">장소 선택</option>' +
           places
             .map((place) => '<option value="' + O(place.id) + '">' + h(place.name) + "</option>")
             .join("") +
-          "</select></label></details>"
+          "</select></label>"
         : "") +
-      '</div></details><details class="personal-options date-info-row" hidden><summary>방문 정보·길찾기</summary>' +
+      '</div></div><details class="personal-options date-info-row" hidden><summary>방문 정보·길찾기</summary>' +
       '<ol id="date-visit-info"></ol></details></section>' +
       '<section class="date-editor-section" aria-labelledby="date-optional-heading"><h3 id="date-optional-heading">추가 정보 <span>선택</span></h3>' +
       '<details class="personal-options date-info-row" hidden><summary>두 사람 예상 비용</summary>' +
@@ -540,7 +538,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
     k("#date-stop-count").textContent = stops.length ? stops.length + "곳" : "필수";
     k("#date-place-help").textContent = stops.length === 10 ? "최대 10곳까지 담을 수 있어요." :
       stops.length ? "" : "방문할 장소를 한 곳 이상 골라 주세요.";
-    if (!stops.length) placePicker.open = true;
+    placePicker.hidden = stops.length >= 10;
     k("#date-stop-undo").hidden = !removed;
     list.innerHTML = stops.map((place,i) =>
       '<li class="date-stop-row" data-stop="' + i + '"><span class="date-stop-index">' + (i+1) +
@@ -663,7 +661,7 @@ function editCouplePlan(item, draft, calendarOrigin = calendarEditorOrigin()) {
       }
       if (!stops.length) {
         k("#date-place-help").textContent = "방문할 장소를 한 곳 이상 골라 주세요.";
-        placePicker.open = true;
+        placePicker.hidden = false;
         k("#date-place-query").focus();
         throw Error("방문할 장소를 하나 이상 골라 주세요.");
       }

@@ -1,4 +1,5 @@
 let selectedCalendarDate = "";
+let calendarAgendaView = "day";
 function calendarMonthLabel(month) {
   const [year, value] = month.split("-");
   return year + "년 " + Number(value) + "월";
@@ -13,7 +14,7 @@ function calendarEditorOrigin() {
   if (!F.open || !dateDraftKey()) return null;
   if (n.dialogKey === "sharedCalendar") return {
     key: dateDraftKey(), month: coupleMonth || fe().slice(0, 7),
-    date: calendarSelectedDay(), scroll: we.scrollTop, expanded: Boolean(k("#calendar-month-agenda")?.open)
+    date: calendarSelectedDay(), scroll: we.scrollTop, view: calendarAgendaView
   };
   if (["couplePlan", "draftPending", "draftConflict"].includes(n.dialogKey) &&
       n.dateCalendarReturn?.key === dateDraftKey()) return n.dateCalendarReturn;
@@ -30,8 +31,7 @@ function returnToDateCalendar() {
   captureDateDraft();
   coupleMonth = origin.month;
   selectedCalendarDate = origin.date;
-  openSharedCalendar();
-  restoreCalendarMonthAgenda(origin.expanded);
+  openSharedCalendar(origin.view);
   we.scrollTop = origin.scroll;
   if (!origin.scroll && origin.date)
     F.querySelector('[data-act="calendarDay"][data-id="' + origin.date + '"]')?.focus({preventScroll:true});
@@ -52,7 +52,7 @@ function selectCalendarDay(date) {
   status.classList.remove("calendar-saved");
   status.textContent = calendarSelectionLabel(date);
   k('#sheet [data-act="coupleNewPlan"]').disabled = false;
-  k("#calendar-day-agenda").innerHTML = calendarDayAgenda(date);
+  setCalendarAgendaView("day");
 }
 function showCalendarSavedNotice(date) {
   if (!F.open || n.dialogKey !== "sharedCalendar") return;
@@ -66,35 +66,35 @@ function changeSharedMonth(step) {
   month.setUTCMonth(month.getUTCMonth() + step);
   coupleMonth = month.toISOString().slice(0, 7);
   selectedCalendarDate = "";
-  openSharedCalendar();
+  openSharedCalendar(calendarAgendaView);
   F.querySelector('[data-act="coupleMonth"][data-id="' + step + '"]')?.focus({preventScroll:true});
 }
-function openSharedCalendar() {
+function openSharedCalendar(view = "day") {
   if (coupleState?.space?.people?.length !== 2) return openSharedSpace();
   captureDateDraft();
+  calendarAgendaView = view === "month" ? "month" : "day";
   E("우리 캘린더", roomBack() + draftResumeButton() + sharedPlansPage() + u('pastDates','지난 데이트와 추억 찾기','textlink wide','book'), "sharedCalendar");
-  const details = k("#calendar-month-agenda");
-  if (details) details.ontoggle = () => renderCalendarMonthAgenda(details);
+  const day = k("#calendar-view-day"), month = k("#calendar-view-month");
+  if (day) day.onclick = () => setCalendarAgendaView("day");
+  if (month) month.onclick = () => setCalendarAgendaView("month");
 }
 function refreshSharedCalendar() {
   const scroll = we.scrollTop;
-  const expanded = Boolean(k("#calendar-month-agenda")?.open);
   const active = F.querySelector(':focus');
   const action = active?.dataset?.act, id = active?.dataset?.id;
-  const monthSummaryFocused = Boolean(active?.matches?.("#calendar-month-agenda > summary"));
-  openSharedCalendar();
-  restoreCalendarMonthAgenda(expanded);
-  if (monthSummaryFocused) k("#calendar-month-agenda > summary")?.focus({preventScroll:true});
+  const viewFocused = active?.matches?.("#calendar-view-day, #calendar-view-month") ? active.id : "";
+  openSharedCalendar(calendarAgendaView);
+  if (viewFocused) k("#" + viewFocused)?.focus({preventScroll:true});
   else if (action) Array.from(F.querySelectorAll('[data-act]')).find(button =>
     button.dataset.act === action && button.dataset.id === id)?.focus({preventScroll:true});
   we.scrollTop = scroll;
 }
-function restoreCalendarMonthAgenda(expanded) {
-  const details = k("#calendar-month-agenda");
-  if (details && expanded) {
-    details.open = true;
-    renderCalendarMonthAgenda(details);
-  }
+function setCalendarAgendaView(view) {
+  calendarAgendaView = view === "month" ? "month" : "day";
+  k("#calendar-view-day")?.setAttribute("aria-pressed", String(calendarAgendaView === "day"));
+  k("#calendar-view-month")?.setAttribute("aria-pressed", String(calendarAgendaView === "month"));
+  const agenda = k("#calendar-day-agenda");
+  if (agenda) agenda.innerHTML = calendarAgendaContent(calendarSelectedDay());
 }
 function calendarMonthPlans() {
   const month = coupleMonth || fe().slice(0, 7);
@@ -117,11 +117,10 @@ function calendarDayAgenda(date) {
   return personalSection(shortDay(date) + " 일정", calendarPlanRows(plans) ||
     '<p class="personal-empty">이날은 아직 일정이 없어요.</p>');
 }
-function renderCalendarMonthAgenda(details) {
-  const list = details.querySelector(".calendar-month-agenda-list");
-  if (!list) return;
-  list.innerHTML = details.open ? calendarPlanRows(calendarMonthPlans()) ||
-    '<p class="personal-empty">이달에는 아직 일정이 없어요.</p>' : "";
+function calendarAgendaContent(selected) {
+  if (calendarAgendaView === "day") return calendarDayAgenda(selected);
+  return personalSection("이달 전체 일정", calendarPlanRows(calendarMonthPlans()) ||
+    '<p class="personal-empty">이달에는 아직 일정이 없어요.</p>');
 }
 function sharedPlansPage() {
   const gate = coupleGate("공동 일정");
@@ -154,9 +153,12 @@ function sharedPlansPage() {
     "<span></span>".repeat(start.getUTCDay()) +
     days +
     "</div></section>" +
-    '<div id="calendar-day-agenda" aria-live="polite">' + calendarDayAgenda(selected) + '</div>' +
-    '<details id="calendar-month-agenda" class="personal-options calendar-month-agenda"><summary>이달 전체 일정 · ' +
-    plans.length + '개</summary><div class="calendar-month-agenda-list"></div></details>' +
+    '<div class="calendar-view-switch" role="group" aria-label="일정 표시 범위">' +
+    '<button type="button" id="calendar-view-day" aria-controls="calendar-day-agenda" aria-pressed="' +
+    (calendarAgendaView === "day") + '">선택한 날짜</button>' +
+    '<button type="button" id="calendar-view-month" aria-controls="calendar-day-agenda" aria-pressed="' +
+    (calendarAgendaView === "month") + '">이달 전체 · ' + plans.length + '개</button></div>' +
+    '<div id="calendar-day-agenda" aria-live="polite">' + calendarAgendaContent(selected) + '</div>' +
     '<div class="calendar-footer"><p class="calendar-selection" role="status">' +
     h(calendarSelectionLabel(selected)) + '</p>' +
     '<button type="button" class="primary wide personal-primary" data-act="coupleNewPlan"' +

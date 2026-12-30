@@ -94,16 +94,14 @@ function ze(e, incomingMapUrl = "") {
       (e.checkedOn
         ? '<small class="muted">\uC7A5\uC18C \uC815\uBCF4 \uD655\uC778 ' + h(e.checkedOn) + "</small>"
         : "") +
-      personalOptions(
-        "주변 코스와 보관 관리",
-        u("nearbyCourse", "주변 식당·카페 보기", "textlink", "route", e.id) +
-          u("recommend", "여기서 코스 짜기", "textlink", "sparkle", e.id) +
-          (coupleState?.signed &&
-          f.saved.includes(e.id) &&
-          !accountPlaces().some((place) => place.id === e.id)
-            ? u("movePrivate", "이 기기 장소를 내 계정에 복사", "textlink", "lock", e.id)
-            : ""),
-      ),
+      '<div class="place-detail-actions">' +
+      u("nearbyCourse", "주변 식당·카페 보기", "secondary wide", "route", e.id) +
+      u("recommend", "여기서 코스 짜기", "secondary wide", "sparkle", e.id) +
+      (coupleState?.signed &&
+      f.saved.includes(e.id) &&
+      !accountPlaces().some((place) => place.id === e.id)
+        ? u("movePrivate", "이 기기 장소를 내 계정에 복사", "secondary wide", "lock", e.id)
+        : "") + "</div>",
     "place:" + e.id,
   );
   const saveMapLink = k("#save-map-place");

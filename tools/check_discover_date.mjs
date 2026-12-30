@@ -53,7 +53,7 @@ assert.equal(title,"준비 중");
 c.H("explore");assert.equal(n.tab,"explore");assert.equal(x.query,"합성");assert.equal(gets,0);
 c.H("plans");assert.equal(gets,1,"Normal Date-tab navigation still refreshes");
 c.H("discover");assert.match(k("#discover-action-card").innerHTML,/dateReviewDraft/);assert.match(k("#discover-action-card").innerHTML,/1곳/);
-assert.match(sections,/다른 앱에서 발견한 장소/);assert(hiddenHeading);
+assert.match(sections,/다른 앱에서 가져오기/);assert(hiddenHeading);
 c.H("explore");assert(c.appendToDate([rows[1]],45,true));
 assert.equal(n.tab,"plans");assert.equal(gets,1);assert.equal(writes,1);
 assert.deepEqual(draft.body.stops.map(p=>p.id),["semas-one","semas-two"]);
@@ -72,7 +72,7 @@ assert.match(sections,/가고 싶은 곳을 담아 일정으로 연결해요/);
 assert.match(sections,/data-act="proposeDate"/);assert.match(sections,/data-act="explore"/);
 assert.match(sections,/date-start-primary/);assert.match(sections,/date-start-secondary/);
 assert.doesNotMatch(sections,/어떻게 시작할까요/);
-assert.match(sections,/우리 캘린더/);assert.match(sections,/<details><summary>코스 추천 \(선택\)<\/summary>.*조건 맞춰 추천받기/);
+assert.match(sections,/우리 캘린더/);assert.match(sections,/data-act="recommend"[^>]*>조건 맞춰 추천받기/);assert.doesNotMatch(sections,/코스 추천 \(선택\)/);
 console.log("Discover/date: actual active tab, explicit no-GET handoff, normal Date refresh, preserved map, scoped local draft append/conflict, root and unpaired hierarchy passed.");
 
 const categoryButtons=["events","movies"].map(key=>({dataset:{find:key}}));
@@ -80,7 +80,7 @@ const filters=["","food","cafe","experience"].map(key=>({dataset:{placeFilter:ke
 Ue.querySelectorAll=selector=>selector==="[data-find]"?categoryButtons:selector==="[data-place-filter]"?filters:[];
 c.H("discover");
 assert(hiddenHeading);
-assert.equal(title,"둘러보기");
+assert.equal(title,"둘러보기");assert.doesNotMatch(sections,/오늘 어디 갈까\?/);
 assert.equal((sections.match(/data-find="/g)||[]).length,2);
 assert.equal((sections.match(/data-place-filter="/g)||[]).length,4);
 for(const label of ["전시, 공연, 축제","요즘 상영 중인 영화","가볼 만한 곳","지도 보기","추천받기"])

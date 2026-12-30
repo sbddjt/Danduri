@@ -100,7 +100,6 @@ def run(browser, server, origin, width, height, output):
     expect(l("#couple-stops li")).to_have_count(1)
     expect(l("#couple-stops .date-stop-copy small")).to_contain_text(HAKRIM["address"])
     assert server.writes==["personal"]
-    l("#date-place-add > summary").click()
     l("#date-place-query").fill("이문설농탕")
     l("#date-place-submit").click()
     date=l(f'.date-search-result:has([data-place-id="{IMUN["id"]}"])')

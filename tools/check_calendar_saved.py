@@ -36,7 +36,8 @@ def run(browser, server, origin, width, height, output):
     l("#page [data-act=sharedPlans]").click()
     calendar=page.get_by_role("dialog",name="우리 캘린더")
     agenda=l("#calendar-day-agenda")
-    month=l("#calendar-month-agenda")
+    day_view=l("#calendar-view-day")
+    month_view=l("#calendar-view-month")
     def select(day):
         button=l(f'[data-act=calendarDay][data-id="{day}"]')
         box=button.bounding_box();assert box["width"]>=44 and box["height"]>=44,box
@@ -55,12 +56,31 @@ def run(browser, server, origin, width, height, output):
     select(days[1]);expect(agenda.locator(".personal-row-copy strong")).to_have_text("두 번째 날 약속")
     select(days[3]);expect(agenda).to_contain_text("이날은 아직 일정이 없어요")
     assert not posts,posts
-    month.locator("summary").click()
-    expect(month.locator("[data-act=coupleEditPlan]")).to_have_count(4)
-    assert month.locator("summary").bounding_box()["height"]>=48
-    month.locator("summary").click()
-    expect(month.locator("[data-act=coupleEditPlan]")).to_have_count(0)
+    for button in (day_view,month_view):
+        box=button.bounding_box();assert box["width"]>=44 and box["height"]>=48,box
+    month_view.click()
+    expect(month_view).to_have_attribute("aria-pressed","true")
+    expect(agenda.locator("[data-act=coupleEditPlan]")).to_have_count(4)
+    expect(agenda.locator(".personal-row-copy strong")).to_have_text(
+        ["오전 약속","저녁 약속","두 번째 날 약속","세 번째 날 약속"])
+    agenda.locator("[data-id=c]").click()
+    expect(editor.get_by_label("일정 이름")).to_have_value("두 번째 날 약속")
+    editor.get_by_role("button",name="우리 캘린더로").click()
+    expect(month_view).to_have_attribute("aria-pressed","true")
+    expect(agenda.locator("[data-act=coupleEditPlan]")).to_have_count(4)
+    expect(l(f'[data-act=calendarDay][data-id="{days[3]}"]')).to_have_attribute("aria-pressed","true")
+    calendar.get_by_role("button",name="다음 달").click()
+    expect(month_view).to_have_attribute("aria-pressed","true")
+    expect(agenda).to_contain_text("이달에는 아직 일정이 없어요")
+    calendar.get_by_role("button",name="이전 달").click()
+    expect(agenda.locator("[data-act=coupleEditPlan]")).to_have_count(4)
+    day_view.click()
+    expect(day_view).to_have_attribute("aria-pressed","true")
+    select(days[3]);expect(agenda).to_contain_text("이날은 아직 일정이 없어요")
+    month_view.click()
     select(days[2]);expect(agenda).to_contain_text("세 번째 날 약속")
+    expect(day_view).to_have_attribute("aria-pressed","true")
+    expect(agenda.locator("[data-act=coupleEditPlan]")).to_have_count(1)
     page.clock.run_for(3000)
     server.items[3]["revision"]+=1;server.items[3]["body"]["title"]="상대방이 수정한 약속"
     with page.expect_response(lambda r:r.url==origin+"/v1/couple" and r.request.method=="GET"):
@@ -88,7 +108,6 @@ def run(browser, server, origin, width, height, output):
     calendar.get_by_role("button",name="이전 달").click()
     select(days[3]);add.click()
     new.get_by_label("일정 이름").fill("새 약속")
-    new.get_by_text("저장한 장소에서 고르기").click()
     new.locator("#couple-stop-select").select_option(PRIVATE["id"])
     new.get_by_role("button",name="저장하고 함께 보기").click()
     expect(agenda).to_contain_text("새 약속")
@@ -127,7 +146,7 @@ def run(browser, server, origin, width, height, output):
     p.locator("#tabs [data-act=discover]").click();p.locator(".discover-search [data-act=saved]").click()
     expect(p.locator(".saved-shared-shortcut")).to_have_count(0)
     solo.close()
-    print(f"PASS {width}×{height}: selected date, month disclosure, refresh/error, Back/save, private/shared and solo",flush=True)
+    print(f"PASS {width}×{height}: selected date, explicit day/month switch, refresh/error, Back/save, private/shared and solo",flush=True)
 
 
 def main():

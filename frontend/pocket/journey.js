@@ -589,25 +589,29 @@ function showSuggestions(body,place) {
     '<p class="meta j-added-hint">새로 담은 내용은 아직 공유 전이에요.</p>'+
     '<div class="j-added-actions"><button id="j-edit" type="button" class="primary wide">일정 확인하기</button>'+
     '<button id="j-direct" type="button" class="secondary wide">장소 더 담기</button></div>'+
-    '<details id="j-ai" class="j-recommend-options"><summary>'+S("danduriAI",22)+
-    '주변 코스 추천 (선택)</summary><div id="j-ai-content"></div></details>';
+    '<section id="j-ai" class="j-recommend-options" aria-label="주변 코스 추천"><button type="button" id="j-ai-start" class="secondary wide">'+S("danduriAI",22)+
+    '주변 코스 추천받기</button><div id="j-ai-content" tabindex="-1"></div></section>';
   k("#j-edit").onclick=openExplorerDraft;
   k("#j-direct").onclick=()=>{
     explorer.stage="list"; showExplorerPanel();
     k(".j-handle")?.focus({preventScroll:true});
   };
-  const options=body.querySelector("#j-ai");
+  const startButton=body.querySelector("#j-ai-start"), slot=body.querySelector("#j-ai-content");
   let started=false;
-  // Optional recommendation never delays reviewing the draft and does not ask the server until opened.
-  options.addEventListener("toggle",async()=>{
-    if(!options.open || started || !body.isConnected || dateDraftKey()!==key) return;
+  const current=()=>body.isConnected && slot.isConnected && body.querySelector("#j-ai-content")===slot &&
+    n.tab==="explore" && explorer.stage==="added" && explorer.id===place.id && dateDraftKey()===key;
+  // The recommendation is a direct action. No provider request happens until it is pressed.
+  startButton.onclick=async()=>{
+    if(started || !current()) return;
     started=true;
-    const slot=body.querySelector("#j-ai-content");
+    startButton.disabled=true;
     slot.innerHTML=waitingRows("주변 코스 확인 중");
     const capability=await coupleRequest({action:"courseOptions"}).catch(()=>null);
-    if(!body.isConnected || dateDraftKey()!==key) return;
+    if(!current()) return;
+    startButton.hidden=true;
     if(!capability?.allowed || !analysisBridge()?.recommendCourse || !(isPublicPlace(place.id)||/^osm-[nwr]\d+$/.test(place.id))) {
-      slot.innerHTML='<p class="meta">'+(capability?.allowed===false?"이 계정에서는 자동 추천을 사용할 수 없어요.":"지금은 자동 추천을 이용할 수 없어요.")+'</p>';
+      slot.innerHTML='<p class="meta" role="status">'+(capability?.allowed===false?"이 계정에서는 자동 추천을 사용할 수 없어요.":"지금은 자동 추천을 이용할 수 없어요.")+'</p>';
+      slot.focus({preventScroll:true});
       return;
     }
     const known=draft.stops.filter(p=>Number.isInteger(p.cost) && p.cost>=0);
@@ -631,12 +635,14 @@ function showSuggestions(body,place) {
     candidates.forEach(ta);
     const form=slot.querySelector("#j-recommend");
     form.onchange=()=>{
+      if(!current()) return;
       const fields=new FormData(form);
       explorer.preferences={id:place.id,key,original:JSON.stringify([draft.date,draft.start,budget,duration]),
         minutes:Number(fields.get("minutes")),budget:Number(fields.get("budget"))};
     };
-    wireCourseAI(form,place,candidates);
-  });
+    wireCourseAI(form,place,candidates,current);
+    slot.focus({preventScroll:true});
+  };
 }
 function memoryArt(diary) {
   const part=sharedItems("part").find(p=>p.body.diary===diary.id && (p.body.album?.length||p.body.photo));
@@ -654,12 +660,12 @@ function memoryPage() {
   const pending=plansByDate().filter(p=>p.body.completed&&!memoryForPlan(p)).reverse();
   const diaries=diaryRows();
   personalPage("우리의 추억", (pairReady()?(
-    personalSection("완료한 데이트",pending.map(({id,body})=>'<article class="j-memory">'+miniArt(body.stops?.[0])+
+    (pending.length?personalSection("추억 남길 데이트",pending.map(({id,body})=>'<article class="j-memory">'+miniArt(body.stops?.[0])+
       '<span><strong>'+h(body.title)+'</strong><small>'+h([shortDay(body.date),body.stops?.[0]?.name].filter(Boolean).join(" · "))+
-      '</small></span>'+u("pastDateMemory","추억 남기기","primary","",id)+'</article>').join("")||
-      '<p class="personal-empty">데이트를 완료하면 여기에 표시돼요.</p>')+
-    personalSection("지난 추억",'<div class="j-gallery">'+diaries.map(memoryButton).join("")+'</div>'+
-      (!diaries.length?'<p class="personal-empty">함께한 날의 사진과 이야기를 남겨 보세요.</p>':""),u("pastDates","지난 일정 찾기","textlink","search"))
+      '</small></span>'+u("pastDateMemory","추억 남기기","primary","",id)+'</article>').join("")):"")+
+    (diaries.length?personalSection("지난 추억",'<div class="j-gallery">'+diaries.map(memoryButton).join("")+'</div>',u("pastDates","지난 일정 찾기","textlink","search")):
+      (pending.length?"":'<p class="personal-empty">함께한 날의 사진과 이야기를 남겨 보세요.</p>')+
+      personalRow("pastDates","지난 일정 찾기","","search"))
   ):u(coupleState?.signed?"couplePartner":"sharedSpace","둘만의 공간 연결","primary wide","heart"))+
     personalRow("diary","이 기기 일기","기기에 보관한 추억","book"), "", true);
   loadGalleryThumbnails(Ue);
@@ -697,9 +703,9 @@ function planPage(plan) {
       '<span class="personal-row-icon">'+S("search",19)+'</span><span class="personal-row-copy"><strong>방문 장소 추가</strong><small>둘러보기에서 찾아요</small></span>'+S("chevron",15)+'</button>':"")+
     (today?u("dateDay",plan.body.completed?"추억과 방문 정보":"길찾기 · 방문 완료","secondary wide","route",plan.id):"")+
     personalSection("일정 관리",
-      personalRow("proposeDate","새 데이트 만들기","다른 날짜에 함께할 일정","calendar")+
-      personalRow("pastDates","지난 데이트와 추억","","book"))+
-    personalOptions("코스 추천 (선택)",personalRow("recommend","조건 맞춰 추천받기","시간과 예산에 맞는 장소","sparkle"))+
+      personalRow("proposeDate","새 데이트 만들기","","calendar")+
+      personalRow("pastDates","지난 데이트와 추억","","book")+
+      personalRow("recommend","조건 맞춰 추천받기","시간과 예산에 맞는 장소","sparkle"))+
     (f.plans.length?personalSection("내가 만든 코스",f.plans.map(planRow).join("")):""),
     kt("sharedPlans","우리 캘린더","calendar"), !body.title);
   const list=k(".j-timeline"), target=k("#j-route");

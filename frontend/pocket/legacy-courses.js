@@ -75,10 +75,10 @@ async function openNearbyCourse(id) {
       h(anchor.address || "직접 선택한 위치") +
       '</p><p class="helperbox">선택한 장소에서 직선 1.5km 이내예요. 실제 이동 경로와 영업 여부는 방문 전에 확인해 주세요.</p>' +
       (hasOptions
-        ? '<details class="personal-options" open><summary>직접 고르기</summary>' +
+        ? '<section class="nearby-direct-options" aria-label="직접 고르기">' +
           sections +
           Me + u("previewNearby", "코스 미리보기", "secondary wide", "route", id) +
-          "</details>" +
+          "</section>" +
           '<p class="meta">' +
           T("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors") +
           "</p>"
@@ -644,12 +644,14 @@ function yt(e, t = null) {
     })));
 }
 
-function wireCourseAI(form, anchor, aiCandidates) {
+function wireCourseAI(form, anchor, aiCandidates, current = () => form.isConnected) {
   form.onsubmit = (event) => {
         event.preventDefault();
-        const id = ++aiCourseRequest,
-          submit = form.querySelector("button[type=submit]"),
+        if (!current()) return;
+        const submit = form.querySelector("button[type=submit]"),
           status = form.querySelector("[role=status]");
+        if (submit.disabled) return;
+        const id = ++aiCourseRequest;
         const fields = Object.fromEntries(new FormData(form));
         const preferred = [
           ...new Set([
@@ -664,7 +666,7 @@ function wireCourseAI(form, anchor, aiCandidates) {
         submit.disabled = true;
         status.textContent = "가까운 장소를 조합하고 있어요…";
         window.danduriCourseResult = (responseId, raw) => {
-          if (responseId !== id || !form.isConnected) return;
+          if (responseId !== id || !form.isConnected || !current()) return;
           submit.disabled = false;
           let result;
           try {

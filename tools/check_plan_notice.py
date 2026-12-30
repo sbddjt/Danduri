@@ -83,7 +83,6 @@ def run(browser, s, out, width, height):
     a.get_by_label("일정 이름").fill(title)
     a.locator('[name=date]').fill(str(today_seoul()+timedelta(days=3)))
     a.locator('[name=start]').fill("15:30")
-    a.get_by_text("저장한 장소에서 고르기").tap()
     a.locator("#couple-stop-select").select_option(PRIVATE["id"])
     save = "[name=savePlan]"
     tap(a, save)

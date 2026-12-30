@@ -71,8 +71,8 @@ function sharedSpaceContent(space) {
       u("proposeDate", "데이트 일정 만들기", "primary wide", "calendar") +
       '<div class="room-links">' +
       personalRow("sharedShelf", "함께 갈 곳", "추천한 장소와 공동 지도", "pin") +
-      personalRow("sharedPlans", "우리 캘린더", "예정된 데이트와 지난 일정", "calendar") +
-      personalRow("sharedMemories", "둘의 일기", "다녀온 날에 남긴 글과 사진", "book") +
+      personalRow("sharedPlans", "우리 캘린더", "", "calendar") +
+      personalRow("sharedMemories", "둘의 일기", "", "book") +
       personalRow("sharedPosts", "함께 담은 게시물", "저장한 인스타 게시물", "ig") +
       "</div>" +
       u("couplePartner", "커플 연결 관리", "textlink");

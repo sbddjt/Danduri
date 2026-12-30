@@ -7,6 +7,7 @@ window.addEventListener("pagehide",cancelDateStopDrag);
 document.addEventListener("visibilitychange",()=>{if(document.hidden) cancelDateStopDrag();});
 F.addEventListener("close",cancelDateStopDrag);
 F.addEventListener("cancel",cancelDateStopDrag);
+F.addEventListener("cancel",event=>{ if(n.dialogKey==="memoryEdit" && returnToMemoryView()) event.preventDefault(); });
 function consumeIncoming(hash) {
   const codes = new URLSearchParams(hash.slice(1)).getAll("invite");
   if (codes.length === 1 && /^[a-f0-9]{48}$/i.test(codes[0])) {
@@ -48,6 +49,7 @@ window.danduriReceive = (e) => {
   me(e);
 };
 window.danduriBack = () => {
+  if (F.open && n.dialogKey === "memoryEdit" && returnToMemoryView()) return true;
   if (F.open && returnToDateCalendar()) return true;
   if (F.open)
     return (

@@ -213,7 +213,9 @@ function mo(e, t, a) {
         qt(r);
       }
       break;
+    case "memoryEditBack":
     case "close":
+      if (n.dialogKey === "memoryEdit" && returnToMemoryView()) break;
       Se();
       break;
     case "import":
@@ -542,6 +544,9 @@ function mo(e, t, a) {
     case "placeNote":
       openPlaceNote(t);
       break;
+    case "devicePosts":
+      openDevicePosts();
+      break;
     case "discoverySaves":
       openDiscoverySaves();
       break;
@@ -679,6 +684,7 @@ function mo(e, t, a) {
             (r === "diaries" && c != null && c.photo && ve("delete", c.photo).catch(() => {}),
             Se(),
             q(),
+            r === "imports" && n.tab === "saved" && openDevicePosts(),
             N("\uC0AD\uC81C\uD588\uC5B4\uC694.")));
       }
       break;

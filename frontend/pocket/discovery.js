@@ -34,7 +34,6 @@ function discoveryPage() {
   const artCredit=(arts.movies?'<aside class="movie-credit" aria-label="영화 데이터 출처"><img src="./tmdb-credit.svg" alt="TMDB" width="56"><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p></aside>':"")+
     (arts.events?'<p class="meta">'+T(eventsSource,"행사 이미지 출처 · 서울 열린데이터광장")+'</p>':"");
   personalPage("둘러보기",
-    '<p class="discover-welcome">오늘 어디 갈까?</p>'+
     '<form id="discover-search-form" class="discover-search" role="search">'+
       '<label class="visually-hidden" for="discover-query">장소 검색</label>'+
       '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="장소, 동네, 원하는 데이트">'+
@@ -54,7 +53,7 @@ function discoveryPage() {
       '<div id="discover-place-preview"></div>',
       '<button type="button" id="discover-map" class="secondary">'+S("pin",17)+'지도 보기</button>')+
     '<div id="discover-action-card"></div>'+
-    personalSection("다른 앱에서 발견한 장소",
+    personalSection("다른 앱에서 가져오기",
       '<div class="discover-import-list">'+personalRow("mapLinkImport","지도 링크 가져오기","","link")+
       personalRow("import","인스타에서 담기","","ig")+'</div>'),"",true);
   const preview=k("#discover-place-preview");

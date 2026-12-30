@@ -169,11 +169,11 @@ function me(e = "", t = null) {
       "</details>" +
       u("importSearch", "직접 장소 검색", "secondary wide", "search") +
       Me +
-      '<details class="import-options"><summary>다른 저장 방법</summary>' +
-      u("keepLink", "이 기기에 링크 저장", "textlink", "link") +
-      u("customPin", "지도에 직접 찍기", "textlink", "plus") +
-      historyActions +
-      '<div id="ig-source"></div></details>' +
+      '<div id="import-alternatives" class="import-options import-alternatives">' +
+      u("keepLink", "이 기기에 링크만 저장", "secondary wide", "link") +
+      u("customPin", "지도에 직접 찍기", "secondary wide", "plus") +
+      '<div id="ig-source"></div></div>' +
+      (historyActions ? '<details class="import-options"><summary>이전 입력</summary>' + historyActions + '</details>' : "") +
       '<div class="import-footer">' +
       u("confirmImport", "장소 저장", "primary wide", "pin") +
       '<div id="import-plan-action"></div></div>',

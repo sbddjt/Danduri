@@ -82,7 +82,7 @@ assert.match(context.sharedPlansPage(),/data-id="2027-01-12" aria-pressed="true"
 assert.doesNotMatch(context.sharedPlansPage(),/data-act="coupleNewPlan" disabled/);
 
 // Real calendar renderer: 3 populated dates, 2 stops on one day and an
-// empty selected day; unrelated notes are never in the collapsed month DOM.
+// empty selected day; unrelated notes never enter the day-view DOM.
 calendarItems=[item,
   {id:"morning",body:{date:"2027-01-12",start:"09:00",title:"오전 약속"}},
   {id:"evening",body:{date:"2027-01-12",start:"18:00",title:"저녁 약속"}},
@@ -91,12 +91,26 @@ calendarItems=[item,
 context.selectCalendarDay("2027-01-12");
 assert.match(element("#calendar-day-agenda").innerHTML,/오전 약속.*저녁 약속/);
 assert.doesNotMatch(context.sharedPlansPage(),/다른 날 약속|세 번째 약속|저장된 일정/);
-assert.match(context.sharedPlansPage(),/이달 전체 일정 · 4개/);
-const details={open:true,querySelector:()=>element("month-list")};
-context.renderCalendarMonthAgenda(details);
-assert.match(element("month-list").innerHTML,/오전 약속.*저녁 약속.*다른 날 약속.*세 번째 약속/);
-details.open=false;context.renderCalendarMonthAgenda(details);
-assert.equal(element("month-list").innerHTML,"");
+assert.match(context.sharedPlansPage(),/이달 전체 · 4개/);
+assert.doesNotMatch(context.sharedPlansPage(),/<details id="calendar-month-agenda"/);
+element("#calendar-view-month").onclick();
+assert.match(element("#calendar-day-agenda").innerHTML,/오전 약속.*저녁 약속.*다른 날 약속.*세 번째 약속/);
+assert.equal(context.calendarSelectedDay(),"2027-01-12");
+assert.match(context.sharedPlansPage(),/id="calendar-view-month"[^>]+aria-pressed="true"/);
+context.refreshSharedCalendar();
+assert.match(markup,/다른 날 약속/);
+context.editCouplePlan(calendarItems[3]);
+assert.equal(n.dateCalendarReturn.view,"month");
+assert.equal(context.returnToDateCalendar(),true);
+assert.match(markup,/다른 날 약속/);
+assert.match(markup,/id="calendar-view-month"[^>]+aria-pressed="true"/);
+context.changeSharedMonth(1);
+assert.match(markup,/이달에는 아직 일정이 없어요/);
+assert.match(markup,/id="calendar-view-month"[^>]+aria-pressed="true"/);
+context.changeSharedMonth(-1);
+context.selectCalendarDay("2027-01-12");
+assert.match(element("#calendar-day-agenda").innerHTML,/오전 약속.*저녁 약속/);
+assert.doesNotMatch(element("#calendar-day-agenda").innerHTML,/다른 날 약속/);
 context.selectCalendarDay("2027-01-14");
 assert.match(element("#calendar-day-agenda").innerHTML,/이날은 아직 일정이 없어요/);
 context.selectCalendarDay("2027-01-12");
@@ -108,7 +122,7 @@ assert.equal(context.calendarSelectedDay(),"2027-01-12");
 assert.match(markup,/상대방 수정 약속/);
 assert.doesNotMatch(markup,/다른 날 약속/);
 calendarItems=[item];
-console.log("Selected calendar agenda: date-specific rows, sorted time, empty, collapsed/expanded month and refreshed selection passed.");
+console.log("Selected calendar agenda: date-specific rows, sorted time, empty, single day/month view, editor Back, month navigation and refreshed selection passed.");
 
 context.we.scrollTop=87;
 context.editCouplePlan(null,{date:context.calendarSelectedDay()});
@@ -281,7 +295,7 @@ for(const [dialogKey,newSpace,shouldClose] of [
 // Run the actual submit wiring with a deferred response. A completed old-space request cannot
 // clear a new space's local draft, close its dialog, or trigger the old UI callback.
 const wireSource=readFileSync(new URL("../frontend/pocket/authentication.js",import.meta.url),"utf8")
-  .split("function wireCoupleForm(payload, after, onConflict)")[1];
+  .split("function wireCoupleForm(payload, after, onConflict, contextValid = null)")[1];
 let key="old:1",handler,resolveRequest,requests=0,clears=0,closes=0,afters=0,refreshes=0;
 let resolveRefresh, deferRefresh=false;
 const button={disabled:false,setAttribute(){},removeAttribute(){}};
@@ -294,7 +308,7 @@ const wireContext=vm.createContext({
   clearDateDraft(){clears++;},Se(){closes++;wireContext.F.open=false;},
   refreshAfterChange:async()=>{refreshes++;if(deferRefresh) await new Promise(resolve=>{resolveRefresh=resolve;});},
 });
-vm.runInContext("function wireCoupleForm(payload, after, onConflict)"+wireSource,wireContext);
+vm.runInContext("function wireCoupleForm(payload, after, onConflict, contextValid = null)"+wireSource,wireContext);
 wireContext.wireCoupleForm(()=>({action:"plan",space:"old"}),()=>{afters++;});
 key="other:2";
 await handler({preventDefault(){}});
@@ -344,6 +358,26 @@ assert.equal(clears,2);assert.equal(closes,2);assert.equal(wireContext.F.open,fa
 currentForm={...formDouble};wireContext.F.open=true;
 resolveRefresh();await delayedNavigation;
 assert.equal(afters,1);assert.equal(refreshes,2);assert.equal(wireContext.F.open,true);
+// Memory-edit optional identity guard also blocks old-space/form responses.
+deferRefresh=false;
+wireContext.n.dialogKey="memoryEdit";
+currentForm=formDouble;wireContext.F.open=true;
+let memoryScope=true;
+const priorRequests=requests, priorCloses=closes, priorAfters=afters, priorRefreshes=refreshes;
+wireContext.wireCoupleForm(()=>({action:"contribute",space:"old"}),()=>{afters++;},undefined,
+  ()=>memoryScope && currentForm===formDouble && wireContext.n.dialogKey==="memoryEdit");
+const memorySubmit=handler({preventDefault(){}});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(requests,priorRequests+1);
+memoryScope=false;
+resolveRequest({ok:true});await memorySubmit;
+assert.equal(closes,priorCloses);assert.equal(afters,priorAfters);assert.equal(refreshes,priorRefreshes);
+await handler({preventDefault(){}});assert.equal(requests,priorRequests+1);
+memoryScope=true;
+const memoryNormal=handler({preventDefault(){}});
+await new Promise(resolve=>setImmediate(resolve));
+resolveRequest({ok:true});await memoryNormal;
+assert.equal(closes,priorCloses+1);assert.equal(afters,priorAfters+1);assert.equal(refreshes,priorRefreshes+1);
 // Source-level synthetic social signup and account linking preserve their own
 // submit path (which must not depend on date-editor state).
 const socialSource=readFileSync(new URL("../frontend/pocket/authentication.js",import.meta.url),"utf8")

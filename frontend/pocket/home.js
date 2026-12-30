@@ -109,8 +109,8 @@ function homeDateCard() {
   const completed = plans.reverse().find(item => item.body.completed && !memoryForPlan(item));
   const draft = storedDateDraft();
   const card = (label, title, detail, action) =>
-    '<article class="next-card home-date"><div class="home-date-label">'+S("calendar",18)+h(label)+
-    '</div><strong>'+h(title)+'</strong>'+
+    '<article class="next-card home-date">'+(label?'<div class="home-date-label">'+S("calendar",18)+h(label)+'</div>':"")+
+    '<strong>'+h(title)+'</strong>'+
     (detail ? '<small>'+h(detail)+'</small>' : '')+action+'</article>';
   const info = body => [shortDay(body.date), body.start, body.stops?.length && body.stops.length+"곳"].filter(Boolean).join(" · ");
   if (current) {
@@ -127,10 +127,10 @@ function homeDateCard() {
     return card("오늘 하루는 어땠나요?", completed.body.title, "",
       u("pastDateMemory","추억 남기기","primary wide","",completed.id));
   if (draft?.body)
-    return card("작성 중","계획하던 데이트가 있어요",draft.body.title || info(draft.body),
+    return card("작성 중 · 아직 공유 전",draft.body.title || "작성 중인 데이트",info(draft.body),
       u("resumeDateDraft","이어서 계획하기","primary wide"));
   const next = upcomingPlan();
-  if (!next) return card("다음 데이트","다음에는 어디로 갈까요?","",u("plans","데이트 계획하기","primary wide"));
+  if (!next) return card("","다음에는 어디로 갈까요?","",u("plans","데이트 계획하기","primary wide"));
   const days = Math.round((dayValue(next.body.date)-dayValue(today))/86400000);
   const {title,date,start,stops} = next.body;
   const [hour,minute] = (start || "").split(":").map(Number);

@@ -12,7 +12,7 @@ const n={tab:'saved'},coupleState={signed:true,space:{id:'couple',seat:1,people:
 const row=(action,t,sub)=>`<button data-act="${action}">${t} ${sub||''}</button>`;
 const c=vm.createContext({n,coupleState,k,document:{activeElement:null},Ue:{addEventListener(){}},we:{querySelectorAll:()=>[],addEventListener(){}},
   savedPlaces:()=>[],accountPlaces:()=>[privatePlace],sharedPlaces:()=>[sharedPlace],sharedItems:kind=>kind==='heart'?[{body:{seat:2,place:sharedPlace}}]:[],
-  f:{imports:[]},U:()=>null,he:p=>p.name,h:String,O:String,ye:s=>s.toLowerCase(),_:s=>s,placeNote:()=>({}),le:{food:'음식점'},
+  f:{imports:[]},T:(url,label)=>`<a href="${url}">${label}</a>`,U:()=>null,he:p=>p.name,h:String,O:String,ye:s=>s.toLowerCase(),_:s=>s,placeNote:()=>({}),le:{food:'음식점'},
   personalPage:(t,html)=>{page=html;},personalSection:(t,html)=>`<section>${t}${html}</section>`,personalRow:row,u:row,
   savedPlaceRow:p=>p.name,eventOptions:(options,selected)=>options.map(([value,label])=>`<option ${selected===value?'selected':''}>${label}</option>`).join(''),
   showKakaoLinks(){},openSavedMap(){mapCalls++;},roomBack:()=>row('sharedSpace','둘만의 공간으로'),coupleGate:()=>'',staleCoupleNotice:()=>'',
@@ -25,6 +25,14 @@ assert.match(page,/data-act="sharedShelf".*함께 갈 곳/);
 assert.match(page,/내 장소 · 나만 보기/);
 assert.match(page,/다른 저장 항목.*관심 영화·행사.*저장한 카카오맵 링크/);
 assert.equal(k('#personal-place-list').innerHTML,privatePlace.name);
+assert.match(page,/data-act="devicePosts".*0건/);
+c.openDevicePosts();assert.equal(title,'이 기기에 담은 게시물');
+assert.match(sheet,/없어요/);assert.equal(reads,0);
+c.f.imports.push({id:'test-post',url:'https://example.invalid/test',note:'장소 단서',place:''});
+c.$s();assert.match(page,/data-act="devicePosts".*1건/);
+assert.doesNotMatch(page,/example.invalid|장소 단서|<details id="personal-posts"/);
+c.openDevicePosts();assert.match(sheet,/장소 단서/);assert.match(sheet,/data-act="editImport"/);
+assert.match(sheet,/data-act="removeLink"/);assert.equal(c.f.imports.length,1);assert.equal(reads,0);
 k('#personal-search').value='나만의';k('#personal-search').oninput();
 k('#personal-category').value='food';k('#personal-category').onchange();
 assert.equal(k('#personal-place-list').innerHTML,privatePlace.name);
