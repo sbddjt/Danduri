@@ -178,7 +178,7 @@ def run(browser, server, output, width, height):
         shot(query)
     p.evaluate("window.danduriBack()")
     l("#tabs [data-act=discover]").tap()
-    l(".discover-search [data-act=explore]").tap()
+    l("#discover-map").tap()
     # Hold the search response while the old map gets a ResizeObserver callback.
     expect(l("#j-map [data-place]").first).to_be_attached()
     # Transient links do not belong on the bundled map. Their arrival should

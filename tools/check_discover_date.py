@@ -108,21 +108,22 @@ def run(browser,server,origin,width,height,output):
     tab("discover");active("discover")
     expect(l("#page h1")).to_have_class("visually-hidden")
     expect(l("#page h1")).to_have_text("둘러보기")
-    expect(l(".discover-types [data-find]")).to_have_count(5)
-    expect(l(".discover-types .discover-type-copy small")).to_have_text([
-        "전시, 공연, 축제","요즘 상영 중인 영화","둘이 먹고 싶은 음식 찾기",
-        "커피 한 잔, 디저트","산책, 체험, 특별한 장소"])
-    group=l(".discover-types").bounding_box()
-    boxes=[row.bounding_box() for row in l(".discover-types button").all()]
-    assert all(box["height"]>=72 and abs(box["width"]-group["width"])<=2 for box in boxes),boxes
-    assert all(boxes[i]["y"]+boxes[i]["height"]<=boxes[i+1]["y"]+1 for i in range(4))
+    expect(l(".discover-feature-cards [data-find]")).to_have_count(2)
+    expect(l(".discover-feature-cards .discover-type-copy small")).to_have_text(["전시, 공연, 축제","요즘 상영 중인 영화"])
+    expect(l("[data-place-filter]")).to_have_count(4)
+    expect(l("#discover-query")).to_be_visible()
+    expect(l("#j-map")).to_have_count(0)
+    boxes=[row.bounding_box() for row in l(".discover-feature-cards button, .discover-place-filters button, #discover-map").all()]
+    assert all(box["height"]>=44 for box in boxes),boxes
     expect(l(".discover-import-list .personal-row")).to_have_count(2)
     expect(l(".discover-draft-card")).to_have_count(0)
     page.screenshot(path=output/f"discover-root-{width}.png")
     page.evaluate("document.documentElement.style.fontSize='200%'")
     assert page.evaluate("""() => {
-        const list=document.querySelector('.discover-types');
-        return list.scrollWidth<=list.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth;
+        const list=document.querySelector('.discover-feature-cards');
+        const form=document.querySelector('#discover-search-form');
+        return list.scrollWidth<=list.clientWidth+1 && form.scrollWidth<=form.clientWidth+1 &&
+             [...form.querySelectorAll('button')].every(b=>b.scrollWidth<=b.clientWidth+1) && document.documentElement.scrollWidth<=innerWidth;
     }""")
     page.evaluate("document.documentElement.style.removeProperty('font-size')")
     l(".discover-import-list [data-act=mapLinkImport]").click()
@@ -131,7 +132,7 @@ def run(browser,server,origin,width,height,output):
     l(".discover-import-list [data-act=import]").click()
     expect(page.get_by_role("dialog",name="인스타에서 담기")).to_be_visible()
     page.evaluate("window.danduriBack()")
-    l(".discover-search [data-act=explore]").click()
+    l("#discover-map").click()
     add(HAKRIM)
     expect(l("#j-draft-review")).to_contain_text("1곳")
     add(IMUN)

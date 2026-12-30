@@ -269,7 +269,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.locator(".phone")).not_to_have_attribute("inert", "")
             expect(page.get_by_role("heading", name="홈", exact=True)).to_be_visible()
             page.locator("#tabs [data-act=discover]").click()
-            page.locator(".discover-search [data-act=explore]").click()
+            page.locator("#discover-map").click()
             expect(page.locator("#j-query input")).to_be_editable()
             page.go_back()
             expect(page.locator(".discover-search")).to_be_visible()
@@ -280,7 +280,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
             expect(page.locator("#connection-banner")).to_contain_text("지금은 함께 저장한 내용을 볼 수 없어요")
             expect(page.locator(".phone")).not_to_have_attribute("inert", "")
             page.locator("#tabs [data-act=discover]").click()
-            page.locator(".discover-search [data-act=explore]").click()
+            page.locator("#discover-map").click()
             expect(page.locator("#j-query input")).to_be_editable()
             page.evaluate("window.danduriBack()")
             server.mode = "paired"
@@ -693,7 +693,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.goto(home)
     expect(page.locator("#page .home-search, #page .j-memory")).to_have_count(0)
     page.locator("#tabs [data-act=discover]").click()
-    page.locator(".discover-search [data-act=explore]").click()
+    page.locator("#discover-map").click()
     page.locator("#j-more").click()
     page.locator("#place-search").fill(DISCOVERY["name"])
     page.locator("#search-results .search-result").filter(has_text=DISCOVERY["name"]).click()
@@ -706,7 +706,7 @@ def mobile_flow(browser, origin, server, options, shots=None):
     assert all(row["id"] != DISCOVERY["id"] for row in server.personal)
     page.goto(home)
     page.locator("#tabs [data-act=discover]").click()
-    page.locator(".discover-search [data-act=explore]").click()
+    page.locator("#discover-map").click()
     page.locator("#j-more").click()
     page.evaluate("""() => {
         window.locationRequests = 0;

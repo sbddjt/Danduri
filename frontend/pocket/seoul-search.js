@@ -297,11 +297,12 @@ function scheduleBasket() {
   if (appendToDate([...courseBasket.values()], 45, true)) courseBasket.clear();
 }
 
-function appendToDate(places, minutes, reviewInDate = false) {
+function appendToDate(places, minutes, reviewInDate = false, stayInPlace = false) {
   const draft = storedDateDraft();
   const item = draft?.item ? sharedItems("plan").find(p => p.id === draft.item) : null;
   if (draft?.item && item?.revision !== draft.revision) {
-    if(reviewInDate) openExplorerDraft(); else resumeDateDraft();
+    if(stayInPlace)N("작성 중인 일정이 변경됐어요. 일정을 먼저 확인해 주세요.");
+    else if(reviewInDate) openExplorerDraft(); else resumeDateDraft();
     return false;
   }
   const stops = [...(draft?.body.stops || [])];
@@ -312,11 +313,12 @@ function appendToDate(places, minutes, reviewInDate = false) {
   if (stops.length > 10) return N("작성 중인 일정을 포함해 10곳까지 담을 수 있어요.");
   if (reviewInDate) {
     if (!pairReady() || !stops.length) return false;
+    if(stayInPlace&&draft&&stops.length===draft.body.stops.length)return true;
     const value={item:draft?.item||"",revision:draft?.revision||0,
       body:{...(draft?.body||{title:(stops[0].name+" 데이트").slice(0,72),date:seoulDay(),start:"",note:""}),stops}};
     try {writeDateDraft(value);}
     catch {N("임시 저장 공간을 확인해 주세요. 담은 장소는 그대로 있어요.");return false;}
-    return openExplorerDraft();
+    return stayInPlace?true:openExplorerDraft();
   }
   editCouplePlan(item, {...(draft?.body || {title: (stops[0].name + " 데이트").slice(0,72)}), stops, resume:true});
   captureDateDraft();

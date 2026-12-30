@@ -19,7 +19,7 @@ with sync_playwright() as pw:
         p.goto(origin+"/together/")
         l=p.locator
         l("#tabs [data-act=discover]").click()
-        l(".discover-search [data-act=explore]").click()
+        l("#discover-map").click()
         l(".j-result").first.wait_for()
         p.evaluate("""() => {window.m={};new MutationObserver(()=>{if(!m.start)return;
         if(!m.first && document.querySelector('.j-result'))m.first=performance.now()-m.start;

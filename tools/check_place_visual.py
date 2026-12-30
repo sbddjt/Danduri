@@ -63,7 +63,7 @@ def run(browser, server, origin, width, height, output):
     expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible(timeout=10000)
     l=page.locator
     page.locator("#tabs [data-act=discover]").click()
-    l(".discover-search [data-act=explore]").click()
+    l("#discover-map").click()
     l("#j-more").click()
     def search(text):
         l("#place-search").fill(text)
@@ -110,7 +110,7 @@ def run(browser, server, origin, width, height, output):
     page.screenshot(path=output/f"date-image-fallback-{width}.png")
     l("#sheet [data-act=close]").click()
     page.locator("#tabs [data-act=discover]").click()
-    l(".discover-search [data-act=explore]").click()
+    l("#discover-map").click()
     l("#j-query input").fill("학림다방")
     l("#j-query input").press("Enter")
     card=l(f'[data-pick="{HAKRIM["id"]}"]')

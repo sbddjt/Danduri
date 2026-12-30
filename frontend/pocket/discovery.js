@@ -4,38 +4,128 @@ let eventsDay = "";
 let eventsRequest = 0;
 const eventFilters = { period: "all", district: "", kind: "", free: false };
 
+// A lightweight inspiration feed; no provider, weather or location request on
+// entry. Only known bundled places and already-loaded event data are shown.
+let discoverCategory="";
+function discoverPreviewPlaces(group) {
+  const known=pe.filter(p=>!p.custom&&hasPoint(p)&&!transientDatePlace(p));
+  const candidates=key=>known.filter(p=>st(p,key)).sort((a,b)=>Number(Boolean(ea(b)))-Number(Boolean(ea(a))));
+  return group?candidates(group).slice(0,3):
+    Le(["food","cafe","experience"].map(key=>candidates(key)[0]).filter(Boolean));
+}
+function discoverRecommendationIntent(query) {
+  // Only explicit date-planning phrases use the optional course helper.
+  // Ordinary place/branch names always use the unified place search.
+  return /(?:비\s*오는\s*날|비가\s*올|실내\s*데이트|데이트\s*코스|뭐\s*(?:하지|할까)|추천해\s*줘|\d+\s*만원\s*이내)/.test(query);
+}
 function discoveryPage() {
-  const categories = [
-    ["events", "공연·행사", "culture", "전시, 공연, 축제"],
-    ["movies", "영화", "experience", "요즘 상영 중인 영화"],
-    ["food", "맛집", "food", "둘이 먹고 싶은 음식 찾기"],
-    ["cafe", "카페", "cafe", "커피 한 잔, 디저트"],
-    ["experience", "놀거리", "walk", "산책, 체험, 특별한 장소"],
-  ];
-  const draft=pairReady() ? storedDateDraft() : null;
+  const categories=[["events","공연·행사","culture","전시, 공연, 축제"],["movies","영화","experience","요즘 상영 중인 영화"]];
+  const placeGroups=[["","전체"],["food","맛집"],["cafe","카페"],["experience","놀거리"]];
+  const today=fe(), sunday=new Date(today+"T00:00:00Z");
+  sunday.setUTCDate(sunday.getUTCDate()+(7-sunday.getUTCDay())%7);
+  const weekEnd=sunday.toISOString().slice(0,10);
+  const cached=eventsDay===today&&eventsData?.status==="ok"?eventsData:null;
+  const arts={
+    movies:[...(cached?.box_office?.movies||[]),...(cached?.movies||[])].find(p=>p.image),
+    events:cached?.events?.find(p=>p.image&&p.start<=weekEnd&&p.end>=today),
+  };
+  const eventArt=key=>'<span aria-hidden="true">'+S(key==="movies"?"experience":"culture",38)+'</span>'+
+    (arts[key]?.image?'<img class="event-card-image" src="'+O(arts[key].image)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':"");
+  const artCredit=(arts.movies?'<aside class="movie-credit" aria-label="영화 데이터 출처"><img src="./tmdb-credit.svg" alt="TMDB" width="56"><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p></aside>':"")+
+    (arts.events?'<p class="meta">'+T(eventsSource,"행사 이미지 출처 · 서울 열린데이터광장")+'</p>':"");
   personalPage("둘러보기",
-    '<div class="discover-search">' + u("explore","동네, 장소, 업종 검색","","search") +
-    u("saved","저장","","bookmark") + '</div>' +
-    '<div class="discover-types">' + categories.map(([key,label,icon,description]) =>
-      '<button type="button" data-find="'+key+'"><i aria-hidden="true">'+S(icon,24)+'</i>'+
-      '<span class="discover-type-copy"><strong>'+h(label)+'</strong><small>'+h(description)+'</small></span>'+
-      S("chevron",18)+'</button>'
-    ).join("") + '</div>' +
-    (draft?'<div class="discover-draft-card">'+personalRow("dateReviewDraft","작성 중인 데이트"+
-      (draft.body.stops.length?" · "+draft.body.stops.length+"곳":""),"일정 확인하기 · 아직 공유 전","calendar")+'</div>':"")+
+    '<p class="discover-welcome">오늘 어디 갈까?</p>'+
+    '<form id="discover-search-form" class="discover-search" role="search">'+
+      '<label class="visually-hidden" for="discover-query">장소 검색</label>'+
+      '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="장소, 동네, 원하는 데이트">'+
+      '<button type="submit" aria-label="장소 검색">'+S("search",22)+'</button>'+
+      u("saved","저장","","bookmark")+'</form>'+
+    '<aside class="discover-nudge">'+S("sparkle",22)+'<span>오늘 둘이 뭘 하면 좋을까?</span>'+
+      '<button type="button" id="discover-recommend">추천받기</button></aside>'+
+    personalSection("이번 주 뭐 하지?",
+      '<div class="discover-feature-cards">'+categories.map(([key,label,icon,description])=>
+        '<button type="button" class="discover-feature '+key+'" data-find="'+key+'">'+
+        '<span class="discover-feature-art">'+eventArt(key)+'</span>'+
+        '<span class="discover-type-copy"><strong>'+h(label)+'</strong><small>'+h(description)+'</small></span>'+
+        S("chevron",18)+'</button>').join("")+'</div>'+artCredit)+
+    personalSection("가볼 만한 곳",
+      '<div class="discover-place-filters">'+placeGroups.map(([key,label])=>
+        '<button type="button" data-place-filter="'+key+'" aria-pressed="'+(discoverCategory===key)+'">'+h(label)+'</button>').join("")+'</div>'+
+      '<div id="discover-place-preview"></div>',
+      '<button type="button" id="discover-map" class="secondary">'+S("pin",17)+'지도 보기</button>')+
+    '<div id="discover-action-card"></div>'+
     personalSection("다른 앱에서 발견한 장소",
       '<div class="discover-import-list">'+personalRow("mapLinkImport","지도 링크 가져오기","","link")+
-      personalRow("import","인스타에서 담기","","ig")+'</div>'), "", true);
-  for (const button of Ue.querySelectorAll("[data-find]")) button.onclick = () => {
-    const key = button.dataset.find;
-    if (key === "events" || key === "movies") {
-      H(key);
-    } else {
-      resetExplorer();
-      explorer.group = key;
-      H("explore");
+      personalRow("import","인스타에서 담기","","ig")+'</div>'),"",true);
+  const preview=k("#discover-place-preview");
+  function map() {
+    resetExplorer();explorer.group=discoverCategory;H("explore");
+  }
+  function added(place) {
+    return pairReady()?Boolean(storedDateDraft()?.body.stops.some(p=>p.id===place.id)):courseBasket.has(place.id);
+  }
+  function renderActionCard(){
+    const target=k("#discover-action-card"),draft=pairReady()?storedDateDraft():null;
+    target.innerHTML=draft?'<div class="discover-draft-card">'+personalRow("dateReviewDraft","작성 중인 데이트"+
+      (draft.body.stops.length?" · "+draft.body.stops.length+"곳":""),"일정 확인하기 · 아직 공유 전","calendar")+'</div>':
+      !pairReady()&&courseBasket.size?'<button type="button" class="secondary wide" id="discover-course-review">담은 '+courseBasket.size+'곳 · 코스 확인</button>':"";
+    const review=k("#discover-course-review");if(review)review.onclick=createSearchCourse;
+  }
+  function add(place) {
+    if(added(place))return;
+    if(pairReady()){
+      if(!appendToDate([place],45,true,true))return;
+    }else{
+      ta(place);toggleCoursePlace(place);
+      if(!courseBasket.has(place.id))return;
     }
+    renderPreview();renderActionCard();
+    N("데이트에 담았어요. 계속 둘러볼 수 있어요.");
+  }
+  function renderPreview() {
+    const places=discoverPreviewPlaces(discoverCategory);
+    preview.innerHTML=places.length?places.map((p,i)=>
+      '<article class="discover-place-card"><button type="button" data-discover-place="'+i+'" class="discover-place-pick">'+
+      placeThumbnail(p)+'<span><strong>'+h(he(p))+'</strong><small>'+h([le[p.group],p.neighborhood||_(p.area)].filter(Boolean).join(" · "))+'</small></span></button>'+
+      '<button type="button" class="secondary discover-place-add" data-discover-add="'+i+'" aria-label="'+O(he(p)+(added(p)?" 담았어요":" 데이트에 담기"))+'"'+(added(p)?" disabled":"")+'>'+S(added(p)?"check":"plus",22)+'<span class="visually-hidden">'+(added(p)?"담았어요":"데이트에 담기")+'</span></button></article>').join(""):
+      '<p class="meta">이 종류의 장소를 더 찾아보세요.</p><button class="secondary wide" type="button" id="discover-empty-map">지도에서 찾기</button>';
+    if(k("#discover-empty-map")) k("#discover-empty-map").onclick=map;
+    preview.querySelectorAll("[data-discover-place]").forEach(button=>button.onclick=()=>{
+      const p=places[Number(button.dataset.discoverPlace)];
+      if(!p)return;
+      E(he(p),placePhotoDetail(p)+'<p class="meta">'+h([le[p.group],p.address||_(p.area)].filter(Boolean).join(" · "))+'</p>'+
+        (p.description?'<p>'+h(p.description)+'</p>':"")+
+        '<button type="button" class="primary wide" id="discover-detail-add">데이트에 담기</button>'+
+        '<button type="button" class="secondary wide" id="discover-detail-map">지도에서 보기</button>',"discoverPreview");
+      wireEventImages(F);
+      const buttonAdd=k("#discover-detail-add");
+      buttonAdd.disabled=added(p);if(buttonAdd.disabled)buttonAdd.textContent="담았어요";
+      buttonAdd.onclick=()=>{add(p);buttonAdd.disabled=added(p);if(buttonAdd.disabled)buttonAdd.textContent="담았어요";};
+      k("#discover-detail-map").onclick=()=>{resetExplorer();explorer.query=he(p);H("explore");};
+    });
+    preview.querySelectorAll("[data-discover-add]").forEach(button=>button.onclick=()=>{const p=places[Number(button.dataset.discoverAdd)];if(p)add(p);});
+  }
+  renderPreview();renderActionCard();
+  const form=k("#discover-search-form");
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const query=k("#discover-query").value.trim();
+    if(discoverRecommendationIntent(query)) {
+      const area=rt(query)||Object.keys(B).find(id=>query.includes(B[id].name))||
+        (/연신내|구산역|역촌동|불광역/.test(query)?"eunpyeong":undefined);
+      return bt("",{text:query,...(area?{area}:{})});
+    }
+    gt("",query);
   };
+  k("#discover-map").onclick=map;
+  k("#discover-recommend").onclick=()=>bt("",{text:""});
+  Ue.querySelectorAll("[data-place-filter]").forEach(button=>button.onclick=()=>{
+    discoverCategory=button.dataset.placeFilter;
+    Ue.querySelectorAll("[data-place-filter]").forEach(b=>b.setAttribute("aria-pressed",String(b===button)));
+    renderPreview();
+  });
+  Ue.querySelectorAll("[data-find]").forEach(button=>button.onclick=()=>H(button.dataset.find));
+  wireEventImages(Ue);
 }
 
 function loadEvents() {

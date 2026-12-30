@@ -52,7 +52,7 @@ def run(browser, server, output, width, height):
     target("[data-act=mapLinkImport]", True).tap()
     expect(page.get_by_role("dialog", name="지도 링크 가져오기")).to_be_visible()
     page.evaluate("window.danduriBack()")
-    target(".discover-search [data-act=explore]", True).tap()
+    target("#discover-map", True).tap()
     expect(page.locator(".j-pick").first).to_be_visible()
     for button in page.locator("#j-query button").all():
         expect(button).to_be_in_viewport(ratio=1)
