@@ -305,6 +305,19 @@ if(typeof document!=="undefined")document.addEventListener?.("visibilitychange",
   const companion=document.getElementById?.("discover-companion");
   if(companion)companion.dataset.paused=String(document.hidden);
 });
+// The Discover page reserves real header/banner/footer space. VisualViewport
+// supplies the keyboard-reduced height, without per-navigation listeners.
+function fitDiscoverViewport(){
+  if(typeof document==="undefined")return;
+  const page=document.getElementById?.("page"),phone=page?.closest?.(".phone"),viewport=window.visualViewport;
+  if(!phone||page.dataset.page!=="discover")return;
+  if(viewport?.height>0){
+    phone.style.setProperty("--discover-vh",Math.floor(viewport.height)+"px");
+    phone.dataset.discoverKeyboard=String(window.innerHeight-viewport.height>100);
+  }else phone.style.removeProperty("--discover-vh");
+}
+window.visualViewport?.addEventListener("resize",fitDiscoverViewport);
+window.visualViewport?.addEventListener("scroll",fitDiscoverViewport);
 // Explicit chat navigation only; arbitrary sentences remain in the safe parser.
 function discoverNavigationIntent(text) {
   const query=text.trim().replace(/[.!?？]+$/g,"").replace(/\s+/g," ");
@@ -317,6 +330,7 @@ function discoverNavigationIntent(text) {
   return "";
 }
 function discoveryPage() {
+  n.stopDiscoverMotion?.();
   personalPage("둘러보기",
     '<div class="discover-chat" data-active="false"><div class="discover-scroll"><div class="discover-chat-hero"><span id="discover-hero-slot"><span id="discover-companion" data-state="idle">'+discoverHeart("idle",true,true)+'</span></span>'+
     '<div class="discover-greeting-bubble"><p class="discover-welcome">우리, 이번엔 어디 갈까?</p><p class="discover-chat-sub">원하는 데이트를 말해 주세요. 함께 코스를 만들어 볼게요.</p></div></div>'+
@@ -328,6 +342,7 @@ function discoveryPage() {
     '<p class="discover-chat-disclaimer">공개 장소 후보로 추천해요. AI 연결이 가능할 때만 후보를 비교하고, 아니면 기기에서 추천해요.</p></div>'+
     "","",true);
   bindDiscoverHeartAssets(Ue);
+  fitDiscoverViewport();
   const form=k("#discover-search-form"),log=k("#discover-conversation"),scroll=k(".discover-scroll"),companion=k("#discover-companion");
   // Reparent the same decoded body/face, not a second avatar per reply.
   const heart=companion.querySelector(".discover-heart");
@@ -336,6 +351,7 @@ function discoveryPage() {
       if(!companion.isConnected){observer.disconnect();return;}
       companion.dataset.visible=String(entries[0]?.isIntersecting===true);
     });observer.observe(companion);
+    n.stopDiscoverMotion=()=>{observer.disconnect();companion.getAnimations?.().forEach(animation=>animation.cancel());delete n.stopDiscoverMotion;};
   }
   if(typeof document!=="undefined")companion.dataset.paused=String(document.hidden);
   const scope=venueSearchContext(),draftScope=dateDraftKey();

@@ -47,6 +47,14 @@ def check(browser, server, width, height, preview=False):
         assert page.evaluate("() => document.querySelector('#discover-companion') === window.qaHeart")
         expect(page.locator(".discover-heart")).to_have_count(1)
     assert_layout()
+    # The real offline listener inserts a banner above Discover; composer must
+    # remain in reach instead of extending underneath the fixed footer.
+    ctx.set_offline(True)
+    expect(page.locator("#offline-banner")).to_be_visible()
+    assert_layout()
+    ctx.set_offline(False)
+    expect(page.locator("#offline-banner")).to_have_count(0)
+    assert_layout()
     if preview:
         wait_for_page_condition(page, "() => document.querySelector('.discover-heart-photo')?.naturalWidth > 0", 3500)
         emit_preview(page, "greeting")

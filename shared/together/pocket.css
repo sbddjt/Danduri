@@ -2990,7 +2990,12 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 
 
 /* Discover: one composer, contextual course actions, no unsolicited feed. */
-#page[data-page=discover]{height:calc(100vh - 118px - var(--safe-top) - var(--safe-bottom));height:calc(100dvh - 118px - var(--safe-top) - var(--safe-bottom));min-height:0;padding:0;background:linear-gradient(165deg,#fffdfc,#fcf7f7)}
+/* The phone itself is a bounded column: actual banners take their own space. */
+.phone:has(>#page[data-page=discover]){display:flex;flex-direction:column;height:100vh;height:var(--discover-vh,100dvh);min-height:0;padding-bottom:calc(66px + var(--safe-bottom));box-sizing:border-box}
+.phone:has(>#page[data-page=discover])>.top,.phone:has(>#page[data-page=discover])>.netnote{flex:none}
+.phone:has(>#page[data-page=discover])>#tabs{position:absolute;bottom:0}
+.phone[data-discover-keyboard=true] #page[data-page=discover] .discover-chat-disclaimer{display:none}
+#page[data-page=discover]{flex:1;min-height:0;padding:0;background:linear-gradient(165deg,#fffdfc,#fcf7f7)}
 #page[data-page=discover]>.personal-page{height:100%;min-height:0;padding:8px var(--gutter) 6px;display:flex;flex-direction:column}
 .discover-chat{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;min-width:0}
 .discover-scroll{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-anchor:none;padding:4px 2px 12px}
