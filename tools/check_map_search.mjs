@@ -292,7 +292,11 @@ Object.assign(x,{stage:"list",id:null,rows:[place],remote:[provider1],providerNe
   providerStatus:"ok",providerExpanded:false,partial:false,busy:false,pendingResults:null,
   query:"가상 카페",center,scroll:0});
 const more=element("[data-provider-more]");
-const providerDetails=element(".provider-results details");
+const mixed=ctx.explorerResults({query:provider1.name,rows:[{...place,address:"동일 주소"}],
+  remote:[provider1,{...provider2,name:place.name,address:"동일 주소"},{...provider3,name:place.name,address:"다른 주소"}]});
+assert.deepEqual(Array.from(mixed,r=>r.p.id),[provider1.id,place.id,provider3.id]);
+assert.equal(mixed[0].link,true);
+assert.equal(ctx.explorerResults({rows:[{...place,address:""}],remote:[{...provider1,name:place.name,address:""}]}).length,2);
 for(const id of [provider2.id,provider3.id]) element('[data-kakao-save="'+id+'"]').closest=()=>null;
 ctx.showExplorerPanel();
 more.disabled=false;
@@ -309,7 +313,10 @@ ctx.selectExplorer(place.id);
 ctx.exploreBack();
 assert.equal(x.stage,"list");
 assert.match(element("panel-body").innerHTML,/가상 카페 2/);
-assert.equal(providerDetails.open,true);
+assert.doesNotMatch(element("panel-body").innerHTML,/provider-count|provider-results/);
+assert.equal(element("panel-body").innerHTML.match(/data-provider-more/g).length,1);
+assert.match(element("panel-body").innerHTML,/data-link-place="kakao-102"/);
+assert.doesNotMatch(element("panel-body").innerHTML,/data-pick="kakao-/);
 more.disabled=false;
 const failedPage3=more.onclick();
 assert.equal(requests.at(-1).payload.page,3,"Returning must not request page 2 again");

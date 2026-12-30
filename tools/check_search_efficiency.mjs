@@ -19,6 +19,7 @@ function setup(native) {
   const form=el("#j-query"), input=el("map-input"),
     buttons=["food","cafe","experience"].map(group=>Object.assign(el("chip-"+group),{dataset:{group}}));
   input.addEventListener=(name,fn)=>{events[name]=fn;};
+  form.classList={toggle(name,active){form.dataset[name]=String(active);}};
   form.querySelector=()=>input;form.querySelectorAll=()=>buttons;
   const window={addEventListener(){}};
   const F={open:false,addEventListener(){},querySelectorAll(){return[];},close(){this.open=false;}};

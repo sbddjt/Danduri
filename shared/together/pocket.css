@@ -3005,3 +3005,14 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .j-explore[data-stage=list] .provider-on #j-kakao { position:static; grid-row:2; grid-column:1; justify-self:center; }
 .j-explore[data-stage=list] .provider-on #j-here { grid-row:2; grid-column:2; }
 .j-explore[data-stage=list] .provider-on .j-source { display:none; }
+
+#j-query:not(.j-focused-group) #j-groups,
+#j-query.j-focused-group [data-group][aria-pressed=false] { display:none; }
+.j-link-place { border-bottom:1px solid var(--j-line); }
+.j-link-place summary { list-style:none; cursor:pointer; }
+.j-link-place summary::-webkit-details-marker { display:none; }
+.j-link-info { padding:0 4px 12px; overflow-wrap:anywhere; font-size:.9rem; }
+.j-link-info a, .j-link-info button { display:flex; align-items:center; justify-content:center; min-height:48px; }
+
+.j-link-place[open] summary small { display:block; }
+.j-link-info a.textlink[data-ext] { background:none; border:0; color:var(--j-wine); text-decoration:underline; }

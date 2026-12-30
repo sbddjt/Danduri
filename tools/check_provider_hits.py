@@ -66,9 +66,16 @@ def run(browser, server, output, width, height):
         field.fill(value)
         button.tap()
     def check(root, name, value):
-        panel=root.locator(".provider-results")
+        unified = name == "map"
+        panel=root if unified else root.locator(".provider-results")
+        card=".j-link-place" if unified else ".provider-card"
+        if unified:
+            expect(root.locator(".provider-count,.provider-results")).to_have_count(0)
+            expect(root.locator(".j-pick strong").first).to_have_text(value)
+            expect(root.locator("[data-provider-more]")).to_have_count(1)
+            panel.locator(".j-link-place summary").first.tap()
         expect(panel).to_be_visible()
-        first=panel.locator(".provider-card").first
+        first=panel.locator(card).first
         expect(first.locator("strong")).to_have_text(value)
         expect(first).to_contain_text(ADDRESS)
         expect(first.locator("a")).to_have_attribute("href","https://place.map.kakao.com/2")
@@ -76,6 +83,8 @@ def run(browser, server, output, width, height):
         for el in first.locator("a,button").all():
             assert el.bounding_box()["height"]>=48
         first.scroll_into_view_if_needed()
+        if unified:
+            p.wait_for_timeout(350)
         shot(name)
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
         first.locator("a").tap()
@@ -90,9 +99,12 @@ def run(browser, server, output, width, height):
             count=len(server.calls)
             panel.locator("[data-provider-more]").tap()
             expect(panel.locator(f'a[href="https://place.map.kakao.com/{page+1}"]')).to_have_count(1)
+            if unified:
+                expect(first).to_have_attribute("open","")
+                expect(root.locator(".j-total")).to_have_text(str(root.locator(".j-pick").count())+"곳")
             assert len(server.calls)==count+1 and server.calls[-1]==dict(req,page=page),server.calls
         expect(panel.locator("[data-provider-more]")).to_have_count(0)
-        expect(panel.locator(".provider-card")).to_have_count(4)
+        expect(panel.locator(card)).to_have_count(4)
         print("PASS", width, name, "exact, canonical link only, one request per page, 3-page cap")
 
     p.goto(origin+"/together/")
@@ -132,13 +144,13 @@ def run(browser, server, output, width, height):
     # Transient links do not belong on the bundled map. Their arrival should
     # neither shrink the gesture surface nor force the user into list mode.
     submit(l("#j-query input"),l("#j-query button[type=submit]"),"단독합성점")
-    expect(l("#j-panel .provider-card strong").first).to_have_text("단독합성점")
+    expect(l("#j-panel .j-link-place strong").first).to_have_text("단독합성점")
     expect(l("#j-map [data-place]")).to_have_count(0)
     expect(l(".j-handle")).to_have_attribute("aria-expanded","false")
     assert l("#j-map").bounding_box()["height"] >= 160
     calls=len(server.calls)
     l(".j-handle").tap()
-    expect(l("#j-panel .provider-card").first).to_be_in_viewport(ratio=1)
+    expect(l("#j-panel .j-link-place").first).to_be_in_viewport(ratio=1)
     l(".j-handle").tap()
     assert len(server.calls)==calls
     server.release_map=Event()

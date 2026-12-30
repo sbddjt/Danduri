@@ -491,7 +491,7 @@ function providerSection(params, rows, status, next, localCount, compact=false) 
     "</section>";
 }
 function bindProvider(root, params, rows, next, localCount, current, onPage, onUpdate) {
-  const panel = root.querySelector(".provider-results");
+  const panel = onUpdate ? root : root.querySelector(".provider-results");
   if (!panel) return;
   panel.querySelectorAll("[data-kakao-save]").forEach(button => button.onclick = () => {
     const place = rows.find(p => p.id === button.dataset.kakaoSave);
@@ -515,7 +515,7 @@ function bindProvider(root, params, rows, next, localCount, current, onPage, onU
     // A transient connection failure may retry the same page explicitly; quota and
     // rate limits still stop pagination. Keep the already displayed results.
     const following = onUpdate && status === "unavailable" ? next : kakaoPage(response,next);
-    onUpdate?.(merged,status,following);
+    if (onUpdate) return onUpdate(merged,status,following);
     panel.outerHTML = providerSection(params,merged,status,following,localCount,Boolean(onUpdate));
     bindProvider(root,params,merged,following,localCount,current,undefined,onUpdate);
     const list = root.querySelector(".provider-results details");
