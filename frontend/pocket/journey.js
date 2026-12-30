@@ -325,7 +325,7 @@ function explorerResults(x) {
   const normalize=value=>String(value||"").normalize("NFC").trim().replace(/\s+/g," ").toLowerCase();
   const key=p=>normalize(p.name) && normalize(p.address) ?
     JSON.stringify([normalize(p.name),normalize(p.address)]) : null;
-  const local=new Set(x.rows.map(key).filter(Boolean));
+  const local=new Map(x.rows.map(p=>[key(p),p]).filter(([identity])=>Boolean(identity)));
   // Providers may abbreviate Seoul, insert shop-name spaces, or omit a floor.
   // Only broaden matching for the same fully specified Seoul road address,
   // same category and nearby verified coordinates. Never guess by name alone.
@@ -345,15 +345,26 @@ function explorerResults(x) {
     return first===second || ((!first || !second) && /^(?:지하\s*)?\d+\s*층$/.test(first||second));
   };
   const rows=x.rows.map(p=>({p,link:false}));
-  for(const p of x.remote||[]) {
-    if(/^kakao-\d{1,20}$/.test(p.id) && !local.has(key(p)) &&
-       !(localByName.get(compactName(p))||[]).some(own=>isSameRoadPlace(own,p))) rows.push({p,link:true});
+  const providerRanks=new Map();
+  for(const [index,p] of (x.remote||[]).entries()) {
+    if(!/^kakao-\d{1,20}$/.test(p.id)) continue;
+    const own=local.get(key(p)) || (localByName.get(compactName(p))||[]).find(candidate=>isSameRoadPlace(candidate,p));
+    const id=own?.id||p.id;
+    // A verified independent match keeps its own saveable identity and display fields.
+    // Rank is temporary search presentation state, not persisted provider enrichment.
+    if(!providerRanks.has(id)) providerRanks.set(id,index);
+    if(!own) rows.push({p,link:true});
   }
   const term=ye(x.query||"");
-  const exact=({p,link})=>Boolean(term && ye(link?p.name:he(p))===term);
+  const matchRank=({p,link})=>{
+    const name=ye(link?p.name:he(p));
+    return !term?3:name===term?0:name.startsWith(term)?1:name.includes(term)?2:3;
+  };
   const distance=p=>Number.isFinite(p.distance_m)?p.distance_m:venueDistance(x.center,p);
-  return rows.sort((a,b)=>Number(exact(b))-Number(exact(a)) ||
-    (x.center ? distance(a.p)-distance(b.p) : 0));
+  const providerRank=p=>providerRanks.get(p.id)??Number.MAX_SAFE_INTEGER;
+  return rows.sort((a,b)=>x.center?
+    Number(matchRank(b)===0)-Number(matchRank(a)===0) || distance(a.p)-distance(b.p):
+    term?matchRank(a)-matchRank(b) || providerRank(a.p)-providerRank(b.p):0);
 }
 // Present familiar category labels across sources; provider taxonomy stays out of the list.
 function explorerLinkLine(p) {

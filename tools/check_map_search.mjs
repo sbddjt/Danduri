@@ -318,6 +318,19 @@ const mockedPlaceLine=ctx.placeLine;
 ctx.placeLine=actualPlaceLine;
 assert.equal(ctx.explorerLinkLine({...duplicateRemote,categoryLabel:"음식점 > 카페 > 커피전문점"}),"카페 · 서울 가상구 가상로3길 24");
 ctx.placeLine=mockedPlaceLine;
+// A text search prefers provider relevance within match quality; matched independent
+// records retain their saveable ID, and a map-distance search retains distance order.
+const primaryLocal={...duplicateLocal,name:"가상카페",address:"서울특별시 가상구 가상로3길 24 1층"};
+const fallbackLocal={...place,id:"semas-fallback",name:"가상카페 별점",address:"서울 가상구 가상로3길 50"};
+const primaryA={...provider2,name:"가상카페 북쪽점",address:"서울 가상구 가상로3길 30"};
+const primaryB={...duplicateRemote,name:"가상카페"};
+const primaryC={...provider3,name:"가상카페 남쪽점",address:"서울 가상구 가상로3길 32"};
+const preferred=ctx.explorerResults({query:"가상카페",rows:[fallbackLocal,primaryLocal],remote:[primaryA,primaryB,primaryC]});
+assert.deepEqual(Array.from(preferred,row=>row.p.id),[place.id,provider2.id,provider3.id,fallbackLocal.id],"Kakao rank and local saveable duplicate before independent fallback");
+assert.equal(preferred[0].link,false);
+const providerOrder=ctx.explorerResults({query:"가상",rows:[fallbackLocal,primaryLocal],remote:[primaryA,primaryB,primaryC]});
+assert.deepEqual(Array.from(providerOrder,row=>row.p.id),[provider2.id,place.id,provider3.id,fallbackLocal.id],"provider order remains even when rendered as independent record");
+
 
 for(const id of [provider2.id,provider3.id]) element('[data-kakao-save="'+id+'"]').closest=()=>null;
 ctx.showExplorerPanel();
