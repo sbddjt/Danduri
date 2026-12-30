@@ -916,7 +916,8 @@ def verify_shell_update(browser, origin, server, width, height, output):
         }""")
 
     try:
-        notice = page.locator("#update-ready")
+        notice = page.locator("#notification-toggle .notice-dot")
+        expect(page.locator("#update-ready")).to_have_count(0)
         expect(notice).to_be_hidden()
         assert update("mixed") == "redundant"
         assert page.evaluate("caches.keys()") == [old_cache]
@@ -930,7 +931,15 @@ def verify_shell_update(browser, origin, server, width, height, output):
         assert update("complete") == "installed"
         expect(notice).to_be_visible()
         expect(title).to_have_value("합성 편집 유지")
-        expect(editor.locator("#update-ready")).to_be_hidden()
+        expect(editor.locator("#update-ready")).to_have_count(0)
+        expect(page.locator("#page")).not_to_contain_text("새 버전이 준비됐어요")
+        page.locator("#notification-toggle").tap()
+        update_row=page.locator('[data-act="appUpdateNotice"]')
+        expect(update_row).to_contain_text("새 버전이 준비됐어요")
+        update_row.tap()
+        expect(page.locator("#sheet")).to_contain_text("작성 중인 내용을 저장한 뒤")
+        expect(title).to_have_value("합성 편집 유지")
+        page.locator('#sheet [data-act="close"]').last.tap()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.screenshot(path=output / f"waiting-{width}.png")
         page.reload()
@@ -946,7 +955,8 @@ def verify_shell_update(browser, origin, server, width, height, output):
         expect(page.locator("html")).to_have_attribute("data-fixture-shell-updated", "1")
         expect(page.get_by_text("하나 · 두리", exact=True)).to_be_visible()
         assert page.evaluate("caches.keys()") == ["danduri-shell-v70-update-fixture"]
-        expect(page.locator("#update-ready")).to_be_hidden()
+        expect(page.locator("#update-ready")).to_have_count(0)
+        expect(page.locator("#notification-toggle .notice-dot")).to_be_hidden()
         page.screenshot(path=output / f"activated-{width}.png")
         page.locator('[data-act="resumeDateDraft"]').first.tap()
         expect(page.locator('[name=title]')).to_have_value("합성 편집 유지")

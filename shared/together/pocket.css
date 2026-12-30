@@ -2928,13 +2928,6 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .provider-results button { width: 100%; min-height: 48px; margin-top: 8px; font-size: 1rem; }
 .provider-results a.textlink[data-ext] { background: #8b2449; color: white; border-color: #8b2449; }
 
-#update-ready { display:none }
-.phone:has(> #page[data-page=home]) > #update-ready:not([hidden]) {
-  display:block; margin:4px 16px 8px; padding:12px 14px; border-radius:16px;
-  background:#ffeaf1; color:#5b3444; font-size:15px; line-height:1.45; word-break:keep-all;
-}
-#update-ready strong { display:block; color:#94204a; font-size:17px; margin-bottom:4px }
-
 /* Keep controls on a single rail. Keep the map mounted while reading the list. */
 .j-explore { position: relative; }
 /* Map mode reserves gesture space regardless of which search source finishes first.

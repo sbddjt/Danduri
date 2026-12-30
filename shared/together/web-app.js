@@ -42,10 +42,11 @@
   };
 
   navigator.serviceWorker?.register("./web-worker.js", { updateViaCache: "none" }).then(registration => {
-    const notice = document.getElementById("update-ready");
-    if (!notice) return;
     const sync = () => {
-      notice.hidden = !(registration.active && registration.waiting?.state === "installed");
+      const ready=Boolean(registration.active && registration.waiting?.state==="installed");
+      if(window.DanduriUpdateReady===ready)return;
+      window.DanduriUpdateReady=ready;
+      window.dispatchEvent(new Event("danduri-update-ready"));
     };
     function watch() {
       const worker = registration.installing || registration.waiting;

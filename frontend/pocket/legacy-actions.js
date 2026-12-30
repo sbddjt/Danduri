@@ -16,6 +16,9 @@ function mo(e, t, a) {
     case "profileResetAvatar": return resetMyCouplePhoto(a);
     case "profileFeedback": return openProfileFeedback();
     case "feedbackInbox": return openFeedbackInbox();
+    case "appUpdateNotice":
+      showAppUpdateNotice();
+      break;
     case "eventDetail":
       openEvent(t);
       break;

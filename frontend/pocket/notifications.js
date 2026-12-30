@@ -1,6 +1,23 @@
+let updateNoticeRead=false;
+const updateNoticeId="web-update-ready";
+function appUpdateNotice() {
+  return window.DanduriUpdateReady===true ? {id:updateNoticeId,title:"새 버전이 준비됐어요",
+    detail:"업데이트 안내 보기",act:"appUpdateNotice",time:Date.now()} : null;
+}
+function showAppUpdateNotice() {
+  E("새 버전 안내",
+    window.DanduriUpdateReady===true ?
+      '<p class="helperbox">작성 중인 내용을 저장한 뒤 단둘이 앱과 브라우저의 단둘이 탭을 모두 닫고 다시 열면 새 버전이 적용돼요.</p>'+
+      '<p class="meta">지금 업데이트하지 않아도 계속 사용할 수 있어요.</p>'+
+      '<button class="primary wide" type="button" data-act="close">확인</button>' :
+      '<p class="personal-empty">현재 대기 중인 업데이트가 없어요.</p><button class="secondary wide" type="button" data-act="close">닫기</button>',
+    "appUpdateNotice");
+}
 function noticesForAccount() {
   const space = coupleState?.space,
     notices = [];
+  const update=appUpdateNotice();
+  if(update)notices.push(update);
   if (coupleState?.signed && coupleInvite && space?.people?.length !== 2)
     notices.push({
       id: "pending-invite",
@@ -52,7 +69,9 @@ function noticesForAccount() {
       key: next.id,
       time: Date.now(),
     });
-  return notices.sort((a, b) => b.time - a.time).slice(0, 20);
+  // A waiting app update is always available in the notification inbox.
+  const others=notices.filter(item=>item.id!==updateNoticeId).sort((a,b)=>b.time-a.time).slice(0,update?19:20);
+  return update?[update,...others]:others;
 }
 function noticeKey() {
   const space = coupleState?.space;
@@ -68,12 +87,13 @@ function readNoticeIds() {
 function updateNotifications() {
   const button = k("#notification-toggle");
   const read = readNoticeIds();
-  button.hidden = !coupleState?.signed;
-  button.querySelector(".notice-dot").hidden = !noticesForAccount().some((item) => !read.includes(item.id));
+  button.hidden = !coupleState?.signed && !appUpdateNotice();
+  button.querySelector(".notice-dot").hidden = !noticesForAccount().some(item=>
+    item.id===updateNoticeId?!updateNoticeRead:!read.includes(item.id));
 }
 async function openNotifications() {
-  if (Date.now() - coupleLastRefresh > 10_000) await refreshCouple();
-  if (!coupleState?.signed) return;
+  if (coupleState?.signed && Date.now() - coupleLastRefresh > 10_000) await refreshCouple();
+  if (!coupleState?.signed && !appUpdateNotice()) return;
   const homePlace = k(".partner-detail");
   const readBefore = readNoticeIds();
   if (homePlace) delete homePlace.closest(".partner-news").readBeforeJump;
@@ -81,15 +101,16 @@ async function openNotifications() {
     key = noticeKey();
   if (key)
     try {
-      localStorage.setItem(key, JSON.stringify(items.map((item) => item.id)));
+      localStorage.setItem(key, JSON.stringify(items.filter(item=>item.id!==updateNoticeId).map(item=>item.id)));
     } catch {}
+  if(items.some(item=>item.id===updateNoticeId))updateNoticeRead=true;
   updateNotifications();
   E(
     "알림",
     staleCoupleNotice() +
       (items.length
         ? items
-            .map((item) => personalRow(item.act, item.title, item.detail || "", "calendar", item.key))
+            .map((item) => personalRow(item.act, item.title, item.detail || "", item.id===updateNoticeId?"up":"calendar", item.key))
             .join("")
         : '<p class="personal-empty">새로운 소식이 없어요.</p>'),
     "notifications",
@@ -110,3 +131,5 @@ async function openNotifications() {
   }
 }
 k("#notification-toggle").onclick = openNotifications;
+
+window.addEventListener("danduri-update-ready",()=>{updateNoticeRead=false;updateNotifications();});
