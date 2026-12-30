@@ -2,10 +2,23 @@
 from check_native_date_editor import (RecordingFixtures, ROOT, ThreadingHTTPServer, Thread,
                                       partial, sync_playwright, plan, expect, draft, order)
 from pathlib import Path
+import base64
+import os
 
 
 
-def check(browser, server, width, height):
+def emit_preview(page, name):
+    # Synthetic loopback fixture only, optional QA proof; never a real account.
+    if os.environ.get("DANDURI_QA_PREVIEW") != "1":
+        return
+    picture = page.screenshot(type="jpeg", quality=55, scale="css", animations="disabled")
+    if len(picture) > 45_000:
+        print(f"DANDURI_QA_IMAGE_{name}_SKIPPED=size", flush=True)
+        return
+    print(f"DANDURI_QA_IMAGE_{name}=" + base64.b64encode(picture).decode("ascii"), flush=True)
+
+
+def check(browser, server, width, height, preview=False):
     server.items, server.personal, server.saves = [plan(2)], [], []
     origin = f"http://127.0.0.1:{server.server_port}"
     ctx = browser.new_context(viewport={"width":width,"height":height}, is_mobile=True, has_touch=True,
@@ -19,13 +32,19 @@ def check(browser, server, width, height):
     expect(page.locator(".phone")).not_to_have_attribute("inert","")
     page.locator("#tabs [data-act=discover]").click()
     expect(page.locator(".discover-chat-hero")).to_be_visible()
+    if preview:
+        page.wait_for_function("document.querySelector('.discover-heart-photo')?.naturalWidth > 0")
+        emit_preview(page, "greeting")
     page.locator("#discover-query").fill("홍대 데이트 코스 2곳 추천")
     page.locator("#discover-search-form button[type=submit]").click()
     expect(page.locator(".discover-course-preview li")).to_have_count(2,timeout=15000)
     assert draft(page) is None and not server.saves
     expect(page.locator(".discover-chat-hero")).to_be_hidden()
     names_before = page.locator(".discover-course-preview li strong").all_text_contents()
-    page.locator("#discover-course-map").click()
+    if preview:
+        emit_preview(page, "course")
+    page.locator("#discover-query").fill("지도 보여줘")
+    page.locator("#discover-search-form button[type=submit]").click()
     expect(page.get_by_role("dialog",name="코스 지도")).to_be_visible()
     page.go_back()
     expect(page.get_by_role("dialog",name="코스 지도")).to_be_hidden()
@@ -135,7 +154,7 @@ if __name__ == "__main__":
             for engine in [p.chromium,p.webkit]:
                 browser = engine.launch()
                 for size in [(390,844),(320,568)]:
-                    check(browser,server,*size)
+                    check(browser,server,*size,preview=(engine.name == "chromium" and size[0] == 390 and os.environ.get("DANDURI_QA_PREVIEW") == "1"))
                 browser.close()
     finally:
         server.shutdown()

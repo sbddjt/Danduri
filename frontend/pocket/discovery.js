@@ -303,7 +303,8 @@ function bindDiscoverHeartAssets(root) {
 // Explicit chat navigation only; arbitrary sentences remain in the safe parser.
 function discoverNavigationIntent(text) {
   const query=text.trim().replace(/[.!?？]+$/g,"").replace(/\s+/g," ");
-  if(/^(?:지도|장소)(?:를|을)?\s*(?:보여\s*줘|열어\s*줘|찾기)$/.test(query))return "explore";
+  if(/^(?:코스 )?지도(?:를)?\s*(?:보여\s*(?:줘|주세요)|열어\s*(?:줘|주세요)|보기)$/.test(query))return "map";
+  if(/^(?:장소)(?:를|을)?\s*(?:보여\s*(?:줘|주세요)|열어\s*(?:줘|주세요)|찾기)$/.test(query))return "explore";
   if(/^영화(?:를)?\s*(?:보여\s*줘|찾기|열어\s*줘)$/.test(query))return "movies";
   if(/^(?:공연(?:[·ㆍ·/ ]행사)?|행사)(?:를)?\s*(?:보여\s*줘|찾기|열어\s*줘)$/.test(query))return "events";
   if(/^저장한 장소(?:를)?\s*(?:보여\s*줘|열어\s*줘)$/.test(query))return "saved";
@@ -398,7 +399,14 @@ function discoveryPage() {
     if(!query)return;
     const navigation=discoverNavigationIntent(query);
     if(navigation){
-      if(navigation==="explore"){resetExplorer();H("explore");}
+      if(navigation==="map"&&places.length){
+        // Use the same scoped map action as the accepted course card, never
+        // reset the explorer or discard conversation on a contextual request.
+        input.value="";
+        const map=log.querySelector("#discover-course-map");
+        if(map)map.onclick();
+      }
+      else if(navigation==="explore"||navigation==="map"){resetExplorer();H("explore");}
       else if(navigation==="draft"){
         if(pairReady()&&storedDateDraft())openExplorerDraft();
         else if(!pairReady()&&courseBasket.size)createSearchCourse();

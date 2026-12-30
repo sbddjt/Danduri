@@ -79,6 +79,9 @@ await send("홍대 1분 이내 데이트 코스 추천");assert.deepEqual(ids(),
 assert.equal(drafts.length,0);
 node("#discover-course-map").onclick();assert.equal(opened,1);assert.deepEqual([...mapPoints],swapped);
 c.n.closeDiscoverCourseMap();assert.equal(stopped,1);assert.equal(c.F.open,false);
+const dialogBefore=node("#discover-conversation").innerHTML;
+await send("지도 보여줘");assert.equal(opened,2);assert.deepEqual([...mapPoints],swapped);assert.equal(c.n.tab,"discover");
+c.n.closeDiscoverCourseMap();assert.equal(stopped,2);assert.equal(node("#discover-conversation").innerHTML,dialogBefore);assert.equal(drafts.length,0);
 node("#discover-course-apply").onclick();assert.equal(drafts.length,1);assert.deepEqual([...drafts[0].ids],swapped);
 scope++;node("#discover-course-apply").onclick();assert.equal(drafts.length,1,"stale account cannot apply");
 c.discoveryPage();node("#discover-new-chat").onclick();assert.equal(node("#discover-conversation").innerHTML,"");assert.equal(drafts.length,1);
