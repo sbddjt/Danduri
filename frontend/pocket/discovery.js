@@ -167,19 +167,40 @@ function discoverRefineSlot(text,list) {
 }
 // Original Discover-only character. Decorative in dialogue; adjacent text
 // communicates the actual loading/answer state to assistive technology.
-function discoverHeart(state="idle",hero=false) {
+function discoverHeartFallback(state="idle") {
   const mode=["idle","thinking","answer","rest"].includes(state)?state:"rest";
   const face=mode==="thinking"
     ? '<g class="discover-heart-eyes"><ellipse cx="30" cy="37" rx="2.6" ry="3.7"/><ellipse cx="43" cy="37" rx="2.6" ry="3.7"/></g><circle cx="36" cy="44" r="1.7"/>'
     : '<g class="discover-heart-eyes"><ellipse cx="27.5" cy="36.5" rx="2.7" ry="3.8"/><ellipse cx="40.5" cy="36.5" rx="2.7" ry="3.8"/></g><path d="M29 44 Q34 48.5 39 44" fill="none" stroke="#54283f" stroke-width="2.4" stroke-linecap="round"/>';
-  return '<span class="discover-heart '+mode+'" '+(hero?'role="img" aria-label="단둘이 하트 캐릭터"':'aria-hidden="true"')+'>'+
-    '<svg viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">'+
+  return '<svg class="discover-heart-fallback" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">'+
       '<g class="discover-heart-body"><path d="M36 63C32 63 8 43 8 25.5C8 13.5 22 8 31 17L36 22L41 17C50 8 64 13.5 64 25.5C64 43 40 63 36 63Z" fill="#B84E76"/>'+
       '<path d="M17 24Q18 18 24 18" fill="none" stroke="#F5B6CC" stroke-width="4" stroke-linecap="round"/>'+
       '<ellipse cx="22.5" cy="43" rx="4" ry="2.1" fill="#F0A4BC" opacity=".85"/><ellipse cx="45.5" cy="43" rx="4" ry="2.1" fill="#F0A4BC" opacity=".85"/>'+
       '<g fill="#54283f">'+face+'</g></g>'+
       (mode==="answer"?'<path class="discover-heart-spark" d="M62 4Q62 11 69 11Q62 11 62 18Q62 11 55 11Q62 11 62 4Z" fill="#E6A3BA"/>':"")+
-    '</svg></span>';
+    '</svg>';
+}
+// Local 3D body, independently animated vector face. The fallback stays
+// visible until the decoder confirms the bundled WebP loaded successfully.
+function discoverHeart(state="idle",hero=false) {
+  const mode=["idle","thinking","answer","rest"].includes(state)?state:"rest";
+  const eyes=mode==="thinking"
+    ? '<g class="discover-heart-eyes"><ellipse cx="44.5" cy="48" rx="2.25" ry="3.35"/><ellipse cx="58.5" cy="48" rx="2.25" ry="3.35"/></g>'
+    : '<g class="discover-heart-eyes"><ellipse cx="43" cy="48" rx="2.25" ry="3.35"/><ellipse cx="57" cy="48" rx="2.25" ry="3.35"/></g>';
+  const face='<svg class="discover-heart-face" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><g fill="#66334b">'+eyes+
+    (mode==="answer"?'<path d="M46.5 55.5 Q50 59 53.5 55.5" fill="none" stroke="#66334b" stroke-width="1.7" stroke-linecap="round"/>':"")+'</g>'+
+    (mode==="answer"?'<path class="discover-heart-spark" d="M85 9Q85 14 90 14Q85 14 85 19Q85 14 80 14Q85 14 85 9Z" fill="#eab0c2"/>':"")+'</svg>';
+  return '<span class="discover-heart '+mode+'" '+(hero?'role="img" aria-label="단둘이 하트 캐릭터"':'aria-hidden="true"')+'>'+
+    '<span class="discover-heart-media">'+discoverHeartFallback(mode)+
+    '<img class="discover-heart-photo" src="./danduri-heart-body.webp" width="384" height="384" alt="" decoding="async">'+face+'</span></span>';
+}
+function bindDiscoverHeartAssets(root) {
+  root.querySelectorAll(".discover-heart-media").forEach(media=>{
+    const photo=media.querySelector(".discover-heart-photo");
+    const ready=()=>{if(photo.naturalWidth>0)media.classList.add("ready");};
+    photo.addEventListener("load",ready,{once:true});
+    if(photo.complete)ready();
+  });
 }
 function discoveryPage() {
   const categories=[["events","공연·행사","culture","전시, 공연, 축제"],["movies","영화","experience","요즘 상영 중인 영화"]];
@@ -197,6 +218,7 @@ function discoveryPage() {
         '<button type="button" class="discover-shortcut discover-feature '+key+'" data-find="'+key+'">'+S(icon,24)+
         '<span class="discover-type-copy"><strong>'+h(label)+'</strong><small>'+h(description)+'</small></span>'+S("chevron",18)+'</button>').join("")+'</div></div>'+
     '<div id="discover-action-card"></div>',"",true);
+  bindDiscoverHeartAssets(Ue);
   const target=k("#discover-action-card"),draft=pairReady()?storedDateDraft():null;
   target.innerHTML=draft?'<div class="discover-draft-card">'+personalRow("dateReviewDraft","작성 중인 데이트"+
     (draft.body.stops.length?" · "+draft.body.stops.length+"곳":""),"일정 확인하기 · 아직 공유 전","calendar")+'</div>':
@@ -228,6 +250,7 @@ function discoveryPage() {
        '<button type="button" id="discover-course-map" class="secondary wide">코스 지도 보기</button>'+
        (pairReady()?(existing?'<p class="meta">작성 중인 일정의 날짜·시간은 그대로 유지돼요.</p>':"")+'<button type="button" id="discover-course-apply" class="primary wide">'+(existing?"작성 중인 일정에 장소 추가":"데이트에 담고 확인하기")+'</button>':
         '<button type="button" id="discover-course-apply" class="primary wide">코스 확인하기</button>')+'</section>':"");
+    bindDiscoverHeartAssets(log);
     const search=log.querySelector("#discover-confirm-search");
     if(search)search.onclick=()=>{const query=ambiguousQuery;if(current()&&query&&discoverSafeQuery(query)){ambiguousQuery="";gt("",query);}};
     const apply=log.querySelector("#discover-course-apply");

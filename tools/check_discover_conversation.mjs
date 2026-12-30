@@ -39,6 +39,17 @@ assert.match(root,/class="discover-heart idle" role="img" aria-label="단둘이 
 assert.match(c.discoverHeart("thinking"),/discover-heart thinking/);
 assert.match(c.discoverHeart("answer"),/discover-heart answer/);
 assert.doesNotMatch(c.discoverHeart("rest"),/discover-heart-spark/);
+assert.match(c.discoverHeart("idle"),/src="\.\/danduri-heart-body.webp"/);
+assert.match(c.discoverHeart("idle"),/discover-heart-fallback/);
+assert.match(c.discoverHeart("answer"),/discover-heart-face/);
+assert.doesNotMatch(c.discoverHeart("idle"),/M46\.5 55\.5/);assert.match(c.discoverHeart("answer"),/M46\.5 55\.5/);
+let readyCount=0,onLoad=null;
+const photo={complete:true,naturalWidth:0,addEventListener:(_event,handler)=>{onLoad=handler;}};
+const media={querySelector:()=>photo,classList:{add:s=>{assert.equal(s,"ready");readyCount++;}}};
+c.bindDiscoverHeartAssets({querySelectorAll:()=>[media]});assert.equal(readyCount,0,"decode failure leaves fallback");
+photo.naturalWidth=384;onLoad();assert.equal(readyCount,1,"successful decode activates real asset");
+const asset=readFileSync(new URL("../shared/together/danduri-heart-body.webp",import.meta.url));
+assert.equal(asset.subarray(0,4).toString(),"RIFF");assert.equal(asset.subarray(8,12).toString(),"WEBP");assert(asset.length<30000);
 const css=readFileSync(new URL("../shared/together/pocket.css",import.meta.url),"utf8");
 assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.discover-heart[^}]+animation:none!important/);
 assert.match(css,/grid-template-columns:38px minmax\(0,1fr\)/);

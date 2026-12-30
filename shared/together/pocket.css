@@ -2995,14 +2995,18 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 /* The character is scoped to Discover, never the global brand/app icon. */
 .discover-chat-mark{display:inline-grid;place-items:center;width:88px;height:88px;border-radius:31px;background:#FBEFF3;box-shadow:0 8px 20px #5929430d}
 .discover-heart{display:inline-grid;place-items:center;width:38px;height:38px;flex:none}
-.discover-heart svg{display:block;width:100%;height:100%;overflow:visible}
+.discover-heart-media{display:block;position:relative;width:100%;height:100%;transform-origin:center}
+.discover-heart-media svg{display:block;width:100%;height:100%;overflow:visible}
+.discover-heart-media .discover-heart-photo,.discover-heart-media .discover-heart-face{display:none;position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.discover-heart-media.ready .discover-heart-photo,.discover-heart-media.ready .discover-heart-face{display:block}
+.discover-heart-media.ready .discover-heart-fallback{visibility:hidden}
 .discover-chat-mark .discover-heart{width:86px;height:86px}
 .discover-heart-body,.discover-heart-eyes{transform-box:fill-box;transform-origin:center}
-.discover-heart.idle .discover-heart-body{animation:discover-heart-float 3.8s ease-in-out 3}
+.discover-heart.idle .discover-heart-media{animation:discover-heart-float 3.8s ease-in-out 3}
 .discover-heart.idle .discover-heart-eyes{animation:discover-heart-blink 4.4s ease-in-out 2}
-.discover-heart.thinking .discover-heart-body{animation:discover-heart-think 1.6s ease-in-out 8}
-.discover-heart.answer .discover-heart-body{animation:discover-heart-settle .6s ease-out 1}
-.discover-heart-spark{opacity:0;transform-origin:62px 11px;animation:discover-heart-spark .65s ease-out 1}
+.discover-heart.thinking .discover-heart-media{animation:discover-heart-think 1.6s ease-in-out 8}
+.discover-heart.answer .discover-heart-media{animation:discover-heart-settle .6s ease-out 1}
+.discover-heart-spark{opacity:0;transform-box:fill-box;transform-origin:center;animation:discover-heart-spark .65s ease-out 1}
 .discover-reply-row{display:grid;grid-template-columns:38px minmax(0,1fr);gap:6px;align-items:start;justify-self:start;width:100%;min-width:0}
 .discover-reply-row .assistant-message.reply{min-width:0;max-width:100%;justify-self:start}
 @keyframes discover-heart-float{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.025)}}
@@ -3010,7 +3014,7 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 @keyframes discover-heart-think{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-1px) scale(.965,1.03)}}
 @keyframes discover-heart-settle{0%{transform:scale(.92)}45%{transform:scale(1.05)}100%{transform:scale(1)}}
 @keyframes discover-heart-spark{0%,100%{opacity:0;transform:scale(.6)}45%{opacity:.9;transform:scale(1)}}
-@media(prefers-reduced-motion:reduce){.discover-heart .discover-heart-body,.discover-heart .discover-heart-eyes,.discover-heart-spark{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.discover-heart .discover-heart-media,.discover-heart .discover-heart-eyes,.discover-heart-spark{animation:none!important}}
 .discover-welcome{font-size:clamp(1.2rem,5vw,1.5rem);line-height:1.35;font-weight:760;margin:12px 0 6px;color:var(--j-ink,#30252b)}
 .discover-chat-sub,.discover-chat-disclaimer{font-size:.83rem;line-height:1.45;color:var(--muted);margin:0;overflow-wrap:anywhere}
 .discover-chat-disclaimer{padding-inline:2px}
