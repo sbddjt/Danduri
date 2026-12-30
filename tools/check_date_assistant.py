@@ -17,14 +17,34 @@ def check(browser, server, width, height):
     page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
     page.goto(origin+"/together/")
     expect(page.locator(".phone")).not_to_have_attribute("inert","")
+    page.locator("#tabs [data-act=discover]").click()
+    expect(page.locator(".discover-chat-hero")).to_be_visible()
+    page.locator("#discover-query").fill("홍대 데이트 코스 2곳 추천")
+    page.locator("#discover-search-form button[type=submit]").click()
+    expect(page.locator(".discover-course-preview li")).to_have_count(2,timeout=15000)
+    assert draft(page) is None and not server.saves
+    expect(page.locator(".discover-chat-hero")).to_be_hidden()
+    names_before = page.locator(".discover-course-preview li strong").all_text_contents()
+    page.locator("#discover-course-map").click()
+    expect(page.get_by_role("dialog",name="코스 지도")).to_be_visible()
+    page.go_back()
+    expect(page.get_by_role("dialog",name="코스 지도")).to_be_hidden()
+    assert page.locator(".discover-course-preview li strong").all_text_contents() == names_before
+    page.locator("#discover-course-map").click()
+    expect(page.get_by_role("dialog",name="코스 지도")).to_be_visible()
+    assert page.evaluate("window.danduriBack()")
+    expect(page.get_by_role("dialog",name="코스 지도")).to_be_hidden()
+    page.wait_for_function("!history.state?.dateOrderHelp && !history.state?.dateOrderBase")
+    expect(page.locator("#discover-route-map iframe")).to_have_count(0)
+    assert draft(page) is None and not server.saves
     if width == 320:
-        page.locator("#tabs [data-act=discover]").click()
-        for index in (0,1):
-            page.locator(f"[data-discover-add='{index}']").click()
-        page.locator("[data-act=dateReviewDraft]").click()
+        page.locator("#discover-course-apply").click()
         expect(page.locator("#tabs [data-act=plans]")).to_have_attribute("aria-current","page")
         page.locator('#couple-form [name=title]').fill("합성 데이트")
     else:
+        page.locator("#discover-new-chat").click()
+        expect(page.locator(".discover-chat-hero")).to_be_visible()
+        assert draft(page) is None and not server.saves
         page.locator("#tabs [data-act=plans]").click()
         page.locator("#page [data-act=sharedPlans]").click()
         page.locator('#sheet [data-act="coupleEditPlan"][data-id="native-plan-2"]').click()

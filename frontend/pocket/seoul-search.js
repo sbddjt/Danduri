@@ -297,7 +297,7 @@ function scheduleBasket() {
   if (appendToDate([...courseBasket.values()], 45, true)) courseBasket.clear();
 }
 
-function appendToDate(places, minutes, reviewInDate = false, stayInPlace = false) {
+function appendToDate(places, minutes, reviewInDate = false, stayInPlace = false, initial = {}) {
   const draft = storedDateDraft();
   const item = draft?.item ? sharedItems("plan").find(p => p.id === draft.item) : null;
   if (draft?.item && item?.revision !== draft.revision) {
@@ -308,14 +308,14 @@ function appendToDate(places, minutes, reviewInDate = false, stayInPlace = false
   const stops = [...(draft?.body.stops || [])];
   for (const place of places) {
     if (!stops.some(stop => stop.id === place.id))
-      stops.push({...dateStopPayload(place), minutes, cost:-1});
+      stops.push({...dateStopPayload(place), minutes:typeof minutes==="function"?minutes(place):minutes, cost:-1});
   }
   if (stops.length > 10) return N("작성 중인 일정을 포함해 10곳까지 담을 수 있어요.");
   if (reviewInDate) {
     if (!pairReady() || !stops.length) return false;
     if(stayInPlace&&draft&&stops.length===draft.body.stops.length)return true;
     const value={item:draft?.item||"",revision:draft?.revision||0,
-      body:{...(draft?.body||{title:(stops[0].name+" 데이트").slice(0,72),date:seoulDay(),start:"",note:""}),stops}};
+      body:{...(draft?.body||{title:(stops[0].name+" 데이트").slice(0,72),date:initial.date||seoulDay(),start:initial.start||"",note:""}),stops}};
     try {writeDateDraft(value);}
     catch {N("임시 저장 공간을 확인해 주세요. 담은 장소는 그대로 있어요.");return false;}
     return stayInPlace?true:openExplorerDraft();

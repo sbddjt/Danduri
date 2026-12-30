@@ -38,6 +38,7 @@ function consumeDateReturn(event) {
     history.replaceState(rest,"");
   }
   if (entry?.kind==="details") returnFromDateDetails();
+  else if(entry?.kind==="discoverMap") n.closeDiscoverCourseMap?.();
   else n.closeDateAssistant?.();
   return owned;
 }

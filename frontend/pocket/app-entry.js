@@ -4,8 +4,11 @@ F.addEventListener("close",()=>queueMicrotask(()=>{
 }));
 bindPlacePhotos();
 window.addEventListener("pagehide",cancelDateStopDrag);
+window.addEventListener("pagehide",()=>n.closeDiscoverCourseMap?.(false));
 document.addEventListener("visibilitychange",()=>{if(document.hidden) cancelDateStopDrag();});
 F.addEventListener("close",cancelDateStopDrag);
+F.addEventListener("close",()=>{if(!F.open)n.closeDiscoverCourseMap?.();});
+F.addEventListener("cancel",event=>{if(n.closeDiscoverCourseMap){event.preventDefault();n.closeDiscoverCourseMap();}});
 F.addEventListener("cancel",cancelDateStopDrag);
 F.addEventListener("cancel",event=>{if(returnFromDateDetails()) event.preventDefault();});
 F.addEventListener("cancel",event=>{ if(n.dialogKey==="memoryEdit" && returnToMemoryView()) event.preventDefault(); });

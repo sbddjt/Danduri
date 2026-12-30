@@ -16,7 +16,7 @@ const c=vm.createContext({n,Ue,k,location,He:[],history:{replaceState(_a,_b,path
   window:{DanduriNative:{},scrollTo(){}},Ze:["home","discover","explore","plans","saved","us","memories"],
   Hs:[["home","홈","home"],["discover","둘러보기","search"],["plans","데이트","calendar"],["memories","추억","image"]],
   pairReady:()=>paired,dateDraftKey:()=>scope,storedDateDraft:()=>draft,
-  pe:rows,fe:()=>"2027-01-01",ea:()=>null,he:p=>p.name,st:(p,key)=>p.group===key,
+  venueSearchContext:()=>scope,pe:rows,fe:()=>"2027-01-01",ea:()=>null,he:p=>p.name,st:(p,key)=>p.group===key,
   le:{food:"맛집",cafe:"카페"},_:()=>"서울",Le:p=>p,placeThumbnail:()=>"",transientDatePlace:()=>false,wireEventImages(){},
   writeDateDraft:value=>{draft=JSON.parse(JSON.stringify(value));writes++;},coupleState:{signed:true},
   sharedItems:()=>plan?[plan]:[],seoulDay:()=>"2027-01-01",dateStopPayload:p=>p,
@@ -53,7 +53,7 @@ assert.equal(title,"준비 중");
 c.H("explore");assert.equal(n.tab,"explore");assert.equal(x.query,"합성");assert.equal(gets,0);
 c.H("plans");assert.equal(gets,1,"Normal Date-tab navigation still refreshes");
 c.H("discover");assert.match(k("#discover-action-card").innerHTML,/dateReviewDraft/);assert.match(k("#discover-action-card").innerHTML,/1곳/);
-assert.match(sections,/다른 앱에서 가져오기/);assert(hiddenHeading);
+assert.doesNotMatch(sections,/다른 앱에서 가져오기/);assert(hiddenHeading);
 c.H("explore");assert(c.appendToDate([rows[1]],45,true));
 assert.equal(n.tab,"plans");assert.equal(gets,1);assert.equal(writes,1);
 assert.deepEqual(draft.body.stops.map(p=>p.id),["semas-one","semas-two"]);
@@ -82,21 +82,16 @@ c.H("discover");
 assert(hiddenHeading);
 assert.equal(title,"둘러보기");assert.doesNotMatch(sections,/오늘 어디 갈까\?/);
 assert.equal((sections.match(/data-find="/g)||[]).length,2);
-assert.equal((sections.match(/data-place-filter="/g)||[]).length,4);
-for(const label of ["전시, 공연, 축제","요즘 상영 중인 영화","가볼 만한 곳","지도 보기","추천받기"])
+assert.equal((sections.match(/data-place-filter="/g)||[]).length,0);
+for(const label of ["전시, 공연, 축제","요즘 상영 중인 영화","우리, 이번엔 어디 갈까?","장소 찾기","보내기"])
   assert(sections.includes(label),label);
-assert.match(sections,/discover-import-list/);
+assert.doesNotMatch(sections,/discover-import-list|data-discover-add/);
 assert.doesNotMatch(k("#discover-action-card").innerHTML,/discover-draft-card/);
 for(const button of categoryButtons) {
   button.onclick();assert.equal(n.tab,button.dataset.find);
   c.H("discover");
 }
-for(const button of filters) {
-  button.onclick();
-  assert.equal(n.tab,"discover","Filter must not force a map transition");
-  k("#discover-map").onclick();assert.equal(n.tab,"explore");assert.equal(x.group,button.dataset.placeFilter);
-  c.H("discover");
-}
+k("#discover-map").onclick();assert.equal(n.tab,"explore");assert.equal(x.group,"");c.H("discover");
 let submitted="";
 c.gt=(_mode,query)=>{submitted=query;};
 k("#discover-query").value="합성 카페";
@@ -105,12 +100,8 @@ assert.equal(submitted,"합성 카페");
 assert.equal(n.tab,"discover");
 assert(!c.discoverRecommendationIntent("탕화쿵푸 구산역점"));
 assert(c.discoverRecommendationIntent("비 오는 날 연신내 데이트"));
-let requested=null;
-c.rt=()=>"";c.B={eunpyeong:{name:"은평구"}};
-c.bt=(_id,options)=>{requested=options;};
-k("#discover-query").value="비 오는 날 연신내 데이트";
-k("#discover-search-form").onsubmit({preventDefault(){}});
-assert.equal(requested.area,"eunpyeong");assert.equal(requested.text,"비 오는 날 연신내 데이트");
+assert(c.discoverOrdinaryPlace("탕화쿵푸 구산역점"));assert(!c.discoverOrdinaryPlace("우리 집 주소는 123456789"));
+assert(c.discoverRecommendationIntent("비 오는 날 연신내 데이트"));
 assert.equal(submitted,"합성 카페");
 assert.equal(writes,1,"Category navigation cannot modify any draft.");
 draft={item:"",revision:0,body:{title:"빈 장소 초안",stops:[]}};plan=null;n.planFocus="";
@@ -128,4 +119,4 @@ assert(c.appendToDate([rows[1]],45,true,true));
 assert.deepEqual(draft.body.stops.map(p=>p.id),["semas-one","semas-two"]);
 assert.equal(n.tab,"discover");
 c.H("discover");assert.match(k("#discover-action-card").innerHTML,/2곳/);
-console.log("Approved root layouts: direct search, two event cards, inline filters, optional map, scoped preview add and Date review passed.");
+console.log("Approved root layouts: direct search, two event cards, unified optional map, scoped draft add and Date review passed.");

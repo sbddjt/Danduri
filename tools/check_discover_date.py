@@ -111,12 +111,12 @@ def run(browser,server,origin,width,height,output):
     expect(l("#page h1")).to_have_text("둘러보기")
     expect(l(".discover-feature-cards [data-find]")).to_have_count(2)
     expect(l(".discover-feature-cards .discover-type-copy small")).to_have_text(["전시, 공연, 축제","요즘 상영 중인 영화"])
-    expect(l("[data-place-filter]")).to_have_count(4)
+    expect(l("[data-place-filter]")).to_have_count(0)
     expect(l("#discover-query")).to_be_visible()
     expect(l("#j-map")).to_have_count(0)
-    boxes=[row.bounding_box() for row in l(".discover-feature-cards button, .discover-place-filters button, #discover-map").all()]
+    boxes=[row.bounding_box() for row in l(".discover-feature-cards button, #discover-map").all()]
     assert all(box["height"]>=44 for box in boxes),boxes
-    expect(l(".discover-import-list .personal-row")).to_have_count(2)
+    expect(l(".discover-import-list .personal-row")).to_have_count(0)
     expect(l(".discover-draft-card")).to_have_count(0)
     page.screenshot(path=output/f"discover-root-{width}.png")
     page.evaluate("document.documentElement.style.fontSize='200%'")
@@ -127,12 +127,15 @@ def run(browser,server,origin,width,height,output):
              [...form.querySelectorAll('button')].every(b=>b.scrollWidth<=b.clientWidth+1) && document.documentElement.scrollWidth<=innerWidth;
     }""")
     page.evaluate("document.documentElement.style.removeProperty('font-size')")
-    l(".discover-import-list [data-act=mapLinkImport]").click()
+    l(".discover-search [data-act=saved]").click()
+    l("#page [data-act=mapLinkImport]").click()
     expect(page.get_by_role("dialog",name="지도 링크 가져오기")).to_be_visible()
     page.evaluate("window.danduriBack()")
-    l(".discover-import-list [data-act=import]").click()
+    l("#page [data-act=devicePosts]").click()
+    page.get_by_role("button",name="게시물 담기").click()
     expect(page.get_by_role("dialog",name="인스타에서 담기")).to_be_visible()
     page.evaluate("window.danduriBack()")
+    tab("discover")
     l("#discover-map").click()
     add(HAKRIM)
     expect(l("#j-draft-review")).to_contain_text("1곳")

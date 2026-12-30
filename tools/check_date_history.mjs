@@ -22,6 +22,14 @@ for(const browser of [true,false,false]){
   assert.equal(explored,0);
 }
 assert.equal(backs,2);
+let mapsClosed=0;
+for(const browser of [true,false]){
+  c.beginDateHistory("discoverMap");
+  c.n.closeDiscoverCourseMap=()=>{delete c.n.closeDiscoverCourseMap;mapsClosed++;c.finishDateHistory("discoverMap");};
+  if(!browser)c.n.closeDiscoverCourseMap();
+  go(base);assert.equal(history.state.dateOrderBase,undefined);
+}
+assert.equal(mapsClosed,2);assert.equal(backs,3);
 c.beginDateHistory();c.finishDateHistory();
 const delayed=base;
 c.location.href="https://fixture/other#explore";

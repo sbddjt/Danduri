@@ -2989,35 +2989,41 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 #venue-map-view.venue-provider-active > .date-provider-map { position:absolute; inset:0; width:100%; height:100%; }
 
 
-/* Discovery: inspiration first, one public place list, map by choice. */
-.discover-welcome{font-size:1.45rem;line-height:1.35;font-weight:760;margin:0 0 10px;color:var(--j-ink,#30252b)}
-#discover-search-form{display:grid;grid-template-columns:minmax(0,1fr) 48px max-content;gap:6px}
-#discover-search-form input{min-width:0;width:100%;height:50px;padding:10px 12px;border:1px solid var(--j-line);border-radius:14px;background:#fff;color:inherit;font:inherit}
-#discover-search-form button[type=submit]{min-height:50px;padding:6px;background:var(--j-soft);border:1px solid var(--j-line);border-radius:14px}
-#discover-search-form button:last-child{min-width:44px;padding-inline:8px;max-width:100%}
-.discover-nudge{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:9px;align-items:center;margin:12px 0 20px;padding:12px;border-radius:15px;background:var(--j-soft);color:var(--j-wine)}
-.discover-nudge span{font-weight:650;overflow-wrap:anywhere}
-.discover-nudge button{min-height:44px;border:1px solid var(--j-line);border-radius:12px;background:#fff;color:var(--j-wine);padding-inline:10px;font-weight:700}
-.discover-feature-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.discover-feature{display:grid;grid-template-columns:minmax(0,1fr) 15px;gap:6px;align-items:center;border:1px solid var(--j-line);background:#fff;border-radius:17px;padding:9px;text-align:left;min-width:0}
-.discover-feature-art{grid-column:1/-1;display:grid;place-items:center;position:relative;overflow:hidden;height:110px;border-radius:12px;background:#f4e5e9;color:#9b4760}
-.discover-feature.movies .discover-feature-art{background:#eae6f5;color:#6b5687}
-.discover-feature-art>img.event-card-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
-.discover-feature .discover-type-copy small{font-size:.78rem}
-.discover-place-filters{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 12px}
-.discover-place-filters button{min-height:44px;padding:6px 14px;border:1px solid var(--j-line);border-radius:22px;background:#fff;color:var(--j-wine);font-weight:650}
-.discover-place-filters button[aria-pressed=true]{background:var(--j-soft);border-color:var(--j-wine)}
-#discover-map{min-height:44px;border-radius:13px;white-space:normal}
-#discover-place-preview{display:grid;gap:8px}
-.discover-place-card{display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:center;gap:8px;padding:8px;border:1px solid var(--j-line);border-radius:14px;background:#fff}
-.discover-place-pick{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;gap:10px;text-align:left;min-width:0;min-height:56px;border:0;background:transparent;padding:0;color:inherit}
-.discover-place-pick span{min-width:0;overflow-wrap:anywhere}
-.discover-place-pick strong,.discover-place-pick small{display:block}
-.discover-place-pick small{margin-top:4px;color:var(--muted)}
-.discover-place-add{min-height:48px;min-width:48px;border-radius:12px;padding:8px;display:grid;place-items:center}
-@media(max-width:350px){.discover-nudge{grid-template-columns:20px minmax(0,1fr);}.discover-nudge button{grid-column:2;justify-self:start}.discover-feature-art{height:90px}}
-
-
+/* Discover: one composer and three direct modes, no unsolicited feed. */
+.discover-chat{border:1px solid #eadce4;border-radius:24px;padding:18px;background:linear-gradient(160deg,#fff,#fff7fa);display:grid;gap:10px}
+.discover-chat-hero{text-align:center;padding:12px 0 4px}
+.discover-chat-mark{display:inline-grid;place-items:center;width:88px;height:88px;border-radius:31px;background:#f5e7ef;color:var(--j-wine);box-shadow:0 8px 20px #59294312}
+.discover-chat-mark svg{animation:discover-breathe 3.6s ease-in-out 3}
+@keyframes discover-breathe{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-4px) rotate(3deg)}}
+@media(prefers-reduced-motion:reduce){.discover-chat-mark svg{animation:none}}
+.discover-welcome{font-size:clamp(1.2rem,5vw,1.5rem);line-height:1.35;font-weight:760;margin:12px 0 6px;color:var(--j-ink,#30252b)}
+.discover-chat-sub,.discover-chat-disclaimer{font-size:.83rem;line-height:1.45;color:var(--muted);margin:0;overflow-wrap:anywhere}
+.discover-chat-disclaimer{padding-inline:2px}
+#discover-conversation{display:grid;gap:9px;min-width:0;max-height:45vh;overflow:auto;overscroll-behavior:contain}
+#discover-new-chat{justify-self:end;min-height:44px;padding:8px 12px}
+#discover-new-chat[hidden],.discover-chat-hero[hidden]{display:none}
+#discover-conversation:empty{display:none}
+#discover-conversation .assistant-message{margin:0;overflow-wrap:anywhere}
+#discover-conversation .assistant-message.user{justify-self:end}
+#discover-conversation .assistant-message.reply{justify-self:start}
+.discover-course-preview{min-width:0;display:grid;gap:8px}
+#discover-route-fallback{height:240px}
+#discover-course-map,#discover-course-apply{min-height:48px}
+.discover-course-preview .course-recommendation-list{margin:8px 0}
+#discover-search-form{display:grid;grid-template-columns:minmax(0,1fr) 46px max-content;gap:5px;min-width:0}
+#discover-search-form input{min-width:0;width:100%;height:52px;padding:10px 12px;border:1px solid var(--j-line);border-radius:14px;background:#fff;color:inherit;font:inherit}
+#discover-search-form button{min-height:52px;min-width:44px;padding:6px;border-radius:14px}
+#discover-search-form button[type=submit]{background:var(--j-wine);border:1px solid var(--j-wine);color:#fff;font-size:1.2rem;font-weight:700}
+#discover-search-form button:last-child{padding-inline:8px;max-width:100%}
+.discover-shortcuts{margin:14px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px;align-items:stretch}
+.discover-feature-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.discover-shortcut{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:start;gap:6px;text-align:center;width:100%;min-width:0;min-height:98px;padding:10px 5px;border-radius:17px;border:1px solid var(--j-line);background:#fff;color:var(--j-wine)}
+.discover-shortcut>svg:last-child{display:none}
+.discover-shortcut span{min-width:0;overflow-wrap:anywhere}
+.discover-shortcut strong,.discover-shortcut small{display:block}
+.discover-shortcut strong{color:var(--j-ink,#30252b)}
+.discover-shortcut small{font-size:.78rem;color:var(--muted);line-height:1.45;margin-top:3px}
+@media(max-width:350px){.discover-chat{padding:12px}.discover-shortcut{gap:5px;padding:9px 4px}}
 /* Recommendation reasons stay factual and attach to the current route. */
 .course-reason{border:1px solid var(--j-line);border-radius:16px;background:var(--j-soft);padding:14px;margin-bottom:14px;overflow-wrap:anywhere}
 .course-reason>div:first-child{display:flex;align-items:center;gap:10px;color:var(--j-wine);line-height:1.5}

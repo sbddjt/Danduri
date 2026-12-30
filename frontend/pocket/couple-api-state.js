@@ -16,7 +16,7 @@ const placesBeingSaved = new Set();
 const venueRequests = new Map();
 let venueScope = null, venueEpoch = 0;
 function invalidateVenueSearch() {
-  if (typeof n !== "undefined") n.closeDateAssistant?.();
+  if (typeof n !== "undefined") {n.closeDateAssistant?.();n.closeDiscoverCourseMap?.();}
   venueRequests.clear();
   venueEpoch++;
   // The same verified account/session transition invalidates private photo reads.
@@ -128,6 +128,7 @@ async function refreshCoupleState() {
         "sharedCalendar",
         "sharedMemories",
         "savedMap",
+        "discoverCourseMap",
         "couplePlace",
         "couplePlan",
         "draftPending",
@@ -157,7 +158,7 @@ async function refreshCoupleState() {
   if (n.tab === "plans") Qs();
   if (n.tab === "memories") memoryPage();
   if (n.tab === "explore" && (previous?.signed !== coupleState?.signed || spaceChanged)) explorePage();
-  if (n.tab === "discover" && previous?.signed !== coupleState?.signed) discoveryPage();
+  if (n.tab === "discover" && (previous?.signed !== coupleState?.signed || spaceChanged)) discoveryPage();
   if (n.tab === "us") Js();
   if (n.tab === "home") us();
   updateNotifications();

@@ -168,6 +168,7 @@ var zt = 0,
     }
   };
 function E(e, t, a = "", calendarOrigin = null) {
+  n.closeDiscoverCourseMap?.();
   stopGalleryThumbnails(false);
   cancelDateStopDrag();
   if (n.dialogKey === "search" || a === "search") cancelVenueSearchTimer();
@@ -200,6 +201,7 @@ function E(e, t, a = "", calendarOrigin = null) {
       document.activeElement.blur());
 }
 var Se = () => {
+  n.closeDiscoverCourseMap?.();
     cancelDateStopDrag();
     if (n.dialogKey === "search") cancelVenueSearchTimer();
     captureDateDraft();

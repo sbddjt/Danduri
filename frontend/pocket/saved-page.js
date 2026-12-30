@@ -71,6 +71,7 @@ function $s() {
           : '<p class="personal-empty">가보고 싶은 식당이나 카페를 찾아 저장해 보세요.</p>'),
     ) + personalSection("다른 저장 항목",
       u('discoverySaves','관심 영화·행사','secondary wide','calendar') +
+      u('mapLinkImport','지도 링크 가져오기','secondary wide','link') +
       '<button type="button" id="saved-map-links" class="secondary wide">저장한 카카오맵 링크</button>' +
       personalRow("devicePosts", "이 기기에 담은 게시물", f.imports.length + "건 · 이 기기에서만 보기", "link")),
   );
