@@ -191,6 +191,34 @@ class WorkersChatTest(TestCase):
             self.assertEqual(self.post(self.turn()).status_code,429)
             self.assertEqual(self.provider.await_count,2)
 
+    def test_model_navigation_is_static_ephemeral_and_quota_limited(self):
+        payload=self.turn(message="오늘은 어떤 활동이 좋을까요?",historyVersion=2,
+                          conversation="a"*32, proposalVersion=1, consentVersion=4)
+        for extra in ({"consentVersion":3},{"consent":False},{"proposalVersion":2},
+                      {"screen":"private"},{"context":{"draft":"private"}},{"message":"내 일정 보여줘"}):
+            self.assertEqual(self.post({**payload,**extra}).status_code,422)
+        self.provider.assert_not_awaited()
+        self.provider.return_value='{"reply":"영화는 어때요?","proposal":"open_movies"}'
+        response=self.post(payload)
+        self.assertEqual(response.status_code,200)
+        result=response.json()
+        self.assertEqual(result["proposal"],"open_movies")
+        self.assertEqual(result["reply"],"영화는 어때요?")
+        sent=self.provider.await_args.args[1]
+        self.assertEqual(sent[1:], [{"role":"user","content":payload["message"]}])
+        self.assertIn("open_movies",sent[0]["content"])
+        self.assertNotIn("private-space",json.dumps(sent))
+        next_payload=self.turn(message="다른 것도 알려줘",historyVersion=2,
+                               conversation=payload["conversation"],proposalVersion=1,consentVersion=4,
+                               history={"turns":[{"user":payload["message"],"reply":result["reply"]}],
+                                        "proof":result["historyProof"]})
+        self.provider.return_value='{"reply":"다른 것도 좋아요","proposal":"delete_all"}'
+        self.assertEqual(self.post(next_payload).status_code,503)
+        self.assertEqual([p["content"] for p in self.provider.await_args.args[1][1:]],
+                         [payload["message"],result["reply"],next_payload["message"]])
+        self.assertEqual(self.post(next_payload).status_code,429)
+        self.assertEqual(self.provider.await_count,2)
+
     def test_provider_429_and_stale(self):
         p=self.turn()
         async def changed(*args):

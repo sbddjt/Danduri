@@ -128,6 +128,36 @@ class HistoryTurn(BaseModel):
     history: SignedHistory | None = None
 
 
+PROPOSALS = frozenset({"none", "open_explore", "open_date", "open_movies", "open_events", "open_saved"})
+PROPOSAL_PROMPT = (
+    " 아래는 모든 사용자의 동일한 앱 메뉴 이름이다. 현재 화면이나 데이터는 모른다. "
+    "답변에 도움이 될 때만 앱 화면 열기 제안을 하나 고른다. "
+    "open_explore 장소 찾기, open_date 데이트, open_movies 영화, "
+    "open_events 공연 행사, open_saved 저장한 장소. 일반 대화라면 none. "
+    "실행했다고 말하지 말고 사용자가 선택하게 한다. "
+    'JSON 객체 {"reply":"짧은 한국어 답변","proposal":"위 목록 중 하나"}만 출력한다.'
+)
+
+
+class ProposalTurn(HistoryTurn):
+    proposalVersion: int = Field(ge=1, le=1)
+    consentVersion: int = Field(ge=4, le=4)
+
+
+def parse_proposal(reply):
+    try:
+        result = json.loads(reply, object_pairs_hook=unique)
+    except (ValueError, TypeError, RecursionError):
+        raise ProviderResponseError("json") from None
+    if (not isinstance(result, dict) or set(result) != {"reply", "proposal"} or
+            not isinstance(result["reply"], str) or not isinstance(result["proposal"], str)
+            or result["proposal"] not in PROPOSALS):
+        raise ProviderResponseError("shape")
+    if not public_text(result["reply"], limit=300):
+        raise ProviderResponseError("unsafe")
+    return result["reply"], result["proposal"]
+
+
 class WorkerCourseTurn(DiscoverCourseTurn):
     consent: bool
     consentVersion: int = Field(ge=3, le=3)
@@ -260,9 +290,10 @@ async def handle(request, main):
             return {"ticket": sign(int(time.time()), "workers-chat")}
         course = isinstance(payload, dict) and payload.get("kind") == "choose_course"
         expanded = isinstance(payload, dict) and "historyVersion" in payload
+        proposing = not course and isinstance(payload, dict) and "proposalVersion" in payload
         if not expanded and len(body) > 4096:
             raise HTTPException(413, "input_too_large")
-        turn = WorkerCourseTurn.model_validate(payload) if course else HistoryTurn.model_validate(payload) if expanded else ChatTurn.model_validate(payload)
+        turn = WorkerCourseTurn.model_validate(payload) if course else ProposalTurn.model_validate(payload) if proposing else HistoryTurn.model_validate(payload) if expanded else ChatTurn.model_validate(payload)
         if not valid(turn.ticket, "workers-chat", 300):
             raise HTTPException(403, "expired")
         if course:
@@ -279,7 +310,7 @@ async def handle(request, main):
         else:
             if not turn.consent or not public_chat_input(turn.message):
                 raise ValueError()
-            messages = [{"role": "system", "content": SYSTEM}]
+            messages = [{"role": "system", "content": SYSTEM + (PROPOSAL_PROMPT if proposing else "")}]
             history = []
             if expanded and turn.history is not None:
                 history = [pair.model_dump() for pair in turn.history.turns]
@@ -317,6 +348,8 @@ async def handle(request, main):
                 raise ProviderResponseError("shape")
             if not public_text(reply, limit=400):
                 raise ProviderResponseError("unsafe")
+            if proposing:
+                reply, proposal = parse_proposal(reply)
         except Exception as error:
             report_failure(error)
             raise
@@ -327,7 +360,8 @@ async def handle(request, main):
         if expanded:
             recent = (history + [{"user": turn.message, "reply": reply}])[-2:]
             return {"reply": reply, "historyProof": sign(int(time.time()), "workers-history-v2",
-                                                        (turn.conversation, recent))}
+                                                        (turn.conversation, recent)),
+                    **({"proposal": proposal} if proposing else {})}
         return {"reply": reply, "proof": sign(int(time.time()), "workers-prior", (turn.message, reply))}
     except HTTPException:
         raise

@@ -52,3 +52,10 @@ response, pricing plan or device verification.
   coordinates, account information, local preferences or conversation history
   are sent for this operation. Only the validated option index and reason
   are returned. Failure uses local suggestions; no second provider or retry.
+
+- Consent version 4 additionally permits the general model to propose one of
+  the fixed app navigation buttons. The identical menu vocabulary is in the
+  system prompt for every request; no current screen, selection, account or
+  app record is sent. Only a validated enum and safe reply are returned, with
+  history proof for the reply text alone. The user must tap the generated
+  local button; the model never commands navigation or edits data.
