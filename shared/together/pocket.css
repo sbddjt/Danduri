@@ -3195,3 +3195,11 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .workers-chat-status-row button{min-height:44px;min-width:44px;padding:6px 10px}
 .workers-chat-status-row button[hidden],.workers-chat-options button[hidden]{display:none}
 .workers-chat-options{display:flex;flex-wrap:wrap;gap:6px}
+
+/* Optional, device-only taste controls; visible boxed touch targets. */
+.discover-chat-tools{flex-wrap:wrap}
+.discover-taste-form{display:grid;gap:12px}
+.discover-taste-form fieldset{min-width:0;border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.discover-taste-form legend{font-weight:700;padding:0 0 8px}
+.discover-taste-choice{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border:1px solid #ded3d6;border-radius:12px;background:#fff}
+.discover-taste-choice input{width:20px;height:20px;accent-color:#a13662;flex:none}

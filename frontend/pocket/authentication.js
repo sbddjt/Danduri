@@ -117,6 +117,7 @@ function loadWelcomeProviders() {
   return loadKakaoLogin(k("#welcome-providers"));
 }
 async function startProvider(provider, link) {
+  if(typeof setDiscoverPreferenceSocialPending==="function")setDiscoverPreferenceSocialPending(true);
   invalidateVenueSearch();
   if (coupleInviteSync) await coupleInviteSync;
   if (window.DanduriNative) {
@@ -254,6 +255,7 @@ async function finishSocial() {
   };
 }
 async function afterSocialLogin(linking = false) {
+  if(typeof setDiscoverPreferenceSocialPending==="function")setDiscoverPreferenceSocialPending(false);
   invalidateVenueSearch();
   await refreshAfterChange();
   if (!coupleState?.signed || coupleError)
