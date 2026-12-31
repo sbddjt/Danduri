@@ -33,6 +33,10 @@ def check(browser, server, width, height, preview=False):
     page.goto(origin+"/together/")
     expect(page.locator(".phone")).not_to_have_attribute("inert","")
     page.locator("#tabs [data-act=assistant]").click()
+    expect(page.locator("#page h1")).to_have_text("하트 AI")
+    expect(page.locator("#page h1")).to_have_class("visually-hidden")
+    expect(page.locator("#page .personal-page-head")).to_have_count(0)
+    assert page.locator("#page h1").bounding_box()["height"] <= 1
     expect(page.locator(".discover-chat-hero")).to_be_visible()
     expect(page.locator("#discover-companion .discover-heart")).to_have_count(1)
     expect(page.locator(".top")).to_be_visible()

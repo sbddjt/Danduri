@@ -409,7 +409,7 @@ function discoveryPage() {
       '<label class="visually-hidden" for="discover-query">장소 검색 또는 코스 추천 요청</label>'+
       '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="예: 홍대에서 2시간 데이트 코스">'+
       '<button type="submit" aria-label="보내기">↑</button></form>'+
-    '<p class="discover-chat-disclaimer">공개 장소 후보로 추천해요. AI 연결이 가능할 때만 후보를 비교하고, 아니면 기기에서 추천해요.</p></div>'+
+    '<p class="discover-chat-disclaimer">공개 장소 후보로 추천해요. AI 연결이 가능할 때만 후보를 비교하고, 아니면 기기에서 추천해요.</p></div>',
     "",true);
   bindDiscoverHeartAssets(Ue);
   fitDiscoverViewport();

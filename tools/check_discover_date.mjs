@@ -11,7 +11,7 @@ const els=new Map(), k=sel=>{
   if(!els.has(sel))els.set(sel,{scrollTop:57,innerHTML:"",hidden:false,dataset:{},querySelector:s=>k(s),classList:{remove(){}},focus(){},scrollIntoView(){},querySelectorAll(){return[];},setAttribute(){}});
   return els.get(sel);
 };
-let title="", sections="", hiddenHeading=false, plan=null;
+let title="", sections="", headingAction=null, hiddenHeading=false, plan=null;
 const location={hash:"#explore",pathname:"/together/"};
 const c=vm.createContext({n,Ue,k,location,He:[],history:{replaceState(_a,_b,path){location.hash=path.includes("#")?"#"+path.split("#")[1]:"";}},
   window:{DanduriNative:{},scrollTo(){}},Ze:["home","discover","assistant","explore","plans","saved","us","memories"],
@@ -24,7 +24,7 @@ const c=vm.createContext({n,Ue,k,location,He:[],history:{replaceState(_a,_b,path
   refreshCouple(){gets++;},Se(){},eo(){},stopGalleryThumbnails(){},clearTimeout(){},N(){},
   resumeDateDraft(){reviews++;if(draft.item && draft.revision!==plan?.revision)openedConflict++;},
   S:()=>"",h:String,O:String,u:(act,label)=>'<button data-act="'+act+'">'+label+'</button>',
-  personalPage:(t,body,_action,hide)=>{title=t;sections=body;hiddenHeading=Boolean(hide);},
+  personalPage:(t,body,action,hide)=>{title=t;sections=body;headingAction=action;hiddenHeading=Boolean(hide);},
   personalSection:(t,b,action="")=>'<section>'+t+action+b+'</section>',personalOptions:(t,b)=>'<details><summary>'+t+'</summary>'+b+'</details>',
   personalRow:(act,label,sub)=>'<button data-act="'+act+'">'+label+' '+sub+'</button>',
   f:{plans:[]},upcomingPlan:()=>plan,us(){},$s(){},Js(){},memoryPage(){},eventsPage(){},Zs(){},Xs(){},
@@ -77,7 +77,7 @@ assert.match(sections,/우리 캘린더/);assert.match(sections,/data-act="recom
 console.log("Discover/date: actual active tab, explicit no-GET handoff, normal Date refresh, preserved map, scoped local draft append/conflict, root and unpaired hierarchy passed.");
 
 c.H("discover");
-assert(hiddenHeading);assert.equal(title,"둘러보기");assert.equal(discoverClass,false);
+assert(hiddenHeading);assert.equal(headingAction,"");assert.equal(title,"둘러보기");assert.equal(discoverClass,false);
 assert.match(sections,/discover-root-search/);
 for(const action of ["explore","movies","events","saved"])assert(sections.includes('data-act="'+action+'"'),action);
 assert.doesNotMatch(sections,/discover-chat|discover-import-list|data-place-filter/);
@@ -88,7 +88,7 @@ x.query="old";x.center={lat:37.56,lng:126.92};x.stage="detail";
 k('[data-act="explore"]').onclick({stopPropagation(){}});
 assert.equal(n.tab,"explore");assert.equal(x.query,"");assert.equal(x.stage,"list");assert.equal(x.center,null);
 c.H("discover");assert.equal(location.hash,"#discover");
-c.H("assistant");assert.equal(discoverClass,true);assert.equal(title,"하트 AI");assert.equal(location.hash,"#assistant");
+c.H("assistant");assert.equal(discoverClass,true);assert.equal(title,"하트 AI");assert(hiddenHeading);assert.equal(headingAction,"");assert.equal(location.hash,"#assistant");
 assert.match(k("#tabs").innerHTML,/data-act="assistant" aria-current="page"/);
 assert.match(sections,/discover-search-form/);
 const chat=async text=>{k("#discover-query").value=text;await k("#discover-search-form").onsubmit({preventDefault(){}});};

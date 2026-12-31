@@ -48,8 +48,13 @@ def run(browser, server, output, width, height):
     target("#sheet [data-act=pastDates]", True).tap()
     expect(page.locator("#past-date-query")).to_be_visible()
     page.evaluate("window.danduriBack()")
+    for tab in ("home", "discover", "assistant", "plans", "memories"):
+        target(f"#tabs [data-act={tab}]")
     target("#tabs [data-act=discover]").tap()
+    target("#discover-root-search button[type=submit]", True)
+    target("#tabs [data-act=assistant]").tap()
     target("#discover-search-form button[type=submit]", True)
+    target("#tabs [data-act=discover]").tap()
     discover_route(page, "saved")
     target("[data-act=mapLinkImport]", True).tap()
     expect(page.get_by_role("dialog", name="지도 링크 가져오기")).to_be_visible()
