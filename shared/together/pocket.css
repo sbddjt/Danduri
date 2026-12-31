@@ -3012,7 +3012,7 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-heart-media.ready .discover-heart-fallback{visibility:hidden}
 #discover-hero-slot .discover-heart{width:70px;height:70px}
 .discover-heart-body,.discover-heart-eyes{transform-box:fill-box;transform-origin:center}
-.discover-heart .discover-heart-media{animation:discover-heart-float 3.8s ease-in-out infinite}
+.discover-heart .discover-heart-media{animation:discover-heart-float 3s ease-in-out infinite}
 .discover-heart .discover-heart-eyes{animation:discover-heart-blink 4.4s ease-in-out infinite}
 .discover-heart.thinking .discover-heart-media{animation:discover-heart-think 1.6s ease-in-out infinite}
 .discover-heart-smile{opacity:0}
@@ -3022,7 +3022,7 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-reply-row{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;align-items:start;justify-self:start;width:100%;min-width:0;padding-inline-start:44px}
 .discover-reply-row.latest{grid-template-columns:38px minmax(0,1fr);padding-inline-start:0}
 .discover-reply-row .assistant-message.reply{min-width:0;max-width:100%;justify-self:start}
-@keyframes discover-heart-float{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.025)}}
+@keyframes discover-heart-float{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-6px) scale(1.035)}}
 @keyframes discover-heart-blink{0%,41%,48%,100%{transform:scaleY(1)}44%,45%{transform:scaleY(.12)}}
 @keyframes discover-heart-think{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-1px) scale(.965,1.03)}}
 @keyframes discover-heart-settle{0%{transform:scale(.92)}45%{transform:scale(1.05)}100%{transform:scale(1)}}

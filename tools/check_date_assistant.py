@@ -207,6 +207,42 @@ def check(browser, server, width, height, preview=False):
     print("PASS",width,flush=True)
 
 
+def check_normal_motion(browser, server):
+    """Real CSS timelines in no-preference, plus actual offscreen/reduced pause."""
+    server.items, server.personal, server.saves = [plan(2)], [], []
+    origin = f"http://127.0.0.1:{server.server_port}"
+    ctx = browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,
+                              reduced_motion="no-preference",timezone_id="Asia/Seoul",service_workers="block")
+    page=ctx.new_page()
+    page.route("**/*",lambda r:r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
+    page.goto(origin+"/together/")
+    expect(page.locator(".phone")).not_to_have_attribute("inert","")
+    page.locator("#tabs [data-act=assistant]").click()
+    wait_for_page_condition(page,"() => document.querySelector('.discover-heart-photo')?.naturalWidth>0 && document.querySelector('#discover-companion')?.dataset.visible==='true'",3500)
+    def assert_moving():
+        before=page.evaluate("""() => {const el=document.querySelector('.discover-heart-media');return {transform:getComputedStyle(el).transform,time:el.getAnimations()[0]?.currentTime,name:getComputedStyle(el).animationName};}""")
+        assert before["name"]=="discover-heart-float" and before["time"] is not None,before
+        # Actual browser clock must advance AND the rendered transform change.
+        page.evaluate("value => {window.qaMotionBefore=value;}",before)
+        wait_for_page_condition(page,"""() => {const el=document.querySelector('.discover-heart-media'),s=getComputedStyle(el);return s.animationPlayState==='running' && el.getAnimations()[0]?.currentTime>window.qaMotionBefore.time+100 && s.transform!==window.qaMotionBefore.transform;}""",3500)
+    assert_moving()
+    for _ in range(9):
+        page.locator("#discover-query").fill("안녕")
+        page.locator("#discover-search-form button[type=submit]").click()
+    wait_for_page_condition(page,"() => document.querySelector('#discover-companion')?.dataset.visible==='true'",3500)
+    assert_moving()
+    page.locator(".discover-scroll").evaluate("el => {el.scrollTop=0;}")
+    wait_for_page_condition(page,"() => document.querySelector('#discover-companion')?.dataset.visible==='false' && getComputedStyle(document.querySelector('.discover-heart-media')).animationPlayState==='paused'",3500)
+    page.locator(".discover-scroll").evaluate("el => {el.scrollTop=el.scrollHeight;}")
+    wait_for_page_condition(page,"() => document.querySelector('#discover-companion')?.dataset.visible==='true'",3500)
+    assert_moving()
+    page.emulate_media(reduced_motion="reduce")
+    wait_for_page_condition(page,"() => getComputedStyle(document.querySelector('.discover-heart-media')).animationName==='none'",3500)
+    assert draft(page) is None and not server.saves
+    ctx.close()
+    print("PASS normal/reduced mascot motion",flush=True)
+
+
 if __name__ == "__main__":
     Path(".handoff/ux").mkdir(parents=True,exist_ok=True)
     server = ThreadingHTTPServer(("127.0.0.1",0),partial(RecordingFixtures,directory=ROOT/"shared"))
@@ -218,6 +254,7 @@ if __name__ == "__main__":
                 browser = engine.launch()
                 for size in [(390,844),(320,568)]:
                     check(browser,server,*size,preview=(engine.name == "chromium" and size[0] == 390 and os.environ.get("DANDURI_QA_PREVIEW") == "1"))
+                check_normal_motion(browser,server)
                 browser.close()
     finally:
         server.shutdown()

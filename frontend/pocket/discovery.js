@@ -7,7 +7,7 @@ const eventFilters = { period: "all", district: "", kind: "", free: false };
 // Discover is a local, explicit public-catalog conversation, not a live chatbot.
 // No account data or raw request is sent to an AI/provider from this flow.
 function discoverRecommendationIntent(query) {
-  return /(?:비\s*오는\s*날|비가\s*올|실내\s*데이트|데이트\s*코스|뭐\s*(?:하지|할까)|추천|(?:에서|근처).*(?:먹고|구경|데이트|놀고|가고 싶)|\d+\s*만원\s*이내|\d+\s*시간.*데이트)/.test(query);
+  return /(?:비\s*오는\s*날|비가\s*올|눈(?:이)?\s*오|추워|추운|실내\s*데이트|데이트\s*코스|뭐\s*(?:하지|할까)|추천|(?:에서|근처).*(?:먹고|구경|데이트|놀고|가고 싶)|\d+\s*만원\s*이내|\d+\s*시간.*데이트)/.test(query);
 }
 function discoverSafeQuery(text) {
   // Only short place-like keywords may enter the normal search provider/history.
@@ -87,7 +87,7 @@ function discoverCourseOptions(text,previous=null) {
   const cost=clearCost?null:limits.cost??previous?.cost??null,time=clearTime?null:limits.time??previous?.time??null;
   const groups=new Set(previous?.groups||[]),excluded=new Set(previous?.explicitExcluded||((!previous?.indoors&&previous?.excluded)||[]));
   const clearIndoor=/실내\s*(?:조건\s*)?(?:은|는|을|를)?\s*(?:빼|제외|없애|상관없)/.test(text);
-  const indoorSet=!clearIndoor&&/실내|비 오는|비가|우천|추운/.test(text),outdoorSet=/야외\s*(?:위주|도|포함)|산책(?:도|을)\s*(?:포함|추가)/.test(text);
+  const indoorSet=!clearIndoor&&/실내|비 오는|비가|우천|추운|추워|눈(?:이)?\s*오/.test(text),outdoorSet=/야외\s*(?:위주|도|포함)|산책(?:도|을)\s*(?:포함|추가)/.test(text);
   let indoors=indoorSet?true:outdoorSet||clearIndoor?false:Boolean(previous?.indoors);
   for(const [group,pattern] of Object.entries(discoverGroupPatterns)){
     const match=pattern.exec(text);if(!match)continue;
@@ -164,7 +164,7 @@ function discoverRankedCourse(options,candidates) {
 // The provider receives only canonical place-ID alternatives and one
 // coarse allowlisted category. Constraints and free text stay on device.
 function discoverChoiceIntent(text) {
-  if(/실내|비 오는|비가|우천|추운/.test(text))return "indoors";
+  if(/실내|비 오는|비가|우천|추운|추워|눈(?:이)?\s*오/.test(text))return "indoors";
   const matches=[["food",/식당|맛집|음식점|식사/],["cafe",/카페|커피|디저트/],["walk",/산책|공원/],
     ["culture",/전시|미술관|박물관/],["shop",/소품샵|쇼핑/],["experience",/체험|공방|놀거리/],["popup",/팝업/]]
     .filter(([,pattern])=>pattern.test(text));
@@ -318,6 +318,17 @@ function fitDiscoverViewport(){
 }
 window.visualViewport?.addEventListener("resize",fitDiscoverViewport);
 window.visualViewport?.addEventListener("scroll",fitDiscoverViewport);
+// Only clearly conversational meta intents; never reinterpret them as a place
+// search, and never pretend the local routing layer is a live model.
+function discoverSmallTalk(text){
+  const value=text.trim().replace(/[.!?？~]+$/g,"").toLowerCase();
+  if(/^(?:안녕(?:하세요|하십니까)?|반가워(?:요)?|하이|hello|hi)$/.test(value))return "greeting";
+  if(/^(?:너(?:는|가)?\s*)?(?:ai|인공지능|챗봇)(?:가|이)?\s*(?:맞(?:니|아|아요|나요|습니까)|야|에요|인가요|이니|인지 알려줘)$/.test(value))return "capability";
+  if(/^(?:고마워(?:요)?|감사합니다|감사해요|고맙습니다|땡큐|thanks)$/.test(value))return "thanks";
+  if(/^(?:도와\s*줘|도움말|뭐(?:를|할 수)\s*해|뭐 할 수 있어|무엇을 할 수 있니|어떻게 써)$/.test(value))return "help";
+  if(/^(?:그만|취소(?:해\s*줘)?|됐어|나중에|잘 가|안녕히 가세요)$/.test(value))return "cancel";
+  return "";
+}
 // Explicit chat navigation only; arbitrary sentences remain in the safe parser.
 function discoverNavigationIntent(text) {
   const query=text.trim().replace(/[.!?？]+$/g,"").replace(/\s+/g," ");
@@ -366,11 +377,19 @@ function discoveryPage() {
   const form=k("#discover-search-form"),log=k("#discover-conversation"),scroll=k(".discover-scroll"),companion=k("#discover-companion");
   // Reparent the same decoded body/face, not a second avatar per reply.
   const heart=companion.querySelector(".discover-heart");
+  let refreshMotion=()=>{};
   if(typeof IntersectionObserver!=="undefined"){
     const observer=new IntersectionObserver(entries=>{
       if(!companion.isConnected){observer.disconnect();return;}
-      companion.dataset.visible=String(entries[0]?.isIntersecting===true);
-    });observer.observe(companion);
+      // A batch may contain old hidden and new visible observations after
+      // reparenting; only the latest geometry is authoritative.
+      const latest=entries.filter(e=>e.target===companion).at(-1);
+      if(latest)companion.dataset.visible=String(latest.isIntersecting===true);
+    });
+    refreshMotion=()=>{
+      observer.unobserve(companion);observer.takeRecords();observer.observe(companion);
+    };
+    observer.observe(companion);
     n.stopDiscoverMotion=()=>{observer.disconnect();companion.getAnimations?.().forEach(animation=>animation.cancel());delete n.stopDiscoverMotion;};
   }
   if(typeof document!=="undefined")companion.dataset.paused=String(document.hidden);
@@ -413,7 +432,7 @@ function discoveryPage() {
       log.innerHTML="";k("#discover-query").value="";k("#discover-new-chat").hidden=true;
       k(".discover-chat").dataset.active="false";k(".discover-chat-hero").hidden=false;
       companion.dataset.state="idle";if(heart)heart.className="discover-heart idle";
-      k("#discover-hero-slot")?.append?.(companion);
+      k("#discover-hero-slot")?.append?.(companion);refreshMotion();
     }else{
       if(pending)push("assistant","화면이 바뀌어 추천을 중단했어요. "+(places.length?"이전 코스는 그대로예요. ":"")+"다시 요청해 주세요.");
       snapshot();
@@ -455,6 +474,7 @@ function discoveryPage() {
     if(heart)heart.className="discover-heart "+mode;
     const slot=messages.length?k("#discover-reply-slot"):k("#discover-hero-slot");
     slot?.append?.(companion);
+    refreshMotion();
     const after=companion.getBoundingClientRect?.();
     if(before?.width&&after?.width&&companion.animate&&!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches&&
        (Math.abs(before.x-after.x)>3||Math.abs(before.y-after.y)>3||before.width!==after.width)){
@@ -531,6 +551,14 @@ function discoveryPage() {
       }else H(navigation);
       return;
     }
+    const smallTalk=discoverSmallTalk(query);
+    if(smallTalk){
+      input.value="";followNext=true;push("user",query);
+      const replies={greeting:"안녕하세요! 두 분이 가고 싶은 동네나 데이트 조건을 알려 주세요. 함께 코스를 찾아볼게요.",capability:"저는 단둘이의 데이트 도우미예요. 장소와 조건을 기기에서 비교하고, AI 연결이 가능할 때는 공개 장소 후보 비교에도 AI를 활용해요. 모든 대답이 AI로 생성되는 것은 아니에요.",thanks:"언제든지요! 더 찾아보고 싶은 곳이 있으면 알려 주세요.",help:"지역, 날짜, 예산을 알려 주시면 코스를 찾아요. ‘2번만 바꿔줘’, ‘지도 보여줘’도 가능해요.",cancel:"알겠어요. 기존 코스는 건드리지 않을게요."};
+      if(smallTalk==="cancel"){waiting=null;ambiguousQuery="";}
+      push("assistant",replies[smallTalk]);
+      paint();return;
+    }
     const hasPlan=Boolean(options&&places.length),explicitPlan=discoverRecommendationIntent(query);
     const structured=discoverStructuredEdit(query);
     // A canonical venue name containing words like 오후/실내/500원 is still a name.
@@ -568,7 +596,7 @@ function discoveryPage() {
       push("assistant","몇 번째 장소를 바꿀까요? ‘2번만 바꿔줘’처럼 말해 주세요.");paint();return;
     }
     if(!explicitPlan&&!structured&&!waiting){
-      if(discoverSafeQuery(query)){ambiguousQuery=query;push("assistant","장소 이름을 찾으려는 건가요? 아래 검색 버튼을 누르면 일반 장소 검색으로 이어져요.");}
+      if(discoverSafeQuery(query)&&query.split(/\s+/).length<=2&&!/(?:니|나요|해요|했어|할래|어때|해줘|인가|이야|거야)$/.test(query)){ambiguousQuery=query;push("assistant","장소 이름을 찾으려는 건가요? 아래 검색 버튼을 누르면 일반 장소 검색으로 이어져요.");}
       else push("assistant","장소 이름으로 검색하거나 ‘홍대에서 데이트 코스 추천’처럼 말해 주세요.");
       paint();return;
     }
@@ -579,6 +607,10 @@ function discoveryPage() {
     const fresh=Boolean(/새로|새 코스|처음부터|다른 코스/.test(query)&&explicitPlan);
     const base=fresh?null:followWaiting?waiting.options:options;
     const next=discoverCourseOptions(query,base);
+    if(followWaiting&&!explicitPlan){
+      const relevant={area:Boolean(followArea),date:/[월화수목금토일]요일|오늘|내일|\d{4}-\d{2}-\d{2}|\d+월\s*\d+일/.test(query),cost:next.explicitCost,time:next.explicitTime,start:next.explicitClock};
+      if(!relevant[waiting.field]&&(!structured||waiting.field==="area")&&!next.explicitCost&&!next.explicitTime&&!next.explicitClock){push("assistant","아직 "+({area:"동네",date:"방문할 날짜",cost:"예산",time:"전체 시간",start:"출발 시간"}[waiting.field]||"조건")+"이 필요해요. 기존 코스는 그대로예요.");paint();return;}
+    }
     if(next.conflictingArea||next.conflictingDate||next.conflictingPreference||next.conflictingQuantity){
       push("assistant","서로 다른 조건이 함께 있어요. 해당 조건을 하나로 선택해 주세요. 이전 코스는 그대로예요.");paint();return;
     }

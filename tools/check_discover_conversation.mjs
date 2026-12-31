@@ -57,7 +57,7 @@ assert.equal((css.match(/transition:\s*none\s*!important/g)||[]).length>=2,true,
 assert.doesNotMatch(css,/transition-duration:\s*\.01ms/);
 assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.discover-heart[^}]+animation:none!important/);
 assert.match(css,/grid-template-columns:38px minmax\(0,1fr\)/);
-assert.match(css,/discover-heart-float 3\.8s ease-in-out infinite/);
+assert.match(css,/discover-heart-float 3s ease-in-out infinite/);
 assert.match(css,/discover-scroll\{flex:1 1 0;min-height:0;min-width:0;overflow:auto/);
 assert.doesNotMatch(root,/discover-import-list|data-discover-add|data-place-filter|discover-shortcuts|data-find|data-act="saved"|discover-action-card/);
 assert.equal(drafts.length,0);
@@ -253,6 +253,24 @@ assert.equal(ids().length,0);vm.runInContext("ot=ROWS.map(Ss)",c);finishCatalog(
 for(let i=0;i<12;i++)await send("오롯");
 assert((node("#discover-conversation").innerHTML.match(/assistant-message/g)||[]).length<=20,"bounded in-memory transcript");
 c.window.DanduriWeb=false;await send("홍대 데이트 코스 2곳 추천");node("#discover-new-chat").onclick();await send("영화 보여줘");c.n.tab="assistant";c.discoveryPage();assert.equal(node("#discover-conversation").innerHTML,"");
+// Exact user feedback sequence: greetings and capability are local and
+// cannot consume an incomplete area answer or run provider/place search.
+scope++;c.n.tab="assistant";c.discoveryPage();c.window.DanduriWeb=false;
+const searchesBefore=submitted.length;const draftsBefore=drafts.length;
+await send("안녕");assert.match(node("#discover-conversation").innerHTML,/안녕하세요/);
+await send("눈 오니까 실내 데이트 추천해줘");assert.match(node("#discover-conversation").innerHTML,/어느 동네/);
+await send("너 ai 맞니");assert.match(node("#discover-conversation").innerHTML,/모든 대답이 AI로 생성되는 것은 아니/);
+await send("고마워");assert.match(node("#discover-conversation").innerHTML,/언제든지/);
+await send("오늘 뭐 먹었어");assert.equal(ids().length,0);
+await send("연남동");assert(ids().length>=2);assert.match(conditions(),/실내 우선/);
+assert.equal(submitted.length,searchesBefore);assert.equal(drafts.length,draftsBefore);
+// Observer batch can report hidden then visible in one callback. Use latest
+// entry and refresh after DOM reparenting, not stale first entry.
+let observed,observerCallback,refreshes=0;
+c.IntersectionObserver=class{constructor(cb){observerCallback=cb;}observe(el){observed=el;refreshes++;}unobserve(){}takeRecords(){return [];}disconnect(){}};
+c.discoveryPage();observerCallback([{target:observed,isIntersecting:false},{target:observed,isIntersecting:true}]);assert.equal(avatar.dataset.visible,"true");
+await send("안녕");assert(refreshes>=2);observerCallback([{target:observed,isIntersecting:false}]);assert.equal(avatar.dataset.visible,"false");
+console.log("Basic conversation and latest visibility observation pass.");
 console.log("Ephemeral Discover session: film/saved/explore/draft and same-seat redraw retain accepted constraints, redaction/clear and no automatic draft passed.");
 console.log("Discover multi-turn continuation: real catalog area/date/count/indoor/slot edits, unchanged budget/time, failed/conflicting conditions, explicit draft and stale scope passed.");
 console.log("Discover Gemini chooser: exact ID-only payload, explicit request, local fallback, quota block, private/stale/timeout/provider candidate guards passed.");
