@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
+import {webcrypto} from "node:crypto";
 const read=name=>readFileSync(new URL("../frontend/pocket/"+name+".js",import.meta.url),"utf8");
 const rows=JSON.parse(readFileSync(new URL("../shared/together/search/index.json",import.meta.url),"utf8"));
 const nodes=new Map(),node=sel=>{
@@ -10,7 +11,7 @@ const nodes=new Map(),node=sel=>{
 };
 let submitted=[],drafts=[],scope=1,route="",root="",opened=0,stopped=0,mapPoints=[],mapOptions,mapSelections=[],storedDraft=null;
 const c=vm.createContext({
-  n:{tab:"assistant"},dateReturn:null,beginDateHistory(){},finishDateHistory(){},Ue:{querySelectorAll:()=>[]},k:node,window:{},F:{open:false,close(){this.open=false;}},
+  crypto:webcrypto,n:{tab:"assistant"},dateReturn:null,beginDateHistory(){},finishDateHistory(){},Ue:{querySelectorAll:()=>[]},k:node,window:{},F:{open:false,close(){this.open=false;}},
   venueSearchContext:()=>scope,dateDraftKey:()=>String(scope),setTimeout,clearTimeout,AbortController,personalPage:(_t,html)=>{root=html;},personalRow:()=>"",
   pairReady:()=>true,storedDateDraft:()=>storedDraft,openExplorerDraft:()=>{c.H("plans");},courseBasket:new Map(),
   createSearchCourse(){},h:value=>String(value).replaceAll("<","&lt;").replaceAll(">","&gt;"),O:String,
@@ -311,7 +312,7 @@ const proof=()=>Math.floor(Date.now()/1000)+"."+"a".repeat(64);
 c.fetch=async(path,request)=>{
   assert.equal(path,"/v1/workers-chat");assert.equal(request.mode,"same-origin");
   const body=JSON.parse(request.body);workerBodies.push(body);
-  return {ok:true,json:async()=>body.capability?{ticket:proof()}:{reply:"따뜻한 실내에서 대화하는 건 어때요?",proof:proof()}};
+  return {ok:true,json:async()=>body.capability?{ticket:proof()}:{reply:"따뜻한 실내에서 대화하는 건 어때요?",historyProof:proof()}};
 };
 const flushWorkers=()=>new Promise(resolve=>setTimeout(resolve,0));
 c.discoveryPage();await flushWorkers();
@@ -327,21 +328,22 @@ node("#workers-chat-toggle").onclick();assert(!node("#workers-chat-consent").hid
 await send("안녕");assert.equal(workerBodies.length,1,"first typed message is only staged before consent");
 await node("#workers-chat-allow").onclick();assert.equal(workerBodies.length,2,"explicit consent sends only the staged message");
 assert.match(node("#discover-conversation").innerHTML,/AI 아이디어/);
-assert.deepEqual(Object.keys(workerBodies[1]).sort(),["consent","message","ticket"]);
+assert.deepEqual(Object.keys(workerBodies[1]).sort(),["consent","conversation","historyVersion","message","ticket"]);
 await send("눈 오니까 실내 데이트 추천해줘");
 assert.equal(workerBodies.length,3);assert.match(node("#discover-conversation").innerHTML,/어느 동네/);
-assert.equal(workerBodies[2].prior.user,"안녕");
+assert.equal(workerBodies[2].history.turns[0].user,"안녕");
 await send("요즘 재미있는 취미가 뭐야?");assert.equal(workerBodies.length,4);
-assert.equal(workerBodies[3].prior.user,"눈 오니까 실내 데이트 추천해줘");
+assert.equal(workerBodies[3].history.turns[1].user,"눈 오니까 실내 데이트 추천해줘");
 await send("너 ai 맞니");assert.equal(workerBodies.length,4);assert.match(node("#discover-conversation").innerHTML,/AI가 연결/);
 await send("내 이름은 테스트 이름이야");assert.equal(workerBodies.length,4);assert.doesNotMatch(node("#discover-conversation").innerHTML,/테스트 이름/);
 await send("영화 보여줘");assert.equal(workerBodies.length,4);assert.equal(route,"movies");
 c.n.tab="assistant";c.discoveryPage();await flushWorkers();assert(node("#workers-chat-consent").hidden);
 await send("안녕");assert.equal(workerBodies.length,5,"view change preserves scoped consent");
-assert.deepEqual(Object.keys(workerBodies[4]).sort(),["consent","message","ticket"],"prior turn is not retained across a view change");
+assert.deepEqual(workerBodies[4].history.turns.map(p=>p.user),["눈 오니까 실내 데이트 추천해줘","요즘 재미있는 취미가 뭐야?"],"only explicitly submitted model turns persist across same-seat navigation");
+assert.equal(workerBodies[4].conversation,workerBodies[1].conversation);
 node("#discover-new-chat").onclick();assert.equal(node("#discover-conversation").innerHTML,"");
 await send("안녕");assert.equal(workerBodies.length,6,"new chat preserves scoped permission");
-assert.deepEqual(Object.keys(workerBodies[5]).sort(),["consent","message","ticket"]);
+assert.deepEqual(Object.keys(workerBodies[5]).sort(),["consent","conversation","historyVersion","message","ticket"]);
 const beforeShort=workerBodies.length;
 for(const query of ["배고파","심심해","고민돼","뭐가 좋을까?"]){await send(query);assert.equal(workerBodies.at(-1).message,query);}
 assert.equal(workerBodies.length,beforeShort+4);
@@ -365,7 +367,7 @@ assert.match(node("#discover-conversation").innerHTML,/AI 답변을 준비/);
 node("#workers-chat-toggle").onclick();assert(!node("#workers-chat-options").hidden);
 node("#workers-chat-revoke").onclick();await unanswered;
 assert.match(node("#discover-conversation").innerHTML,/AI 답변을 중단/);
-workerLate?.({ok:true,json:async()=>({reply:"늦게 온 답변",proof:proof()})});
+workerLate?.({ok:true,json:async()=>({reply:"늦게 온 답변",historyProof:proof()})});
 await flushWorkers();assert.doesNotMatch(node("#discover-conversation").innerHTML,/늦게 온 답변/);
 let cancelledSignal;c.fetch=(_path,request)=>{cancelledSignal=request.signal;return new Promise(()=>{});};
 node("#workers-chat-toggle").onclick();await flushWorkers();
@@ -453,7 +455,7 @@ assert.equal(vm.runInContext("venueEpoch",c),localEpoch+1);
 assert.equal(node("#workers-chat-connect").hidden,true);
 assert.match(node("#workers-chat-unavailable-reason").textContent,/커플 연결/);
 assert.equal(node("#discover-conversation").innerHTML,"");
-lateMembership({ok:true,json:async()=>({reply:"이전 커플의 늦은 응답",proof:proof()})});
+lateMembership({ok:true,json:async()=>({reply:"이전 커플의 늦은 응답",historyProof:proof()})});
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(node("#discover-conversation").innerHTML,"");
 nextMembers=2;await c.refreshCoupleState();await flushWorkers();
@@ -552,7 +554,7 @@ let warmResolve,warmSignal;const warmBodies=[];
 c.fetch=(_path,request)=>{
   const body=JSON.parse(request.body);warmBodies.push(body);
   if(body.capability){warmSignal=request.signal;return new Promise(resolve=>{warmResolve=resolve;});}
-  return Promise.resolve({ok:true,json:async()=>({reply:"외부 답변",proof:proof()})});
+  return Promise.resolve({ok:true,json:async()=>({reply:"외부 답변",historyProof:proof()})});
 };
 scope++;c.discoveryPage();await flushWorkers();await send("배고파");
 assert.deepEqual(warmBodies,[{capability:true}]);assert.equal(node("#workers-chat-allow").textContent,"동의하고 보내기");assert(node("#workers-chat-allow").disabled);
@@ -572,7 +574,7 @@ const freshProbes=[],freshSends=[];
 c.fetch=(_path,request)=>{
   const body=JSON.parse(request.body);
   if(body.capability)return new Promise(resolve=>freshProbes.push({signal:request.signal,resolve}));
-  freshSends.push(body);return Promise.resolve({ok:true,json:async()=>({reply:"새 AI 답변",proof:proof()})});
+  freshSends.push(body);return Promise.resolve({ok:true,json:async()=>({reply:"새 AI 답변",historyProof:proof()})});
 };
 scope++;c.discoveryPage();await flushWorkers();await send("배고파");
 assert.equal(freshProbes.length,1);assert.equal(node("#workers-chat-allow").textContent,"동의하고 보내기");
@@ -586,7 +588,7 @@ assert(!node("#workers-chat-allow").disabled);assert.equal(node("#workers-chat-a
 await node("#workers-chat-allow").onclick();assert.equal(freshSends.length,0,"new chat never replays old message");
 await send("심심해");assert.equal(freshSends.length,1);assert.equal(freshSends[0].message,"심심해");
 node("#discover-new-chat").onclick();await flushWorkers();assert.equal(freshProbes.length,2,"authorized new chat reuses existing capability");
-await send("고마워");assert.equal(freshSends.length,2);assert(!("prior" in freshSends[1]));
+await send("고마워");assert.equal(freshSends.length,2);assert(!("prior" in freshSends[1]));assert(!("history" in freshSends[1]));assert.notEqual(freshSends[1].conversation,freshSends[0].conversation);
 node("#workers-chat-toggle").onclick();node("#workers-chat-revoke").onclick();
 node("#discover-new-chat").onclick();await flushWorkers();assert.equal(freshProbes.length,2,"declined AI is not checked again");
 console.log("New chat during initial capability: superseded probe cannot authorize, one replacement check, no replay, retained consent and no recheck after revoke.");

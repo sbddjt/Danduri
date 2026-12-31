@@ -84,6 +84,64 @@ class WorkersChatTest(TestCase):
         self.assertEqual(sent[2]["content"],result["reply"])
         self.assertEqual(self.post(self.turn()).status_code,429)
         self.assertEqual(self.provider.await_count,2)
+    def test_signed_ordered_history_v2(self):
+        nonce = "b"*32
+        original = [{"user":"첫 질문","reply":"첫 답변"}]
+        with patch.object(workers_chat, "reserve", return_value=True) as reserve:
+            self.provider.return_value = original[0]["reply"]
+            result = self.post(self.turn(message=original[0]["user"], historyVersion=2, conversation=nonce))
+            self.assertEqual(result.status_code, 200)
+            proof=result.json()["historyProof"]
+            follow = self.turn(message="두 번째 질문", historyVersion=2, conversation=nonce,
+                               history={"turns":original,"proof":proof})
+            for forged in ({**follow,"conversation":"c"*32},
+                           {**follow,"history":{"turns":[{"user":"다른 질문","reply":"첫 답변"}],"proof":proof}},
+                           {**follow,"history":{"turns":original*3,"proof":proof}},
+                           {**follow,"consent":False}, {**follow,"historyVersion":1},
+                           {**follow,"prior":{"user":"옛 질문","reply":"옛 답변","proof":proof}}):
+                self.assertEqual(self.post(forged).status_code,422)
+            self.assertEqual(reserve.call_count,1)
+            self.state["space"]["seat"]=2
+            self.assertEqual(self.post({**follow,"ticket":self.ticket()}).status_code,422)
+            self.state["space"]["seat"]=1
+            self.client.cookies.set(couple.COOKIE,"b"*48)
+            self.assertEqual(self.post({**follow,"ticket":self.ticket()}).status_code,422)
+            self.client.cookies.set(couple.COOKIE,"a"*48)
+            self.provider.return_value="두 번째 답변"
+            second=self.post(follow)
+            self.assertEqual(second.status_code,200)
+            next_pairs=original+[{"user":"두 번째 질문","reply":"두 번째 답변"}]
+            third=self.turn(message="세 번째 질문",historyVersion=2,conversation=nonce,
+                            history={"turns":next_pairs,"proof":second.json()["historyProof"]})
+            rejected={**third,"history":{"turns":list(reversed(next_pairs)),"proof":second.json()["historyProof"]}}
+            self.assertEqual(self.post(rejected).status_code,422)
+            self.provider.return_value="세 번째 답변"
+            valid=self.post(third)
+            self.assertEqual(valid.status_code,200)
+            sent=self.provider.await_args.args[1]
+            self.assertEqual([m["content"] for m in sent[1:]],
+                             ["첫 질문","첫 답변","두 번째 질문","두 번째 답변","세 번째 질문"])
+            self.assertEqual(reserve.call_count,3)
+            newest=next_pairs[1:]+[{"user":"세 번째 질문","reply":"세 번째 답변"}]
+            fourth=self.turn(message="네 번째 질문",historyVersion=2,conversation=nonce,
+                             history={"turns":newest,"proof":valid.json()["historyProof"]})
+            self.assertEqual(self.post(fourth).status_code,200)
+            self.assertEqual([m["content"] for m in self.provider.await_args.args[1][1:]],
+                             ["두 번째 질문","두 번째 답변","세 번째 질문","세 번째 답변","네 번째 질문"])
+            with patch.object(workers_chat.time,"time",return_value=int(proof.split(".")[0])+601):
+                self.assertEqual(self.post({**follow,"ticket":self.ticket()}).status_code,422)
+            self.assertEqual(reserve.call_count,4)
+        # Stateless replay remains quota-limited rather than adding durable history.
+        self.assertEqual(self.post(follow).status_code,200)
+        self.assertEqual(self.post(follow).status_code,200)
+        self.assertEqual(self.post(follow).status_code,429)
+
+    def test_history_byte_limit(self):
+        payload=self.turn(historyVersion=2,conversation="a"*32)
+        too_large={**payload,"message":"가"*3000}
+        self.assertEqual(self.post(too_large).status_code,413)
+        self.provider.assert_not_awaited()
+
     def test_provider_429_and_stale(self):
         p=self.turn()
         async def changed(*args):
