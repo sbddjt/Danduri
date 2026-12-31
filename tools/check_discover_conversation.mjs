@@ -549,7 +549,7 @@ await send("탕화쿵푸 구산역점");assert.equal(submitted.at(-1),"탕화쿵
 // Broad district must use actual district records, never a different district.
 assert.equal(c.discoverCourseArea("강남"),"gangnam");
 const gangnamOptions=c.discoverCourseOptions("강남 실내 데이트 코스 추천"),gangnamCourse=c.discoverRankedCourse(gangnamOptions,c.discoverPublicCandidates("gangnam"));assert(c.discoverCourseAllowed(gangnamOptions,gangnamCourse.list));assert(gangnamCourse.list.every(p=>c.Dt(p,"gangnam")));
-scope++;c.n.tab="assistant";c.discoveryPage();await send("뭐하지");await send("강남");assert(ids().length>=2);assert.match(conditions(),/gangnam/);await send("비와");assert.match(conditions(),/강남|gangnam/);assert.match(conditions(),/실내 우선/);
+scope++;c.n.tab="assistant";c.discoveryPage();await send("뭐하지");await send("강남");assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);await send("알아서 추천");assert(ids().length>=2);assert.match(conditions(),/gangnam/);await send("비와");assert.match(conditions(),/강남|gangnam/);assert.match(conditions(),/실내 우선/);
 assert.equal(drafts.length,followupDrafts);assert.equal(workerBodies.length,followupWorkers);
 assert.equal(c.discoverAreaSuggestion("홍댜"),"홍대");assert.equal(c.discoverAreaSuggestion("012345"),"");
 console.log("Actual user followups: identity, contextual spelling clarification, district catalog, rain continuity, crowd honesty, exact place search and no side effects passed.");
@@ -636,6 +636,7 @@ assert.equal(node("#discover-conversation").innerHTML.split("data-course-turn=")
 node("#discover-course-apply-1").onclick();
 assert.deepEqual([...drafts.at(-1).ids],oldStops);
 await send("성수 데이트 코스 추천");
+assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);await send("알아서 추천");
 assert.match(conditions(),/seongsu/);
 assert.doesNotMatch(conditions(),/실내 우선/);
 assert.equal(ids().length,3);
@@ -721,6 +722,23 @@ assert.deepEqual(Object.keys(choices[0]).sort(),["consent","consentVersion","cou
 assert.equal(choices[0].consentVersion,3);
 assert.deepEqual(ids(),choices[0].courses[1],"selected real course comes from validated index");
 assert.match(node("#discover-conversation").innerHTML,/AI가 확인된 공개 후보/);
+assert.match(node("#discover-conversation").innerHTML,/<\/p><small class="workers-reply-label">AI 아이디어 · 사실 확인 필요<\/small>/);
 assert(!routeBodies.some(body=>body.message));
+// A new chat retains consent. Ask once, no model call before a useful answer.
+const choicesCount=()=>routeBodies.filter(body=>body.kind==="choose_course").length;
+const inferenceCount=()=>routeBodies.filter(body=>!body.capability).length;
+node("#discover-new-chat").onclick();
+let before=inferenceCount();await send("홍대 데이트 코스 추천");
+assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);assert.equal(inferenceCount(),before);
+await send("카페랑 맛집");assert.equal(inferenceCount(),before+1);assert.equal(choicesCount(),2);
+node("#discover-new-chat").onclick();
+before=inferenceCount();await send("홍대에서 2시간 5만원 카페 데이트 추천");
+assert.equal(inferenceCount(),before+1);assert.equal(choicesCount(),3);
+assert.doesNotMatch(node("#discover-conversation").innerHTML,/알아서 추천/);
+node("#discover-new-chat").onclick();
+before=inferenceCount();await send("데이트 추천");assert.match(node("#discover-conversation").innerHTML,/어느 동네/);assert.equal(inferenceCount(),before);
+await send("홍대");assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);assert.equal(inferenceCount(),before);
+await send("알아서 추천");assert.equal(inferenceCount(),before+1);assert.equal(choicesCount(),4);
+assert.equal(vm.runInContext("discoverSession.waiting",c),null);
 c.datePost=oldGemini;
-console.log("PASS opted-in Workers course selection, no second provider, verified canonical rows and minimal payload");
+console.log("PASS opted-in Workers course selection, missing-criteria dialogue, no second provider, verified canonical rows and minimal payload");

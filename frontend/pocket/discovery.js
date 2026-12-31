@@ -899,7 +899,9 @@ function discoveryPage() {
       paint();return;
     }
     const hasPlan=Boolean(options&&places.length),explicitPlan=discoverRecommendationIntent(query);
-    const structured=discoverStructuredEdit(query),crowdPreference=discoverCrowdPreference.test(query);
+    const skipPreference=waiting?.field==="preference"&&/^(?:알아서|바로|아무거나|상관없어(?:요)?)(?:\s*추천(?:해\s*줘|해주세요)?)?[.!?]?$/.test(query);
+    const simplePreference=waiting?.field==="preference"&&/^(?:(?:카페|커피|맛집|식당|밥집|식사|전시|산책|소품숍|편집샵|체험|공방)(?:\s*(?:랑|하고|그리고|와|과|,|·|만|도|위주로?)?\s*))+[.!?]?$/.test(query);
+    const structured=discoverStructuredEdit(query)||skipPreference||simplePreference,crowdPreference=discoverCrowdPreference.test(query);
     // A canonical venue name containing words like 오후/실내/500원 is still a name.
     if((structured||crowdPreference)&&discoverSafeQuery(query)&&$().some(p=>be(p.id)&&(p.name===query||he(p)===query)))return gt("",query);
     const slotEdit=hasPlan?discoverSlotEdit(query,places):null;
@@ -972,7 +974,7 @@ function discoveryPage() {
       if(next.missingDate||!next.area)push("assistant","요청에서 정하지 않은 조건엔 이 기기의 저장 취향("+tasteLabels.join(" · ")+")을 참고할게요.");
     }
     if(followWaiting&&!explicitPlan){
-      const relevant={area:Boolean(followArea),date:/[월화수목금토일]요일|오늘|내일|\d{4}-\d{2}-\d{2}|\d+월\s*\d+일/.test(query),cost:next.explicitCost,time:next.explicitTime,start:next.explicitClock};
+      const relevant={preference:skipPreference||simplePreference||structured,area:Boolean(followArea),date:/[월화수목금토일]요일|오늘|내일|\d{4}-\d{2}-\d{2}|\d+월\s*\d+일/.test(query),cost:next.explicitCost,time:next.explicitTime,start:next.explicitClock};
       if(!relevant[waiting.field]&&(!structured||waiting.field==="area")&&!next.explicitCost&&!next.explicitTime&&!next.explicitClock){push("assistant","아직 "+({area:"동네",date:"방문할 날짜",cost:"예산",time:"전체 시간",start:"출발 시간"}[waiting.field]||"조건")+"이 필요해요. 기존 코스는 그대로예요.");paint();return;}
     }
     if(next.conflictingArea||next.conflictingDate||next.conflictingPreference||next.conflictingQuantity){
@@ -993,12 +995,17 @@ function discoveryPage() {
     const requiredStops=[...new Set([...next.groups,...Object.keys(next.groupCounts)])].reduce((sum,group)=>sum+(next.groupCounts[group]||1),0);
     if(requiredStops>next.count){push("assistant","종류별로 요청한 장소가 최소 "+requiredStops+"곳이라 전체 "+next.count+"곳에 담기 어려워요. 전체 장소 수나 종류별 수를 조정해 주세요. 기존 코스는 그대로예요.");paint();return;}
     if(!/^\d{4}-\d{2}-\d{2}$/.test(next.date)||!Number.isFinite(Date.parse(next.date))||new Date(next.date).toISOString().slice(0,10)!==next.date||next.date<seoulDay()){push("assistant","방문할 날짜를 다시 확인해 주세요.");paint();return;}
+    const underspecified=!next.countStrict&&!next.groups.length&&!next.explicitExcluded.length&&!next.indoors&&next.time==null&&next.cost==null&&next.providerAllowed!==false;
     if(!next.area){
       waiting={options:next,field:"area",explicitCourse};
       const followup=(discoverRainFeedback.test(query)?"비가 온다고 하셨으니 실내 장소 위주로 찾아볼게요. ":"")+"어느 동네에서 데이트할까요? 예를 들어 홍대나 성수처럼 말해 주세요.";
       // Offer general ideas while still asking the locally required area.
-      if(explicitPlan&&!followWaiting&&!hasPlan&&canWorkersTalk(query)){await workerTurn(query,followup);return;}
+      if(!underspecified&&explicitPlan&&!followWaiting&&!hasPlan&&canWorkersTalk(query)){await workerTurn(query,followup);return;}
       push("assistant",followup);paint();return;
+    }
+    if(explicitCourse&&underspecified&&!tasteLabels.length&&waiting?.field!=="preference"&&!/바로\s*추천|알아서\s*추천|아무거나/.test(query)){
+      waiting={options:next,field:"preference",explicitCourse};
+      push("assistant",_(next.area)+" 좋아요! 식사와 카페 위주로 갈까요, 아니면 구경할 곳도 넣을까요? ‘알아서 추천’이라고 해도 좋아요.");paint();return;
     }
     if(waiting&&!explicitPlan&&!structured&&!followArea){
       push("assistant","방금 물어본 조건을 다시 알려 주세요. 이전 코스는 그대로예요.");paint();return;
