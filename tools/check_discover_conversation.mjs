@@ -139,6 +139,29 @@ assert(providerCourses.every(x=>x.length>=2&&x.length<=4&&x.every(id=>/^osm-[nwr
 assert(providerCourses.every(ids=>{const rows=ids.map(id=>c.ga(id));return c.discoverCourseAllowed(demo,rows)&&c.Ke(rows)<=5000;}));
 assert.equal(drafts.length,1);
 await send("홍길동 주민등록번호 950101 홍대 데이트 코스 추천");assert.equal(calls.length,2);
+// Missing region retains only a boolean new-course intent across a same-seat redraw.
+// The eventual user-confirmed area triggers one capability + one ID-only request.
+scope++;c.discoveryPage();calls=[];behavior="valid";
+await send("눈 오니까 실내 데이트 코스 2곳 추천");assert.equal(calls.length,0);assert.equal(vm.runInContext("discoverSession.waiting.explicitCourse",c),true);
+c.H("discover");c.n.tab="assistant";c.discoveryPage();assert.equal(vm.runInContext("discoverSession.waiting.explicitCourse",c),true);
+await send("홍대");assert.equal(calls.length,2);assert.match(latestCourse(),/실내 우선/);assert.match(node("#discover-conversation").innerHTML,/Gemini가/);
+assert.deepEqual(Object.keys(calls[1]).sort(),["courses","intent","kind","ticket"]);
+assert.equal(new Set(calls[1].courses.map(course=>JSON.stringify([course.map(id=>c.ga(id).group),Math.floor(c.discoverProviderMetres(course.map(id=>c.ga(id)))/500)]))).size,calls[1].courses.length);
+const chosenIds=ids(),writesBeforeChoice=drafts.length;assert(calls[1].courses.some(course=>JSON.stringify(course)===JSON.stringify(chosenIds)));
+node("#discover-course-map").onclick();assert.deepEqual([...mapPoints],chosenIds);c.n.closeDiscoverCourseMap();assert.equal(drafts.length,writesBeforeChoice);
+await send("2번만 바꿔줘");assert.equal(calls.length,2);assert.equal(ids()[0],chosenIds[0]);assert.equal(drafts.length,writesBeforeChoice);
+assert.equal(vm.runInContext("discoverSession.waiting",c),null);
+// Private interruption does not forward raw data or silently re-authorize an old pending course.
+scope++;c.discoveryPage();calls=[];await send("실내 데이트 코스 2곳 추천");await send("우리 집 주소는 123456789");await send("홍대");assert.equal(calls.length,0);assert.match(node("#discover-conversation").innerHTML,/기기에서/);
+// Cancellation/new seat cannot use a late ticket or retry automatically on return.
+scope++;c.discoveryPage();calls=[];await send("실내 데이트 코스 2곳 추천");let delayedChoice;const normalPost=c.datePost;
+c.datePost=(payload,signal)=>{calls.push(payload);delayedChoice={signal};return new Promise(()=>{});};
+const cancelledChoice=send("홍대");assert.equal(calls.length,1);assert(delayedChoice&&!delayedChoice.signal.aborted);
+c.H("discover");await cancelledChoice;assert(delayedChoice.signal.aborted);c.n.tab="assistant";c.discoveryPage();assert.equal(vm.runInContext("discoverSession.waiting.explicitCourse",c),false);
+c.datePost=normalPost;await send("홍대");assert.equal(calls.length,1);assert.match(node("#discover-conversation").innerHTML,/기기에서/);
+// Direct native and unpaired requests always stay local.
+for(const native of [true,false]){scope++;c.window.DanduriNative=native;c.pairReady=()=>native;c.discoveryPage();calls=[];await send("실내 데이트 코스 2곳 추천");await send("홍대");assert.equal(calls.length,0);assert.match(node("#discover-conversation").innerHTML,/기기에서/);}
+c.window.DanduriNative=false;c.pairReady=()=>true;
 for(const mode of ["404","invalid","extra","429"]){
   behavior=mode;calls=[];scope++;c.discoveryPage();
   await send("홍대 데이트 코스 2곳 추천");
@@ -155,11 +178,19 @@ const providerPending=send("홍대 데이트 코스 2곳 추천");
 assert.equal(calls.length,1);node("#discover-new-chat").onclick();finishCapability({ticket:testTicket});await providerPending;
 assert.equal(calls.length,1);assert.equal(node("#discover-conversation").innerHTML,"","reset aborts late provider capability");
 const vmCourses=vm.runInContext('discoverCourseAlternatives(discoverCourseOptions("홍대 데이트 코스 2곳 추천"),Sa(discoverPublicCandidates("hongdae"),"hongdae","",[],"홍대 데이트 코스 2곳 추천",2,{}).list,discoverPublicCandidates("hongdae"))',c);
-let timeoutCalls=0;const controller=new AbortController();
-const fallback=await c.discoverProviderChoose(vmCourses,"none",{signal:controller.signal,current:()=>true,quotaScope:"timeout-fixture",timeoutMs:10,post:()=>{timeoutCalls++;return new Promise(()=>{});}});
-controller.abort();assert.equal(fallback,null);assert.equal(timeoutCalls,1);
+let timeoutCalls=0,timeoutSignal;const controller=new AbortController();
+const fallback=await c.discoverProviderChoose(vmCourses,"none",{signal:controller.signal,current:()=>true,quotaScope:"timeout-fixture",timeoutMs:10,post:(_payload,signal)=>{timeoutCalls++;timeoutSignal=signal;return new Promise(()=>{});}});
+controller.abort();assert.equal(fallback,null);assert.equal(timeoutCalls,1);assert(timeoutSignal.aborted);
 let blockedCalls=0;const invalidResult=await c.discoverProviderChoose([[{id:"kakao-1"}],vmCourses[0]],"none",{signal:new AbortController().signal,current:()=>true,quotaScope:"invalid-fixture",post:()=>{blockedCalls++;}});
 assert.equal(invalidResult,null);assert.equal(blockedCalls,0);
+let slowAnswerSignal,slowAnswerCalls=0;
+const slowAnswer=await c.discoverProviderChoose(vmCourses,"none",{signal:new AbortController().signal,current:()=>true,quotaScope:"slow-answer",timeoutMs:10,post:(payload,signal)=>{slowAnswerCalls++;if(payload.capability)return Promise.resolve({ticket:testTicket});slowAnswerSignal=signal;return new Promise(()=>{});}});
+assert.equal(slowAnswer,null);assert.equal(slowAnswerCalls,2);assert(slowAnswerSignal.aborted);
+const identicalFeatures=vm.runInContext(`(()=>{const options=discoverCourseOptions("홍대 데이트 코스 2곳 추천"),candidates=discoverPublicCandidates("hongdae"),first=discoverRankedCourse(options,candidates).list;const other=candidates.map(p=>[first[0],p]).find(rows=>discoverProviderCourse(rows)&&discoverProviderKey(rows)!==discoverProviderKey(first)&&discoverProviderFeature(rows)===discoverProviderFeature(first)&&discoverCourseAllowed(options,rows));return [first,other];})()`,c);
+assert(identicalFeatures[1],"real catalog includes indistinguishable coarse alternatives");
+const pointless=await c.discoverProviderChoose(identicalFeatures,"none",{signal:new AbortController().signal,current:()=>true,quotaScope:"identical-fixture",post:()=>{blockedCalls++;}});
+assert.equal(pointless,null);assert.equal(blockedCalls,0);
+
 // Multi-turn continuity with actual bundled places. No real provider.
 // Each accepted follow-up edits just the requested structured fields.
 c.window.DanduriWeb=false;c.n.tab="assistant";scope++;c.discoveryPage();
