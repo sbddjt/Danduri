@@ -498,7 +498,7 @@ function clearDiscoverSession(){
 }
 function discoverWaitingSnapshot(waiting){
   if(!waiting)return null;
-  return {field:waiting.field,explicitCourse:waiting.explicitCourse===true,options:{...discoverAcceptedOptions(waiting.options),
+  return {field:waiting.field,explicitCourse:waiting.explicitCourse===true,appPrompt:waiting.appPrompt===true,options:{...discoverAcceptedOptions(waiting.options),
     missingDate:Boolean(waiting.options.missingDate),weekMode:waiting.options.weekMode||""}};
 }
 // Recognize conversational short forms without converting unknown proper names
@@ -720,7 +720,7 @@ function discoveryPage() {
   k("#workers-chat-revoke").onclick=()=>{
     if(!current()||!workers)return;
     const wasPending=workersPending;
-    if(contextPreview?.type==="aiNavigation")contextPreview=null;
+    if(["aiNavigation","aiCourse"].includes(contextPreview?.type))contextPreview=null;
     if(chooserPending)n.cancelDiscoverProvider?.();
     if(wasPending){cancelTurn();pending=false;push("assistant","AI 답변을 중단했어요. 기존 일정은 그대로예요.");}
     resetWorkers();permission.declined=true;workerUi();
@@ -767,6 +767,11 @@ function discoveryPage() {
       const navigation={open_explore:["explore","장소 찾기"],open_date:["plans","데이트"],open_movies:["movies","영화"],open_events:["events","공연·행사"],open_saved:["saved","저장한 장소"]};
       const targetRoute=Object.hasOwn(navigation,result.proposal)?navigation[result.proposal]:null;
       if(targetRoute)contextPreview={type:"aiNavigation",route:targetRoute[0],label:targetRoute[1]+" 화면에서 더 확인해 볼까요?",button:targetRoute[1]+" 열기",ticket};
+      if(result.proposal==="preview_course"&&waiting?.field==="preference"&&waiting.appPrompt&&waiting.explicitCourse&&
+          waiting.options.providerAllowed!==false&&waiting.options.area&&(discoverRecommendationIntent(query)||discoverCourseArea(query))){
+        contextPreview={type:"aiCourse",label:"앱에서 확인한 공개 장소로 코스를 미리 볼 수 있어요.",button:"코스 미리보기",ticket,
+          criteria:waiting,expires:Date.now()+120000};
+      }
     }
     else {
       if(workersChatTransient(result?.status)&&workers?.enabled()){workerUi(workersChatConnectionMessage(result.status));}
@@ -778,6 +783,28 @@ function discoveryPage() {
     // The model answer is the single reply; the local pending field is
     // retained without appending a second canned clarification.
     followNext=true;paint();
+  }
+  async function previewModelCourse(preview){
+    if(!current())return;
+    if(pending||preview.ticket!==turn||Date.now()>preview.expires||!workers?.enabled()||waiting!==preview.criteria||
+        !waiting?.explicitCourse||waiting.field!=="preference"||waiting.options.providerAllowed===false){paint();return;}
+    const next=waiting.options;
+    if(!next.area||next.missingDate||next.conflictingArea||next.conflictingDate||next.conflictingPreference||next.conflictingQuantity||
+       next.count<2||next.count>4||!/^\d{4}-\d{2}-\d{2}$/.test(next.date)||!Number.isFinite(Date.parse(next.date))||new Date(next.date).toISOString().slice(0,10)!==next.date||next.date<seoulDay()){paint();return;}
+    pending=true;const ticket=++turn;paint();
+    let timeout;
+    try{
+      if(!$().length)await Promise.race([ke(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("catalog_timeout")),12000);}),new Promise(resolve=>{cancelCatalog=resolve;})]);
+      if(!current()||ticket!==turn||Date.now()>preview.expires||waiting!==preview.criteria)return;
+      const result=discoverRankedCourse(next,discoverPublicCandidates(next.area));
+      if(!discoverCourseAllowed(next,result.list)||result.unmatched?.length||
+          !result.list.every(p=>ga(p.id)===p&&be(p.id)&&!p.custom&&!transientDatePlace(p)&&hasPoint(p))){
+        N("조건에 맞는 공개 장소가 충분하지 않아요. 기존 코스는 그대로예요.");return;
+      }
+      places=result.list;options=discoverAcceptedOptions(next);waiting=null;
+      recommend("앱에서 찾은 코스 미리보기","local_tool");
+    }catch{if(current()&&ticket===turn)N("장소 목록을 확인하지 못했어요. 기존 코스는 그대로예요.");}
+    finally{clearTimeout(timeout);if(ticket===turn){cancelCatalog=null;pending=false;followNext=true;paint();}}
   }
   const snapshot=()=>{
     if(discoverSession!==session)return;
@@ -846,10 +873,11 @@ function discoveryPage() {
     const lastReply=messages.findLastIndex(m=>m.role==="assistant");
     log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>':
       '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
-      '<div class="discover-reply-content"><p class="assistant-message reply">'+h(m.text)+'</p>'+(m.source==="workers"&&!m.course?'<small class="workers-reply-label">AI 답변</small>':'')+
+      '<div class="discover-reply-content"><p class="assistant-message reply">'+h(m.text)+'</p>'+(m.source==="workers"&&!m.course?'<small class="workers-reply-label">AI 답변</small>':m.source==="local_tool"?'<small class="meta discover-reply-note">앱 결과 · 저장 전</small>':'')+
       (Object.hasOwn(discoverAnswerNotice,m.notice)?'<small class="meta discover-reply-note">'+h(discoverAnswerNotice[m.notice])+'</small>':'')+'</div></div>'+renderCourse(m.course,i)).join("")+
       (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":chooserPending?"추천 후보를 비교하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
-      (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(contextPreview.type==="aiNavigation"?h(contextPreview.button):contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
+      (waiting?.appPrompt&&!pending?'<p class="meta discover-app-criteria" role="status">코스 추천에 필요한 정보: '+(waiting.field==="area"?"동네":"장소 종류 또는 알아서 추천")+'</p>':"")+
+      (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(["aiNavigation","aiCourse"].includes(contextPreview.type)?h(contextPreview.button):contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
     const reply=messages[lastReply];
     // A failed/aborted local action is acknowledged calmly. Never infer a
@@ -871,6 +899,7 @@ function discoveryPage() {
     if(previewApply)previewApply.onclick=()=>{
       if(!current()||!contextPreview||contextPreview!==boundPreview||previewApply.isConnected===false)return;
       const preview=contextPreview;contextPreview=null;
+      if(preview.type==="aiCourse"){return previewModelCourse(preview);}
       if(preview.type==="aiNavigation"){
         if(pending||preview.ticket!==turn||!workers?.enabled()||!["explore","plans","movies","events","saved"].includes(preview.route)){paint();return;}
         if(preview.route==="explore")resetExplorer();
@@ -999,7 +1028,7 @@ function discoveryPage() {
     if(smallTalk){
       input.value="";followNext=true;push("user",query);
       if(smallTalk!=="cancel"&&smallTalk!=="help"&&await generalWorkersTurn(query))return;
-      const replies={acknowledge:"기기 안내: 지금은 일반 AI 대화에 연결되지 않아요.",identity:"기기 안내: 제 이름은 단둘이예요. 단둘이 앱의 AI 비서이며 외부 AI 연결 없이도 장소와 일정 기능을 안내해 드릴 수 있어요.",greeting:"안녕하세요! 두 분이 가고 싶은 동네나 데이트 조건을 알려 주세요. 함께 코스를 찾아볼게요.",capability:workers?.enabled()?"저는 단둘이의 데이트 도우미예요. 지금은 일반 대화 AI가 연결돼 있고, 앱 기능과 일정은 기기에서 직접 확인해요. AI 답변이 실제 장소나 예약 사실을 보장하지는 않아요.":"저는 단둘이의 데이트 도우미예요. 장소와 조건을 기기에서 비교하고, AI 연결이 가능할 때는 공개 장소 후보 비교에도 AI를 활용해요. 모든 대답이 AI로 생성되는 것은 아니에요.",thanks:"언제든지요! 더 찾아보고 싶은 곳이 있으면 알려 주세요.",help:"지역, 날짜, 예산을 알려 주시면 코스를 찾아요. ‘2번만 바꿔줘’, ‘지도 보여줘’도 가능해요.",cancel:"알겠어요. 기존 코스는 건드리지 않을게요."};
+      const replies={acknowledge:"기기 안내: 지금은 일반 AI 대화에 연결되지 않아요.",identity:"기기 안내: 제 이름은 단둘이예요. 단둘이 앱의 AI 비서이며 외부 AI 연결 없이도 장소와 일정 기능을 안내해 드릴 수 있어요.",greeting:"기기 안내: 안녕하세요. 지금은 일반 AI 대화에 연결되지 않아요. 장소와 일정 기능은 사용할 수 있어요.",capability:workers?.enabled()?"저는 단둘이의 데이트 도우미예요. 지금은 일반 대화 AI가 연결돼 있고, 앱 기능과 일정은 기기에서 직접 확인해요. AI 답변이 실제 장소나 예약 사실을 보장하지는 않아요.":"저는 단둘이의 데이트 도우미예요. 장소와 조건을 기기에서 비교하고, AI 연결이 가능할 때는 공개 장소 후보 비교에도 AI를 활용해요. 모든 대답이 AI로 생성되는 것은 아니에요.",thanks:"기기 안내: 언제든지 장소나 일정 기능을 이용해 주세요. 일반 AI는 현재 연결되지 않아요.",help:"지역, 날짜, 예산을 알려 주시면 코스를 찾아요. ‘2번만 바꿔줘’, ‘지도 보여줘’도 가능해요.",cancel:"알겠어요. 기존 코스는 건드리지 않을게요."};
       if(smallTalk==="cancel"){waiting=null;ambiguousQuery="";}
       push("assistant",replies[smallTalk]);
       paint();return;
@@ -1131,11 +1160,20 @@ function discoveryPage() {
       waiting={options:next,field:"area",explicitCourse};
       const followup=(discoverRainFeedback.test(query)?"비가 온다고 하셨으니 실내 장소 위주로 찾아볼게요. ":"")+"어느 동네에서 데이트할까요? 예를 들어 홍대나 성수처럼 말해 주세요.";
       // Offer general ideas while still asking the locally required area.
-      if(!underspecified&&explicitPlan&&!followWaiting&&!hasPlan&&canWorkersTalk(query)){await workerTurn(query);return;}
+      if(explicitCourse&&!followWaiting&&!hasPlan&&next.providerAllowed!==false&&safeWorkersTalk(query)){
+        waiting.appPrompt=true;
+        if(await generalWorkersTurn(query))return;
+        waiting.appPrompt=false;
+      }
       push("assistant",followup);paint();return;
     }
     if(explicitCourse&&underspecified&&!tasteLabels.length&&waiting?.field!=="preference"&&!/바로\s*추천|알아서\s*추천|아무거나/.test(query)){
       waiting={options:next,field:"preference",explicitCourse};
+      if(next.providerAllowed!==false&&safeWorkersTalk(query)){
+        waiting.appPrompt=true;
+        if(await generalWorkersTurn(query))return;
+        waiting.appPrompt=false;
+      }
       push("assistant",_(next.area)+" 좋아요! 식사와 카페 위주로 갈까요? 전시나 체험을 넣고 싶다면 원하는 종류를 알려 주세요. ‘알아서 추천’이라고 해도 좋아요.");paint();return;
     }
     if(waiting&&!explicitPlan&&!structured&&!followArea){

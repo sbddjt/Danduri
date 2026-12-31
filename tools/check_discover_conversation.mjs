@@ -796,26 +796,26 @@ const choicesCount=()=>routeBodies.filter(body=>body.kind==="choose_course").len
 const inferenceCount=()=>routeBodies.filter(body=>!body.capability).length;
 node("#discover-new-chat").onclick();
 let before=inferenceCount();await send("홍대 데이트 코스 추천");
-assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);assert.equal(inferenceCount(),before);
-await send("카페랑 맛집");assert.equal(inferenceCount(),before+1);assert.equal(choicesCount(),2);
+assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);assert.equal(inferenceCount(),before+1);assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"workers");
+await send("카페랑 맛집");assert.equal(inferenceCount(),before+2);assert.equal(choicesCount(),2);
 node("#discover-new-chat").onclick();
 before=inferenceCount();await send("홍대에서 2시간 5만원 카페 데이트 추천");
 assert.equal(inferenceCount(),before+1);assert.equal(choicesCount(),3);
 assert.doesNotMatch(node("#discover-conversation").innerHTML,/알아서 추천/);
 node("#discover-new-chat").onclick();
-before=inferenceCount();await send("데이트 추천");assert.match(node("#discover-conversation").innerHTML,/어느 동네/);assert.equal(inferenceCount(),before);
-await send("홍대");assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);assert.equal(inferenceCount(),before);
-await send("알아서 추천");assert.equal(inferenceCount(),before+1);assert.equal(choicesCount(),4);
+before=inferenceCount();await send("데이트 추천");assert.match(node("#discover-conversation").innerHTML,/필요한 정보: 동네/);assert.equal(inferenceCount(),before+1);
+await send("홍대");assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);assert.equal(inferenceCount(),before+2);
+await send("알아서 추천");assert.equal(inferenceCount(),before+3);assert.equal(choicesCount(),4);
 assert.equal(vm.runInContext("discoverSession.waiting",c),null);
 // The actual offered option and the previous natural viewing wording both
 // complete the same clarification instead of looping or searching a venue.
 for(const answer of ["전시도 넣어줘","구경도 넣어줘"]){
   node("#discover-new-chat").onclick();before=inferenceCount();
   await send("홍대 데이트 코스 추천");
-  assert.match(node("#discover-conversation").innerHTML,/전시나 체험/);
-  assert.equal(inferenceCount(),before);
-  await send(answer);
+  assert.match(node("#discover-conversation").innerHTML,/장소 종류 또는 알아서 추천/);
   assert.equal(inferenceCount(),before+1);
+  await send(answer);
+  assert.equal(inferenceCount(),before+2);
   assert(ids().some(id=>c.ga(id).group==="culture"));
   assert.equal(vm.runInContext("discoverSession.waiting",c),null);
 }
@@ -967,6 +967,8 @@ scope++;c.n.tab="assistant";c.window.DanduriWeb=true;route="assistant";
 let boundaryMode="ok",boundaryBodies=[];
 const boundaryReplies={
  "안녕":"나는 단둘이야. 오늘 어떤 기분이야?",
+ "기분좋지 데이트 코스 짜고싶어":"좋아요. 어느 동네에서 데이트할까요?",
+ "성수?":"성수 좋죠. 식사와 카페 아니면 전시나 체험도 해 볼까요?",
  "리뷰 많은 곳으로 해줘 조용한 곳이면 좋겠어":"후기 수는 직접 확인할 수 없지만 조용하게 쉬고 싶다면 전시와 카페를 비교해 보는 건 어때요?",
  "오늘 뭐해":"두 분의 이야기를 듣고 있어요.",
  "그렇구나 오늘 날씨는어때":"실시간 날씨를 확인할 수 없어요. 외출 전에 예보를 확인해 보세요.",
@@ -999,7 +1001,7 @@ for(const query of ["리뷰 많은 곳으로 해줘 조용한 곳이면 좋겠�
 }
 assert.match(log(),/리뷰·혼잡도 데이터 미확인 · 코스 변경 없음/);
 assert.match(log(),/실시간 날씨 데이터 미확인 · 일정 변경 없음/);
-assert(!boundaryBodies.some(body=>body.history?.turns.some(pair=>pair.user==="알아서 추천"||pair.user==="성수?")));
+assert(!boundaryBodies.some(body=>body.history?.turns.some(pair=>pair.user==="알아서 추천")));assert(boundaryBodies.some(body=>body.message==="성수?"));
 const beforeDateEdit=boundaryBodies.length;
 await send("내일로 바꿔줘");assert.equal(boundaryBodies.length,beforeDateEdit);
 assert.match(conditions(),/2027-01-02/);assert.deepEqual(ids(),boundaryPlan.ids);
@@ -1024,3 +1026,30 @@ await send("오늘 날씨는 어때");assert.deepEqual(accepted(),offlinePlan);a
 assert.match(log(),/실시간 날씨를 확인할 수 없어요/);
 assert.equal(drafts.length,boundaryDrafts);
 console.log("PASS exact active-course screenshot dialogue, genuine review/quiet guidance, temporal questions, explicit date edit, no phantom cards, quota/offline preservation");
+
+// Model-led v2 proposal: no action params, scoped user tap, no second inference.
+const proposalBodies=[];let selectedProposal="preview_course";
+c.window.DanduriWeb=true;c.window.location={protocol:"https:"};c.fetch=async(path,request)=>{
+ assert.equal(path,"/v1/workers-chat");const body=JSON.parse(request.body);proposalBodies.push(body);
+ assert(!body.kind,"no second model call from proposal preview");
+ return body.capability?{ok:true,json:async()=>({ticket:proof()})}:{ok:true,json:async()=>({reply:"코스를 미리 볼까요?",historyProof:proof(),proposal:selectedProposal})};
+};
+scope++;c.n.tab="assistant";c.discoveryPage();await flushWorkers();await node("#workers-chat-allow").onclick();
+const proposalDrafts=drafts.length;
+await send("홍대 데이트 코스 추천");assert.equal(proposalBodies.length,2);assert.equal(proposalBodies.at(-1).proposalVersion,2);
+assert.equal(ids().length,0);assert.match(log(),/코스 미리보기/);assert.equal(drafts.length,proposalDrafts);
+const oldProposalApply=node("#discover-context-apply").onclick;
+await node("#discover-context-apply").onclick();assert(ids().length>=2);assert.equal(proposalBodies.length,2);assert.equal(drafts.length,proposalDrafts);
+assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"local_tool");
+const acceptedProposal=accepted();
+oldProposalApply();assert.deepEqual(accepted(),acceptedProposal);
+await send("오늘 뭐해");assert.equal(proposalBodies.length,3);assert.deepEqual(accepted(),acceptedProposal);assert.doesNotMatch(log(),/id="discover-context-apply"/);
+node("#discover-new-chat").onclick();await send("홍대 데이트 코스 추천");const staleProposal=node("#discover-context-apply").onclick;
+scope++;c.discoveryPage();staleProposal();assert.equal(ids().length,0);assert.equal(drafts.length,proposalDrafts);
+await flushWorkers();await node("#workers-chat-allow").onclick();await send("홍대 데이트 코스 추천");
+const expiringApply=node("#discover-context-apply").onclick,expiryCalls=proposalBodies.length;
+const expiryClock=Date.now();c.Date=class extends Date{static now(){return expiryClock+120001;}};
+await expiringApply();c.Date=Date;
+assert.equal(ids().length,0);assert.equal(proposalBodies.length,expiryCalls);assert.equal(drafts.length,proposalDrafts);
+
+console.log("PASS model-first v2 explicit course proposal, no second inference, one tap preview, stale/ordinary action guard");

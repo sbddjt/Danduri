@@ -250,7 +250,7 @@ class WorkersChatTest(TestCase):
     def test_model_navigation_is_static_ephemeral_and_quota_limited(self):
         payload=self.turn(message="오늘은 어떤 활동이 좋을까요?",historyVersion=2,
                           conversation="a"*32, proposalVersion=1, consentVersion=4)
-        for extra in ({"consentVersion":3},{"consent":False},{"proposalVersion":2},
+        for extra in ({"consentVersion":3},{"consent":False},{"proposalVersion":3},
                       {"screen":"private"},{"context":{"draft":"private"}},{"message":"내 일정 보여줘"}):
             self.assertEqual(self.post({**payload,**extra}).status_code,422)
         self.provider.assert_not_awaited()
@@ -274,6 +274,25 @@ class WorkersChatTest(TestCase):
                          [payload["message"],result["reply"],next_payload["message"]])
         self.assertEqual(self.post(next_payload).status_code,429)
         self.assertEqual(self.provider.await_count,2)
+
+    def test_preview_course_proposal_v2_legacy_and_strict(self):
+        payload=self.turn(message="홍대 데이트 코스 추천",historyVersion=2,
+                          conversation="a"*32,proposalVersion=2,consentVersion=4)
+        for extra in ({"proposalVersion":3},{"consent":False},{"course":{"id":"private"}},{"context":"private"}):
+            self.assertEqual(self.post({**payload,**extra}).status_code,422)
+        self.provider.assert_not_awaited()
+        self.provider.return_value='{"reply":"코스를 미리 볼까요?","proposal":"preview_course"}'
+        with patch.object(workers_chat,"reserve",return_value=True):
+            legacy=self.post({**payload,"proposalVersion":1})
+            self.assertEqual(legacy.status_code,503)
+            result=self.post(payload)
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json()["proposal"],"preview_course")
+            sent=self.provider.await_args.args[1]
+            self.assertEqual(sent[1:], [{"role":"user","content":payload["message"]}])
+            self.assertIn("preview_course",sent[0]["content"])
+            self.provider.return_value='{"reply":"코스를 골랐어요","proposal":"preview_course","placeId":"osm-n1"}'
+            self.assertEqual(self.post(payload).status_code,503)
 
     def test_provider_429_and_stale(self):
         p=self.turn()

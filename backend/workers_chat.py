@@ -145,18 +145,25 @@ PROPOSAL_PROMPT = (
 
 
 class ProposalTurn(HistoryTurn):
-    proposalVersion: int = Field(ge=1, le=1)
+    proposalVersion: int = Field(ge=1, le=2)
     consentVersion: int = Field(ge=4, le=4)
 
 
-def parse_proposal(reply):
+COURSE_PROPOSAL = (
+    " 코스를 요청했을 때 사용자가 추천 결과 미리보기를 원하면 preview_course도 제안할 수 있다. "
+    "지역이나 취향이 부족하면 먼저 자연스럽게 물어보고, 이미 알고 있는 말을 반복하지 마라. "
+    "앱이 실제 장소를 확인하며, 네가 실제 장소를 찾거나 일정을 만들었다고 말하지 마라."
+)
+
+
+def parse_proposal(reply, version=1):
     try:
         result = json.loads(reply, object_pairs_hook=unique)
     except (ValueError, TypeError, RecursionError):
         raise ProviderResponseError("json") from None
     if (not isinstance(result, dict) or set(result) != {"reply", "proposal"} or
             not isinstance(result["reply"], str) or not isinstance(result["proposal"], str)
-            or result["proposal"] not in PROPOSALS):
+            or result["proposal"] not in (PROPOSALS | {"preview_course"} if version == 2 else PROPOSALS)):
         raise ProviderResponseError("shape")
     if not public_text(result["reply"], limit=300):
         raise ProviderResponseError("unsafe")
@@ -458,7 +465,7 @@ async def handle(request, main):
         else:
             if not turn.consent or not public_chat_input(turn.message):
                 raise ValueError()
-            messages = [{"role": "system", "content": SYSTEM + (PROPOSAL_PROMPT if proposing else "")}]
+            messages = [{"role": "system", "content": SYSTEM + (PROPOSAL_PROMPT + (COURSE_PROPOSAL if turn.proposalVersion == 2 else "") if proposing else "")}]
             history = []
             if expanded and turn.history is not None:
                 history = [pair.model_dump() for pair in turn.history.turns]
@@ -497,7 +504,7 @@ async def handle(request, main):
             if not narrative and not public_text(reply, limit=400):
                 raise ProviderResponseError("unsafe")
             if proposing:
-                reply, proposal = parse_proposal(reply)
+                reply, proposal = parse_proposal(reply, turn.proposalVersion)
         except Exception as error:
             report_failure(error)
             raise

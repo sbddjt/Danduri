@@ -84,3 +84,11 @@ response, pricing plan or device verification.
   app record is sent. Only a validated enum and safe reply are returned, with
   history proof for the reply text alone. The user must tap the generated
   local button; the model never commands navigation or edits data.
+
+- Proposal protocol v2 extends the static navigation enum with a no-argument
+  `preview_course` suggestion. The local app accepts it only for an explicit,
+  valid pending course request and within the active view/turn and two-minute
+  lifetime; a user tap runs the existing canonical local ranking only. It
+  does not reserve another model call, write a draft, or send app context.
+  Older v1 clients retain their old static enum. No disclosure expansion to
+  app records or saved preferences is introduced.
