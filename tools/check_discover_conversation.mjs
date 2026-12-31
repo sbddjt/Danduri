@@ -46,7 +46,9 @@ assert.doesNotMatch(c.discoverHeart("rest"),/discover-heart-spark/);
 assert.match(c.discoverHeart("idle"),/src="\.\/danduri-heart-body.webp"/);
 assert.match(c.discoverHeart("idle"),/discover-heart-fallback/);
 assert.match(c.discoverHeart("answer"),/discover-heart-face/);
-assert.doesNotMatch(c.discoverHeart("idle"),/M46\.5 55\.5/);assert.match(c.discoverHeart("answer"),/M46\.5 55\.5/);
+assert.match(c.discoverHeart("idle",true,true),/discover-heart-gaze/);
+for(const expression of ["idle","think","answer","rest"])assert.match(c.discoverHeart("idle",true,true),new RegExp("discover-heart-mouth-"+expression));
+assert.match(c.discoverHeart("idle"),/discover-heart-mouth-idle/);assert.match(c.discoverHeart("answer"),/discover-heart-mouth-answer/);
 let readyCount=0,onLoad=null;
 const photo={complete:true,naturalWidth:0,addEventListener:(_event,handler)=>{onLoad=handler;}};
 const media={querySelector:()=>photo,classList:{add:s=>{assert.equal(s,"ready");readyCount++;}}};
@@ -437,7 +439,7 @@ assert.equal(node("#workers-chat-connect").hidden,true);assert.equal(node("#work
 node("#workers-chat-unavailable-action").onclick();assert.equal(loginClicks,1);assert.equal(partnerClicks,0);
 c.coupleState={signed:true};scope++;c.discoveryPage();assert.match(node("#workers-chat-unavailable-reason").textContent,/커플 연결/);node("#workers-chat-unavailable-action").onclick();assert.equal(partnerClicks,1);
 c.pairReady=()=>true;scope++;c.discoveryPage();assert.equal(node("#workers-chat-connect").hidden,false);assert.equal(node("#workers-chat-unavailable").hidden,true);
-assert.match(css,/rotate\(-3deg\)/);assert.match(css,/rotate\(3deg\)/);assert.match(css,/42%,48%\{transform:scaleY\(\.12\)/);
+assert.match(css,/rotate\(-3deg\)/);assert.match(css,/rotate\(3deg\)/);assert.match(css,/42%,43%,85%,86%\{transform:scaleY\(\.12\)/);
 console.log("AI readiness: guest/paired/native/security status and explicit existing auth actions; reduced-motion safe sway passed.");
 
 // A verified same-scope membership change must update the live assistant.
