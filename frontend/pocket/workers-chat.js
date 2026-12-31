@@ -1,6 +1,6 @@
 // Optional provider conversation. Only deliberately sent messages (and at most two
 // server-signed recent provider turns) are accepted; never app state.
-const workersChatDisclosure="Cloudflare AI에는 직접 보낸 메시지와 최근 AI 대화 최대 두 쌍만 전달되며 해외에서 처리될 수 있어요. 일정·사진 등 앱의 비공개 기록은 자동으로 보내지 않아요. 이름·주소·연락처 등 개인정보를 입력하지 마세요(필터는 완벽하지 않아요). 답변은 부정확할 수 있고 AI는 앱을 직접 변경하지 않아요. AI 설정에서 언제든 중지할 수 있어요. 대화 기억은 이 앱을 사용하는 동안에만 유지돼요.";
+const workersChatDisclosure="Cloudflare AI에는 직접 보낸 메시지와 최근 AI 대화 최대 두 쌍, 코스를 고를 때 공개 장소 후보의 종류와 대략적인 거리만 전달되며 해외에서 처리될 수 있어요. 일정·사진 등 앱의 비공개 기록은 자동으로 보내지 않아요. 이름·주소·연락처 등 개인정보를 입력하지 마세요(필터는 완벽하지 않아요). 답변은 부정확할 수 있고 AI는 앱을 직접 변경하지 않아요. AI 설정에서 언제든 중지할 수 있어요. 대화 기억은 이 앱을 사용하는 동안에만 유지돼요.";
 const workersChatPrivate=/(?:https?:\/\/|www\.|@|[0-9]{3,}|(?:[0-9]+\s*[-./]\s*){2}|(?:osm-[nwr][0-9]+|semas-[a-z0-9]+)|\b(?:bearer|password|api[_ -]?key|token|secret)\b|비밀번호|암호|인증번호|주민등록|연락처|전화번호|계좌|카드번호|집\s*주소|상세주소|우리\s*집|내\s*이름|제\s*이름|상대\s*이름|여자친구\s*이름|남자친구\s*이름|사는\s*곳|실명|생년월일|병력|진단|성생활|개인정보|[<>\p{C}])/iu;
 function workersChatSafeText(value,limit=160){
   return typeof value==="string"&&value.trim()&&value.length<=limit&&value.normalize("NFKC")===value&&!workersChatPrivate.test(value);
@@ -56,7 +56,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
   let active=null,sealed=false;
   const clearHistory=()=>{delete history.conversation;delete history.turns;delete history.proof;};
   // A prior disclosure authorized one pair, not the expanded memory.
-  if(permission.historyVersion!==2){permission.consent=false;clearHistory();}
+  if(permission.historyVersion!==2||permission.consentVersion!==3){permission.consent=false;clearHistory();}
   const nonce=()=>Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
   const validProof=value=>typeof value==="string"&&/^[0-9]{10}\.[a-f0-9]{64}$/.test(value);
   function dispose(keepPermission=false,keepHistory=false){
@@ -111,7 +111,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
   }
   function authorize(accepted){
     if(accepted!==true||!ready()||active)return false;
-    permission.consent=true;permission.historyVersion=2;permission.declined=false;return true;
+    permission.consent=true;permission.historyVersion=2;permission.consentVersion=3;permission.declined=false;return true;
   }
   async function enable(accepted){
     if(accepted!==true||sealed||!allowed()||!current()||active)return "cancelled";

@@ -16,7 +16,8 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import couple
-from .date_assistant import unique
+from .date_assistant import COURSE_PROMPT, DiscoverCourseTurn, prepare_course, validate_course, unique
+from .course import distance
 from .state import transaction
 
 # Never include exception text, request URLs, account IDs or message data.
@@ -113,6 +114,11 @@ class HistoryTurn(BaseModel):
     historyVersion: int = Field(ge=2, le=2)
     conversation: str = Field(pattern=r"^[a-f0-9]{32}$")
     history: SignedHistory | None = None
+
+
+class WorkerCourseTurn(DiscoverCourseTurn):
+    consent: bool
+    consentVersion: int = Field(ge=3, le=3)
 
 
 def config():
@@ -240,31 +246,44 @@ async def handle(request, main):
         payload = json.loads(body, object_pairs_hook=unique)
         if payload == {"capability": True} and payload["capability"] is True:
             return {"ticket": sign(int(time.time()), "workers-chat")}
+        course = isinstance(payload, dict) and payload.get("kind") == "choose_course"
         expanded = isinstance(payload, dict) and "historyVersion" in payload
         if not expanded and len(body) > 4096:
             raise HTTPException(413, "input_too_large")
-        turn = HistoryTurn.model_validate(payload) if expanded else ChatTurn.model_validate(payload)
+        turn = WorkerCourseTurn.model_validate(payload) if course else HistoryTurn.model_validate(payload) if expanded else ChatTurn.model_validate(payload)
         if not valid(turn.ticket, "workers-chat", 300):
             raise HTTPException(403, "expired")
-        if not turn.consent or not public_text(turn.message, limit=160):
-            raise ValueError()
-        messages = [{"role": "system", "content": SYSTEM}]
-        history = []
-        if expanded and turn.history is not None:
-            history = [pair.model_dump() for pair in turn.history.turns]
-            if not valid(turn.history.proof, "workers-history-v2", 600, (turn.conversation, history)):
+        if course:
+            if not turn.consent:
                 raise ValueError()
-            for pair in turn.history.turns:
-                if not public_text(pair.user, limit=160) or not public_text(pair.reply, limit=400):
+            context = prepare_course(turn, main.CATALOG)
+            # Coarse ordered leg distances improve route comparison without
+            # disclosing coordinates, names, candidate IDs or personal data.
+            for option, ids in zip(context["options"], turn.courses, strict=True):
+                rows = [main.CATALOG[identifier] for identifier in ids]
+                option["leg_buckets"] = [distance(a, b) // 500 for a, b in zip(rows, rows[1:])]
+            messages = [{"role": "system", "content": COURSE_PROMPT + " Return plain JSON with no markdown."},
+                        {"role": "user", "content": json.dumps(context, separators=(",", ":"))}]
+        else:
+            if not turn.consent or not public_text(turn.message, limit=160):
+                raise ValueError()
+            messages = [{"role": "system", "content": SYSTEM}]
+            history = []
+            if expanded and turn.history is not None:
+                history = [pair.model_dump() for pair in turn.history.turns]
+                if not valid(turn.history.proof, "workers-history-v2", 600, (turn.conversation, history)):
                     raise ValueError()
-                messages += [{"role": "user", "content": pair.user}, {"role": "assistant", "content": pair.reply}]
-        elif not expanded and turn.prior is not None:
-            p = turn.prior
-            if (not public_text(p.user, limit=160) or not public_text(p.reply, limit=400)
-                    or not valid(p.proof, "workers-prior", 600, (p.user, p.reply))):
-                raise ValueError()
-            messages += [{"role": "user", "content": p.user}, {"role": "assistant", "content": p.reply}]
-        messages.append({"role": "user", "content": turn.message})
+                for pair in turn.history.turns:
+                    if not public_text(pair.user, limit=160) or not public_text(pair.reply, limit=400):
+                        raise ValueError()
+                    messages += [{"role": "user", "content": pair.user}, {"role": "assistant", "content": pair.reply}]
+            elif not expanded and turn.prior is not None:
+                p = turn.prior
+                if (not public_text(p.user, limit=160) or not public_text(p.reply, limit=400)
+                        or not valid(p.proof, "workers-prior", 600, (p.user, p.reply))):
+                    raise ValueError()
+                messages += [{"role": "user", "content": p.user}, {"role": "assistant", "content": p.reply}]
+            messages.append({"role": "user", "content": turn.message})
     except (ValueError, TypeError, KeyError, RecursionError):
         raise HTTPException(422, "invalid_request") from None
     path = main.DATABASE or main.CACHE
@@ -291,6 +310,8 @@ async def handle(request, main):
             raise
         if await main.analysis_account(request) != account or not valid(turn.ticket, "workers-chat", 300):
             raise HTTPException(403, "expired")
+        if course:
+            return validate_course(reply, context)
         if expanded:
             recent = (history + [{"user": turn.message, "reply": reply}])[-2:]
             return {"reply": reply, "historyProof": sign(int(time.time()), "workers-history-v2",
