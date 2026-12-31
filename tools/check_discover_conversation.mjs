@@ -645,7 +645,6 @@ console.log("PASS independent plans, earlier draft selection and bounded cards")
 
 // Opt-in preference settings are device-only, separate from the short-lived
 // conversation. Test UI saving, actual catalog rank, local override and clear.
-const {webcrypto}=await import("node:crypto");
 const tasteStorage=new Map();
 c.crypto=webcrypto;c.TextEncoder=TextEncoder;
 c.window.localStorage={getItem:key=>tasteStorage.get(key)||null,setItem:(key,value)=>tasteStorage.set(key,value),removeItem:key=>tasteStorage.delete(key)};
@@ -676,3 +675,29 @@ node("#discover-taste-clear").onclick();
 assert.equal(tasteStorage.size,0);
 assert.equal(node("#discover-taste-settings").textContent,"내 취향");
 console.log("PASS explicit taste UI save/delete, actual catalog default, new chat override and independent conversation");
+// Integrated privacy guard: an explicit local preference may change the
+// actual recommendation, but neither provider receives it or local history.
+const integratedChatBodies=[],integratedChooserBodies=[];
+c.window.DanduriWeb=true;
+c.window.location={protocol:"https:"};
+c.fetch=async(_path,request)=>{
+  const body=JSON.parse(request.body);integratedChatBodies.push(body);
+  return {ok:true,json:async()=>body.capability?{ticket:proof()}:{reply:"가볍게 간식을 먹어 볼까요?",historyProof:proof()}};
+};
+c.datePost=async body=>{integratedChooserBodies.push(body);return {ticket:proof()};};
+scope++;c.discoveryPage();await c.verifyDiscoverPreferenceAccess(c.coupleState);await flushWorkers();
+node("#discover-taste-settings").onclick();tasteForm.onsubmit({preventDefault(){}});
+assert.equal(tasteStorage.size,1);
+await send("데이트 코스 추천");
+assert.match(conditions(),/mapo.*실내 우선/);
+assert.match(node("#discover-conversation").innerHTML,/저장한 취향/);
+assert.deepEqual(integratedChooserBodies,[],"preference-derived course never calls the chooser");
+assert.deepEqual(integratedChatBodies,[{capability:true}],"no inference from local taste or course");
+await node("#workers-chat-allow").onclick();await send("배고파");
+assert.equal(integratedChatBodies.length,2);
+assert.equal(integratedChatBodies[1].message,"배고파");
+assert.deepEqual(Object.keys(integratedChatBodies[1]).sort(),["consent","conversation","historyVersion","message","ticket"]);
+assert.doesNotMatch(JSON.stringify(integratedChatBodies[1]),/mapo|내 취향|실내 우선|카페|데이트 코스 추천/);
+node("#discover-taste-settings").onclick();node("#discover-taste-clear").onclick();
+assert.equal(tasteStorage.size,0);
+console.log("Combined privacy: saved taste affects local course only, explicit consent sends no profile/local transcript to either AI.");
