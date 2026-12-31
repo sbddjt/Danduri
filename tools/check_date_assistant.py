@@ -135,7 +135,12 @@ def check(browser, server, width, height, preview=False):
     expect(page.locator("#discover-chat-tools")).to_be_hidden()
     expect(page.locator(".discover-chat-disclaimer")).to_have_count(0)
     expect(page.locator("#discover-search-form + .discover-chat-warning")).to_have_count(1)
-    expect(page.locator(".discover-chat-warning")).to_have_text("단둘이도 실수할 수 있어요. 중요한 정보는 직접 확인해 주세요.")
+    expect(page.locator(".discover-chat-warning")).to_have_text("AI 답변은 검증이 필요해요.")
+    send_button=page.get_by_role("button",name="보내기",exact=True)
+    expect(send_button).to_have_count(1)
+    expect(send_button.locator("svg[aria-hidden=true][focusable=false]")).to_be_visible()
+    button_rect=send_button.bounding_box()
+    assert button_rect and button_rect["width"]>=44 and button_rect["height"]>=44,button_rect
     expect(page.locator(".top")).to_be_visible()
     expect(page.locator("#tabs")).to_be_visible()
     page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")

@@ -3060,8 +3060,12 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 #discover-search-form{flex:none;display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:5px;min-width:0;padding:5px;background:white;border:1px solid #e5dce1;border-radius:22px;box-shadow:0 -2px 18px #54283f0d,0 4px 10px #54283f0a}
 #discover-search-form input{min-width:0;width:100%;height:48px;padding:8px 9px;border:0;border-radius:16px;background:#fff;color:inherit;font:inherit}
 #discover-search-form button{min-height:48px;min-width:44px;padding:6px;border-radius:16px}
-#discover-search-form button[type=submit]{background:var(--j-wine);border:1px solid var(--j-wine);color:#fff;font-size:1.2rem;font-weight:700}
-#discover-search-form button:last-child{padding-inline:8px;max-width:100%}
+#discover-search-form button[type=submit]{display:grid;place-items:center;width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border-radius:50%;background:linear-gradient(150deg,#a34c70 0%,#80405e 55%,#65344b 100%);border:1px solid #75415a;color:#fff;box-shadow:inset 0 1px 1px #ffffff33,0 3px 8px #65344b36;transition:transform .15s ease,box-shadow .15s ease}
+#discover-search-form button[type=submit] svg{width:24px;height:24px;flex:none;pointer-events:none}
+#discover-search-form button[type=submit]:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 1px 4px #48223955}
+#discover-search-form button[type=submit]:focus-visible{outline:2px solid #65344b;outline-offset:2px}
+#discover-search-form button[type=submit]:disabled{background:#8b7a83;border-color:#8b7a83;color:#fff;box-shadow:none;cursor:not-allowed}
+@media(prefers-reduced-motion:reduce){#discover-search-form button[type=submit]{transition:none!important}#discover-search-form button[type=submit]:active:not(:disabled){transform:none}}
 .discover-shortcuts{margin:14px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px;align-items:stretch}
 .discover-feature-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .discover-shortcut{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:start;gap:6px;text-align:center;width:100%;min-width:0;min-height:98px;padding:10px 5px;border-radius:17px;border:1px solid var(--j-line);background:#fff;color:var(--j-wine)}

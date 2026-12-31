@@ -496,6 +496,7 @@ function discoverAbstractRecommendation(query){
     (!/^[가-힣A-Za-z0-9]{2,20}\s*추천(?:해\s*줘|해주세요)?[.!?]?$/.test(query)||/취미|대화|질문|책|음악|노래|게임|선물|휴식|기분\s*전환/.test(query));
 }
 function discoverGeneralConversation(query){
+  if(/^(?:응|그래|아니|음|오케이)[.!~?？]*$/.test(query))return true;
   return /(?:[?？]|뭐야|뭔가요|어때|어떤|궁금해|알려줘|말해줘|뭐가 좋을까|배고파|심심해|고민돼|피곤해|졸려|기분이 좋아|재밌겠다|어땠어|했어|좋겠어|괜찮아|그렇구나|그렇네|있지|있어|모르겠어|모르겠네)[.!~]*$/.test(query);
 }
 function discoverWorkersReadiness({web,native,secure,paired,signed,transport}){
@@ -519,8 +520,8 @@ function discoveryPage() {
     '<form id="discover-search-form" class="discover-search" role="search">'+
       '<label class="visually-hidden" for="discover-query">장소 검색 또는 코스 추천 요청</label>'+
       '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="예: 홍대에서 2시간 데이트 코스">'+
-      '<button type="submit" aria-label="보내기">↑</button></form>'+
-    '<p class="discover-chat-warning">단둘이도 실수할 수 있어요. 중요한 정보는 직접 확인해 주세요.</p></div>',
+      '<button type="submit" aria-label="보내기"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 3.5 3.8 10.5l6.7 3 3 6.7 7-16.7ZM10.5 13.5l10-10"/></svg></button></form>'+
+    '<p class="discover-chat-warning">AI 답변은 검증이 필요해요.</p></div>',
     "",true);
   bindDiscoverHeartAssets(Ue);
   fitDiscoverViewport();

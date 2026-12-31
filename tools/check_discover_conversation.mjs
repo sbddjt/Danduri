@@ -36,7 +36,7 @@ assert(c.discoverCourseAllowed(demo,demoCourse.list));
 assert(c.discoverRecommendationIntent("연남동에서 데이트하고 싶어"));
 assert(!c.discoverOrdinaryPlace("우리 집 주소는 123456789"));
 c.discoveryPage();
-assert.match(root,/우리, 이번엔 어디 갈까/);assert.doesNotMatch(root,/공개 장소 후보로 추천해요|discover-chat-disclaimer/);assert.match(root,/<\/form><p class="discover-chat-warning">단둘이도 실수할 수 있어요\. 중요한 정보는 직접 확인해 주세요\.<\/p>/);assert.equal((root.match(/class="discover-chat-warning"/g)||[]).length,1);
+assert.match(root,/우리, 이번엔 어디 갈까/);assert.doesNotMatch(root,/공개 장소 후보로 추천해요|discover-chat-disclaimer/);assert.match(root,/<\/form><p class="discover-chat-warning">AI 답변은 검증이 필요해요\.<\/p>/);assert.equal((root.match(/class="discover-chat-warning"/g)||[]).length,1);assert.match(root,/<button type="submit" aria-label="보내기"><svg[^>]+aria-hidden="true"[^>]+focusable="false"/);
 assert.match(root,/class="discover-heart idle" role="img" aria-label="단둘이 하트 캐릭터"/);
 assert.equal((root.match(/class="discover-heart idle"/g)||[]).length,1);
 const avatar=node("#discover-companion");
@@ -380,9 +380,9 @@ node("#discover-new-chat").onclick();assert.equal(node("#discover-conversation")
 await send("안녕");assert.equal(workerBodies.length,8,"new chat preserves scoped permission");
 assert.deepEqual(Object.keys(workerBodies[7]).sort(),["consent","consentVersion","conversation","historyVersion","message","proposalVersion","ticket"]);
 const beforeShort=workerBodies.length;
-for(const query of ["배고파","심심해","고민돼","뭐가 좋을까?"]){await send(query);assert.equal(workerBodies.at(-1).message,query);}
-assert.equal(workerBodies.length,beforeShort+4);
-await send("오롯");assert.equal(workerBodies.length,beforeShort+4,"unknown proper name stays local");
+for(const query of ["배고파","심심해","고민돼","뭐가 좋을까?","응","그래","아니","음","오케이"]){await send(query);assert.equal(workerBodies.at(-1).message,query);}
+assert.equal(workerBodies.length,beforeShort+9);
+await send("오롯");assert.equal(workerBodies.length,beforeShort+9,"unknown proper name stays local");
 await send("눈 오니까 실내 데이트 추천해줘");
 const pendingGeneral=workerBodies.length;await send("뭐가 좋을까?");
 assert.equal(workerBodies.length,pendingGeneral+1,"pending area question does not swallow general question");
