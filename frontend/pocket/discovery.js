@@ -294,7 +294,7 @@ function discoverChoiceReason(reason,rows,options,intent) {
   if(reason==="short_route"&&options.every(course=>Math.floor(discoverProviderMetres(rows)/500)<=Math.floor(discoverProviderMetres(course)/500)))return "후보 중 직선 동선이 가까운 코스";
   if(reason==="varied_stops"&&new Set(rows.map(p=>p.group)).size>=2)return "서로 다른 종류의 장소가 있는 코스";
   if(reason==="requested_category"&&!["none","indoors"].includes(intent)&&rows.some(p=>p.group===intent))return "요청한 장소 종류를 담은 코스";
-  if(reason==="avoids_walk"&&intent==="indoors"&&rows.every(p=>p.group!=="walk"))return "산책 장소를 제외한 실내 우선 코스";
+  if(reason==="avoids_walk"&&intent==="indoors"&&rows.every(p=>p.group!=="walk"))return "산책 장소를 제외한 코스";
   return "";
 }
 let discoverChoiceQuota="";
@@ -633,6 +633,7 @@ function discoveryPage() {
   k("#workers-chat-revoke").onclick=()=>{
     if(!current()||!workers)return;
     const wasPending=workersPending;
+    if(chooserPending)n.cancelDiscoverProvider?.();
     if(wasPending){cancelTurn();pending=false;push("assistant","AI 답변을 중단했어요. 기존 일정은 그대로예요.");}
     resetWorkers();permission.declined=true;workerUi();
     if(wasPending){followNext=true;paint();}
@@ -1038,6 +1039,7 @@ function discoveryPage() {
         push("assistant","조건에 맞는 코스를 충분히 찾지 못했어요. 시간·예산이나 장소 종류를 조정해 주세요."+(places.length?" 이전 추천은 위에서 확인할 수 있어요.":""));return;
       }
       let selected=null;
+      const usingWorkers=Boolean(workers?.enabled()&&permission.consentVersion===3);
       // Only an explicit, sufficiently understood recommendation on secure
       // paired web may call the capability-gated server. Never on app entry.
       if(window.DanduriWeb&&!window.DanduriNative&&window.location?.protocol==="https:"&&pairReady()&&
@@ -1051,14 +1053,15 @@ function discoveryPage() {
           const controller=new AbortController(),cancel=()=>controller.abort();
           n.cancelDiscoverProvider=cancel;
           try {selected=await discoverProviderChoose(alternatives,discoverChoiceIntent(next.text),{
-            signal:controller.signal,current:()=>current()&&ticket===turn,quotaScope});}
+            signal:controller.signal,current:()=>current()&&ticket===turn&&(!usingWorkers||workers?.enabled()),quotaScope,
+            ...(usingWorkers?{post:async(body,signal)=>{try{return await workersChatPost(body.capability?body:{...body,consent:true,consentVersion:3},signal);}catch(error){if(workersChatFailureStatus(error)==="quota")return {quotaReached:true};throw error;}}}:{})});}
           finally{cancel();if(ticket===turn)chooserPending=false;if(n.cancelDiscoverProvider===cancel)delete n.cancelDiscoverProvider;}
           if(!current()||ticket!==turn)return;
         }
       }
       places=selected?.rows||result.list;options=discoverAcceptedOptions(next);waiting=null;
       recommend((tasteLabels.length?"이 기기에 저장한 취향("+tasteLabels.join(" · ")+")을 참고했어요. 원하면 “취향 없이 새 코스 추천”이라고 말해 주세요. ":"")+_(next.area)+"에서 "+places.length+"곳을 골랐어요. "+
-        (selected?"Gemini가 검증된 공개 후보 중 "+selected.reason+"를 골랐어요.":"기기에서 "+result.reason+"을 기준으로 추천했어요.")+
+        (selected?(usingWorkers?"AI가 확인된 공개 후보 중 ":"Gemini가 검증된 공개 후보 중 ")+selected.reason.replace(/^후보 중 /,"")+"를 골랐어요.":"기기에서 "+result.reason+"을 기준으로 추천했어요.")+
         (places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":"")+(crowdPreference?" 실제 혼잡도나 리뷰는 확인할 수 없어요. 요청하신 장소 종류와 동선으로 골랐어요.":""));
     }catch{if(current()&&ticket===turn)push("assistant","장소 목록을 불러오지 못했어요. 다시 시도해 주세요.");}
     finally{clearTimeout(timeout);if(ticket===turn){cancelCatalog=null;pending=false;paint();}}

@@ -142,6 +142,37 @@ class WorkersChatTest(TestCase):
         self.assertEqual(self.post(too_large).status_code,413)
         self.provider.assert_not_awaited()
 
+    def test_explicit_course_choice_shares_chat_quota(self):
+        catalog = {
+            key: {"id":key,"name":"PUBLIC_FIXTURE_"+key,"source":"OpenStreetMap",
+                  "group":group,"lat":lat,"lng":126.92}
+            for key,group,lat in (("osm-n1","food",37.55),("osm-n2","cafe",37.551),
+                                  ("osm-n3","culture",37.56))
+        }
+        payload={"ticket":self.ticket(),"kind":"choose_course","intent":"none",
+                 "consent":True,"consentVersion":3,
+                 "courses":[["osm-n1","osm-n2"],["osm-n1","osm-n3"]]}
+        with patch.object(main,"CATALOG",catalog):
+            for change in ({"consent":False},{"consentVersion":2},{"message":"private"},
+                           {"history":[]},{"courses":[["osm-n1","osm-n2"],["osm-n1","osm-n99"]]}):
+                self.assertEqual(self.post({**payload,**change}).status_code,422)
+            self.provider.assert_not_awaited()
+            self.provider.return_value='{"index":1,"reason":"varied_stops"}'
+            result=self.post(payload)
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json(),{"index":1,"reason":"varied_stops"})
+            messages=self.provider.await_args.args[1]
+            self.assertEqual(len(messages),2)
+            model_context=json.loads(messages[1]["content"])
+            self.assertEqual(model_context["options"][0]["groups"],["food","cafe"])
+            self.assertEqual(model_context["options"][1]["leg_buckets"],[2])
+            for forbidden in ("PUBLIC_FIXTURE","osm-n","126.92","37.55","private-space","ticket","history","consent"):
+                self.assertNotIn(forbidden,messages[1]["content"])
+            self.provider.return_value='{"index":1,"reason":"short_route"}'
+            self.assertEqual(self.post(payload).status_code,503)
+            self.assertEqual(self.post(self.turn()).status_code,429)
+            self.assertEqual(self.provider.await_count,2)
+
     def test_provider_429_and_stale(self):
         p=self.turn()
         async def changed(*args):

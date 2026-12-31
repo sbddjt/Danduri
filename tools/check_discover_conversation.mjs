@@ -701,3 +701,26 @@ assert.doesNotMatch(JSON.stringify(integratedChatBodies[1]),/mapo|내 취향|실
 node("#discover-taste-settings").onclick();node("#discover-taste-clear").onclick();
 assert.equal(tasteStorage.size,0);
 console.log("Combined privacy: saved taste affects local course only, explicit consent sends no profile/local transcript to either AI.");
+
+// The opted-in general model can choose a real public course, without
+// forwarding conversation, preference data or a second model request.
+const routeBodies=[],oldGemini=c.datePost;
+c.datePost=async()=>{throw Error("second provider forbidden");};
+c.fetch=async(path,request)=>{
+  assert.equal(path,"/v1/workers-chat");
+  const body=JSON.parse(request.body);routeBodies.push(body);
+  return {ok:true,json:async()=>body.capability?{ticket:proof()}:
+    body.kind==="choose_course"?{index:1,reason:"varied_stops"}:{reply:"좋아요",historyProof:proof()}};
+};
+scope++;c.discoveryPage();await flushWorkers();
+await node("#workers-chat-allow").onclick();
+await send("홍대 데이트 코스 2곳 추천");
+const choices=routeBodies.filter(body=>body.kind==="choose_course");
+assert.equal(choices.length,1);
+assert.deepEqual(Object.keys(choices[0]).sort(),["consent","consentVersion","courses","intent","kind","ticket"]);
+assert.equal(choices[0].consentVersion,3);
+assert.deepEqual(ids(),choices[0].courses[1],"selected real course comes from validated index");
+assert.match(node("#discover-conversation").innerHTML,/AI가 확인된 공개 후보/);
+assert(!routeBodies.some(body=>body.message));
+c.datePost=oldGemini;
+console.log("PASS opted-in Workers course selection, no second provider, verified canonical rows and minimal payload");

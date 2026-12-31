@@ -43,3 +43,12 @@ No additional service or credentials are created by this change.
 
 Provider transport tested with mock responses only; no actual account, model
 response, pricing plan or device verification.
+
+- With separately updated explicit AI disclosure (consent version 3), a
+  requested course can use this same provider and reservation ledger instead
+  of the optional Gemini chooser. The server validates public canonical
+  candidate IDs and sends only ordered place categories and coarse distance
+  buckets with option indices and allowed reason codes. Neither names nor
+  coordinates, account information, local preferences or conversation history
+  are sent for this operation. Only the validated option index and reason
+  are returned. Failure uses local suggestions; no second provider or retry.
