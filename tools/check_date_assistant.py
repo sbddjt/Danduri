@@ -133,6 +133,7 @@ def check(browser, server, width, height, preview=False):
     expect(page.locator("#workers-chat-unavailable-action")).to_be_hidden()
     expect(page.locator("#workers-chat-connect")).to_be_hidden()
     expect(page.locator("#discover-chat-tools")).to_be_hidden()
+    expect(page.locator(".discover-chat-disclaimer")).to_have_count(0)
     expect(page.locator(".top")).to_be_visible()
     expect(page.locator("#tabs")).to_be_visible()
     page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")
@@ -154,7 +155,7 @@ def check(browser, server, width, height, preview=False):
               .filter(({r})=>r.width>0&&(r.right>innerWidth+1||r.left< -1)).slice(0,12)
               .map(({el,r})=>({tag:el.tagName,id:el.id,className:String(el.className).slice(0,100),left:r.left,right:r.right}));
             return {composer,tabs,top,phone:inspect('.phone'),page:inspect('#page'),personal:inspect('#page>.personal-page'),
-                    chat:inspect('.discover-chat'),scroll:inspect('.discover-scroll'),disclaimer:inspect('.discover-chat-disclaimer'),
+                    chat:inspect('.discover-chat'),scroll:inspect('.discover-scroll'),
                     overflowing,innerWidth,innerHeight,docWidth:document.documentElement.scrollWidth,docHeight:document.documentElement.scrollHeight,
                     visual:viewport?{width:viewport.width,height:viewport.height,offsetTop:viewport.offsetTop,scale:viewport.scale}:null,
                     checks:{aboveTabs:composer.bottom<=tabs.top+1,belowHeader:composer.top>=top.bottom,
@@ -170,6 +171,8 @@ def check(browser, server, width, height, preview=False):
         assert all(metrics["checks"].values()), metrics
         assert page.evaluate("() => document.querySelector('#discover-companion') === window.qaHeart")
         expect(page.locator(".discover-heart")).to_have_count(1)
+        # The HTTP loopback fixture is local-only; no AI provenance label should be fabricated.
+        expect(page.locator(".workers-reply-label")).to_have_count(0)
     if preview:
         wait_for_page_condition(page, "() => document.querySelector('.discover-heart-photo')?.naturalWidth > 0", 3500)
         emit_preview(page, "greeting")

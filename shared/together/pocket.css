@@ -2994,7 +2994,6 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .phone.is-discover{display:flex;flex-direction:column;height:100vh;height:var(--discover-vh,100dvh);min-height:0;box-sizing:border-box}
 .phone.is-discover>.top,.phone.is-discover>.netnote{flex:none}
 .phone.is-discover>#tabs{position:static;top:auto;right:auto;bottom:auto;left:auto;transform:none;flex:0 0 auto;width:100%;max-width:100%;margin:0}
-.phone[data-discover-keyboard=true] #page[data-page=assistant] .discover-chat-disclaimer{display:none}
 .phone.is-discover>#page[data-page=assistant]{display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0;padding:0;overflow:hidden;background:linear-gradient(165deg,#fffdfc,#fcf7f7)}
 .phone.is-discover>#page[data-page=assistant]>.personal-page{flex:1 1 0;min-height:0;min-width:0;overflow:hidden;padding:8px var(--gutter) 6px;display:flex;flex-direction:column}
 .discover-chat{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -3029,8 +3028,7 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 @keyframes discover-heart-spark{0%,100%{opacity:0;transform:scale(.6)}45%{opacity:.9;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.discover-heart .discover-heart-media,.discover-heart .discover-heart-eyes,.discover-heart-spark,.discover-course-preview,.discover-course-preview li{animation:none!important}.discover-chat button{transition:none!important}}
 .discover-welcome{font-size:clamp(1.2rem,5vw,1.5rem);line-height:1.35;font-weight:760;margin:0 0 6px;color:var(--j-ink,#30252b);overflow-wrap:anywhere}
-.discover-chat-sub,.discover-chat-disclaimer{font-size:.83rem;line-height:1.45;color:var(--muted);margin:0;overflow-wrap:anywhere}
-.discover-chat-disclaimer{flex:none;text-align:center;padding-inline:4px;font-size:.7rem}
+.discover-chat-sub{font-size:.83rem;line-height:1.45;color:var(--muted);margin:0;overflow-wrap:anywhere}
 #discover-conversation{display:grid;gap:14px;min-width:0;padding:4px 0 9px}
 #discover-new-chat{display:block;margin:0 0 8px auto;min-height:44px;padding:8px 12px;font-size:.85rem}
 #discover-new-chat[hidden],.discover-chat-hero[hidden]{display:none}
@@ -3067,7 +3065,7 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-chat[data-active=true]+.discover-shortcuts .discover-shortcut>svg:first-child{width:20px;height:20px}
  .discover-chat button{transition:transform .12s ease,box-shadow .12s ease}.discover-chat button:active{transform:scale(.97)}
 @media(max-width:350px){.discover-course-preview{margin-inline-start:0;padding:10px}.discover-reply-row{padding-inline-start:38px}.discover-reply-row.latest{padding-inline-start:4px;grid-template-columns:32px minmax(0,1fr)}#discover-reply-slot .discover-heart{width:32px;height:32px}}
-@media(max-height:450px){.discover-chat-hero{padding:4px 0 8px;gap:6px}#discover-hero-slot .discover-heart{width:52px;height:52px}.discover-greeting-bubble{padding:10px 12px}.discover-chat-disclaimer{font-size:.65rem}.discover-chat{gap:4px}}
+@media(max-height:450px){.discover-chat-hero{padding:4px 0 8px;gap:6px}#discover-hero-slot .discover-heart{width:52px;height:52px}.discover-greeting-bubble{padding:10px 12px}.discover-chat{gap:4px}}
 /* Recommendation reasons stay factual and attach to the current route. */
 .course-reason{border:1px solid var(--j-line);border-radius:16px;background:var(--j-soft);padding:14px;margin-bottom:14px;overflow-wrap:anywhere}
 .course-reason>div:first-child{display:flex;align-items:center;gap:10px;color:var(--j-wine);line-height:1.5}
@@ -3158,7 +3156,8 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .workers-chat-consent p { margin:0 0 10px; line-height:1.5; font-size:.85rem; }
 .workers-chat-consent>div { display:grid; grid-template-columns:1fr 1.5fr; gap:8px; }
 .workers-chat-consent button { min-height:44px; }
-.workers-reply-label { display:block; color:var(--muted); font-size:.72rem; margin-top:6px; }
+.discover-reply-content{min-width:0;max-width:100%;justify-self:start}
+.workers-reply-label{display:block;color:var(--muted);font-size:.75rem;line-height:1.45;margin:5px 2px 0;overflow-wrap:anywhere;}
 
 .workers-chat-unavailable{margin:0 0 10px;display:grid;gap:6px;justify-items:start}.workers-chat-unavailable[hidden],.workers-chat-unavailable button[hidden]{display:none}.workers-chat-unavailable p{margin:0;font-size:.78rem;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}.workers-chat-unavailable button{min-height:44px;border-radius:14px;padding:8px 14px}
 /* Recommendation facts wrap in the existing mobile card, not a new action row. */

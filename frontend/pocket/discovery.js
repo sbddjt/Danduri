@@ -503,7 +503,7 @@ function discoveryPage() {
       '<label class="visually-hidden" for="discover-query">장소 검색 또는 코스 추천 요청</label>'+
       '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="예: 홍대에서 2시간 데이트 코스">'+
       '<button type="submit" aria-label="보내기">↑</button></form>'+
-    '<p class="discover-chat-disclaimer">공개 장소 후보로 추천해요. AI 연결이 가능할 때만 후보를 비교하고, 아니면 기기에서 추천해요.</p></div>',
+    '</div>',
     "",true);
   bindDiscoverHeartAssets(Ue);
   fitDiscoverViewport();
@@ -540,10 +540,10 @@ function discoveryPage() {
     messages=[...messages,{role,text,source,course}].slice(-20);
     if(places.length&&!messages.some(m=>m.course)){places=[];options=null;}
   };
-  function recommend(text){
+  function recommend(text,source=""){
     const saved=discoverAcceptedOptions(options);
     for(const field of ["groups","excluded","explicitExcluded","groupCounts"])Object.freeze(saved[field]);
-    push("assistant",text,"",Object.freeze({
+    push("assistant",text,source,Object.freeze({
       ids:Object.freeze(places.map(p=>p.id)),options:Object.freeze(saved),
       estimate:Object.freeze(discoverCourseEstimates(saved,places))
     }));
@@ -750,7 +750,7 @@ function discoveryPage() {
     const lastReply=messages.findLastIndex(m=>m.role==="assistant");
     log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>':
       '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
-      '<p class="assistant-message reply">'+h(m.text)+(m.source==="workers"?'<small class="workers-reply-label">AI 아이디어 · 사실 확인 필요</small>':'')+'</p></div>'+renderCourse(m.course,i)).join("")+
+      '<div class="discover-reply-content"><p class="assistant-message reply">'+h(m.text)+'</p>'+(["workers","gemini"].includes(m.source)?'<small class="workers-reply-label">AI 아이디어 · 사실 확인 필요</small>':'')+'</div></div>'+renderCourse(m.course,i)).join("")+
       (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":chooserPending?"추천 후보를 비교하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
       (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
@@ -1062,7 +1062,7 @@ function discoveryPage() {
       places=selected?.rows||result.list;options=discoverAcceptedOptions(next);waiting=null;
       recommend((tasteLabels.length?"이 기기에 저장한 취향("+tasteLabels.join(" · ")+")을 참고했어요. 원하면 “취향 없이 새 코스 추천”이라고 말해 주세요. ":"")+_(next.area)+"에서 "+places.length+"곳을 골랐어요. "+
         (selected?(usingWorkers?"AI가 확인된 공개 후보 중 ":"Gemini가 검증된 공개 후보 중 ")+selected.reason.replace(/^후보 중 /,"")+"를 골랐어요.":"기기에서 "+result.reason+"을 기준으로 추천했어요.")+
-        (places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":"")+(crowdPreference?" 실제 혼잡도나 리뷰는 확인할 수 없어요. 요청하신 장소 종류와 동선으로 골랐어요.":""));
+        (places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":"")+(crowdPreference?" 실제 혼잡도나 리뷰는 확인할 수 없어요. 요청하신 장소 종류와 동선으로 골랐어요.":""),selected?(usingWorkers?"workers":"gemini"):"");
     }catch{if(current()&&ticket===turn)push("assistant","장소 목록을 불러오지 못했어요. 다시 시도해 주세요.");}
     finally{clearTimeout(timeout);if(ticket===turn){cancelCatalog=null;pending=false;paint();}}
   };
