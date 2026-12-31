@@ -232,6 +232,19 @@ class WorkersChatTest(TestCase):
             reply({**accepted,"commentary":safe,"action":"delete"});self.assertEqual(self.post({**payload,"narrativeVersion":1}).status_code,503)
             self.assertEqual(transport.post.await_count,5+len(invalid))
 
+    def test_narrative_natural_connectors_and_order(self):
+        cases=[
+            ("식사를 하고 카페에서 커피를 마시며 이야기를 나눠 보세요.", ["food","cafe"]),
+            ("식사 후 카페에서 이야기를 나눠 보세요.", ["food","cafe"]),
+            ("카페에서 잠깐 쉬어 가면 어때요?", ["cafe"]),
+            ("전시를 보고 함께 차를 마시며 쉬어 보세요.", ["culture","cafe"]),
+            ("카페에서 함께 얘기를 나누면 좋겠어요.", ["cafe"]),
+        ]
+        for text,groups in cases:
+            self.assertTrue(workers_chat.safe_course_commentary(text,groups),text)
+        for text,groups in [(cases[0][0],["cafe","food"]),(cases[1][0],["cafe","food"]),("식사 후 쉬어 보세요.",["food"]),("먼저 카페에서 쉬어 보세요.",["food","cafe"]),("카페에서 리뷰가 좋은 커피를 마셔 보세요.",["cafe"])]:
+            self.assertFalse(workers_chat.safe_course_commentary(text,groups),text)
+
     def test_model_navigation_is_static_ephemeral_and_quota_limited(self):
         payload=self.turn(message="오늘은 어떤 활동이 좋을까요?",historyVersion=2,
                           conversation="a"*32, proposalVersion=1, consentVersion=4)

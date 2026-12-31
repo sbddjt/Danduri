@@ -736,9 +736,9 @@ await send("홍대 데이트 코스 2곳 추천");
 const choices=routeBodies.filter(body=>body.kind==="choose_course");
 assert.equal(choices.length,1);
 assert.deepEqual(Object.keys(choices[0]).sort(),["consent","consentVersion","courses","intent","kind","narrativeVersion","ticket"]);
-assert.equal(choices[0].consentVersion,3);assert.equal(choices[0].narrativeVersion,1);assert.match(node("#discover-conversation").innerHTML,/AI 한마디: 두 분이 함께 여유롭게 즐겨 보세요/);
+assert.equal(choices[0].consentVersion,3);assert.equal(choices[0].narrativeVersion,1);assert.match(node("#discover-conversation").innerHTML,/두 분이 함께 여유롭게 즐겨 보세요\.\nAI가 고른/);assert.doesNotMatch(node("#discover-conversation").innerHTML,/AI 한마디/);assert.doesNotMatch(vm.runInContext("JSON.stringify(discoverSession.workerHistory)",c),/여유롭게 즐겨/);
 assert.deepEqual(ids(),choices[0].courses[1],"selected real course comes from validated index");
-assert.match(node("#discover-conversation").innerHTML,/AI가 확인된 공개 후보/);
+assert.match(node("#discover-conversation").innerHTML,/AI가 고른/);
 assert.doesNotMatch(latestCourse(),/AI 아이디어 · 사실 확인 필요|workers-reply-label/);
 assert(!routeBodies.some(body=>body.message));
 // A new chat retains consent. Ask once, no model call before a useful answer.
@@ -897,3 +897,6 @@ const unsafeSelection=await c.discoverProviderChoose(narrativeCourses,"none",{si
 assert(unsafeSelection.rows.length>=2);assert(!( "commentary" in unsafeSelection));
 assert.equal(await narrativeSelect(validCommentary,false),null,"Gemini rejects unexpected narration field");
 console.log("PASS optional Worker commentary guarded independently, Gemini schema unchanged");
+
+for(const [text,groups] of [["식사를 하고 카페에서 커피를 마시며 이야기를 나눠 보세요.",["food","cafe"]],["식사 후 카페에서 이야기를 나눠 보세요.",["food","cafe"]],["카페에서 잠깐 쉬어 가면 어때요?",["cafe"]],["전시를 보고 함께 차를 마시며 쉬어 보세요.",["culture","cafe"]],["카페에서 함께 얘기를 나누면 좋겠어요.",["cafe"]]])assert(c.discoverSafeCourseCommentary(text,groups.map(group=>({group}))),text);
+for(const [text,groups] of [["식사를 하고 카페에서 커피를 마시며 이야기를 나눠 보세요.",["cafe","food"]],["식사 후 쉬어 보세요.",["food"]],["먼저 카페에서 쉬어 보세요.",["food","cafe"]]])assert(!c.discoverSafeCourseCommentary(text,groups.map(group=>({group}))),text);

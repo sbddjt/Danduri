@@ -172,9 +172,9 @@ class WorkerNarrativeCourseTurn(WorkerCourseTurn):
 # Optional suggestion only. Keep the small vocabulary intentionally generic:
 # no unverified names, venue facts, times, prices, hours, ratings or promises.
 COURSE_COMMENTARY_WORD = re.compile(
-    r"(?:두|분(?:이|의|과|은|도)?|둘(?:이|만|의)?|함께|천천히|여유롭게|가볍게|편하게|서로|먼저|다음에|마지막에|"
-    r"시간(?:을|도|이|은)?|코스(?:를|도|에)?|장소(?:를|도|에서)?|대화(?:를|도)?|이야기(?:를|도|해|하며)?|"
-    r"쉬(?:어|면서|고)|마시(?:며|고)|마셔|먹(?:으며|고)|먹어|나누(?:며|고)|나눠|즐기(?:며|고)|즐겨|보(?:며|고|는)|둘러보(?:며|고)|둘러봐|"
+    r"(?:두|분(?:이|의|과|은|도)?|둘(?:이|만|의)?|함께|천천히|여유롭게|가볍게|편하게|서로|잠깐|조금|하고|후|후에|이어서|"
+    r"시간(?:을|도|이|은)?|한|잔(?:을|도)?|코스(?:를|도|에)?|장소(?:를|도|에서)?|대화(?:를|도)?|이야기(?:를|도|해|하며)?|얘기(?:를|도|해|하며)?|"
+    r"쉬(?:어|면서|고|다가)|가(?:며|면)|마시(?:며|고)|마셔|먹(?:으며|고)|먹어|나누(?:며|고|면)|나눠|즐기(?:며|고)|즐겨|보(?:며|고|는)|둘러보(?:며|고)|둘러봐|"
     r"이어가(?:며|고)|이어가요|시작해|마무리해|해|보세요|어때요|좋겠어요|보면|좋을까요|괜찮겠어요)"
 )
 COURSE_COMMENTARY_GROUPS = {
@@ -186,8 +186,8 @@ COURSE_COMMENTARY_PROMPT = (
     "Prefer the requested category; for indoors intent avoid walk, but non-walk does not establish indoors. "
     'Optional commentary: one short Korean suggestion, max 60 characters, about the selected categories only. '
     'No venue names, facts, exact distance, price, hours, reviews, weather or promises. Use simple words. '
-    'Use simple Korean words like 두 분이, 함께, 여유롭게, 카페에서, 전시를 보고, 이야기해, 쉬어, 즐겨 보세요. Only mention selected categories. '
-    'Return JSON {"index":0,"reason":"allowed_reason","commentary":"두 분이 함께 여유롭게 즐겨 보세요."} '
+    'Use common Korean words such as 두 분이, 함께, 잠깐, 여유롭게, 하고, 후, 이야기, 나눠, 쉬어, 보세요, 어때요. '
+    'Only mention selected categories in their listed order. Return JSON with index, reason, and optional commentary. '
     'or omit commentary when unsure. Index and reason must be valid for the selected option.'
 )
 
@@ -197,10 +197,26 @@ def safe_course_commentary(text, groups):
             not re.fullmatch(r"[가-힣]+(?: [가-힣]+)*[.?]", text) or
             not re.search(r"(?:보세요|어때요|좋겠어요|좋을까요|괜찮겠어요)[.?]$", text)):
         return False
-    categories = [COURSE_COMMENTARY_GROUPS[g] for g in groups if g in COURSE_COMMENTARY_GROUPS]
-    category = re.compile(r"(?:" + "|".join(categories) + r")(?:을|를|에서|도|와|과|부터|까지|이|가|에|에는)?") if categories else None
-    return all(COURSE_COMMENTARY_WORD.fullmatch(word) or category and category.fullmatch(word)
-               for word in text[:-1].split(" "))
+    position = 0
+    mentioned = set()
+    words = text[:-1].split(" ")
+    for word in words:
+        if COURSE_COMMENTARY_WORD.fullmatch(word):
+            continue
+        matched = None
+        for i, group in enumerate(groups[position:], start=position):
+            pattern = COURSE_COMMENTARY_GROUPS.get(group)
+            if pattern and re.fullmatch(r"(?:" + pattern + r")(?:을|를|에서|도|와|과|이|가|에|에는)?", word):
+                matched = i
+                break
+        if matched is None:
+            return False
+        position = matched
+        mentioned.add(groups[matched])
+    # Explicit transitions require at least two actual ordered categories;
+    # generic conjunctions and same-category suggestions remain allowed.
+    return not any(word in ("후", "후에", "이어서") for word in words) or len(mentioned) >= 2
+
 
 
 def validate_worker_course_narrative(answer, context):

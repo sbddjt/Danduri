@@ -302,11 +302,20 @@ function discoverChoiceReason(reason,rows,options,intent) {
 // the verified option. Gemini and older clients retain the exact enum schema.
 function discoverSafeCourseCommentary(text,rows){
   if(typeof text!=="string"||text.length<8||text.length>60||!(/^[가-힣]+(?: [가-힣]+)*[.?]$/.test(text))||!/(?:보세요|어때요|좋겠어요|좋을까요|괜찮겠어요)[.?]$/.test(text))return false;
-  const generic=/^(?:두|분(?:이|의|과|은|도)?|둘(?:이|만|의)?|함께|천천히|여유롭게|가볍게|편하게|서로|먼저|다음에|마지막에|시간(?:을|도|이|은)?|코스(?:를|도|에)?|장소(?:를|도|에서)?|대화(?:를|도)?|이야기(?:를|도|해|하며)?|쉬(?:어|면서|고)|마시(?:며|고)|마셔|먹(?:으며|고)|먹어|나누(?:며|고)|나눠|즐기(?:며|고)|즐겨|보(?:며|고|는)|둘러보(?:며|고)|둘러봐|이어가(?:며|고)|이어가요|시작해|마무리해|해|보세요|어때요|좋겠어요|보면|좋을까요|괜찮겠어요)$/;
+  const generic=/^(?:두|분(?:이|의|과|은|도)?|둘(?:이|만|의)?|함께|천천히|여유롭게|가볍게|편하게|서로|잠깐|조금|하고|후|후에|이어서|시간(?:을|도|이|은)?|한|잔(?:을|도)?|코스(?:를|도|에)?|장소(?:를|도|에서)?|대화(?:를|도)?|이야기(?:를|도|해|하며)?|얘기(?:를|도|해|하며)?|쉬(?:어|면서|고|다가)|가(?:며|면)|마시(?:며|고)|마셔|먹(?:으며|고)|먹어|나누(?:며|고|면)|나눠|즐기(?:며|고)|즐겨|보(?:며|고|는)|둘러보(?:며|고)|둘러봐|이어가(?:며|고)|이어가요|시작해|마무리해|해|보세요|어때요|좋겠어요|보면|좋을까요|괜찮겠어요)$/;
   const words={food:"식사|맛집|식당",cafe:"카페|커피|차",walk:"산책",culture:"전시|문화",shop:"쇼핑|소품숍|편집샵",experience:"체험|공방",popup:"팝업"};
-  const categories=rows.map(p=>words[p.group]).filter(Boolean);
-  const category=categories.length?new RegExp("^(?:"+categories.join("|")+")(?:을|를|에서|도|와|과|부터|까지|이|가|에|에는)?$"):null;
-  return text.slice(0,-1).split(" ").every(word=>generic.test(word)||category?.test(word));
+  let position=0;const mentioned=new Set(),tokens=text.slice(0,-1).split(" ");
+  for(const word of tokens){
+    if(generic.test(word))continue;
+    let matched=-1;
+    for(let i=position;i<rows.length;i++){
+      const group=words[rows[i].group];
+      if(group&&new RegExp("^(?:"+group+")(?:을|를|에서|도|와|과|이|가|에|에는)?$").test(word)){matched=i;break;}
+    }
+    if(matched<0)return false;
+    position=matched;mentioned.add(rows[matched].group);
+  }
+  return !tokens.some(word=>["후","후에","이어서"].includes(word))||mentioned.size>=2;
 }
 let discoverChoiceQuota="";
 async function discoverProviderChoose(courses,intent,{signal,current,quotaScope,post=datePost,timeoutMs=18000,narrative=false}) {
@@ -1127,9 +1136,10 @@ function discoveryPage() {
         }
       }
       places=selected?.rows||result.list;options=discoverAcceptedOptions(next);waiting=null;
-      recommend((tasteLabels.length?"이 기기에 저장한 취향("+tasteLabels.join(" · ")+")을 참고했어요. 원하면 “취향 없이 새 코스 추천”이라고 말해 주세요. ":"")+_(next.area)+"에서 "+places.length+"곳을 골랐어요. "+
-        (selected?(usingWorkers?"AI가 확인된 공개 후보 중 ":"Gemini가 검증된 공개 후보 중 ")+selected.reason.replace(/^후보 중 /,"")+"를 골랐어요.":"기기에서 "+result.reason+"을 기준으로 추천했어요.")+(selected?.commentary?" AI 한마디: "+selected.commentary:"")+
-        (places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":"")+(crowdPreference?" 실제 혼잡도나 리뷰는 확인할 수 없어요. 요청하신 장소 종류와 동선으로 골랐어요.":""),selected?(usingWorkers?"workers":"gemini"):"");
+      const tasteNote=tasteLabels.length?"이 기기에 저장한 취향("+tasteLabels.join(" · ")+")을 참고했어요. 원하면 “취향 없이 새 코스 추천”이라고 말해 주세요. ":"";
+      const courseReply=selected?.commentary?selected.commentary+"\nAI가 고른 "+_(next.area)+" "+places.length+"곳 · "+selected.reason.replace(/^후보 중 /,"")+". "+tasteNote:
+        tasteNote+_(next.area)+"에서 "+places.length+"곳을 골랐어요. "+(selected?(usingWorkers?"AI가 확인된 공개 후보 중 ":"Gemini가 검증된 공개 후보 중 ")+selected.reason.replace(/^후보 중 /,"")+"를 골랐어요.":"기기에서 "+result.reason+"을 기준으로 추천했어요.");
+      recommend(courseReply+(places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":"")+(crowdPreference?" 실제 혼잡도나 리뷰는 확인할 수 없어요. 요청하신 장소 종류와 동선으로 골랐어요.":""),selected?(usingWorkers?"workers":"gemini"):"");
     }catch{if(current()&&ticket===turn)push("assistant","장소 목록을 불러오지 못했어요. 다시 시도해 주세요.");}
     finally{clearTimeout(timeout);if(ticket===turn){cancelCatalog=null;pending=false;paint();}}
   };
