@@ -406,12 +406,20 @@ function discoverWaitingSnapshot(waiting){
   return {field:waiting.field,options:{...discoverAcceptedOptions(waiting.options),
     missingDate:Boolean(waiting.options.missingDate),weekMode:waiting.options.weekMode||""}};
 }
+function discoverWorkersReadiness({web,native,secure,paired,signed,transport}){
+  if(!web||native)return {available:false,reason:"이 앱 환경에서는 일반 AI 대화를 아직 지원하지 않아요. 장소와 데이트 코스는 기기에서 추천할 수 있어요.",action:""};
+  if(!secure)return {available:false,reason:"일반 AI 대화는 보안 연결(HTTPS)에서만 사용할 수 있어요. 지금은 기기에서 추천해요.",action:""};
+  if(!transport)return {available:false,reason:"일반 AI 대화 기능을 불러오지 못했어요. 지금은 기기에서 추천해요.",action:""};
+  if(!paired)return signed?{available:false,reason:"일반 AI 대화를 사용하려면 커플 연결이 필요해요. 연결하지 않아도 기기 추천은 가능해요.",action:"partner"}:{available:false,reason:"일반 AI 대화는 로그인하고 커플을 연결한 뒤 동의하면 사용할 수 있어요. 지금은 기기 추천이에요.",action:"login"};
+  return {available:true,reason:"",action:""};
+}
 function discoveryPage() {
   n.stopDiscoverView?.();
   n.stopDiscoverMotion?.();
   personalPage("하트 AI",
     '<div class="discover-chat" data-active="false"><div class="discover-scroll"><div class="discover-chat-hero"><span id="discover-hero-slot"><span id="discover-companion" data-state="idle">'+discoverHeart("idle",true,true)+'</span></span>'+
     '<div class="discover-greeting-bubble"><p class="discover-welcome">우리, 이번엔 어디 갈까?</p><p class="discover-chat-sub">원하는 데이트를 말해 주세요. 함께 코스를 만들어 볼게요.</p></div></div>'+
+    '<div id="workers-chat-unavailable" class="workers-chat-unavailable" hidden><p id="workers-chat-unavailable-reason" role="status"></p><button type="button" id="workers-chat-unavailable-action" class="secondary" hidden></button></div>'+
     '<div id="workers-chat-connect" class="workers-chat-connect" hidden><button type="button" id="workers-chat-toggle" class="secondary">AI 대화 연결</button>'+
       '<div id="workers-chat-consent" class="workers-chat-consent" hidden><p>'+h(typeof workersChatDisclosure==="string"?workersChatDisclosure:"")+'</p><div><button type="button" id="workers-chat-cancel" class="secondary">취소</button><button type="button" id="workers-chat-allow" class="primary">동의하고 연결</button></div></div>'+
       '<p id="workers-chat-status" role="status"></p></div>'+
@@ -462,7 +470,14 @@ function discoveryPage() {
     const currentScope=venueSearchContext();
     return active&&discoverSession===session&&n.tab==="assistant"&&k("#discover-search-form")===form&&currentScope===scope&&dateDraftKey()===draftScope;
   };
-  const workersAvailable=typeof createWorkersChat==="function"&&Boolean(window.DanduriWeb)&&!window.DanduriNative&&window.location?.protocol==="https:"&&pairReady();
+  const readiness=discoverWorkersReadiness({web:Boolean(window.DanduriWeb),native:Boolean(window.DanduriNative),secure:window.location?.protocol==="https:",paired:pairReady(),signed:typeof coupleState!=="undefined"&&Boolean(coupleState?.signed),transport:typeof createWorkersChat==="function"});
+  const workersAvailable=readiness.available;
+  const unavailable=k("#workers-chat-unavailable"),unavailableAction=k("#workers-chat-unavailable-action");
+  unavailable.hidden=workersAvailable;
+  k("#workers-chat-unavailable-reason").textContent=readiness.reason;
+  unavailableAction.hidden=workersAvailable||!readiness.action;
+  unavailableAction.textContent=readiness.action==="partner"?"커플 연결하기":"로그인하기";
+  unavailableAction.onclick=()=>{if(!current()||workersAvailable)return;if(readiness.action==="partner"&&typeof openCouplePartner==="function")openCouplePartner();else if(readiness.action==="login"&&typeof openCoupleLogin==="function")openCoupleLogin();};
   let workers=workersAvailable?createWorkersChat({current}):null,workersConnecting=false,workersPending=false;
   const connect=k("#workers-chat-connect"),toggle=k("#workers-chat-toggle"),consent=k("#workers-chat-consent"),workerStatus=k("#workers-chat-status"),workerAllow=k("#workers-chat-allow");
   connect.hidden=!workersAvailable;

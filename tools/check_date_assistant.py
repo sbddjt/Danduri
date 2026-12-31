@@ -39,6 +39,10 @@ def check(browser, server, width, height, preview=False):
     assert page.locator("#page h1").bounding_box()["height"] <= 1
     expect(page.locator(".discover-chat-hero")).to_be_visible()
     expect(page.locator("#discover-companion .discover-heart")).to_have_count(1)
+    expect(page.locator("#workers-chat-unavailable")).to_be_visible()
+    expect(page.locator("#workers-chat-unavailable-reason")).to_contain_text("AI 대화")
+    expect(page.locator("#workers-chat-unavailable-action")).to_be_hidden()
+    expect(page.locator("#workers-chat-connect")).to_be_hidden()
     expect(page.locator(".top")).to_be_visible()
     expect(page.locator("#tabs")).to_be_visible()
     page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")

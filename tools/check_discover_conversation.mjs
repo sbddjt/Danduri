@@ -371,3 +371,18 @@ assert.equal(drafts.length,beforeNaturalDrafts);assert.equal(workerBodies.length
 console.log("Actual Korean natural refinement: category count, cafe/shop, crowd limitation, alternate route and walking relaxation passed.");
 
 const preservedOptions=c.discoverCourseOptions("다른 코스 추천해줘 좀 걸어도 돼",c.discoverCourseOptions("토요일 홍대에서 5만원으로 실내 데이트 코스 2곳 추천"));assert.equal(preservedOptions.area,"hongdae");assert.equal(preservedOptions.date,"2027-01-02");assert.equal(preservedOptions.cost,50000);assert.equal(preservedOptions.count,2);assert(!preservedOptions.indoors);
+
+// Readiness is truthful and never silently starts external chat or auth.
+const readyEnv={web:true,native:false,secure:true,paired:true,signed:true,transport:true};
+assert(c.discoverWorkersReadiness(readyEnv).available);
+for(const [patch,expected] of [[{paired:false,signed:false},"login"],[{paired:false},"partner"],[{native:true},""],[{secure:false},""],[{transport:false},""]]){
+ const result=c.discoverWorkersReadiness({...readyEnv,...patch});assert(!result.available);assert.equal(result.action,expected);assert(result.reason.includes("AI"));
+}
+let loginClicks=0,partnerClicks=0;c.openCoupleLogin=()=>loginClicks++;c.openCouplePartner=()=>partnerClicks++;
+c.window.DanduriWeb=true;c.window.DanduriNative=false;c.window.location={protocol:"https:"};c.pairReady=()=>false;c.coupleState={signed:false};scope++;c.discoveryPage();
+assert.equal(node("#workers-chat-connect").hidden,true);assert.equal(node("#workers-chat-unavailable").hidden,false);assert.match(node("#workers-chat-unavailable-reason").textContent,/로그인/);assert.equal(loginClicks,0);
+node("#workers-chat-unavailable-action").onclick();assert.equal(loginClicks,1);assert.equal(partnerClicks,0);
+c.coupleState={signed:true};scope++;c.discoveryPage();assert.match(node("#workers-chat-unavailable-reason").textContent,/커플 연결/);node("#workers-chat-unavailable-action").onclick();assert.equal(partnerClicks,1);
+c.pairReady=()=>true;scope++;c.discoveryPage();assert.equal(node("#workers-chat-connect").hidden,false);assert.equal(node("#workers-chat-unavailable").hidden,true);
+assert.match(css,/rotate\(-3deg\)/);assert.match(css,/rotate\(3deg\)/);assert.match(css,/42%,48%\{transform:scaleY\(\.12\)/);
+console.log("AI readiness: guest/paired/native/security status and explicit existing auth actions; reduced-motion safe sway passed.");
