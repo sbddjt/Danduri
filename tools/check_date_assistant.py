@@ -134,6 +134,8 @@ def check(browser, server, width, height, preview=False):
     expect(page.locator("#workers-chat-connect")).to_be_hidden()
     expect(page.locator("#discover-chat-tools")).to_be_hidden()
     expect(page.locator(".discover-chat-disclaimer")).to_have_count(0)
+    expect(page.locator("#discover-search-form + .discover-chat-warning")).to_have_count(1)
+    expect(page.locator(".discover-chat-warning")).to_have_text("단둘이도 실수할 수 있어요. 중요한 정보는 직접 확인해 주세요.")
     expect(page.locator(".top")).to_be_visible()
     expect(page.locator("#tabs")).to_be_visible()
     page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")
@@ -149,17 +151,17 @@ def check(browser, server, width, height, preview=False):
                       transitionProperty:s.transitionProperty,transitionDuration:s.transitionDuration,
                       animations:(el.getAnimations?.()||[]).map(a=>({type:a.constructor.name,property:a.transitionProperty||null,time:a.currentTime}))};
             };
-            const composer=inspect('#discover-search-form'),tabs=inspect('#tabs'),top=inspect('.top');
+            const composer=inspect('#discover-search-form'),warning=inspect('.discover-chat-warning'),tabs=inspect('#tabs'),top=inspect('.top');
             const viewport=window.visualViewport;
             const overflowing=[...document.querySelectorAll('.phone *')].map(el=>({el,r:el.getBoundingClientRect()}))
               .filter(({r})=>r.width>0&&(r.right>innerWidth+1||r.left< -1)).slice(0,12)
               .map(({el,r})=>({tag:el.tagName,id:el.id,className:String(el.className).slice(0,100),left:r.left,right:r.right}));
-            return {composer,tabs,top,phone:inspect('.phone'),page:inspect('#page'),personal:inspect('#page>.personal-page'),
+            return {composer,warning,tabs,top,phone:inspect('.phone'),page:inspect('#page'),personal:inspect('#page>.personal-page'),
                     chat:inspect('.discover-chat'),scroll:inspect('.discover-scroll'),
                     overflowing,innerWidth,innerHeight,docWidth:document.documentElement.scrollWidth,docHeight:document.documentElement.scrollHeight,
                     visual:viewport?{width:viewport.width,height:viewport.height,offsetTop:viewport.offsetTop,scale:viewport.scale}:null,
                     checks:{aboveTabs:composer.bottom<=tabs.top+1,belowHeader:composer.top>=top.bottom,
-                            nearTabs:tabs.top-composer.bottom<80,noXOverflow:document.documentElement.scrollWidth<=innerWidth,
+                            nearTabs:tabs.top-composer.bottom<80,warningBelowComposer:warning.top>=composer.bottom-1&&warning.bottom<=tabs.top+1&&warning.width>0&&warning.height>0,noXOverflow:document.documentElement.scrollWidth<=innerWidth,
                             tabsInViewport:tabs.left>=-1&&tabs.right<=innerWidth+1&&tabs.bottom<=innerHeight+1&&tabs.top>=top.bottom,
                             tabsFullWidth:Math.abs(tabs.width-document.querySelector(".phone").getBoundingClientRect().width)<=1,
                             noYOverflow:document.documentElement.scrollHeight<=innerHeight+1,

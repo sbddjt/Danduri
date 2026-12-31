@@ -3029,6 +3029,7 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 @media(prefers-reduced-motion:reduce){.discover-heart .discover-heart-media,.discover-heart .discover-heart-eyes,.discover-heart-spark,.discover-course-preview,.discover-course-preview li{animation:none!important}.discover-chat button{transition:none!important}}
 .discover-welcome{font-size:clamp(1.2rem,5vw,1.5rem);line-height:1.35;font-weight:760;margin:0 0 6px;color:var(--j-ink,#30252b);overflow-wrap:anywhere}
 .discover-chat-sub{font-size:.83rem;line-height:1.45;color:var(--muted);margin:0;overflow-wrap:anywhere}
+.discover-chat-warning{flex:none;text-align:center;color:var(--muted);font-size:.72rem;line-height:1.4;margin:0;padding-inline:4px;overflow-wrap:anywhere;}
 #discover-conversation{display:grid;gap:14px;min-width:0;padding:4px 0 9px}
 #discover-new-chat{display:block;margin:0 0 8px auto;min-height:44px;padding:8px 12px;font-size:.85rem}
 #discover-new-chat[hidden],.discover-chat-hero[hidden]{display:none}
