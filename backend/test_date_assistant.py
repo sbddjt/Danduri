@@ -53,6 +53,10 @@ class AssistantTest(TestCase):
 
     def test_disabled_origin_auth_scope(self):
         self.assertEqual(self.client.post(URL,json={}).status_code,403)
+        for invalid_origin in ("null", "https://other.invalid"):
+            rejected = self.client.post(URL, json={"capability": True}, headers={"Origin": invalid_origin})
+            self.assertEqual(rejected.status_code, 403)
+            self.assertEqual(rejected.json()["detail"], "invalid_origin")
         for key in ("DANDURI_DATE_ASSISTANT","DANDURI_AI_PROVIDER","DANDURI_GEMINI_FREE_CONFIRMED"):
             with patch.dict(os.environ,{key:"off"}):
                 self.assertEqual(self.post({"capability":True}).status_code,404)

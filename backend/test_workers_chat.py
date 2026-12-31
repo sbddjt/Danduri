@@ -41,6 +41,10 @@ class WorkersChatTest(TestCase):
         return {"ticket":self.ticket(),"consent":True,"message":"실내에서 할 만한 데이트 아이디어?",**extra}
     def test_auth_default_off(self):
         self.assertEqual(self.client.post(URL,json={}).status_code,403)
+        for invalid_origin in ("null", "https://other.invalid"):
+            rejected = self.client.post(URL, json={"capability": True}, headers={"Origin": invalid_origin})
+            self.assertEqual(rejected.status_code, 403)
+            self.assertEqual(rejected.json()["detail"], "invalid_origin")
         for flag in FLAGS.keys()-{"DANDURI_COUPLE_SPACE"}:
             with patch.dict(os.environ,{flag:""}):
                 self.assertEqual(self.post({"capability":True}).status_code,404)
