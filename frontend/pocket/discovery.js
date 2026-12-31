@@ -269,20 +269,23 @@ function discoverProviderCourse(rows) {
     Le(rows).length===rows.length&&discoverProviderMetres(rows)<=5000;
 }
 const discoverProviderKey=rows=>rows.map(discoverProviderIdentity).sort().join("|");
+// Match the exact coarse features the backend sends to the model; do not
+// spend a model call choosing between indistinguishable options.
+const discoverProviderFeature=rows=>JSON.stringify([rows.map(p=>p.group),Math.floor(discoverProviderMetres(rows)/500)]);
 function discoverCourseAlternatives(options,list,candidates) {
   const set=new Set(candidates);
   const publicCourse=rows=>rows.every(p=>set.has(p))&&discoverProviderCourse(rows)&&discoverCourseAllowed(options,rows)&&Ke(rows)<=5000;
   if(!publicCourse(list))return [];
-  const alternatives=[list],keys=new Set([discoverProviderKey(list)]);
-  // Substitute only the same group, preserving all other requested stops.
-  // Select nearest alternatives, and never weaken local hard constraints.
+  const alternatives=[list],keys=new Set([discoverProviderKey(list)]),features=new Set([discoverProviderFeature(list)]);
+  // A replacement can vary categories only when every validated local hard
+  // constraint still holds. Prefer nearby, feature-distinct alternatives.
   for(let slot=0;slot<list.length&&alternatives.length<3;slot++){
-    const replacements=candidates.filter(p=>p.group===list[slot].group&&!list.some(old=>old.id===p.id))
+    const replacements=candidates.filter(p=>!list.some(old=>old.id===p.id))
       .map(p=>list.map((old,i)=>i===slot?p:old)).filter(publicCourse).sort((a,b)=>Ke(a)-Ke(b));
     for(const candidate of replacements){
-      const key=discoverProviderKey(candidate);
-      if(keys.has(key))continue;
-      keys.add(key);alternatives.push(candidate);break;
+      const key=discoverProviderKey(candidate),feature=discoverProviderFeature(candidate);
+      if(keys.has(key)||features.has(feature))continue;
+      keys.add(key);features.add(feature);alternatives.push(candidate);break;
     }
   }
   return alternatives.length>=2?alternatives:[];
@@ -295,22 +298,25 @@ function discoverChoiceReason(reason,rows,options,intent) {
   return "";
 }
 let discoverChoiceQuota="";
-async function discoverProviderChoose(courses,intent,{signal,current,quotaScope,post=datePost,timeoutMs=4500}) {
-  if(courses.length<2||courses.length>3||courses.some(rows=>!discoverProviderCourse(rows))||new Set(courses.map(discoverProviderKey)).size!==courses.length||
+async function discoverProviderChoose(courses,intent,{signal,current,quotaScope,post=datePost,timeoutMs=18000}) {
+  if(courses.length<2||courses.length>3||courses.some(rows=>!discoverProviderCourse(rows))||new Set(courses.map(discoverProviderKey)).size!==courses.length||new Set(courses.map(discoverProviderFeature)).size!==courses.length||
       !["none","food","cafe","walk","culture","shop","experience","popup","indoors"].includes(intent)||
       courses.some(rows=>rows.some((p,i)=>ga(p.id)!==p||(i>0&&Q(rows[i-1],p)>2400))||Ke(rows)>5000)||
       signal.aborted||!current()||discoverChoiceQuota===quotaScope)return null;
-  let timer,expired=false;
+  let timer,expired=false,resolveCancelled;
+  const transport=new AbortController(),cancelled=new Promise(resolve=>{resolveCancelled=resolve;});
+  const cancel=()=>{expired=true;transport.abort();resolveCancelled(null);};
+  signal.addEventListener("abort",cancel,{once:true});
   async function choose() {
     try {
-      const capability=await post({capability:true},signal);
-      if(capability?.quotaReached===true){discoverChoiceQuota=quotaScope;return null;}
+      const capability=await post({capability:true},transport.signal);
       if(expired||signal.aborted||!current())return null;
+      if(capability?.quotaReached===true){discoverChoiceQuota=quotaScope;return null;}
       if(!/^[0-9]{10}\.[a-f0-9]{64}$/.test(capability?.ticket||""))return null;
       const answer=await post({ticket:capability.ticket,kind:"choose_course",intent,
-        courses:courses.map(course=>course.map(p=>p.id))},signal);
-      if(answer?.quotaReached===true){discoverChoiceQuota=quotaScope;return null;}
+        courses:courses.map(course=>course.map(p=>p.id))},transport.signal);
       if(expired||signal.aborted||!current())return null;
+      if(answer?.quotaReached===true){discoverChoiceQuota=quotaScope;return null;}
       if(!answer||Object.keys(answer).sort().join(",")!=="index,reason"||
           !Number.isInteger(answer.index)||answer.index<0||answer.index>=courses.length)return null;
       const rows=courses[answer.index],reason=discoverChoiceReason(answer.reason,rows,courses,intent);
@@ -318,8 +324,8 @@ async function discoverProviderChoose(courses,intent,{signal,current,quotaScope,
     }catch{return null;}
   }
   // Even a non-responsive transport can't prevent a usable local result.
-  try {return await Promise.race([choose(),new Promise(resolve=>{timer=setTimeout(()=>{expired=true;resolve(null);},timeoutMs);})]);}
-  finally{clearTimeout(timer);}
+  try {return await Promise.race([choose(),cancelled,new Promise(resolve=>{timer=setTimeout(()=>{cancel();resolve(null);},timeoutMs);})]);}
+  finally{clearTimeout(timer);signal.removeEventListener("abort",cancel);transport.abort();}
 }
 function discoverRefineSlot(text,list) {
   const slot=text.match(/^([1-4])번(?:째)?(?:만|을|를)?\s*(?:다른 곳으로|다른 장소로)?\s*(?:바꿔|변경해)(?: 줘|줘| 주세요|주세요)?[.!]?$/);
@@ -467,7 +473,7 @@ function clearDiscoverSession(){
 }
 function discoverWaitingSnapshot(waiting){
   if(!waiting)return null;
-  return {field:waiting.field,options:{...discoverAcceptedOptions(waiting.options),
+  return {field:waiting.field,explicitCourse:waiting.explicitCourse===true,options:{...discoverAcceptedOptions(waiting.options),
     missingDate:Boolean(waiting.options.missingDate),weekMode:waiting.options.weekMode||""}};
 }
 // Recognize conversational short forms without converting unknown proper names
@@ -525,7 +531,7 @@ function discoveryPage() {
   if(!discoverSession||discoverSession.scope!==scope||discoverSession.draftScope!==draftScope)
     discoverSession={scope,draftScope,options:null,ids:[],messages:[],waiting:null,ambiguousQuery:"",scrollTop:0};
   const session=discoverSession;
-  let active=true,options=session.options?discoverAcceptedOptions(session.options):null,places=session.ids.map(id=>ga(id)),pending=false,
+  let active=true,options=session.options?discoverAcceptedOptions(session.options):null,places=session.ids.map(id=>ga(id)),pending=false,chooserPending=false,
     messages=[...session.messages],waiting=discoverWaitingSnapshot(session.waiting),ambiguousQuery=session.ambiguousQuery,turn=0,followNext=false,cancelCatalog=null,contextPreview=null;
   // Rehydrate only canonical bundled public rows, never a temporary/provider
   // object or a previously cached copy of a place. Invalid accepted plans are
@@ -731,7 +737,7 @@ function discoveryPage() {
     log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>':
       '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
       '<p class="assistant-message reply">'+h(m.text)+(m.source==="workers"?'<small class="workers-reply-label">AI 아이디어 · 사실 확인 필요</small>':'')+'</p></div>'+renderCourse(m.course,i)).join("")+
-      (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
+      (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":chooserPending?"추천 후보를 비교하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
       (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
     const mode=pending?"thinking":messages.length?"answer":"idle";
@@ -823,7 +829,7 @@ function discoveryPage() {
     if(!current())return;
     cancelTurn();pendingConsent=null;resetWorkers(true);
     if(workers&&permission.status==="ok"&&!permission.consent&&!permission.declined){consent.hidden=false;workerUi();}
-    contextPreview=null;pending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
+    contextPreview=null;pending=false;chooserPending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
     paint();k("#discover-query").focus();
     // Reset can abort the initial check before it produced a status. A new
     // chat is an explicit action; restart that one unfinished check only.
@@ -893,6 +899,7 @@ function discoveryPage() {
     const privateQuery=discoverChoicePrivate(query);
     push("user",privateQuery?"개인정보가 포함된 메시지":query);
     if(privateQuery){
+      if(waiting)waiting.options={...waiting.options,providerAllowed:false};
       push("assistant","개인정보는 필요하지 않아요. 동네나 원하는 데이트 조건만 알려 주세요.");paint();return;
     }
     if(/영화|공연|팝업|축제/.test(query)&&(explicitPlan||structured||hasPlan)){
@@ -934,9 +941,11 @@ function discoveryPage() {
     }
     const alternate=Boolean(/다른\s*코스/.test(query)&&explicitPlan);
     const editingPrior=alternate||genericRefine||/기존|그대로|이전|아까|같은\s*조건|추가|빼고|대신|줄여|늘려/.test(query);
+    const completingArea=Boolean(waiting?.field==="area"&&waiting.explicitCourse&&!hasPlan&&followArea);
     const fresh=explicitPlan&&(/새로|새\s*코스|처음부터/.test(query)||
-      !editingPrior&&Boolean(discoverCourseArea(query))&&/추천|데이트|코스/.test(query));
-    const followWaiting=Boolean(waiting&&!fresh&&!(explicitPlan&&followArea));
+      !completingArea&&!editingPrior&&Boolean(discoverCourseArea(query))&&/추천|데이트|코스/.test(query));
+    const followWaiting=Boolean(waiting&&!fresh&&(!(explicitPlan&&followArea)||completingArea));
+    const explicitCourse=Boolean(!alternate&&(followWaiting&&waiting.explicitCourse||!editingPrior&&explicitPlan&&(fresh||!hasPlan)));
     const base=fresh?null:followWaiting?waiting.options:options;
     const next=discoverCourseOptions(query,base);
     if(followWaiting&&!explicitPlan){
@@ -948,21 +957,21 @@ function discoveryPage() {
     }
     if(next.invalidClock){push("assistant","출발 시간을 다시 확인해 주세요. 예: 오후 3시.");paint();return;}
     if(/늦춰|앞당겨|출발/.test(query)&&!next.explicitClock){
-      waiting={options:next,field:"start"};push("assistant","출발 시간을 알려 주세요. 예: 오후 3시. 기존 코스는 그대로예요.");paint();return;
+      waiting={options:next,field:"start",explicitCourse};push("assistant","출발 시간을 알려 주세요. 예: 오후 3시. 기존 코스는 그대로예요.");paint();return;
     }
     if(/예산/.test(query)&&!next.explicitCost&&!next.explicitTime){
-      waiting={options:next,field:"cost"};push("assistant","전체 시간이나 두 사람 예산을 숫자로 알려 주세요. 예: 4만원으로, 2시간 이내.");paint();return;
+      waiting={options:next,field:"cost",explicitCourse};push("assistant","전체 시간이나 두 사람 예산을 숫자로 알려 주세요. 예: 4만원으로, 2시간 이내.");paint();return;
     }
     if(/시간.*(?:줄여|늘려)/.test(query)&&!next.explicitTime){
-      waiting={options:next,field:"time"};push("assistant","전체 시간을 알려 주세요. 예: 2시간 이내.");paint();return;
+      waiting={options:next,field:"time",explicitCourse};push("assistant","전체 시간을 알려 주세요. 예: 2시간 이내.");paint();return;
     }
-    if(next.missingDate){waiting={options:next,field:"date"};push("assistant","방문할 요일을 알려 주세요. 토요일과 일요일 중 언제인가요?");paint();return;}
+    if(next.missingDate){waiting={options:next,field:"date",explicitCourse};push("assistant","방문할 요일을 알려 주세요. 토요일과 일요일 중 언제인가요?");paint();return;}
     if(next.count<2||next.count>4){push("assistant","코스는 2~4곳 사이에서 골라 주세요.");paint();return;}
     const requiredStops=[...new Set([...next.groups,...Object.keys(next.groupCounts)])].reduce((sum,group)=>sum+(next.groupCounts[group]||1),0);
     if(requiredStops>next.count){push("assistant","종류별로 요청한 장소가 최소 "+requiredStops+"곳이라 전체 "+next.count+"곳에 담기 어려워요. 전체 장소 수나 종류별 수를 조정해 주세요. 기존 코스는 그대로예요.");paint();return;}
     if(!/^\d{4}-\d{2}-\d{2}$/.test(next.date)||!Number.isFinite(Date.parse(next.date))||new Date(next.date).toISOString().slice(0,10)!==next.date||next.date<seoulDay()){push("assistant","방문할 날짜를 다시 확인해 주세요.");paint();return;}
     if(!next.area){
-      waiting={options:next,field:"area"};
+      waiting={options:next,field:"area",explicitCourse};
       const followup=(discoverRainFeedback.test(query)?"비가 온다고 하셨으니 실내 장소 위주로 찾아볼게요. ":"")+"어느 동네에서 데이트할까요? 예를 들어 홍대나 성수처럼 말해 주세요.";
       // Offer general ideas while still asking the locally required area.
       if(explicitPlan&&!followWaiting&&!hasPlan&&canWorkersTalk(query)){await workerTurn(query,followup);return;}
@@ -971,7 +980,7 @@ function discoveryPage() {
     if(waiting&&!explicitPlan&&!structured&&!followArea){
       push("assistant","방금 물어본 조건을 다시 알려 주세요. 이전 코스는 그대로예요.");paint();return;
     }
-    const editing=hasPlan&&!fresh&&!alternate&&structured;
+    const editing=hasPlan&&!fresh&&!explicitCourse&&!alternate&&structured;
     // Keep the already chosen places when they satisfy the new condition.
     if(editing&&next.area===options.area&&(!next.explicitCount||places.length===next.count)&&discoverCourseAllowed(next,places)){
       options=discoverAcceptedOptions(next);waiting=null;
@@ -1003,14 +1012,18 @@ function discoveryPage() {
       // Only an explicit, sufficiently understood recommendation on secure
       // paired web may call the capability-gated server. Never on app entry.
       if(window.DanduriWeb&&!window.DanduriNative&&window.location?.protocol==="https:"&&pairReady()&&
-          explicitPlan&&!editing&&!alternate&&next.providerAllowed&&discoverChoiceQuota!==quotaScope){
+          explicitCourse&&!editing&&!alternate&&next.providerAllowed&&discoverChoiceQuota!==quotaScope){
         const alternatives=discoverCourseAlternatives(next,result.list,candidates);
         if(alternatives.length>=2){
+          // Consume the pending request before transport so a canceled view
+          // cannot automatically retry on redraw/return.
+          if(waiting){waiting.explicitCourse=false;snapshot();}
+          chooserPending=true;paint();
           const controller=new AbortController(),cancel=()=>controller.abort();
           n.cancelDiscoverProvider=cancel;
           try {selected=await discoverProviderChoose(alternatives,discoverChoiceIntent(next.text),{
             signal:controller.signal,current:()=>current()&&ticket===turn,quotaScope});}
-          finally{cancel();if(n.cancelDiscoverProvider===cancel)delete n.cancelDiscoverProvider;}
+          finally{cancel();if(ticket===turn)chooserPending=false;if(n.cancelDiscoverProvider===cancel)delete n.cancelDiscoverProvider;}
           if(!current()||ticket!==turn)return;
         }
       }
