@@ -50,7 +50,7 @@ class AiTransportFixtures(RecordingFixtures):
         if payload == {"capability": True}:
             return self.respond({"ticket": "1798761600." + "a" * 64})
         if self.path == "/v1/workers-chat" and payload.get("message") == "안녕" and payload.get("consent") is True:
-            return self.respond({"reply": "안녕하세요", "proof": "1798761600." + "a" * 64})
+            return self.respond({"reply": "안녕하세요", "historyProof": "1798761600." + "a" * 64})
         return self.respond({"detail": "fixture_only"}, status=422)
 
 

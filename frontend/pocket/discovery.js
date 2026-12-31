@@ -463,7 +463,7 @@ function clearDiscoverSession(){
   discoverAssistantContext=null;
   const visible=n.tab==="assistant"&&Boolean(n.stopDiscoverView);
   n.stopDiscoverView?.(true);
-  if(discoverSession){if(discoverSession.workerPermission)Object.assign(discoverSession.workerPermission,{consent:false,ticket:"",status:"idle",declined:false});Object.assign(discoverSession,{options:null,ids:[],messages:[],waiting:null,ambiguousQuery:"",scrollTop:0});}
+  if(discoverSession){if(discoverSession.workerHistory){for(const key of Object.keys(discoverSession.workerHistory))delete discoverSession.workerHistory[key];}if(discoverSession.workerPermission)Object.assign(discoverSession.workerPermission,{consent:false,ticket:"",status:"idle",declined:false});Object.assign(discoverSession,{options:null,ids:[],messages:[],waiting:null,ambiguousQuery:"",scrollTop:0});}
   discoverSession=null;
   // Invalidation can happen without a changed seat/signed flag. Rebind an
   // empty view after the epoch increments unless authentication already did.
@@ -565,7 +565,8 @@ function discoveryPage() {
   unavailableAction.textContent=readiness.action==="partner"?"커플 연결하기":"로그인하기";
   unavailableAction.onclick=()=>{if(!current()||workersAvailable)return;if(readiness.action==="partner"&&typeof openCouplePartner==="function")openCouplePartner();else if(readiness.action==="login"&&typeof openCoupleLogin==="function")openCoupleLogin();};
   const permission=session.workerPermission||(session.workerPermission={consent:false,ticket:"",status:"idle",declined:false});
-  const makeWorkers=()=>workersAvailable?createWorkersChat({current,permission}):null;
+  const workerHistory=session.workerHistory||(session.workerHistory={});
+  const makeWorkers=()=>workersAvailable?createWorkersChat({current,permission,history:workerHistory}):null;
   let workers=makeWorkers(),workersConnecting=false,workersPending=false,pendingConsent=null;
   const connect=k("#workers-chat-connect"),toggle=k("#workers-chat-toggle"),consent=k("#workers-chat-consent"),workerStatus=k("#workers-chat-status"),workerAllow=k("#workers-chat-allow"),tools=k("#discover-chat-tools"),newChat=k("#discover-new-chat"),workerOptions=k("#workers-chat-options"),workerStop=k("#workers-chat-stop"),workerRetry=k("#workers-chat-retry");
   consent.hidden=true;workerOptions.hidden=true;toggle.hidden=!workersAvailable;
@@ -683,7 +684,7 @@ function discoveryPage() {
   const cancelTurn=()=>{turn++;cancelCatalog?.();cancelCatalog=null;n.cancelDiscoverProvider?.();};
   const stopView=(discard=false)=>{
     if(!active)return;
-    cancelTurn();contextPreview=null;workers?.dispose(!discard);
+    cancelTurn();contextPreview=null;workers?.dispose(!discard,!discard);
     if(discard){
       pendingConsent=null;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
       session.options=null;session.ids=[];session.messages=[];session.waiting=null;session.ambiguousQuery="";session.scrollTop=0;

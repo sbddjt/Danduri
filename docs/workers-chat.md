@@ -13,12 +13,12 @@ No additional service or credentials are created by this change.
 - Fixed direct stateless REST endpoint, pinned Gemma 4 26B A4B model.
   No Gateway, tools, retries, fallback provider, model identity choice, storing,
   or hidden personal context. The server accepts only the current deliberately
-  sent message plus one previous provider turn signed by the session token;
+  sent message plus up to two complete previous provider pairs, signed as an ordered envelope by the session token and conversation nonce;
   app state, dates, private drafts, photos and local chat are not sent.
 - Per-seat 10/day, global 20/day, global 2/minute, UTC reset. Reserves an
   attempt before inference with the shared transactional store. Provider 429
   disables additional requests for the day. The cost gate relies on the
-  operator actually remaining on Workers Free; the environment flag is an
+  operator actually remaining on Workers Free; the request cap is not a guaranteed token/Neuron cap; the environment flag is an
   attestation, not a billing API check. No paid upgrade.
 - Consent UI must explain external disclosure, limits, and that regex cannot
   detect every private detail. Native Android is not activated; only the
@@ -33,8 +33,8 @@ No additional service or credentials are created by this change.
   `send(message)`, `dispose()`, `enabled()`. Only enable after the user explicitly
   accepts `workersChatDisclosure`. Call send for explicitly provider-directed
   turns, never automatic app-action context. Render reply with textContent or
-  existing HTML escape. Dispose on view stop, new conversation, consent
-  revocation or account/seat change. Use local app commands independently.
+  existing HTML escape. Keep only the signed recent history in same-seat volatile navigation state; clear on new conversation, consent
+  revocation, error or account/seat change. Expanded history requires new disclosure consent; old clients retain the one-pair protocol. Neither raw history nor app context is stored durably. Use local app commands independently.
 - Official references:
   https://developers.cloudflare.com/workers-ai/platform/pricing/
   https://developers.cloudflare.com/workers-ai/platform/data-usage/
