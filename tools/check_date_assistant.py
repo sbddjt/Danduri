@@ -47,9 +47,11 @@ class AiTransportFixtures(RecordingFixtures):
         expected = f"http://127.0.0.1:{self.server.server_port}"
         if origin != expected:
             return self.respond({"detail": "invalid_origin"}, status=403)
-        if payload != {"capability": True}:
-            return self.respond({"detail": "fixture_only"}, status=422)
-        return self.respond({"ticket": "1798761600." + "a" * 64})
+        if payload == {"capability": True}:
+            return self.respond({"ticket": "1798761600." + "a" * 64})
+        if self.path == "/v1/workers-chat" and payload.get("message") == "안녕" and payload.get("consent") is True:
+            return self.respond({"reply": "안녕하세요", "proof": "1798761600." + "a" * 64})
+        return self.respond({"detail": "fixture_only"}, status=422)
 
 
 def check_ai_transport_origin(browser, server):
@@ -77,6 +79,24 @@ def check_ai_transport_origin(browser, server):
     assert [r["path"] for r in records[1:]] == ["/v1/workers-chat", "/v1/date-assistant"]
     assert all(r["origin"] == origin and r["referer"] == origin+"/" and r["cookie"] == "fixture"
                and r["body"] == {"capability": True} for r in records[1:]), records
+    # The production UI requires HTTPS. Only this isolated transport test
+    # overrides the allowed predicate to exercise the real readiness/consent
+    # controller over loopback; no provider request can leave the fixture.
+    result = page.evaluate("""async () => {
+      const permission={consent:false,ticket:"",status:"idle",declined:false};
+      const api=createWorkersChat({current:()=>true,allowed:()=>true,permission});
+      const status=await api.check(), before=(await api.send('안녕')).status;
+      const accepted=api.authorize(true), after=(await api.send('안녕')).status;
+      api.dispose(true);
+      const next=createWorkersChat({current:()=>true,allowed:()=>true,permission});
+      const retained=next.enabled();next.dispose();return {status,before,accepted,after,retained};
+    }""")
+    assert result == {"status":"ok","before":"disabled","accepted":True,"after":"ok","retained":True}, result
+    # The fixture proof is synthetic and may be outside its normal age window;
+    # every pre-consent request still must be a capability-only check.
+    assert server.qa_origin_records[3]["body"] == {"capability":True}
+    assert sum("message" in r["body"] for r in server.qa_origin_records[3:]) == 1
+    assert server.qa_origin_records[-1]["body"]["message"] == "안녕"
     ctx.close()
     print("PASS AI transport exact Origin, origin-only referrer and negative control",flush=True)
 
@@ -104,6 +124,7 @@ def check(browser, server, width, height, preview=False):
     expect(page.locator("#workers-chat-unavailable-reason")).to_contain_text("AI 대화")
     expect(page.locator("#workers-chat-unavailable-action")).to_be_hidden()
     expect(page.locator("#workers-chat-connect")).to_be_hidden()
+    expect(page.locator("#discover-chat-tools")).to_be_hidden()
     expect(page.locator(".top")).to_be_visible()
     expect(page.locator("#tabs")).to_be_visible()
     page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")
@@ -158,6 +179,10 @@ def check(browser, server, width, height, preview=False):
     expect(page.locator(".discover-course-preview li")).to_have_count(2,timeout=15000)
     assert draft(page) is None and not server.saves
     expect(page.locator(".discover-chat-hero")).to_be_hidden()
+    expect(page.locator("#discover-new-chat")).to_be_visible()
+    assert page.locator("#discover-new-chat").bounding_box()["height"] >= 44
+    assert page.locator("#discover-chat-tools").bounding_box()["height"] <= 48
+    assert page.evaluate("() => document.querySelector('#discover-chat-tools').getBoundingClientRect().bottom <= document.querySelector('.discover-scroll').getBoundingClientRect().top+1")
     expect(page.locator("#discover-reply-slot #discover-companion")).to_have_count(1)
     if preview:
         emit_preview(page, "course")

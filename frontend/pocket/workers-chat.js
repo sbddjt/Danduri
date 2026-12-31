@@ -1,6 +1,6 @@
 // Optional provider conversation. Only deliberately sent messages (and one
 // server-signed previous provider turn) are accepted; never app state.
-const workersChatDisclosure="AI 대화는 Cloudflare로 지금 입력한 메시지와 직전 AI 대화 한 쌍을 전송해요. 이름, 주소, 연락처, 일정, 사진, 건강·금융 등 개인 정보는 입력하지 마세요. 개인정보 필터가 모든 정보를 찾지는 못해요. AI는 앱을 직접 변경하지 않으며 답변이 부정확할 수 있어요.";
+const workersChatDisclosure="Cloudflare AI에는 직접 보낸 메시지와 직전 AI 대화 한 쌍만 전달되며 해외에서 처리될 수 있어요. 일정·사진 등 앱의 비공개 기록은 자동으로 보내지 않아요. 이름·주소·연락처 등 개인정보를 입력하지 마세요(필터는 완벽하지 않아요). 답변은 부정확할 수 있고 AI는 앱을 직접 변경하지 않아요. AI 설정에서 언제든 중지할 수 있어요.";
 const workersChatPrivate=/(?:https?:\/\/|www\.|@|[0-9]{3,}|(?:[0-9]+\s*[-./]\s*){2}|(?:osm-[nwr][0-9]+|semas-[a-z0-9]+)|\b(?:bearer|password|api[_ -]?key|token|secret)\b|비밀번호|암호|인증번호|주민등록|연락처|전화번호|계좌|카드번호|집\s*주소|상세주소|우리\s*집|내\s*이름|제\s*이름|상대\s*이름|여자친구\s*이름|남자친구\s*이름|사는\s*곳|실명|생년월일|병력|진단|성생활|개인정보|[<>\p{C}])/iu;
 function workersChatSafeText(value,limit=160){
   return typeof value==="string"&&value.trim()&&value.length<=limit&&value.normalize("NFKC")===value&&!workersChatPrivate.test(value);
@@ -48,15 +48,24 @@ async function workersChatPost(body,signal){
   try{return await response.json();}
   catch{throw new WorkersChatFailure(signal.aborted?"cancelled":"protocol");}
 }
-// UI must call enable(true) only after showing workersChatDisclosure and an
-// explicit activation click. dispose() on view stop, account/draft scope change,
-// new conversation or consent revoke. Do not route local actions to this module.
-function createWorkersChat({current,post=workersChatPost,allowed=()=>window.location?.protocol==="https:"&&!window.DanduriNative}){
-  let consent=false, prior=null, token="", active=null, sealed=false;
+// Readiness checks never invoke a provider. Only explicit authorize(true)
+// after displaying the disclosure permits deliberately submitted safe text.
+// The caller may keep this ticket/permission in its scoped memory session,
+// but the prior provider turn always belongs to this one view/conversation.
+function createWorkersChat({current,post=workersChatPost,allowed=()=>window.location?.protocol==="https:"&&!window.DanduriNative,permission={consent:false,ticket:"",status:"idle",declined:false}}){
+  let prior=null,active=null,sealed=false;
   const validProof=value=>typeof value==="string"&&/^[0-9]{10}\.[a-f0-9]{64}$/.test(value);
-  function dispose(){
-    active?.abort();active=null;consent=false;prior=null;token="";sealed=true;
+  function dispose(keepPermission=false){
+    active?.abort();active=null;prior=null;sealed=true;
+    if(!keepPermission)Object.assign(permission,{consent:false,ticket:"",status:"idle",declined:false});
   }
+  const ready=()=>!sealed&&allowed()&&current()&&permission.status==="ok";
+  const fresh=()=>validProof(permission.ticket)&&Date.now()/1000-Number(permission.ticket.split(".")[0])>=0&&Date.now()/1000-Number(permission.ticket.split(".")[0])<240;
+  const fail=status=>{
+    permission.ticket="";permission.status=status;
+    if(["login","scope"].includes(status))permission.consent=false;
+    return status;
+  };
   const good=controller=>!sealed&&current()&&active===controller&&!controller.signal.aborted;
   // Cap client waiting as well as server timeouts; cancellation wins even
   // if a mocked or interrupted transport never resolves its promise.
@@ -79,50 +88,57 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     }finally{clearTimeout(timer);if(abort)signal.removeEventListener("abort",abort);}
   }
 
-  async function enable(accepted){
-    if(accepted!==true||sealed||!allowed()||!current()||active)return "cancelled";
+  async function check(retry=false){
+    if(sealed||!allowed()||!current()||active)return "cancelled";
+    if(fresh()&&permission.status==="ok")return "ok";
+    if(!retry&&!["idle","ok"].includes(permission.status))return permission.status;
     const controller=new AbortController();
     active=controller;
     try{
-      // Capability is a server readiness check, not an inference call. Give
-      // it a separate bounded deadline for a cold free-tier server.
       const result=await boundedPost({capability:true},controller,8000);
       if(!good(controller))return "cancelled";
-      if(!validProof(result?.ticket))return "protocol";
-      token=result.ticket;consent=true;
+      if(!validProof(result?.ticket))return fail("protocol");
+      permission.ticket=result.ticket;permission.status="ok";
       return "ok";
     }catch(error){
-      return sealed||!current()||active!==controller?"cancelled":workersChatFailureStatus(error);
-    }
-    finally{if(active===controller)active=null;}
+      return sealed||!current()||active!==controller?"cancelled":fail(workersChatFailureStatus(error));
+    }finally{if(active===controller)active=null;}
+  }
+  function authorize(accepted){
+    if(accepted!==true||!ready()||active)return false;
+    permission.consent=true;permission.declined=false;return true;
+  }
+  async function enable(accepted){
+    if(accepted!==true||sealed||!allowed()||!current()||active)return "cancelled";
+    const status=await check(true);
+    return status==="ok"?(authorize(true)?"ok":"cancelled"):status;
   }
   async function send(message){
-    if(!consent||sealed||!allowed()||!current()||active)return {status:"disabled"};
+    if(!permission.consent||!ready()||active)return {status:"disabled"};
     if(!workersChatSafeText(message))return {status:"private"};
     const controller=new AbortController();
     active=controller;
     try{
       // Reuse the still-fresh short ticket, avoiding an extra round trip on
       // every chat turn. The server rechecks the authenticated scope anyway.
-      const age=validProof(token)?Date.now()/1000-Number(token.split(".")[0]):Infinity;
-      if(age<0||age>=240){
+      if(!fresh()){
         const capability=await boundedPost({capability:true},controller,8000);
         if(!good(controller))return {status:"stale"};
         if(!validProof(capability?.ticket))throw new WorkersChatFailure("protocol");
-        token=capability.ticket;
+        permission.ticket=capability.ticket;
       }
       // Only the last server-signed Cloudflare turn, never local chat history.
       const recent=prior&&Date.now()/1000-Number(prior.proof.split(".")[0])<540?prior:null;
-      const result=await boundedPost({ticket:token,consent:true,message,...(recent?{prior:recent}:{})},controller,12000);
+      const result=await boundedPost({ticket:permission.ticket,consent:true,message,...(recent?{prior:recent}:{})},controller,12000);
       if(!good(controller))return {status:"stale"};
       if(!workersChatSafeText(result?.reply,400)||!validProof(result?.proof))throw new WorkersChatFailure("protocol");
       prior={user:message,reply:result.reply,proof:result.proof};
       return {status:"ok",reply:result.reply};
     }catch(error){
       const status=sealed||!current()||active!==controller?"stale":workersChatFailureStatus(error);
-      dispose();return {status};
+      if(status!=="stale")fail(status);dispose(true);return {status};
     }
     finally{if(active===controller)active=null;}
   }
-  return {enable,send,dispose,enabled:()=>consent&&!sealed};
+  return {check,authorize,enable,send,dispose,enabled:()=>permission.consent&&ready()};
 }

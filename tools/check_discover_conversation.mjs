@@ -259,7 +259,7 @@ assert((node("#discover-conversation").innerHTML.match(/assistant-message/g)||[]
 c.window.DanduriWeb=false;await send("홍대 데이트 코스 2곳 추천");node("#discover-new-chat").onclick();await send("영화 보여줘");c.n.tab="assistant";c.discoveryPage();assert.equal(node("#discover-conversation").innerHTML,"");
 // Exact user feedback sequence: greetings and capability are local and
 // cannot consume an incomplete area answer or run provider/place search.
-scope++;c.n.tab="assistant";c.discoveryPage();c.window.DanduriWeb=false;
+scope++;c.n.tab="assistant";c.window.DanduriWeb=false;c.discoveryPage();
 const searchesBefore=submitted.length;const draftsBefore=drafts.length;
 await send("안녕");assert.match(node("#discover-conversation").innerHTML,/안녕하세요/);
 await send("눈 오니까 실내 데이트 추천해줘");assert.match(node("#discover-conversation").innerHTML,/어느 동네/);
@@ -276,7 +276,7 @@ c.discoveryPage();observerCallback([{target:observed,isIntersecting:false},{targ
 await send("안녕");assert(refreshes>=2);observerCallback([{target:observed,isIntersecting:false}]);assert.equal(avatar.dataset.visible,"false");
 // Current app context: canonical public pin, exact epoch/key/draft stamp,
 // explicit local preview, no writes on cancel or stale state.
-scope++;c.n.tab="assistant";c.discoveryPage();c.window.DanduriWeb=false;
+scope++;c.n.tab="assistant";c.window.DanduriWeb=false;c.discoveryPage();
 const selected=c.discoverPublicCandidates("hongdae")[0];
 c.explorer={stage:"detail",id:selected.id,busy:false,rows:[selected]};
 storedDraft=null;c.captureDiscoverAssistantContext("explore");
@@ -312,13 +312,19 @@ c.fetch=async(path,request)=>{
   const body=JSON.parse(request.body);workerBodies.push(body);
   return {ok:true,json:async()=>body.capability?{ticket:proof()}:{reply:"따뜻한 실내에서 대화하는 건 어때요?",proof:proof()}};
 };
-c.discoveryPage();
+const flushWorkers=()=>new Promise(resolve=>setTimeout(resolve,0));
+c.discoveryPage();await flushWorkers();
 assert.equal(node("#workers-chat-connect").hidden,false);
-assert.equal(workerBodies.length,0);
-node("#workers-chat-toggle").onclick();assert.equal(node("#workers-chat-consent").hidden,false);
-assert.equal(workerBodies.length,0,"opening consent never calls model");
-await node("#workers-chat-allow").onclick();assert.equal(workerBodies.length,1);
-await send("안녕");assert.equal(workerBodies.length,2);
+assert.equal(node("#workers-chat-consent").hidden,false);
+assert.deepEqual(workerBodies,[{capability:true}],"automatic readiness does not infer");
+assert.match(root,/aria-label="AI 대화 설정"/);
+assert.doesNotMatch(root,/>AI 대화 연결</);
+await send("고마워");assert.equal(workerBodies.length,1);assert.equal(node("#workers-chat-allow").textContent,"동의하고 보내기");
+node("#workers-chat-cancel").onclick();assert(node("#workers-chat-consent").hidden);assert.match(node("#discover-conversation").innerHTML,/보내지 않았어요/);
+await send("고마워");assert.equal(workerBodies.length,1);assert.match(node("#discover-conversation").innerHTML,/언제든지/);
+node("#workers-chat-toggle").onclick();assert(!node("#workers-chat-consent").hidden);
+await send("안녕");assert.equal(workerBodies.length,1,"first typed message is only staged before consent");
+await node("#workers-chat-allow").onclick();assert.equal(workerBodies.length,2,"explicit consent sends only the staged message");
 assert.match(node("#discover-conversation").innerHTML,/AI 아이디어/);
 assert.deepEqual(Object.keys(workerBodies[1]).sort(),["consent","message","ticket"]);
 await send("눈 오니까 실내 데이트 추천해줘");
@@ -329,37 +335,45 @@ assert.equal(workerBodies[3].prior.user,"눈 오니까 실내 데이트 추천�
 await send("너 ai 맞니");assert.equal(workerBodies.length,4);assert.match(node("#discover-conversation").innerHTML,/AI가 연결/);
 await send("내 이름은 테스트 이름이야");assert.equal(workerBodies.length,4);assert.doesNotMatch(node("#discover-conversation").innerHTML,/테스트 이름/);
 await send("영화 보여줘");assert.equal(workerBodies.length,4);assert.equal(route,"movies");
-c.n.tab="assistant";c.discoveryPage();await send("안녕");assert.equal(workerBodies.length,4,"view change requires separate consent");
+c.n.tab="assistant";c.discoveryPage();await flushWorkers();assert(node("#workers-chat-consent").hidden);
+await send("안녕");assert.equal(workerBodies.length,5,"view change preserves scoped consent");
+assert.deepEqual(Object.keys(workerBodies[4]).sort(),["consent","message","ticket"],"prior turn is not retained across a view change");
+node("#discover-new-chat").onclick();assert.equal(node("#discover-conversation").innerHTML,"");
+await send("안녕");assert.equal(workerBodies.length,6,"new chat preserves scoped permission");
+assert.deepEqual(Object.keys(workerBodies[5]).sort(),["consent","message","ticket"]);
+const beforeShort=workerBodies.length;
+for(const query of ["배고파","심심해","고민돼","뭐가 좋을까?"]){await send(query);assert.equal(workerBodies.at(-1).message,query);}
+assert.equal(workerBodies.length,beforeShort+4);
+await send("오롯");assert.equal(workerBodies.length,beforeShort+4,"unknown proper name stays local");
+await send("눈 오니까 실내 데이트 추천해줘");
+const pendingGeneral=workerBodies.length;await send("뭐가 좋을까?");
+assert.equal(workerBodies.length,pendingGeneral+1,"pending area question does not swallow general question");
+assert.equal(workerBodies.at(-1).message,"뭐가 좋을까?");
+
 assert.equal(drafts.length,writesBeforeContext+1);
-console.log("Same-composer opt-in AI, explicit general messages only, local route separation and scoped revocation passed.");
-// Revoke consent during generation and cancel a connection before capability
-// returns. The transport must stop waiting even if a mock never resolves.
+console.log("Automatic readiness, one-time consent, no hidden inference, scoped route/new-chat permission, private/local intent guard passed.");
+// Revoke during inference and cancel initial readiness before it resolves.
 let workerLate;
 c.fetch=(_path,request)=>{
   const body=JSON.parse(request.body);workerBodies.push(body);
   if(body.capability)return Promise.resolve({ok:true,json:async()=>({ticket:proof()})});
   return new Promise(resolve=>{workerLate=resolve;});
 };
-node("#workers-chat-toggle").onclick();await node("#workers-chat-allow").onclick();
-const unanswered=send("안녕");
-await new Promise(resolve=>setTimeout(resolve,0));
+const unanswered=send("안녕");await flushWorkers();
 assert.match(node("#discover-conversation").innerHTML,/AI 답변을 준비/);
-node("#workers-chat-toggle").onclick();
-await unanswered;
+node("#workers-chat-toggle").onclick();assert(!node("#workers-chat-options").hidden);
+node("#workers-chat-revoke").onclick();await unanswered;
 assert.match(node("#discover-conversation").innerHTML,/AI 답변을 중단/);
 workerLate?.({ok:true,json:async()=>({reply:"늦게 온 답변",proof:proof()})});
-await new Promise(resolve=>setTimeout(resolve,0));
-assert.doesNotMatch(node("#discover-conversation").innerHTML,/늦게 온 답변/);
-c.fetch=()=>new Promise(()=>{});
-node("#workers-chat-toggle").onclick();
-const connecting=node("#workers-chat-allow").onclick();
-node("#workers-chat-cancel").onclick();
-await connecting;
-assert.match(node("#workers-chat-status").textContent,/연결을 취소/);
-console.log("Immediate in-flight AI revocation and consent cancellation passed.");
+await flushWorkers();assert.doesNotMatch(node("#discover-conversation").innerHTML,/늦게 온 답변/);
+let cancelledSignal;c.fetch=(_path,request)=>{cancelledSignal=request.signal;return new Promise(()=>{});};
+node("#workers-chat-toggle").onclick();await flushWorkers();
+node("#workers-chat-stop").onclick();assert(cancelledSignal.aborted);
+await flushWorkers();assert.match(node("#workers-chat-status").textContent,/취소/);
+console.log("Immediate in-flight AI revocation and initial capability cancellation passed.");
 
 // User's actual Korean conversation, offline public catalogue only.
-scope++;c.n.tab="assistant";c.discoveryPage();c.window.DanduriWeb=false;
+scope++;c.n.tab="assistant";c.window.DanduriWeb=false;c.discoveryPage();
 const beforeNaturalDrafts=drafts.length,beforeNaturalWorkers=workerBodies.length;
 await send("안녕");await send("밖에 눈이 많이 와서 실내 데이트를 하고싶어");await send("홍대로 가자");
 assert(ids().length>=2);assert.match(conditions(),/hongdae/);assert.match(conditions(),/실내 우선/);
@@ -409,13 +423,15 @@ const joinConversation=node("#discover-conversation").innerHTML,joinIds=ids();
 assert(joinIds.length===2);
 const localEpoch=vm.runInContext("venueEpoch",c);
 const membershipWorkerCalls=workerBodies.length;
-nextMembers=2;await c.refreshCoupleState();
+c.fetch=async(_path,request)=>{workerBodies.push(JSON.parse(request.body));return {ok:true,json:async()=>({ticket:proof()})};};
+nextMembers=2;await c.refreshCoupleState();await flushWorkers();
 assert.equal(vm.runInContext("venueEpoch",c),localEpoch,"join is not an account loss");
 assert.equal(node("#workers-chat-connect").hidden,false);
 assert.deepEqual(ids(),joinIds);
 assert.match(node("#discover-conversation").innerHTML,/홍대 데이트 코스 2곳 추천/);
 assert(joinConversation.length>0);
-assert.equal(workerBodies.length,membershipWorkerCalls,"join does not authorize a model");
+assert.equal(workerBodies.length,membershipWorkerCalls+1,"join checks capability once but does not authorize a model");
+assert.deepEqual(workerBodies.at(-1),{capability:true});
 const sameView=c.n.stopDiscoverView;
 await c.refreshCoupleState();assert.equal(c.n.stopDiscoverView,sameView,"unchanged membership does not redraw");
 refreshError=true;await c.refreshCoupleState();assert.equal(c.n.stopDiscoverView,sameView,"failed refresh does not falsely clear membership");refreshError=false;
@@ -426,7 +442,7 @@ c.fetch=(_path,request)=>{
   pendingMembershipSignal=request.signal;
   return new Promise(resolve=>{lateMembership=resolve;});
 };
-node("#workers-chat-toggle").onclick();await node("#workers-chat-allow").onclick();
+assert(!node("#workers-chat-consent").hidden);node("#workers-chat-allow").onclick();
 const leavingRequest=send("안녕");
 await new Promise(resolve=>setTimeout(resolve,0));
 assert(pendingMembershipSignal&&!pendingMembershipSignal.aborted);
@@ -439,11 +455,11 @@ assert.equal(node("#discover-conversation").innerHTML,"");
 lateMembership({ok:true,json:async()=>({reply:"이전 커플의 늦은 응답",proof:proof()})});
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(node("#discover-conversation").innerHTML,"");
-nextMembers=2;await c.refreshCoupleState();
-assert.equal(node("#workers-chat-toggle").textContent,"AI 대화 연결");
+nextMembers=2;await c.refreshCoupleState();await flushWorkers();
+assert(!node("#workers-chat-consent").hidden,"rejoined partner must consent anew");
 assert.equal(node("#discover-conversation").innerHTML,"");
 // Leaving on another tab clears the retained assistant history as well.
-await send("고마워");assert.match(node("#discover-conversation").innerHTML,/언제든지/);c.H("discover");
+node("#workers-chat-cancel").onclick();await send("고마워");assert.match(node("#discover-conversation").innerHTML,/언제든지/);c.H("discover");
 nextMembers=1;await c.refreshCoupleState();
 assert.equal(discoverRedraws,1);
 assert.equal(vm.runInContext("discoverSession",c),null);
@@ -504,7 +520,7 @@ assert.equal(c.discoverAreaSuggestion("홍댜"),"홍대");assert.equal(c.discove
 console.log("Actual user followups: identity, contextual spelling clarification, district catalog, rain continuity, crowd honesty, exact place search and no side effects passed.");
 // Each failed capability check provides useful public guidance without
 // automatically authenticating, authorizing any model, or exposing a body.
-c.coupleState=membership(2);c.n.tab="assistant";c.window.DanduriWeb=true;scope++;c.discoveryPage();
+c.coupleState=membership(2);c.n.tab="assistant";c.window.DanduriWeb=true;scope++;
 const diagnosticRequests=[],diagnosticAuth=[loginClicks,partnerClicks];
 let diagnosticStatus=404,diagnosticReads=0;
 c.fetch=async(path,request)=>{
@@ -514,15 +530,37 @@ c.fetch=async(path,request)=>{
 };
 for(const [status,expected] of [[404,/설정되지 않았거나 꺼져/],[401,/다시 로그인/],[403,/커플 연결 및 보안 연결/],[429,/한도/],[503,/일시적으로 응답하지/],[422,/응답을 확인/]]){
   diagnosticStatus=status;
-  node("#workers-chat-toggle").onclick();await node("#workers-chat-allow").onclick();
+  if(status===404)c.discoveryPage();else node("#workers-chat-toggle").onclick();
+  await flushWorkers();
   assert.match(node("#workers-chat-status").textContent,expected);
   assert.match(node("#workers-chat-status").textContent,/계속 사용할 수 있어요/);
   assert.doesNotMatch(node("#workers-chat-status").textContent,/provider-secret/);
-  assert.equal(node("#workers-chat-toggle").textContent,"AI 대화 연결");
+  assert(!node("#workers-chat-toggle").hidden);
 }
-assert.deepEqual(diagnosticRequests,Array(6).fill({capability:true}));
+c.discoveryPage();await flushWorkers();
+assert.deepEqual(diagnosticRequests,Array(6).fill({capability:true}),"same-scope redraw does not retry failures");
 assert.equal(diagnosticReads,0);
 assert.deepEqual([loginClicks,partnerClicks],diagnosticAuth);
 await send("고마워");assert.match(node("#discover-conversation").innerHTML,/언제든지/);
 assert.equal(diagnosticRequests.length,6,"local fallback never calls an unavailable model");
 console.log("Capability failure UI: all actionable reason classes, no automatic login/partner actions, local chat remains usable.");
+
+// First explicit message while capability is still warming: no inference
+// until the separate consent click, and a scope transition discards it.
+let warmResolve,warmSignal;const warmBodies=[];
+c.fetch=(_path,request)=>{
+  const body=JSON.parse(request.body);warmBodies.push(body);
+  if(body.capability){warmSignal=request.signal;return new Promise(resolve=>{warmResolve=resolve;});}
+  return Promise.resolve({ok:true,json:async()=>({reply:"외부 답변",proof:proof()})});
+};
+scope++;c.discoveryPage();await flushWorkers();await send("배고파");
+assert.deepEqual(warmBodies,[{capability:true}]);assert.equal(node("#workers-chat-allow").textContent,"동의하고 보내기");assert(node("#workers-chat-allow").disabled);
+warmResolve({ok:true,json:async()=>({ticket:proof()})});await flushWorkers();
+assert.equal(warmBodies.length,1);assert(!node("#workers-chat-allow").disabled);
+await node("#workers-chat-allow").onclick();assert.equal(warmBodies.length,2);assert.equal(warmBodies[1].message,"배고파");
+scope++;c.discoveryPage();await flushWorkers();await send("심심해");
+const beforeInvalidation=warmBodies.length;const oldAllow=node("#workers-chat-allow").onclick;
+c.invalidateVenueSearch();assert(warmSignal.aborted);
+warmResolve({ok:true,json:async()=>({ticket:proof()})});await flushWorkers();await oldAllow();
+assert.equal(warmBodies.length,beforeInvalidation,"old scope cannot authorize a staged message");
+console.log("Warm capability staged first message and scoped cancellation: only exact informed send, no stale transmission.");
