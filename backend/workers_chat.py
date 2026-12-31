@@ -255,7 +255,11 @@ def quota_limits():
     if any(not re.fullmatch(r"[1-9][0-9]{0,2}", value) for value in values):
         return defaults
     seat, day, minute = map(int, values)
-    return (seat, day, minute) if 1 <= seat <= 50 and seat <= day <= 100 and 1 <= minute <= 4 else defaults
+    # Large two-person trial capacity is separately opted in. This remains
+    # an attempt ceiling, not a Neuron budget or verification of billing.
+    high_capacity = os.getenv("DANDURI_WORKERS_CHAT_HIGH_CAPACITY_FREE_CONFIRMED") == "1"
+    seat_max, day_max = (150, 300) if high_capacity else (50, 100)
+    return (seat, day, minute) if 1 <= seat <= seat_max and seat <= day <= day_max and 1 <= minute <= 4 else defaults
 
 
 @dataclass(frozen=True)

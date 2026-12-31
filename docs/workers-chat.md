@@ -28,6 +28,16 @@ No additional service or credentials are created by this change.
   to the existing free attestation; `DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY`,
   `DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY`, `DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE`
   remain bounded to 50, 100, 4 respectively (invalid config uses defaults).
+  Only after separately confirming Workers Free and its available capacity,
+  an operator may additionally use
+  `DANDURI_WORKERS_CHAT_HIGH_CAPACITY_FREE_CONFIRMED=1` to permit explicitly
+  configured limits up to 150 attempts per seat and 300 globally per UTC day.
+  The global minute ceiling remains 4; setting the additional flag alone
+  does not increase any default. Existing counters and provider cooldowns
+  remain active across configuration changes. These are attempt ceilings,
+  not a promised number of successful replies within the provider's free
+  Neuron budget; actual consumption depends on model input and output size.
+  Do not activate this trial on a paid plan or configure a paid fallback.
   Do not set them before verifying free capacity. The cost gate relies on the
   operator actually remaining on Workers Free; the request cap is not a guaranteed token/Neuron cap; the environment flag is an
   attestation, not a billing API check. No paid upgrade.

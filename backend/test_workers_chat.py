@@ -335,6 +335,87 @@ class WorkersChatTest(TestCase):
             for flag,value in [("DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED","0"),("DANDURI_WORKERS_AI_FREE_CONFIRMED","0"),("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","51"),("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY","1000"),("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE","5"),("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","NaN"),("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY","20")]:
                 with patch.dict(os.environ,{flag:value}):self.assertEqual(workers_chat.quota_limits(),(10,20,2))
 
+    def test_high_capacity_requires_explicit_free_attestations_and_values(self):
+        gate = "DANDURI_WORKERS_CHAT_HIGH_CAPACITY_FREE_CONFIRMED"
+        flags = {"DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED":"1",
+                 "DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY":"150",
+                 "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY":"300",
+                 "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE":"4"}
+        with patch.dict(os.environ, flags):
+            for value in ("", "0", "true", "01", "1 "):
+                with patch.dict(os.environ, {gate:value}):
+                    self.assertEqual(workers_chat.quota_limits(), (10,20,2))
+            with patch.dict(os.environ, {gate:"1"}):
+                self.assertEqual(workers_chat.quota_limits(), (150,300,4))
+                for flag,value in (
+                    ("DANDURI_WORKERS_AI_FREE_CONFIRMED","0"),
+                    ("DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED","0"),
+                    ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","151"),
+                    ("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY","301"),
+                    ("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE","5"),
+                    ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","0"),
+                    ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","015"),
+                    ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","150.0"),
+                    ("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY","149"),
+                    ("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY","NaN"),
+                ):
+                    with patch.dict(os.environ, {flag:value}):
+                        self.assertEqual(workers_chat.quota_limits(), (10,20,2))
+        # A high-cap flag alone does not select new defaults.
+        with patch.dict(os.environ, {**FLAGS, gate:"1"}, clear=True):
+            self.assertEqual(workers_chat.quota_limits(), (10,20,2))
+            os.environ["DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED"]="1"
+            self.assertEqual(workers_chat.quota_limits(), (10,20,2))
+
+    def test_high_capacity_hard_limits_preserve_counter_and_provider_stop(self):
+        import hashlib
+        now = 2000000000
+        own = hashlib.sha256(b"couple:private-space:1").hexdigest()
+        flags = {"DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED":"1",
+                 "DANDURI_WORKERS_CHAT_HIGH_CAPACITY_FREE_CONFIRMED":"1",
+                 "DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY":"150",
+                 "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY":"300",
+                 "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE":"4"}
+        # Existing attempts must carry over when operator configuration changes.
+        with patch("backend.workers_chat.time.time", return_value=now):
+            self.assertTrue(workers_chat.reserve(self.path,own))
+        with patch.dict(os.environ,flags):
+            with patch("backend.workers_chat.time.time", return_value=now):
+                for _ in range(3): self.assertTrue(workers_chat.reserve(self.path,own))
+                limited=self.post(self.turn())
+                self.assertEqual(limited.status_code,429)
+                self.assertEqual(limited.headers["x-danduri-ai-status"],"minute")
+                self.provider.assert_not_awaited()
+            for i in range(1,147):
+                with patch("backend.workers_chat.time.time", return_value=now+i*61):
+                    self.assertTrue(workers_chat.reserve(self.path,own))
+            with patch("backend.workers_chat.time.time", return_value=now+147*61):
+                limited=self.post(self.turn())
+                self.assertEqual(limited.status_code,429)
+                self.assertEqual(limited.headers["x-danduri-ai-reason"],"seat_day")
+                self.provider.assert_not_awaited()
+            for i in range(147,297):
+                with patch("backend.workers_chat.time.time", return_value=now+i*61):
+                    self.assertTrue(workers_chat.reserve(self.path,"synthetic-other"))
+            with patch("backend.workers_chat.time.time", return_value=now+297*61):
+                limited=self.post(self.turn())
+                self.assertEqual(limited.status_code,429)
+                self.assertEqual(limited.headers["x-danduri-ai-reason"],"global_day")
+                self.provider.assert_not_awaited()
+            # The provider's confirmed daily hard rejection still stops earlier
+            # than any high-cap application ceiling, with no second inference.
+            fresh=Path(self.enterContext(TemporaryDirectory()))/"provider-limit.db"
+            with patch.object(main,"CACHE",fresh), patch("backend.workers_chat.time.time",return_value=now):
+                self.provider.side_effect=httpx.HTTPStatusError(
+                    "synthetic", request=httpx.Request("POST",ORIGIN),
+                    response=httpx.Response(429,json={"success":False,"errors":[{"code":3036}]}))
+                payload=self.turn()
+                limited=self.post(payload)
+                self.assertEqual(limited.status_code,429)
+                self.assertEqual(limited.headers["x-danduri-ai-reason"],"provider_day")
+                self.assertEqual(self.post(payload).status_code,429)
+                self.provider.assert_awaited_once()
+
     def test_local_daily_reason_fixed_metadata_and_no_inference(self):
         import hashlib
         now=2000000000
