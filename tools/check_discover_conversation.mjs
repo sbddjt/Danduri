@@ -369,12 +369,12 @@ assert(!parsedNatural.conflictingQuantity);assert.equal(parsedNatural.groupCount
 await send(categoryRequest);assert.match(node("#discover-conversation").innerHTML,/혼잡도나 리뷰|혼잡도는/);
 assert.equal(ids().filter(id=>c.ga(id).group==="cafe").length,1);assert(ids().some(id=>c.ga(id).group==="shop"));
 const naturalFirst=ids();const dateBefore=conditions().match(/\d{4}-\d{2}-\d{2}/)[0];
-await send("다른 코스 추천해줘 좀 걸어도 돼");assert.match(conditions(),/hongdae/);assert(conditions().includes(dateBefore));assert.doesNotMatch(conditions(),/실내 우선/);
+await send("다른 코스 추천해줘 좀 걸어도 돼");assert.match(conditions(),/hongdae/);assert(conditions().includes(dateBefore));assert.match(conditions(),/실내 우선/);
 assert(ids().some(id=>!naturalFirst.includes(id)));assert.equal(ids().filter(id=>c.ga(id).group==="cafe").length,1);assert(ids().some(id=>c.ga(id).group==="shop"));
 assert.equal(drafts.length,beforeNaturalDrafts);assert.equal(workerBodies.length,beforeNaturalWorkers);
 console.log("Actual Korean natural refinement: category count, cafe/shop, crowd limitation, alternate route and walking relaxation passed.");
 
-const preservedOptions=c.discoverCourseOptions("다른 코스 추천해줘 좀 걸어도 돼",c.discoverCourseOptions("토요일 홍대에서 5만원으로 실내 데이트 코스 2곳 추천"));assert.equal(preservedOptions.area,"hongdae");assert.equal(preservedOptions.date,"2027-01-02");assert.equal(preservedOptions.cost,50000);assert.equal(preservedOptions.count,2);assert(!preservedOptions.indoors);
+const preservedOptions=c.discoverCourseOptions("다른 코스 추천해줘 좀 걸어도 돼",c.discoverCourseOptions("토요일 홍대에서 5만원으로 실내 데이트 코스 2곳 추천"));assert.equal(preservedOptions.area,"hongdae");assert.equal(preservedOptions.date,"2027-01-02");assert.equal(preservedOptions.cost,50000);assert.equal(preservedOptions.count,2);assert(preservedOptions.indoors);
 
 // Readiness is truthful and never silently starts external chat or auth.
 const readyEnv={web:true,native:false,secure:true,paired:true,signed:true,transport:true};
@@ -451,3 +451,31 @@ assert.equal(vm.runInContext("discoverSession",c),null);
 node("#discover-conversation").innerHTML="";
 c.n.tab="assistant";c.discoveryPage();assert.equal(node("#discover-conversation").innerHTML,"");
 console.log("Same-seat pair join/leave: retained local chat on join, no model authorization, unchanged/error refresh stable, pending AI abort and transcript clear on partner removal including off-tab.");
+// Exact quantities are category constraints during ranking, not post-hoc filtering.
+const groupQuantityCases=[
+ ["홍대 카페2곳 데이트 코스 추천",{cafe:2}],
+ ["홍대 카페 한곳 식당 두곳 데이트 코스 추천",{cafe:1,food:2}],
+ ["홍대 카페 두곳 데이트 코스 추천",{cafe:2}],
+ ["홍대 카페2곳 식당2곳 데이트 코스 추천",{cafe:2,food:2}]
+];
+for(const [query,expect] of groupQuantityCases){
+ const parsed=c.discoverCourseOptions(query);assert.deepEqual(JSON.parse(JSON.stringify(parsed.groupCounts)),expect);
+ const result=c.discoverRankedCourse(parsed,c.discoverPublicCandidates(parsed.area));
+ assert(c.discoverCourseAllowed(parsed,result.list),query);for(const [group,count] of Object.entries(expect))assert.equal(result.list.filter(p=>p.group===group).length,count,query);
+}
+assert(c.discoverStructuredEdit("좀 걸어도 돼"));
+const walkBase=c.discoverCourseOptions("토요일 홍대에서 10만원으로 실내만 데이트 코스 3곳 추천");
+const walkOnly=c.discoverCourseOptions("좀 걸어도 돼",walkBase);
+assert(walkOnly.indoors);assert.equal(walkOnly.date,walkBase.date);assert.equal(walkOnly.cost,walkBase.cost);assert.equal(walkOnly.count,3);
+const outside=c.discoverCourseOptions("야외도 괜찮아",walkOnly);assert(!outside.indoors);assert(!outside.groups.includes("walk"));
+const impossible=c.discoverCourseOptions("홍대 카페 두곳 식당 두곳 데이트 코스 3곳 추천");
+assert.equal(c.discoverRankedCourse(impossible,c.discoverPublicCandidates(impossible.area)).list.length,0);
+scope++;c.n.tab="assistant";c.window.DanduriWeb=false;c.discoveryPage();
+const quantityDrafts=drafts.length,quantityWorkers=workerBodies.length;
+await send("토요일 홍대에서 10만원으로 실내 데이트 코스 3곳 추천");
+assert.equal(ids().length,3);await send("카페 한곳 식당 두곳으로 해줘");assert.equal(ids().filter(id=>c.ga(id).group==="cafe").length,1);assert.equal(ids().filter(id=>c.ga(id).group==="food").length,2);
+const quantityFirst=ids(),quantityConditions=conditions();await send("좀 걸어도 돼");assert.deepEqual(ids(),quantityFirst);assert.equal(conditions(),quantityConditions);
+await send("다른 코스 추천해줘 좀 걸어도 돼");assert(ids().some(id=>!quantityFirst.includes(id)));assert.equal(ids().filter(id=>c.ga(id).group==="cafe").length,1);assert.equal(ids().filter(id=>c.ga(id).group==="food").length,2);assert.match(conditions(),/실내 우선/);assert.match(conditions(),/2027-01-02/);assert.match(conditions(),/100,000|10만/);
+const beforeImpossible=ids();await send("카페 두곳 식당 두곳으로 해줘");assert.deepEqual(ids(),beforeImpossible);assert.match(node("#discover-conversation").innerHTML,/최소 4곳/);
+assert.equal(drafts.length,quantityDrafts);assert.equal(workerBodies.length,quantityWorkers);
+console.log("Exact no-space/word quantities, real catalog constrained ranking, standalone walking and alternate indoor course continuity passed.");

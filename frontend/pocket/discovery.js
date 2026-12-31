@@ -36,8 +36,9 @@ function discoverPublicCandidates(area) {
 const discoverGroupWords={food:"맛집",cafe:"카페",walk:"산책",culture:"전시",shop:"소품숍",experience:"체험",popup:"팝업"};
 const discoverGroupPatterns={food:/식당|맛집|밥집|음식점|식사/,cafe:/카페|커피|디저트/,
   walk:/산책|공원|야외/,culture:/전시|미술관|박물관/,shop:/소품샵|소품숍|편집샵|편집숍|쇼핑|책방/,experience:/체험|공방|놀거리/,popup:/팝업/};
+const discoverWalkingPermission=/(?:좀\s*)?걸어도\s*(?:돼|괜찮|좋아)|(?:산책|야외)(?:도|는)?\s*(?:괜찮|가능)/;
 function discoverStructuredEdit(text) {
-  return Boolean(/바꿔|변경|(?:으?로|쪽으로)\s*(?:해|가자|갈까|옮겨|가고)/.test(text)&&discoverCourseArea(text)||
+  return Boolean(discoverWalkingPermission.test(text)||/바꿔|변경|(?:으?로|쪽으로)\s*(?:해|가자|갈까|옮겨|가고)/.test(text)&&discoverCourseArea(text)||
     /[월화수목금토일]요일|\d{4}-\d{2}-\d{2}|\d+월\s*\d+일|주말|이번\s*주|다음\s*주|오늘|내일|\d+\s*곳|[한두세네]\s*곳|예산|만원|천원|\d+\s*원|전체 시간|\d+\s*시간|[한두세네]\s*시간|\d+\s*분|오전|오후|출발|늦춰|앞당겨|\d{1,2}:\d{2}|실내|야외|빼줘|제외|빼고|없이/.test(text)||
     Object.values(discoverGroupPatterns).some(pattern=>pattern.test(text))&&/포함|넣어|추가|위주|말고|가고\s*싶/.test(text));
 }
@@ -76,14 +77,21 @@ function discoverCourseOptions(text,previous=null) {
   if(!date)date=previous?.date||seoulDay();
   // Distinguish a total stop count from a count attached to a category;
   // a word ending in 한 (e.g. 한적한 곳) is not a count token.
-  const groupCounts={...(previous?.groupCounts||{})},totalCounts=[],requestedCounts={};
-  for(const match of text.matchAll(/(?:^|[\s,·])(\d+|한|두|세|네)\s*곳/g)){
-    const amount=Number(({한:1,두:2,세:3,네:4})[match[1]]||match[1]);
-    const prefix=text.slice(0,match.index).trim(),group=Object.entries(discoverGroupPatterns).find(([,pattern])=>new RegExp("(?:"+pattern.source+")$").test(prefix))?.[0];
-    if(group){(requestedCounts[group]??=[]).push(amount);groupCounts[group]=amount;}
-    else totalCounts.push(amount);
+  const groupCounts={...(previous?.groupCounts||{})},totalCounts=[],requestedCounts={},categorySpans=[];
+  const quantity=value=>Number(({한:1,두:2,세:3,네:4})[value]||value);
+  for(const [group,pattern] of Object.entries(discoverGroupPatterns)){
+    const counts=new RegExp("(?:"+pattern.source+")\\s*(\\d+|한|두|세|네)\\s*곳","g");
+    for(const match of text.matchAll(counts)){
+      const amount=quantity(match[1]);categorySpans.push([match.index,match.index+match[0].length]);
+      (requestedCounts[group]??=[]).push(amount);groupCounts[group]=amount;
+    }
   }
-  const countMatch=totalCounts.length>0,count=countMatch?totalCounts[0]:previous?.count??3;
+  for(const match of text.matchAll(/(?:^|[\s,·])(\d+|한|두|세|네)\s*곳/g)){
+    const end=match.index+match[0].length;
+    if(!categorySpans.some(([start,stop])=>end>start&&end<=stop))totalCounts.push(quantity(match[1]));
+  }
+  const countMatch=totalCounts.length>0,requestedTotal=Object.values(groupCounts).reduce((n,value)=>n+value,0);
+  const count=countMatch?totalCounts[0]:previous?.countStrict?previous.count:Math.max(previous?.count??3,requestedTotal);
   const clock=text.match(/(오전|오후)?\s*(\d{1,2}):(\d{2})/)||text.match(/(오전|오후)\s*(\d{1,2})시(?:\s*(\d{1,2})분)?/);
   const hour=clock?Number(clock[2]):null,minute=clock?Number(clock[3]||0):null;
   const validClock=clock&&hour<24&&minute<60&&(!clock[1]||hour>=1&&hour<=12);
@@ -95,8 +103,8 @@ function discoverCourseOptions(text,previous=null) {
   const clearCost=/예산\s*(?:제한\s*)?(?:없이|없애|미정)/.test(text),clearTime=/전체\s*시간\s*(?:제한\s*)?(?:없이|없애|미정)/.test(text);
   const cost=clearCost?null:limits.cost??previous?.cost??null,time=clearTime?null:limits.time??previous?.time??null;
   const groups=new Set(previous?.groups||[]),excluded=new Set(previous?.explicitExcluded||((!previous?.indoors&&previous?.excluded)||[]));
-  const walkingAllowed=/(?:좀\s*)?걸어도\s*(?:돼|괜찮|좋아)|(?:산책|야외)(?:도|는)?\s*(?:괜찮|가능)/.test(text);
-  const clearIndoor=walkingAllowed||/실내\s*(?:조건\s*)?(?:은|는|을|를)?\s*(?:빼|제외|없애|상관없)/.test(text);
+  const explicitOutdoor=/(?:산책|야외)(?:도|는)?\s*(?:괜찮|가능)|야외\s*(?:위주|도|포함)|산책(?:도|을)\s*(?:포함|추가)/.test(text);
+  const clearIndoor=explicitOutdoor||/실내\s*(?:조건\s*)?(?:은|는|을|를)?\s*(?:빼|제외|없애|상관없)/.test(text);
   const indoorSet=!clearIndoor&&/실내|비 오는|비가|우천|추운|추워|눈(?:이)?\s*오/.test(text),outdoorSet=/야외\s*(?:위주|도|포함)|산책(?:도|을)\s*(?:포함|추가)/.test(text);
   let indoors=indoorSet?true:outdoorSet||clearIndoor?false:Boolean(previous?.indoors);
   for(const [group,pattern] of Object.entries(discoverGroupPatterns)){
@@ -104,11 +112,11 @@ function discoverCourseOptions(text,previous=null) {
     const suffix=text.slice(match.index+match[0].length);
     if(/^\s*(?:은|는|을|를|만)?\s*(?:빼|제외|없이|말고|싫어)/.test(suffix)){
       excluded.add(group);groups.delete(group);delete groupCounts[group];
-    }else if(!(/산책은 빼|산책을 빼/.test(text)&&group==="walk")){
+    }else if(!(group==="walk"&&(discoverWalkingPermission.test(text)&&!/(?:산책|야외)\s*(?:도|을|를)?\s*(?:포함|추가|위주)/.test(text)||/산책은 빼|산책을 빼/.test(text)))){
       excluded.delete(group);groups.add(group);
     }
   }
-  if(walkingAllowed){excluded.delete("walk");}
+  if(explicitOutdoor)excluded.delete("walk");
   const explicitExcluded=[...excluded];
   if(indoors){excluded.add("walk");groups.delete("walk");}
   const normalized=[indoors?"실내":"",...[...groups].map(g=>discoverGroupWords[g])].filter(Boolean).join(" ");
@@ -142,7 +150,45 @@ function discoverCourseAllowed(options,list) {
   if(options.cost!=null&&(estimate.cost==null||estimate.cost>options.cost))return false;
   return list.every((p,i)=>!i||Q(list[i-1],p)<=2400);
 }
+// Quantified categories are hard constraints, not merely rank preferences.
+// Search the existing local candidate cap, keeping a small beam per group
+// combination so a dense cafe cluster cannot crowd out a required restaurant.
+function discoverQuantifiedCourse(options,candidates) {
+  const exact=options.groupCounts||{},required=new Map((options.groups||[]).map(g=>[g,1]));
+  for(const [group,n] of Object.entries(exact))required.set(group,n);
+  const empty={list:[],reason:"",unmatched:[]};
+  if([...required.values()].reduce((a,b)=>a+b,0)>options.count)return empty;
+  const weekday=new Date(options.date+"T12:00:00+09:00").getUTCDay();
+  const eligible=Le(candidates.filter(p=>Dt(p,options.area)&&!(options.excluded||[]).includes(p.group)&&!p.closedWeekdays?.includes(weekday)))
+    .map(p=>({p,...Et(p,options.date)})).filter(row=>options.cost==null||row.cost!=null&&row.cost<=options.cost);
+  let states=[{list:[],counts:{},metres:0,minutes:0,cost:0}],best=null,bestScore=-Infinity;
+  for(let size=1;size<=options.count&&states.length;size++){
+    const buckets=new Map();
+    for(const state of states)for(const row of eligible){
+      const {p}=row,g=p.group,amount=(state.counts[g]||0)+1;
+      if(exact[g]!=null&&amount>exact[g]||state.list.some(q=>q.id===p.id||Ls(q,p)))continue;
+      const leg=state.list.length?Q(state.list.at(-1),p):0,metres=state.metres+leg,minutes=state.minutes+row.minutes,cost=state.cost+(row.cost||0);
+      if(leg>2400||options.time!=null&&minutes+Math.ceil(metres*1.25/65)>options.time||options.cost!=null&&cost>options.cost)continue;
+      const counts={...state.counts,[g]:amount};
+      const missing=[...required].reduce((n,[key,target])=>n+Math.max(0,target-(counts[key]||0)),0);
+      if(missing>options.count-size)continue;
+      const list=[...state.list,p],key=Object.keys(counts).sort().map(k=>k+":"+counts[k]).join("|");
+      const score=size*10000+Object.keys(counts).length*300-metres;
+      if(!missing&&score>bestScore&&discoverCourseAllowed(options,list)){best={list,reason:"요청한 장소 수와 종류 · 가까운 직선 동선",unmatched:[]};bestScore=score;}
+      if(size===options.count)continue;
+      const bucket=buckets.get(key)||[];
+      // Keep both compact routes and low estimated-cost choices within each
+      // composition, preserving local date/time/budget constraints throughout.
+      const rank=metres+(options.cost!=null?cost/100:0)+(options.time!=null?minutes:0);
+      bucket.push({list,counts,metres,minutes,cost,rank});bucket.sort((a,b)=>a.rank-b.rank);
+      if(bucket.length>12)bucket.pop();buckets.set(key,bucket);
+    }
+    states=[...buckets.values()].flat();
+  }
+  return best||empty;
+}
 function discoverRankedCourse(options,candidates) {
+  if(Object.keys(options.groupCounts||{}).length)return discoverQuantifiedCourse(options,candidates);
   const allowed=candidates.filter(p=>!(options.excluded||[]).includes(p.group));
   // The existing bounded ranker tries only 14 starting places. A dense
   // restaurant block otherwise floods that prefix and hides affordable
@@ -807,6 +853,8 @@ function discoveryPage() {
     }
     if(next.missingDate){waiting={options:next,field:"date"};push("assistant","방문할 요일을 알려 주세요. 토요일과 일요일 중 언제인가요?");paint();return;}
     if(next.count<2||next.count>4){push("assistant","코스는 2~4곳 사이에서 골라 주세요.");paint();return;}
+    const requiredStops=[...new Set([...next.groups,...Object.keys(next.groupCounts)])].reduce((sum,group)=>sum+(next.groupCounts[group]||1),0);
+    if(requiredStops>next.count){push("assistant","종류별로 요청한 장소가 최소 "+requiredStops+"곳이라 전체 "+next.count+"곳에 담기 어려워요. 전체 장소 수나 종류별 수를 조정해 주세요. 기존 코스는 그대로예요.");paint();return;}
     if(!/^\d{4}-\d{2}-\d{2}$/.test(next.date)||!Number.isFinite(Date.parse(next.date))||new Date(next.date).toISOString().slice(0,10)!==next.date||next.date<seoulDay()){push("assistant","방문할 날짜를 다시 확인해 주세요.");paint();return;}
     if(!next.area){
       waiting={options:next,field:"area"};
@@ -822,7 +870,7 @@ function discoveryPage() {
     // Keep the already chosen places when they satisfy the new condition.
     if(editing&&next.area===options.area&&(!next.explicitCount||places.length===next.count)&&discoverCourseAllowed(next,places)){
       options=discoverAcceptedOptions(next);waiting=null;
-      push("assistant","요청한 조건만 바꿨어요. 기존 장소와 순서는 그대로 유지했어요."+(crowdPreference?" 실제 혼잡도는 확인할 수 없어요.":""));paint();return;
+      push("assistant",(discoverWalkingPermission.test(query)&&!/(?:산책|야외)/.test(query)?"장소 사이에 걸어도 괜찮다는 뜻으로 이해했어요. "+(next.indoors?"실내 장소 조건은 유지하고, ":"")+"기존 장소와 순서는 그대로 둘게요.":"요청한 조건만 바꿨어요. 기존 장소와 순서는 그대로 유지했어요.")+(crowdPreference?" 실제 혼잡도는 확인할 수 없어요.":""));paint();return;
     }
     pending=true;const ticket=++turn;paint();
     let timeout;
