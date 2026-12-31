@@ -158,16 +158,16 @@ def run(browser,server,width,height,output):
         assert not errors,errors
     def tab(name):
         l("#tabs [data-act="+name+"]").click()
-    expect(l("#tabs button")).to_have_text(["홈","둘러보기","데이트","추억"])
+    expect(l("#tabs button")).to_have_text(["홈","둘러보기","AI","데이트","추억"])
     l(".next-card").wait_for()
     home_states(page, server, shot)
     shot("04-home")
     tab("discover")
     expect(l("#discovery-week, #page .event-card")).to_have_count(0)
     expect(l("#page h1")).to_have_css("clip-path", "inset(50%)")
-    expect(l(".discover-feature-cards button, #discover-map, .discover-search [data-act=saved]")).to_have_count(0)
+    expect(l("#page [data-act=explore], #page [data-act=movies], #page [data-act=events], #page [data-act=saved]")).to_have_count(4)
     expect(l("[data-place-filter]")).to_have_count(0)
-    assert all(row.bounding_box()["height"]>=44 for row in l("#discover-search-form button[type=submit]").all())
+    assert all(row.bounding_box()["height"]>=44 for row in l("#discover-root-search button[type=submit]").all())
     expect(l("#j-map")).to_have_count(0)
     shot("07-discover")
     for group in ("food", "cafe", "experience"):

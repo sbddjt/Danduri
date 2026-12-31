@@ -8,10 +8,11 @@ var se = "https://ohu-collect-seoul.pithyemu2.chatgpt.site",
   Hs = [
     ["home", "홈", "home"],
     ["discover", "둘러보기", "search"],
+    ["assistant", "AI", "danduriAI"],
     ["plans", "데이트", "calendar"],
     ["memories", "추억", "image"],
   ],
-  Ze = ["home", "discover", "explore", "events", "movies", "map", "us", "saved", "plans", "diary", "memories"],
+  Ze = ["home", "discover", "assistant", "explore", "events", "movies", "map", "us", "saved", "plans", "diary", "memories"],
   ss,
   os,
   ns = window.DanduriWeb

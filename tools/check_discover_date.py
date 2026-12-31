@@ -109,18 +109,18 @@ def run(browser,server,origin,width,height,output):
     tab("discover");active("discover")
     expect(l("#page h1")).to_have_class("visually-hidden")
     expect(l("#page h1")).to_have_text("둘러보기")
-    expect(l(".discover-feature-cards [data-find], #discover-map, .discover-search [data-act=saved]")).to_have_count(0)
+    expect(l("#page [data-act=explore], #page [data-act=movies], #page [data-act=events], #page [data-act=saved]")).to_have_count(4)
     expect(l("[data-place-filter]")).to_have_count(0)
-    expect(l("#discover-query")).to_be_visible()
+    expect(l("#discover-root-query")).to_be_visible()
     expect(l("#j-map")).to_have_count(0)
-    boxes=[row.bounding_box() for row in l("#discover-search-form button[type=submit]").all()]
+    boxes=[row.bounding_box() for row in l("#discover-root-search button[type=submit]").all()]
     assert all(box["height"]>=44 for box in boxes),boxes
     expect(l(".discover-import-list .personal-row")).to_have_count(0)
     expect(l(".discover-draft-card")).to_have_count(0)
     page.screenshot(path=output/f"discover-root-{width}.png")
     page.evaluate("document.documentElement.style.fontSize='200%'")
     assert page.evaluate("""() => {
-        const form=document.querySelector('#discover-search-form');
+        const form=document.querySelector('#discover-root-search');
         return form.scrollWidth<=form.clientWidth+1 &&
              [...form.querySelectorAll('button')].every(b=>b.scrollWidth<=b.clientWidth+1) && document.documentElement.scrollWidth<=innerWidth;
     }""")

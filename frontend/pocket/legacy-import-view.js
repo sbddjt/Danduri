@@ -68,7 +68,7 @@ function q() {
   if (n.tab!=="memories") stopGalleryThumbnails();
   const activeTab = ["explore", "saved", "events", "movies", "map"].includes(n.tab) ? "discover" : n.tab === "diary" ? "memories" : n.tab;
   Ue.dataset.page = n.tab;
-  Ue.closest?.(".phone")?.classList.toggle("is-discover",n.tab==="discover");
+  Ue.closest?.(".phone")?.classList.toggle("is-discover",n.tab==="assistant");
   var e;
   ((e = n.map) == null || e.destroy(),
     (n.map = null),
@@ -84,12 +84,12 @@ function q() {
           ? "page"
           : "false") +
         '"><i>' +
-        S(s, 20) +
+        (t==="assistant"?'<img class="tab-ai-heart" src="./danduri-heart-body.webp" alt="" width="30" height="30" decoding="async">':S(s,20)) +
         "</i>" +
         a +
         "</button>",
     ).join("")),
-    { home: us, discover: discoveryPage, explore: explorePage, memories: memoryPage, events: eventsPage, movies: eventsPage, map: Zs, us: Js, saved: $s, plans: Qs, diary: Xs }[n.tab]());
+    { home: us, discover: discoverRootPage, assistant: discoveryPage, explore: explorePage, memories: memoryPage, events: eventsPage, movies: eventsPage, map: Zs, us: Js, saved: $s, plans: Qs, diary: Xs }[n.tab]());
 }
 var Fe = "danduri-import-draft-v1";
 function Xe(e) {

@@ -310,7 +310,7 @@ if(typeof document!=="undefined")document.addEventListener?.("visibilitychange",
 function fitDiscoverViewport(){
   if(typeof document==="undefined")return;
   const page=document.getElementById?.("page"),phone=page?.closest?.(".phone"),viewport=window.visualViewport;
-  if(!phone||page.dataset.page!=="discover")return;
+  if(!phone||page.dataset.page!=="assistant")return;
   if(viewport?.height>0){
     phone.style.setProperty("--discover-vh",Math.floor(viewport.height)+"px");
     phone.dataset.discoverKeyboard=String(window.innerHeight-viewport.height>100);
@@ -333,14 +333,14 @@ function discoverNavigationIntent(text) {
 // account/seat epoch change discards both the session and any live view.
 let discoverSession=null;
 function clearDiscoverSession(){
-  const visible=n.tab==="discover"&&Boolean(n.stopDiscoverView);
+  const visible=n.tab==="assistant"&&Boolean(n.stopDiscoverView);
   n.stopDiscoverView?.(true);
   if(discoverSession)Object.assign(discoverSession,{options:null,ids:[],messages:[],waiting:null,ambiguousQuery:"",scrollTop:0});
   discoverSession=null;
   // Invalidation can happen without a changed seat/signed flag. Rebind an
   // empty view after the epoch increments unless authentication already did.
   if(visible&&typeof queueMicrotask==="function")queueMicrotask(()=>{
-    if(n.tab==="discover"&&!n.stopDiscoverView)discoveryPage();
+    if(n.tab==="assistant"&&!n.stopDiscoverView)discoveryPage();
   });
 }
 function discoverWaitingSnapshot(waiting){
@@ -351,7 +351,7 @@ function discoverWaitingSnapshot(waiting){
 function discoveryPage() {
   n.stopDiscoverView?.();
   n.stopDiscoverMotion?.();
-  personalPage("둘러보기",
+  personalPage("하트 AI",
     '<div class="discover-chat" data-active="false"><div class="discover-scroll"><div class="discover-chat-hero"><span id="discover-hero-slot"><span id="discover-companion" data-state="idle">'+discoverHeart("idle",true,true)+'</span></span>'+
     '<div class="discover-greeting-bubble"><p class="discover-welcome">우리, 이번엔 어디 갈까?</p><p class="discover-chat-sub">원하는 데이트를 말해 주세요. 함께 코스를 만들어 볼게요.</p></div></div>'+
     '<button type="button" id="discover-new-chat" class="secondary" hidden>새 대화</button><div id="discover-conversation" role="log" aria-live="polite"></div></div>'+
@@ -391,7 +391,7 @@ function discoveryPage() {
   }
   const current=()=>{
     const currentScope=venueSearchContext();
-    return active&&discoverSession===session&&n.tab==="discover"&&k("#discover-search-form")===form&&currentScope===scope&&dateDraftKey()===draftScope;
+    return active&&discoverSession===session&&n.tab==="assistant"&&k("#discover-search-form")===form&&currentScope===scope&&dateDraftKey()===draftScope;
   };
   const snapshot=()=>{
     if(discoverSession!==session)return;

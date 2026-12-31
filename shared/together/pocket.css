@@ -1908,9 +1908,9 @@ button:focus-visible,a:focus-visible{outline:3px solid #a95d83;outline-offset:3p
 :root{--j-wine:#602942;--j-pink:#b22455;--j-bg:#fffbfb;--j-line:#ebdce1;--j-soft:#f9e8ee}
 .phone,.top,#tabs{background:var(--j-bg)}
 #tabs{height:calc(66px + var(--safe-bottom));padding:4px 8px var(--safe-bottom);border-color:var(--j-line)}
-#tabs .tab{width:25%;color:#523843;font-size:13px}
+#tabs .tab{width:20%;min-width:44px;color:#523843;font-size:13px}
 #tabs .tab.on{color:var(--j-pink);font-weight:750}
-#tabs .tab.on i{background:var(--j-soft);border-radius:18px;width:52px}
+#tabs .tab.on i{background:var(--j-soft);border-radius:18px;width:min(52px,100%)}
 #page:is([data-page=home],[data-page=memories],[data-page=plans],[data-page=explore]){color:#301c29}
 #page .primary{background:linear-gradient(110deg,#682b48,#55263f);color:white;border-radius:11px;min-height:44px;font-weight:720}
 #page .secondary{border:1px solid #9e506b;color:var(--j-wine);background:#fffafb;border-radius:11px}
@@ -2994,9 +2994,9 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .phone.is-discover{display:flex;flex-direction:column;height:100vh;height:var(--discover-vh,100dvh);min-height:0;box-sizing:border-box}
 .phone.is-discover>.top,.phone.is-discover>.netnote{flex:none}
 .phone.is-discover>#tabs{position:static;top:auto;right:auto;bottom:auto;left:auto;transform:none;flex:0 0 auto;width:100%;max-width:100%;margin:0}
-.phone[data-discover-keyboard=true] #page[data-page=discover] .discover-chat-disclaimer{display:none}
-.phone.is-discover>#page[data-page=discover]{display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0;padding:0;overflow:hidden;background:linear-gradient(165deg,#fffdfc,#fcf7f7)}
-.phone.is-discover>#page[data-page=discover]>.personal-page{flex:1 1 0;min-height:0;min-width:0;overflow:hidden;padding:8px var(--gutter) 6px;display:flex;flex-direction:column}
+.phone[data-discover-keyboard=true] #page[data-page=assistant] .discover-chat-disclaimer{display:none}
+.phone.is-discover>#page[data-page=assistant]{display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0;padding:0;overflow:hidden;background:linear-gradient(165deg,#fffdfc,#fcf7f7)}
+.phone.is-discover>#page[data-page=assistant]>.personal-page{flex:1 1 0;min-height:0;min-width:0;overflow:hidden;padding:8px var(--gutter) 6px;display:flex;flex-direction:column}
 .discover-chat{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:8px;min-width:0}
 .discover-scroll{flex:1 1 0;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-anchor:none;padding:4px 2px 12px}
 .discover-chat-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(10px,3vh,24px) 0 12px;gap:12px}
@@ -3134,3 +3134,16 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .assistant-heading strong{overflow-wrap:anywhere}
 .assistant-composer textarea{width:100%;font-size:max(16px,1rem)}
 .assistant-offer-actions button{padding:6px;overflow-wrap:anywhere}
+
+/* Separate direct discovery and a dedicated heart assistant tab. */
+#tabs .tab[data-act=assistant] i { height:30px; width:min(48px,100%); }
+.tab-ai-heart { display:block; width:30px; height:30px; object-fit:contain; }
+#tabs .tab { min-height:49px; gap:3px; padding-inline:0; }
+#discover-root-search { display:grid; grid-template-columns:minmax(0,1fr) 48px; gap:7px; }
+#discover-root-search input { width:100%; min-width:0; min-height:50px; }
+#discover-root-search button { min-width:44px; min-height:50px; }
+.discover-root-list { border:1px solid var(--j-line); background:#fff; border-radius:17px; margin-top:14px; padding-inline:12px; }
+.discover-root-list .personal-row { min-height:68px; }
+.discover-root-list .personal-row:last-child { border-bottom:0; }
+.discover-root-saved { margin-top:12px; }
+.discover-root-saved .personal-row { min-height:56px; }

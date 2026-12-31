@@ -37,10 +37,9 @@ def wait_for_page_condition(page, predicate, timeout_ms=30000):
 
 
 def discover_route(page, destination):
-    """Navigate through the actual new chat composer, not hidden test hooks."""
-    prompts = {"explore": "지도 보여줘", "saved": "저장한 장소 보여줘", "events": "공연·행사 보여줘", "movies": "영화 보여줘"}
-    page.locator("#discover-query").fill(prompts[destination])
-    page.locator("#discover-search-form button[type=submit]").click()
+    """Navigate through direct Discover actions; AI routes are tested separately."""
+    page.locator(f'#page .personal-row[data-act="{destination}"]').click()
+
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -395,7 +394,10 @@ def mobile_flow(browser, origin, server, options, shots=None):
     page.locator("#tabs [data-act=discover]").click()
     expect(page.locator("#j-map")).to_have_count(0)
     expect(page.locator("#page .event-card")).to_have_count(0)
-    expect(page.locator(".discover-shortcuts, #discover-action-card, .discover-search [data-act=saved], #discover-map")).to_have_count(0)
+    expect(page.locator("#discover-root-search")).to_be_visible()
+    expect(page.locator("#page [data-act=explore], #page [data-act=events], #page [data-act=movies], #page [data-act=saved]")).to_have_count(4)
+    expect(page.locator("#discover-query")).to_have_count(0)
+    page.locator("#tabs [data-act=assistant]").click()
     expect(page.locator(".discover-heart.idle")).to_be_visible()
     send_button = page.locator("#discover-search-form button[type=submit]")
     assert send_button.bounding_box()["height"] >= 44 and send_button.bounding_box()["width"] >= 44
@@ -407,7 +409,8 @@ def mobile_flow(browser, origin, server, options, shots=None):
       ok:c.bottom<=t.top+1&&c.top>=h.bottom&&t.top-c.bottom<80&&document.documentElement.scrollWidth<=innerWidth&&t.left>=-1&&t.right<=innerWidth+1&&t.bottom<=innerHeight+1&&t.top>=h.bottom&&Math.abs(t.width-p.width)<=1&&document.documentElement.scrollHeight<=innerHeight+1};
     }""")
     assert bounds["ok"],bounds
-    shot("05-discover")
+    shot("05-assistant")
+    page.locator("#tabs [data-act=discover]").click()
     discover_route(page, "events")
     expect(page.get_by_text("진행 중인 검증 행사")).to_be_visible()
     page.get_by_text("진행 중인 검증 행사").click()

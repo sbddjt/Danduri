@@ -32,7 +32,7 @@ def check(browser, server, width, height, preview=False):
     page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
     page.goto(origin+"/together/")
     expect(page.locator(".phone")).not_to_have_attribute("inert","")
-    page.locator("#tabs [data-act=discover]").click()
+    page.locator("#tabs [data-act=assistant]").click()
     expect(page.locator(".discover-chat-hero")).to_be_visible()
     expect(page.locator("#discover-companion .discover-heart")).to_have_count(1)
     expect(page.locator(".top")).to_be_visible()

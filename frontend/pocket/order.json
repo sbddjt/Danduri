@@ -26,6 +26,7 @@
   "couple-photos-feedback.js",
   "home.js",
   "discovery.js",
+  "discover-root.js",
   "discovery-saves.js",
   "profile-search-archive.js",
   "nearby-places.js",

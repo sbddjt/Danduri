@@ -159,7 +159,10 @@ async function refreshCoupleState() {
   if (n.tab === "plans") Qs();
   if (n.tab === "memories") memoryPage();
   if (n.tab === "explore" && (previous?.signed !== coupleState?.signed || spaceChanged)) explorePage();
-  if (n.tab === "discover" && (previous?.signed !== coupleState?.signed || spaceChanged)) discoveryPage();
+  if (previous?.signed !== coupleState?.signed || spaceChanged) {
+    if (n.tab==="assistant") discoveryPage();
+    else if (n.tab==="discover") discoverRootPage();
+  }
   if (n.tab === "us") Js();
   if (n.tab === "home") us();
   updateNotifications();

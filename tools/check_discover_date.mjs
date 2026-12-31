@@ -6,7 +6,7 @@ const read=name=>readFileSync(new URL("../frontend/pocket/"+name+".js",import.me
 let draft=null, paired=true, scope="space:1", writes=0, gets=0, reviews=0, openedConflict=0;
 const rows=[{id:"semas-one",name:"합성 식당",group:"food",lat:37.55,lng:126.92},{id:"semas-two",name:"합성 카페",group:"cafe",lat:37.56,lng:126.92}];
 let discoverClass=false;
-const n={tab:"explore",searchMode:"",map:null}, Ue={dataset:{},querySelectorAll:()=>[],closest:()=>({classList:{toggle:(name,value)=>{assert.equal(name,"is-discover");discoverClass=value;}}})};
+const n={tab:"explore",searchMode:"",map:null}, Ue={dataset:{},querySelector:s=>k(s),querySelectorAll:()=>[],closest:()=>({classList:{toggle:(name,value)=>{assert.equal(name,"is-discover");discoverClass=value;}}})};
 const els=new Map(), k=sel=>{
   if(!els.has(sel))els.set(sel,{scrollTop:57,innerHTML:"",hidden:false,dataset:{},querySelector:s=>k(s),classList:{remove(){}},focus(){},scrollIntoView(){},querySelectorAll(){return[];},setAttribute(){}});
   return els.get(sel);
@@ -14,8 +14,8 @@ const els=new Map(), k=sel=>{
 let title="", sections="", hiddenHeading=false, plan=null;
 const location={hash:"#explore",pathname:"/together/"};
 const c=vm.createContext({n,Ue,k,location,He:[],history:{replaceState(_a,_b,path){location.hash=path.includes("#")?"#"+path.split("#")[1]:"";}},
-  window:{DanduriNative:{},scrollTo(){}},Ze:["home","discover","explore","plans","saved","us","memories"],
-  Hs:[["home","홈","home"],["discover","둘러보기","search"],["plans","데이트","calendar"],["memories","추억","image"]],
+  window:{DanduriNative:{},scrollTo(){}},Ze:["home","discover","assistant","explore","plans","saved","us","memories"],
+  Hs:[["home","홈","home"],["discover","둘러보기","search"],["assistant","AI","danduriAI"],["plans","데이트","calendar"],["memories","추억","image"]],
   pairReady:()=>paired,dateDraftKey:()=>scope,storedDateDraft:()=>draft,
   venueSearchContext:()=>scope,pe:rows,fe:()=>"2027-01-01",ea:()=>null,he:p=>p.name,st:(p,key)=>p.group===key,
   le:{food:"맛집",cafe:"카페"},_:()=>"서울",Le:p=>p,placeThumbnail:()=>"",transientDatePlace:()=>false,wireEventImages(){},
@@ -36,7 +36,7 @@ const q=read("legacy-import-view");
 vm.runInContext(q.slice(q.indexOf("function q()"),q.indexOf("var Fe =")),c);
 const saved=read("saved-page");
 vm.runInContext(saved.slice(saved.indexOf("function Qs()"),saved.indexOf("function openDeviceRecords()")),c);
-vm.runInContext(read("discovery"),c);
+vm.runInContext(read("discovery")+read("discover-root"),c);
 c.planPage=p=>{title=p.body.title;sections=p.body.stops.map(s=>s.name).join(",");};
 c.explorePage=()=>{};
 c.eventsPage=()=>{};
@@ -53,7 +53,7 @@ assert.equal(x.query,"합성");assert.equal(x.group,"cafe");assert.equal(x.scrol
 assert.equal(title,"준비 중");
 c.H("explore");assert.equal(n.tab,"explore");assert.equal(x.query,"합성");assert.equal(gets,0);
 c.H("plans");assert.equal(gets,1,"Normal Date-tab navigation still refreshes");
-c.H("discover");assert.equal(discoverClass,true);assert.doesNotMatch(sections,/discover-action-card|dateReviewDraft/);assert.equal(draft.body.stops.length,1);
+c.H("discover");assert.equal(discoverClass,false);assert.match(sections,/dateReviewDraft/);assert.equal(draft.body.stops.length,1);
 assert.doesNotMatch(sections,/다른 앱에서 가져오기/);assert(hiddenHeading);
 c.H("explore");assert(c.appendToDate([rows[1]],45,true));
 assert.equal(n.tab,"plans");assert.equal(discoverClass,false);assert.equal(gets,1);assert.equal(writes,1);
@@ -76,29 +76,32 @@ assert.doesNotMatch(sections,/어떻게 시작할까요/);
 assert.match(sections,/우리 캘린더/);assert.match(sections,/data-act="recommend"[^>]*>조건 맞춰 추천받기/);assert.doesNotMatch(sections,/코스 추천 \(선택\)/);
 console.log("Discover/date: actual active tab, explicit no-GET handoff, normal Date refresh, preserved map, scoped local draft append/conflict, root and unpaired hierarchy passed.");
 
-const categoryButtons=["events","movies"].map(key=>({dataset:{find:key}}));
-const filters=["","food","cafe","experience"].map(key=>({dataset:{placeFilter:key},setAttribute(){}}));
-Ue.querySelectorAll=selector=>selector==="[data-find]"?categoryButtons:selector==="[data-place-filter]"?filters:[];
 c.H("discover");
-assert(hiddenHeading);
-assert.equal(title,"둘러보기");assert.doesNotMatch(sections,/오늘 어디 갈까\?/);
-assert.equal((sections.match(/data-find="/g)||[]).length,0);
-assert.equal((sections.match(/data-place-filter="/g)||[]).length,0);
-for(const label of ["우리, 이번엔 어디 갈까?","보내기"])
-  assert(sections.includes(label),label);
-assert.doesNotMatch(sections,/discover-import-list|data-discover-add/);
-assert.doesNotMatch(sections,/discover-draft-card|discover-shortcuts|data-act="saved"/);
+assert(hiddenHeading);assert.equal(title,"둘러보기");assert.equal(discoverClass,false);
+assert.match(sections,/discover-root-search/);
+for(const action of ["explore","movies","events","saved"])assert(sections.includes('data-act="'+action+'"'),action);
+assert.doesNotMatch(sections,/discover-chat|discover-import-list|data-place-filter/);
+let directQuery="";c.gt=(_mode,query)=>{directQuery=query;};
+k("#discover-root-query").value="  합성 카페  ";k("#discover-root-search").onsubmit({preventDefault(){}});
+assert.equal(directQuery,"합성 카페");assert.equal(n.tab,"discover");
+x.query="old";x.center={lat:37.56,lng:126.92};x.stage="detail";
+k('[data-act="explore"]').onclick({stopPropagation(){}});
+assert.equal(n.tab,"explore");assert.equal(x.query,"");assert.equal(x.stage,"list");assert.equal(x.center,null);
+c.H("discover");assert.equal(location.hash,"#discover");
+c.H("assistant");assert.equal(discoverClass,true);assert.equal(title,"하트 AI");assert.equal(location.hash,"#assistant");
+assert.match(k("#tabs").innerHTML,/data-act="assistant" aria-current="page"/);
+assert.match(sections,/discover-search-form/);
 const chat=async text=>{k("#discover-query").value=text;await k("#discover-search-form").onsubmit({preventDefault(){}});};
 for(const [message,dest] of [["공연·행사 보여줘","events"],["영화 보여줘","movies"],["저장한 장소 보여줘","saved"]]){
-  await chat(message);assert.equal(n.tab,dest);c.H("discover");
+  await chat(message);assert.equal(n.tab,dest);c.H("assistant");
 }
-await chat("지도 보여줘");assert.equal(n.tab,"explore");assert.equal(x.group,"");c.H("discover");
+await chat("지도 보여줘");assert.equal(n.tab,"explore");assert.equal(x.group,"");c.H("assistant");
 let submitted="";
 c.gt=(_mode,query)=>{submitted=query;};
 k("#discover-query").value="합성 카페";
 k("#discover-search-form").onsubmit({preventDefault(){}});
 assert.equal(submitted,"합성 카페");
-assert.equal(n.tab,"discover");
+assert.equal(n.tab,"assistant");
 assert(!c.discoverRecommendationIntent("탕화쿵푸 구산역점"));
 assert(c.discoverRecommendationIntent("비 오는 날 연신내 데이트"));
 assert(c.discoverOrdinaryPlace("탕화쿵푸 구산역점"));assert(!c.discoverOrdinaryPlace("우리 집 주소는 123456789"));
@@ -120,5 +123,5 @@ assert(c.appendToDate([rows[1]],45,true,true));
 assert.deepEqual(draft.body.stops.map(p=>p.id),["semas-one","semas-two"]);
 assert.equal(n.tab,"discover");
 c.H("discover");assert.doesNotMatch(sections,/discover-action-card/);
-const beforeReview=writes;await chat("작성 중인 일정 보여줘");assert.equal(n.tab,"plans");assert.equal(writes,beforeReview);assert.equal(draft.body.stops.length,2);
-console.log("Chat-only root: typed event/movie/map/saved routing, scoped draft add and explicit Date review passed.");
+const beforeReview=writes;c.H("assistant");await chat("작성 중인 일정 보여줘");assert.equal(n.tab,"plans");assert.equal(writes,beforeReview);assert.equal(draft.body.stops.length,2);
+console.log("Separate assistant: typed event/movie/map/saved routing, scoped draft add and explicit Date review passed.");
