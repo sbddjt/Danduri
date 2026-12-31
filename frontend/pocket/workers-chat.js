@@ -13,11 +13,12 @@ class WorkersChatFailure extends Error {
 function workersChatFailureStatus(error){
   return error instanceof WorkersChatFailure?error.status:"network";
 }
-function workersChatHttpStatus(status){
+function workersChatHttpStatus(status,category=""){
   if(status===401)return "login";
   if(status===403)return "scope";
   if(status===404)return "not_configured";
-  if(status===429)return "quota";
+  if(status===429)return category==="minute"?"rate_limit":"quota";
+  if(status===503&&category==="busy")return "busy";
   if(status>=500&&status<=599)return "unavailable";
   return "protocol";
 }
@@ -26,7 +27,9 @@ function workersChatConnectionMessage(status){
     case "login":return "다시 로그인한 뒤 AI 대화를 연결해 주세요.";
     case "scope":return "로그인, 커플 연결 및 보안 연결 상태를 확인해 주세요.";
     case "not_configured":return "AI 대화 연결이 아직 설정되지 않았거나 꺼져 있어요.";
-    case "quota":return "무료 AI 대화 한도에 도달했어요. 나중에 다시 시도해 주세요.";
+    case "quota":return "오늘의 무료 AI 대화 한도에 도달했어요. 다음 일일 초기화 후 다시 시도해 주세요.";
+    case "rate_limit":return "AI 요청이 많아요. 잠시(최대 1분) 기다린 뒤 다시 연결해 주세요.";
+    case "busy":return "AI 서버에 요청이 몰렸어요. 잠시 후 다시 연결해 주세요.";
     case "unavailable":return "AI 대화 서버가 일시적으로 응답하지 않아요. 잠시 후 다시 연결해 주세요.";
     case "protocol":return "AI 연결 응답을 확인할 수 없어요. 앱을 새로 열고 다시 시도해 주세요.";
     case "network":return "인터넷 연결을 확인하고 다시 연결해 주세요.";
@@ -44,7 +47,7 @@ async function workersChatPost(body,signal){
       redirect:"error",cache:"no-store",referrerPolicy:"strict-origin",signal,
       headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   }catch{throw new WorkersChatFailure(signal.aborted?"cancelled":"network");}
-  if(!response.ok)throw new WorkersChatFailure(workersChatHttpStatus(response.status));
+  if(!response.ok)throw new WorkersChatFailure(workersChatHttpStatus(response.status,response.headers?.get?.("X-Danduri-AI-Status")||""));
   try{return await response.json();}
   catch{throw new WorkersChatFailure(signal.aborted?"cancelled":"protocol");}
 }
