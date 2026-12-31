@@ -1027,11 +1027,17 @@ assert.match(log(),/실시간 날씨를 확인할 수 없어요/);
 assert.equal(drafts.length,boundaryDrafts);
 console.log("PASS exact active-course screenshot dialogue, genuine review/quiet guidance, temporal questions, explicit date edit, no phantom cards, quota/offline preservation");
 
-// Model-led v2 proposal: no action params, scoped user tap, no second inference.
+// Model-led v2 proposal: no action params; only the scoped explicit user tap may request one chooser.
 const proposalBodies=[];let selectedProposal="preview_course";
 c.window.DanduriWeb=true;c.window.location={protocol:"https:"};c.fetch=async(path,request)=>{
  assert.equal(path,"/v1/workers-chat");const body=JSON.parse(request.body);proposalBodies.push(body);
- assert(!body.kind,"no second model call from proposal preview");
+ assert(!body.kind||body.kind==="choose_course");
+ if(body.kind==="choose_course"){
+   assert.deepEqual(Object.keys(body).sort(),["consent","consentVersion","courses","intent","kind","narrativeVersion","ticket"]);
+   const rows=body.courses[1].map(id=>c.ga(id));
+   const reason=new Set(rows.map(p=>p.group)).size>=2?"varied_stops":"short_route";
+   return {ok:true,json:async()=>({index:1,reason})};
+ }
  return body.capability?{ok:true,json:async()=>({ticket:proof()})}:{ok:true,json:async()=>({reply:"코스를 미리 볼까요?",historyProof:proof(),proposal:selectedProposal})};
 };
 scope++;c.n.tab="assistant";c.discoveryPage();await flushWorkers();await node("#workers-chat-allow").onclick();
@@ -1039,11 +1045,12 @@ const proposalDrafts=drafts.length;
 await send("홍대 데이트 코스 추천");assert.equal(proposalBodies.length,2);assert.equal(proposalBodies.at(-1).proposalVersion,2);
 assert.equal(ids().length,0);assert.match(log(),/코스 미리보기/);assert.equal(drafts.length,proposalDrafts);
 const oldProposalApply=node("#discover-context-apply").onclick;
-await node("#discover-context-apply").onclick();assert(ids().length>=2);assert.equal(proposalBodies.length,2);assert.equal(drafts.length,proposalDrafts);
-assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"local_tool");
+await node("#discover-context-apply").onclick();assert(ids().length>=2);assert.equal(proposalBodies.length,4);assert.equal(drafts.length,proposalDrafts);
+assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"workers");
+assert.deepEqual(ids(),proposalBodies.at(-1).courses[1],"preview requires deliberate tap, then exactly one validated nonfirst AI choice");
 const acceptedProposal=accepted();
 oldProposalApply();assert.deepEqual(accepted(),acceptedProposal);
-await send("오늘 뭐해");assert.equal(proposalBodies.length,3);assert.deepEqual(accepted(),acceptedProposal);assert.doesNotMatch(log(),/id="discover-context-apply"/);
+await send("오늘 뭐해");assert.equal(proposalBodies.length,5);assert.deepEqual(accepted(),acceptedProposal);assert.doesNotMatch(log(),/id="discover-context-apply"/);
 node("#discover-new-chat").onclick();await send("홍대 데이트 코스 추천");
 await send("노래 추천해줘");assert.equal(ids().length,0);assert.doesNotMatch(log(),/id="discover-context-apply"/);
 assert.equal(vm.runInContext("discoverSession.waiting.field",c),"preference");
@@ -1062,4 +1069,65 @@ vm.runInContext("ot=ROWS.map(Ss)",c);finishPreviewCatalog();await pendingPreview
 assert.equal(ids().length,0);assert.equal(drafts.length,proposalDrafts);
 
 
-console.log("PASS model-first v2 explicit course proposal, no second inference, one tap preview, stale/ordinary action guard");
+console.log("PASS model-first v2 explicit course proposal, zero automatic second inference, deliberate tap selects real AI course, stale/ordinary action guard");
+
+// Explicit alternate and fixed-slot recommendation both compare verified options
+// using a single chosen provider and never silently write the draft.
+scope++;c.n.tab="assistant";c.discoveryPage();await flushWorkers();await node("#workers-chat-allow").onclick();
+const stage2Bodies=[];let stage2Mode="valid",finishStage2;
+c.datePost=async()=>{throw Error("no second provider");};
+c.fetch=async(path,request)=>{
+  assert.equal(path,"/v1/workers-chat");const body=JSON.parse(request.body);stage2Bodies.push(body);
+  if(body.capability)return {ok:true,json:async()=>({ticket:proof()})};
+  assert.equal(body.kind,"choose_course");
+  assert.deepEqual(Object.keys(body).sort(),["consent","consentVersion","courses","intent","kind","narrativeVersion","ticket"]);
+  if(stage2Mode==="quota"||stage2Mode==="minute")return {ok:false,status:429,headers:{get:key=>key==="X-Danduri-AI-Status"&&stage2Mode==="minute"?"minute":key==="Retry-After"?"30":null},json(){throw Error("private");}};
+  if(stage2Mode==="hold")return new Promise(resolve=>{finishStage2=()=>resolve({ok:true,json:async()=>({index:1,reason:"varied_stops"})});});
+  const rows=body.courses[1].map(id=>c.ga(id));
+  const reason=new Set(rows.map(p=>p.group)).size>=2?"varied_stops":"short_route";
+  return {ok:true,json:async()=>({index:stage2Mode==="invalid"?99:1,reason})};
+};
+const stage2Count=()=>stage2Bodies.filter(body=>body.kind==="choose_course").length;
+const stage2Drafts=drafts.length;
+await send("홍대 식사와 카페 데이트 코스 3곳 추천");
+assert.equal(stage2Count(),1);assert.deepEqual(ids(),stage2Bodies.at(-1).courses[1]);
+const initialStage2=ids();
+await send("다른 코스 추천해줘");assert.equal(stage2Count(),2);
+assert.deepEqual(ids(),stage2Bodies.at(-1).courses[1]);assert(ids().some(id=>!initialStage2.includes(id)));
+const previousStage2=ids();
+const criteriaStage2=vm.runInContext("discoverSession.options",c);
+const currentRows=previousStage2.map(id=>c.ga(id)),availableRows=c.discoverPublicCandidates(criteriaStage2.area);
+const findSlot=()=>{
+ for(let slot=0;slot<currentRows.length;slot++){
+   const accepts=rows=>rows.length===currentRows.length&&rows.every((r,i)=>i===slot?r.group===currentRows[i].group&&!previousStage2.includes(r.id):r.id===currentRows[i].id);
+   const first=availableRows.filter(p=>p.group===currentRows[slot].group&&!previousStage2.includes(p.id)).map(p=>currentRows.map((r,i)=>i===slot?p:r)).find(rows=>c.discoverCourseAllowed(criteriaStage2,rows));
+   if(first&&c.discoverCourseAlternatives(criteriaStage2,first,availableRows,accepts,[slot]).length>=2)return slot;
+ }
+ return -1;
+};
+const slotStage2=findSlot();assert(slotStage2>=0,"actual alternate route has a feature-distinct fixed-slot choice");
+await send((slotStage2+1)+"번만 바꿔줘");
+assert.equal(stage2Count(),3);assert.deepEqual(ids(),stage2Bodies.at(-1).courses[1]);
+assert(ids().every((id,i)=>i===slotStage2?id!==previousStage2[i]:id===previousStage2[i]));
+assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"workers");
+assert.equal(drafts.length,stage2Drafts);
+stage2Mode="invalid";await send("다른 코스 추천해줘");assert.equal(stage2Count(),4);
+assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"");assert.match(log(),/기기에서/);
+stage2Mode="hold";const savedStage2=ids(),inflightStage2=send("다른 코스 추천해줘");
+for(let i=0;i<20&&!finishStage2;i++)await flushWorkers();
+assert(finishStage2);node("#workers-chat-toggle").onclick();node("#workers-chat-revoke").onclick();
+finishStage2();await inflightStage2;assert.deepEqual(ids(),savedStage2);assert.equal(drafts.length,stage2Drafts);
+const revokedStage2=stage2Count();await send("다른 코스 추천해줘");assert.equal(stage2Count(),revokedStage2);
+console.log("PASS stage2 validated nonfirst alternate/slot/preview, unchanged slots/order, malformed local fallback, one provider, consent revocation");
+
+scope++;c.discoveryPage();await flushWorkers();await node("#workers-chat-allow").onclick();
+stage2Mode="minute";const beforeMinute=stage2Count();
+await send("홍대 식사와 카페 데이트 코스 3곳 추천");assert.equal(stage2Count(),beforeMinute+1);
+await send("다른 코스 추천해줘");assert.equal(stage2Count(),beforeMinute+1,"cooldown suppresses chooser, no provider switch");
+scope++;c.discoveryPage();await flushWorkers();await node("#workers-chat-allow").onclick();
+stage2Mode="quota";const beforeQuota=stage2Count();
+await send("홍대 식사와 카페 데이트 코스 3곳 추천");assert.equal(stage2Count(),beforeQuota+1);
+await send("다른 코스 추천해줘");assert.equal(stage2Count(),beforeQuota+1,"known daily chooser quota suppresses retry");
+assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"");
+assert.equal(drafts.length,stage2Drafts);
+console.log("PASS stage2 shared cooldown/daily chooser gate, honest local result, no second provider");

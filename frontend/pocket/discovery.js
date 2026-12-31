@@ -272,20 +272,22 @@ const discoverProviderKey=rows=>rows.map(discoverProviderIdentity).sort().join("
 // Match the exact coarse features the backend sends to the model; do not
 // spend a model call choosing between indistinguishable options.
 const discoverProviderFeature=rows=>JSON.stringify([rows.map(p=>p.group),Math.floor(discoverProviderMetres(rows)/500)]);
-function discoverCourseAlternatives(options,list,candidates) {
+function discoverCourseAlternatives(options,list,candidates,accept=()=>true,slots=list.map((_,i)=>i)) {
   const set=new Set(candidates);
-  const publicCourse=rows=>rows.every(p=>set.has(p))&&discoverProviderCourse(rows)&&discoverCourseAllowed(options,rows)&&Ke(rows)<=5000;
+  const publicCourse=rows=>rows.every(p=>set.has(p))&&discoverProviderCourse(rows)&&discoverCourseAllowed(options,rows)&&Ke(rows)<=5000&&accept(rows);
   if(!publicCourse(list))return [];
   const alternatives=[list],keys=new Set([discoverProviderKey(list)]),features=new Set([discoverProviderFeature(list)]);
   // A replacement can vary categories only when every validated local hard
   // constraint still holds. Prefer nearby, feature-distinct alternatives.
-  for(let slot=0;slot<list.length&&alternatives.length<3;slot++){
+  for(const slot of slots){
+    if(alternatives.length>=3)break;
     const replacements=candidates.filter(p=>!list.some(old=>old.id===p.id))
       .map(p=>list.map((old,i)=>i===slot?p:old)).filter(publicCourse).sort((a,b)=>Ke(a)-Ke(b));
     for(const candidate of replacements){
       const key=discoverProviderKey(candidate),feature=discoverProviderFeature(candidate);
       if(keys.has(key)||features.has(feature))continue;
-      keys.add(key);features.add(feature);alternatives.push(candidate);break;
+      keys.add(key);features.add(feature);alternatives.push(candidate);
+      if(alternatives.length>=3)break;
     }
   }
   return alternatives.length>=2?alternatives:[];
@@ -784,6 +786,52 @@ function discoveryPage() {
     // retained without appending a second canned clarification.
     followNext=true;paint();
   }
+  // One explicit recommendation action may attempt one existing chooser.
+  // No second provider after a failure, consent revocation or quota cooldown.
+  async function selectVerifiedCourse(next,rows,candidates,ticket,accept=()=>true,slots=rows.map((_,i)=>i),guard=()=>true){
+    const available=()=>current()&&ticket===turn&&guard();
+    if(!available())return {stale:true};
+    if(!window.DanduriWeb||window.DanduriNative||window.location?.protocol!=="https:"||!pairReady()||
+        next.providerAllowed===false||discoverChoiceQuota===quotaScope||permission.declined||
+        permission.status==="quota"||workers?.cooldownStatus?.())return {};
+    const usingWorkers=Boolean(workers?.enabled()&&permission.consentVersion===4),target=workers;
+    // An opted-in provider that is disconnected/cooling down is not an
+    // invitation to spend another provider's quota.
+    if(permission.consent&&!usingWorkers)return {};
+    const alternatives=discoverCourseAlternatives(next,rows,candidates,accept,slots);
+    if(alternatives.length<2)return {};
+    if(waiting){waiting.explicitCourse=false;snapshot();}
+    chooserPending=true;paint();
+    const controller=new AbortController(),cancel=()=>controller.abort();
+    n.cancelDiscoverProvider=cancel;
+    let selected;
+    try{
+      selected=await discoverProviderChoose(alternatives,discoverChoiceIntent(next.text),{
+        signal:controller.signal,current:()=>available()&&(!usingWorkers||workers===target&&target.enabled()),quotaScope,
+        ...(usingWorkers?{narrative:true,post:async(body,signal)=>{
+          try{return await workersChatPost(body.capability?body:{...body,consent:true,consentVersion:3,narrativeVersion:1},signal);}
+          catch(error){
+            const status=workersChatFailureStatus(error);
+            if(available()&&workers===target&&target.enabled()&&!signal.aborted){
+              if(workersChatTransient(status)){
+                const seconds=Number.isInteger(error.retryAfter)&&error.retryAfter>=1&&error.retryAfter<=60?error.retryAfter:60;
+                permission.cooldown={status,until:Date.now()+seconds*1000};
+                workerUi(workersChatConnectionMessage(status));
+              }else if(status==="quota")workerUi(workersChatConnectionMessage(status,error.quotaReason));
+            }
+            if(status==="quota")return {quotaReached:true};
+            throw error;
+          }
+        }}:{})});
+      if(!available()||controller.signal.aborted||usingWorkers&&(workers!==target||!target.enabled()))return {stale:true};
+      if(!selected)return {};
+      if(!accept(selected.rows)||!discoverCourseAllowed(next,selected.rows)||!selected.rows.every(p=>ga(p.id)===p))return {};
+      return {...selected,source:usingWorkers?"workers":"gemini"};
+    }finally{cancel();if(ticket===turn)chooserPending=false;if(n.cancelDiscoverProvider===cancel)delete n.cancelDiscoverProvider;}
+  }
+  const aiCourseReply=(selected,next,rows)=>selected.commentary?
+    selected.commentary+"\nAI가 고른 "+_(next.area)+" "+rows.length+"곳 · "+selected.reason.replace(/^후보 중 /,"")+". ":
+    _(next.area)+"에서 "+rows.length+"곳을 골랐어요. "+(selected.source==="workers"?"AI가 확인된 공개 후보 중 ":"Gemini가 검증된 공개 후보 중 ")+selected.reason.replace(/^후보 중 /,"")+"를 골랐어요.";
   async function previewModelCourse(preview){
     if(!current())return;
     if(pending||preview.ticket!==turn||Date.now()>preview.expires||!workers?.enabled()||waiting!==preview.criteria||
@@ -796,13 +844,16 @@ function discoveryPage() {
     try{
       if(!$().length)await Promise.race([ke(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("catalog_timeout")),12000);}),new Promise(resolve=>{cancelCatalog=resolve;})]);
       if(!current()||ticket!==turn||Date.now()>preview.expires||waiting!==preview.criteria||workers!==proposalWorkers||!workers?.enabled())return;
-      const result=discoverRankedCourse(next,discoverPublicCandidates(next.area));
+      const candidates=discoverPublicCandidates(next.area),result=discoverRankedCourse(next,candidates);
       if(!discoverCourseAllowed(next,result.list)||result.unmatched?.length||
           !result.list.every(p=>ga(p.id)===p&&be(p.id)&&!p.custom&&!transientDatePlace(p)&&hasPoint(p))){
         N("조건에 맞는 공개 장소가 충분하지 않아요. 기존 코스는 그대로예요.");return;
       }
-      places=result.list;options=discoverAcceptedOptions(next);waiting=null;
-      recommend("앱에서 찾은 코스 미리보기","local_tool");
+      const selected=await selectVerifiedCourse(next,result.list,candidates,ticket,()=>true,undefined,
+        ()=>Date.now()<=preview.expires&&waiting===preview.criteria&&workers===proposalWorkers&&proposalWorkers.enabled());
+      if(selected.stale||!current()||ticket!==turn||waiting!==preview.criteria||workers!==proposalWorkers||!proposalWorkers.enabled())return;
+      places=selected.rows||result.list;options=discoverAcceptedOptions(next);waiting=null;
+      recommend(selected.source?aiCourseReply(selected,next,places):"앱에서 찾은 코스 미리보기 · 기기 추천",selected.source||"local_tool");
     }catch{if(current()&&ticket===turn)N("장소 목록을 확인하지 못했어요. 기존 코스는 그대로예요.");}
     finally{clearTimeout(timeout);if(ticket===turn){cancelCatalog=null;pending=false;followNext=true;paint();}}
   }
@@ -1091,11 +1142,20 @@ function discoveryPage() {
     if(slotEdit){
       const {slot,group}=slotEdit;
       if(slot<0||slot>=places.length||!group){push("assistant","몇 번째 장소를 바꿀까요? ‘2번만 바꿔줘’처럼 말해 주세요.");paint();return;}
-      const candidates=discoverPublicCandidates(options.area).filter(p=>p.group===group&&!places.some(old=>old.id===p.id));
-      const choice=candidates.find(p=>discoverCourseAllowed(options,places.map((old,i)=>i===slot?p:old)));
-      if(!choice)push("assistant","같은 조건에서 바꿀 수 있는 장소가 없어요. 기존 코스는 그대로예요.");
-      else {places=places.map((old,i)=>i===slot?choice:old);waiting=null;recommend((slot+1)+"번째만 "+he(choice)+"으로 바꿨어요. 다른 장소는 유지했어요.");}
-      paint();return;
+      const old=places.slice(),criteria=options,catalogue=discoverPublicCandidates(criteria.area);
+      const candidates=catalogue.filter(p=>p.group===group&&!old.some(q=>q.id===p.id));
+      const accept=rows=>rows.length===old.length&&rows.every((p,i)=>i===slot?p.group===group&&!old.some(q=>q.id===p.id):p.id===old[i].id);
+      const choice=candidates.find(p=>discoverCourseAllowed(criteria,old.map((q,i)=>i===slot?p:q)));
+      if(!choice){push("assistant","같은 조건에서 바꿀 수 있는 장소가 없어요. 기존 코스는 그대로예요.");paint();return;}
+      const local=old.map((q,i)=>i===slot?choice:q);
+      pending=true;const ticket=++turn;paint();
+      try{
+        const selected=await selectVerifiedCourse(criteria,local,catalogue,ticket,accept,[slot],()=>options===criteria&&places.every((p,i)=>p.id===old[i]?.id));
+        if(selected.stale||!current()||ticket!==turn)return;
+        places=selected.rows||local;waiting=null;
+        recommend((selected.source?aiCourseReply(selected,criteria,places)+" ":"기기에서 조건을 비교해 ")+(slot+1)+"번째만 "+he(places[slot])+"으로 바꿨어요. 다른 장소는 유지했어요.",selected.source||"");
+      }finally{if(ticket===turn){pending=false;paint();}}
+      return;
     }
     // Only a single compact unknown name may need explicit search confirmation.
     // Ordinary multi-word text is not a venue lookup, even mid-clarification.
@@ -1215,32 +1275,15 @@ function discoveryPage() {
       if(!discoverCourseAllowed(next,result.list)||result.unmatched?.length||(editing&&next.explicitCount&&result.list.length!==next.count)){
         push("assistant","조건에 맞는 코스를 충분히 찾지 못했어요. 시간·예산이나 장소 종류를 조정해 주세요."+(places.length?" 이전 추천은 위에서 확인할 수 있어요.":""));return;
       }
-      let selected=null;
-      const usingWorkers=Boolean(workers?.enabled()&&permission.consentVersion===4);
-      // Only an explicit, sufficiently understood recommendation on secure
-      // paired web may call the capability-gated server. Never on app entry.
-      if(window.DanduriWeb&&!window.DanduriNative&&window.location?.protocol==="https:"&&pairReady()&&
-          explicitCourse&&!editing&&!alternate&&next.providerAllowed&&discoverChoiceQuota!==quotaScope){
-        const alternatives=discoverCourseAlternatives(next,result.list,candidates);
-        if(alternatives.length>=2){
-          // Consume the pending request before transport so a canceled view
-          // cannot automatically retry on redraw/return.
-          if(waiting){waiting.explicitCourse=false;snapshot();}
-          chooserPending=true;paint();
-          const controller=new AbortController(),cancel=()=>controller.abort();
-          n.cancelDiscoverProvider=cancel;
-          try {selected=await discoverProviderChoose(alternatives,discoverChoiceIntent(next.text),{
-            signal:controller.signal,current:()=>current()&&ticket===turn&&(!usingWorkers||workers?.enabled()),quotaScope,
-            ...(usingWorkers?{narrative:true,post:async(body,signal)=>{try{return await workersChatPost(body.capability?body:{...body,consent:true,consentVersion:3,narrativeVersion:1},signal);}catch(error){if(workersChatFailureStatus(error)==="quota")return {quotaReached:true};throw error;}}}:{})});}
-          finally{cancel();if(ticket===turn)chooserPending=false;if(n.cancelDiscoverProvider===cancel)delete n.cancelDiscoverProvider;}
-          if(!current()||ticket!==turn)return;
-        }
-      }
-      places=selected?.rows||result.list;options=discoverAcceptedOptions(next);waiting=null;
+      const oldIds=new Set(places.map(p=>p.id));
+      const accept=rows=>!alternate||rows.some(p=>!oldIds.has(p.id));
+      const selected=(explicitCourse&&!editing||alternate)?await selectVerifiedCourse(next,result.list,candidates,ticket,accept):{};
+      if(selected.stale||!current()||ticket!==turn)return;
+      places=selected.rows||result.list;options=discoverAcceptedOptions(next);waiting=null;
       const tasteNote=tasteLabels.length?"이 기기에 저장한 취향("+tasteLabels.join(" · ")+")을 참고했어요. 원하면 “취향 없이 새 코스 추천”이라고 말해 주세요. ":"";
-      const courseReply=selected?.commentary?selected.commentary+"\nAI가 고른 "+_(next.area)+" "+places.length+"곳 · "+selected.reason.replace(/^후보 중 /,"")+". "+tasteNote:
-        tasteNote+_(next.area)+"에서 "+places.length+"곳을 골랐어요. "+(selected?(usingWorkers?"AI가 확인된 공개 후보 중 ":"Gemini가 검증된 공개 후보 중 ")+selected.reason.replace(/^후보 중 /,"")+"를 골랐어요.":"기기에서 "+result.reason+"을 기준으로 추천했어요.");
-      recommend(courseReply+(places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":"")+(crowdPreference?" 실제 혼잡도나 리뷰는 확인할 수 없어요. 요청하신 장소 종류와 동선으로 골랐어요.":""),selected?(usingWorkers?"workers":"gemini"):"");
+      const courseReply=selected.source?aiCourseReply(selected,next,places)+tasteNote:
+        tasteNote+_(next.area)+"에서 "+places.length+"곳을 골랐어요. 기기에서 "+result.reason+"을 기준으로 추천했어요.";
+      recommend(courseReply+(places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":"")+(crowdPreference?" 실제 혼잡도나 리뷰는 확인할 수 없어요. 요청하신 장소 종류와 동선으로 골랐어요.":""),selected.source||"");
     }catch{if(current()&&ticket===turn)push("assistant","장소 목록을 불러오지 못했어요. 다시 시도해 주세요.");}
     finally{clearTimeout(timeout);if(ticket===turn){cancelCatalog=null;pending=false;paint();}}
   };
