@@ -57,7 +57,7 @@ function publicResultMapPoint(place) {
     hasPoint(place) && place.lat>=37.4 && place.lat<=37.75 && place.lng>=126.7 && place.lng<=127.25;
 }
 function publicResultMap(target,status,points,initial,current,fallback,options={}) {
-  if (!points.length || points.length>40 || !points.every(publicResultMapPoint) ||
+  if (!points.length || points.length>40 || (options.course===true && (points.length<2||points.length>4)) || !points.every(publicResultMapPoint) ||
       !window.DanduriWeb || window.DanduriNative || window!==window.top ||
       !window.isSecureContext || navigator.onLine===false) {
     fallback(); return ()=>{};
@@ -81,7 +81,9 @@ function publicResultMap(target,status,points,initial,current,fallback,options={
   }
   function send() {
     if(!valid()||!port)return;
-    port.postMessage([++revision,pose.lat,pose.lng,pose.level,active,points.map(p=>[p.lat,p.lng])]);
+    const data=[++revision,pose.lat,pose.lng,pose.level,active,points.map(p=>[p.lat,p.lng])];
+    if(options.course===true)data.push(true);
+    port.postMessage(data);
   }
   stop.select=(index,center=false)=>{
     if(!valid()||!Number.isInteger(index)||index<0||index>=points.length)return;

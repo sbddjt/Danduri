@@ -633,7 +633,7 @@ function discoveryPage() {
     if(map)map.onclick=()=>{
       if(!current()||pending||dateReturn||!places.every(p=>ga(p.id)===p))return;
       const rows=[...places];
-      E("코스 지도",'<div id="discover-route-map"><div class="mapbox route-map" id="discover-route-fallback" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div><a class="j-source" data-ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></div></div><p id="discover-route-status" role="status"></p>'+courseRecommendationCards(rows,options),"discoverCourseMap");
+      E("코스 지도",'<div id="discover-route-map"><div class="mapbox route-map" id="discover-route-fallback" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div><a class="j-source" data-ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></div></div><p id="discover-route-status" role="status"></p>'+ '<p class="meta">가까운 장소의 번호는 한 핀에 표시돼요. 핀 또는 아래 장소를 선택해 확인하세요.</p><ol class="discover-map-stops">'+rows.map((p,i)=>'<li><button type="button" class="secondary wide" aria-pressed="'+(i===0)+'" data-map-stop="'+i+'"><strong>'+(i+1)+'. '+h(he(p))+'</strong></button></li>').join('')+'</ol><p id="discover-map-selected" role="status"></p>',"discoverCourseMap");
       const target=k("#discover-route-map"),status=k("#discover-route-status"),fallback=k("#discover-route-fallback");
       const valid=()=>current()&&F.open&&n.dialogKey==="discoverCourseMap"&&target.isConnected;
       const center={lat:(Math.min(...rows.map(p=>p.lat))+Math.max(...rows.map(p=>p.lat)))/2,lng:(Math.min(...rows.map(p=>p.lng))+Math.max(...rows.map(p=>p.lng)))/2,level:Math.min(9,Math.max(5,Math.ceil(Math.log2(Math.max(1,Ke(rows)/400)))+5)),active:0};
@@ -647,13 +647,27 @@ function discoveryPage() {
         }
         if(restoreHistory)finishDateHistory("discoverMap");
       };
-      let stop=()=>{};
+      let stop=()=>{},selected=0;
+      const select=index=>{
+        if(!valid()||!Number.isInteger(index)||!rows[index])return;
+        const changed=selected!==index;
+        selected=index;
+        for(const button of target.parentElement?.querySelectorAll("[data-map-stop]")||[])
+          button.setAttribute("aria-pressed",String(Number(button.dataset.mapStop)===index));
+        const place=rows[index];
+        k("#discover-map-selected").textContent=he(place)+" · "+dateAddressLabel(place);
+        if(changed)stop.select?.(index);
+        if(!fallback.hidden&&n.routeMap){n.routeMap.active=place.id;n.routeMap.paint();}
+      };
+      for(const button of target.parentElement?.querySelectorAll("[data-map-stop]")||[])
+        button.onclick=()=>select(Number(button.dataset.mapStop));
       n.closeDiscoverCourseMap=close;
       beginDateHistory("discoverMap");
       stop=publicResultMap(target,status,rows,center,valid,()=>{
         if(!valid())return;
-        drawPlacesMap(fallback,status,rows,()=>{},valid);
-      },{title:"데이트 코스 지도"});
+        drawPlacesMap(fallback,status,rows,id=>select(rows.findIndex(p=>p.id===id)),valid,{course:true,active:()=>rows[selected].id});
+      },{title:"데이트 코스 지도",course:true,onPick:select});
+      select(0);
     };
     if(!messages.length)scroll.scrollTop=0;
     else if(nearBottom){

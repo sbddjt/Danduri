@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8"><title>카카오맵</title>
-<style>html,body,#map{height:100%;margin:0;overflow:hidden}</style>
+<style>html,body,#map{height:100%;margin:0;overflow:hidden}.course-group{border:2px solid white;background:#77526d;color:white;box-shadow:0 2px 6px #0005;border-radius:24px;min-width:44px;height:44px;padding:0 8px;font:700 13px system-ui;white-space:nowrap;cursor:pointer}.course-group.active{background:#a13662;outline:2px solid #a13662;outline-offset:1px}</style>
 <div id="map"></div>
 <script nonce="__MAP_NONCE__">
 "use strict";
@@ -13,8 +13,45 @@ if (parent !== window && !window.DanduriNative && /^#[a-f0-9]{32}$/.test(locatio
   const fail=()=>{if(!failed) port.postMessage(["error"]);failed=true;};
   const safe=fn=>(...args)=>{if(!failed) try{fn(...args);}catch{fail();}};
   const point=([a,b])=>Number.isFinite(a)&&Number.isFinite(b)&&a>=37.4&&a<=37.75&&b>=126.7&&b<=127.25;
+  // Group only course pins in projected screen space, anchored at a real stop.
+  // Never move a coordinate to make an overlapping stop appear elsewhere.
+  function courseGroups(items){
+    const groups=[];
+    for(const item of items){
+      const hits=groups.filter(group=>group.some(old=>Math.abs(old.x-item.x)<88&&Math.abs(old.y-item.y)<48));
+      const merged=[item,...hits.flat()].sort((a,b)=>a.i-b.i);
+      for(const hit of hits)groups.splice(groups.indexOf(hit),1);
+      groups.push(merged);
+    }
+    return groups;
+  }
+  function drawPins(){
+    const m=kakao.maps,[revision,,,,active,pins,course]=state;
+    marks.forEach(marker=>marker.setMap(null));
+    if(course){
+      const projection=map.getProjection();
+      marks=courseGroups(pins.map(([a,b],i)=>{
+        const position=new m.LatLng(a,b),point=projection.containerPointFromCoords(position);
+        return {i,position,x:point.x,y:point.y};
+      })).map(group=>{
+        const indices=group.map(p=>p.i),selected=indices.includes(active);
+        const button=document.createElement("button");
+        button.type="button";
+        button.className="course-group"+(selected?" active":"");
+        button.textContent=indices.map(i=>i+1).join("·");
+        button.setAttribute("aria-label",indices.map(i=>i+1).join(", ")+"번 장소 지도 핀"+(indices.length>1?". 다음 장소 선택":""));
+        button.setAttribute("aria-pressed",String(selected));
+        button.addEventListener("click",()=>port.postMessage(["pick",revision,indices[(indices.indexOf(active)+1)%indices.length]]));
+        return new m.CustomOverlay({map,position:group[0].position,content:button,clickable:true,xAnchor:.5,yAnchor:.5,zIndex:selected?100:1});
+      });
+    }else marks=pins.map(([a,b],i)=>{
+      const marker=new m.Marker({map,position:new m.LatLng(a,b),zIndex:i===active?100:1});
+      m.event.addListener(marker,"click",()=>port.postMessage(["pick",revision,i]));
+      return marker;
+    });
+  }
   const draw=safe(()=>{
-    const m=kakao.maps, [revision,lat,lng,level,active,pins]=state;
+    const m=kakao.maps, [revision,lat,lng,level,active,pins,course]=state;
     const center=new m.LatLng(lat,lng);
     if(!map){
       map=new m.Map(node,{center,level});
@@ -22,27 +59,32 @@ if (parent !== window && !window.DanduriNative && /^#[a-f0-9]{32}$/.test(locatio
       m.event.addListener(map,"idle",safe(()=>{
         const p=map.getCenter();
         port.postMessage(["pose",state[0],p.getLat(),p.getLng(),map.getLevel()]);
+        if(course)drawPins();
       }));
       new ResizeObserver(safe(()=>{
         if(!node.clientWidth || !node.clientHeight) return;
         const current=map.getCenter();
         map.relayout();
         map.setCenter(current);
+        if(course)drawPins();
       })).observe(node);
-    } else {
+      if(course){
+        const bounds=new m.LatLngBounds();
+        pins.forEach(([a,b])=>bounds.extend(new m.LatLng(a,b)));
+        map.setBounds(bounds,40,40,40,40);
+        if(map.getLevel()<4)map.setLevel(4);
+      }
+    } else if(!course) {
       map.relayout();map.setLevel(level);map.setCenter(center);
     }
-    marks.forEach(marker=>marker.setMap(null));
-    marks=pins.map(([a,b],i)=>{
-      const marker=new m.Marker({map,position:new m.LatLng(a,b),zIndex:i===active?100:1});
-      m.event.addListener(marker,"click",()=>port.postMessage(["pick",revision,i]));
-      return marker;
-    });
+    drawPins();
   });
   port.onmessage=safe(({data:v})=>{
-    if(!Array.isArray(v)||v.length!==6||!Number.isSafeInteger(v[0])||!point(v.slice(1,3))||
+    if(!Array.isArray(v)||(v.length!==6 && !(v.length===7&&v[6]===true))||!Number.isSafeInteger(v[0])||!point(v.slice(1,3))||
        !Number.isInteger(v[3])||v[3]<1||v[3]>14||!Number.isInteger(v[4])||
        !Array.isArray(v[5])||v[5].length>40||v[4]<-1||v[4]>=v[5].length||
+       (v[6]===true&&(v[5].length<2||v[5].length>4))||
+       (state&&state.length!==v.length)||
        !v[5].every(p=>Array.isArray(p)&&p.length===2&&point(p))) return fail();
     const first=!state;
     state=v;

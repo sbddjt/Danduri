@@ -946,6 +946,22 @@ var Fs = {
         m = [],
         x = (g) => m.some((A) => g[0] < A[2] && g[2] > A[0] && g[1] < A[3] && g[3] > A[1]),
         C = [];
+      if(this.coursePins){
+        const groups=[];
+        for(const item of b){
+          const hits=groups.filter(group=>group.some(old=>Math.abs(old.px-item.px)<88&&Math.abs(old.py-item.py)<48));
+          const merged=[item,...hits.flat()].sort((a,b)=>a.i-b.i);
+          for(const hit of hits)groups.splice(groups.indexOf(hit),1);
+          groups.push(merged);
+        }
+        for(const group of groups){
+          const first=group[0],active=group.findIndex(item=>item.p.id===this.active),
+            next=group[(active+1)%group.length],label=group.map(item=>item.i+1).join("·");
+          C.push('<button type="button" class="course-map-group'+(active>=0?' chosen':'')+'" aria-pressed="'+(active>=0)+'" aria-label="'+label+'번 장소 지도 핀'+(group.length>1?'. 다음 장소 선택':'')+'" data-place="'+h(next.p.id)+'" style="left:'+first.px+'px;top:'+first.py+'px">'+label+'</button>');
+          m.push([first.px-44,first.py-24,first.px+44,first.py+24]);
+        }
+        b=[];
+      }
       b.sort((g, A) => +(A.p.id === this.active) - +(g.p.id === this.active));
       const occupied = [];
       for (let { p: g, i: A, px: L, py: V } of b) {

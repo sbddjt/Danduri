@@ -3170,3 +3170,11 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .course-stop-estimate{margin-top:2px}
 .course-review-note{margin:2px 0 8px;overflow-wrap:anywhere}
 @media(max-width:350px){.course-recommendation-list li{grid-template-columns:24px 44px minmax(0,1fr);gap:7px}.course-recommendation-list li>.place-thumb{width:44px;height:44px}}
+/* AI course map: each nearby stop keeps its true location, and grouped numbers
+   remain available through the explicit place list. */
+.course-map-group{position:absolute;z-index:2;transform:translate(-50%,-50%);pointer-events:auto;min-width:44px;height:44px;border:2px solid white;border-radius:24px;background:#77526d;color:white;padding:0 8px;white-space:nowrap;font:700 13px system-ui;box-shadow:0 2px 6px #0005}
+.course-map-group.chosen{z-index:3;background:#a13662;outline:2px solid #a13662;outline-offset:1px}
+.discover-map-stops{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
+.discover-map-stops button{text-align:left;min-height:44px}
+.discover-map-stops button[aria-pressed=true]{border-color:var(--accent,#a13662);box-shadow:inset 0 0 0 1px var(--accent,#a13662)}
+#discover-map-selected{min-height:28px;font-size:14px}

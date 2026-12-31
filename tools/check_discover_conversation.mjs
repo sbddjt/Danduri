@@ -8,7 +8,7 @@ const nodes=new Map(),node=sel=>{
   if(!nodes.has(sel))nodes.set(sel,{value:"",innerHTML:"",isConnected:true,dataset:{},focus(){},querySelector:s=>node(s),querySelectorAll:()=>[]});
   return nodes.get(sel);
 };
-let submitted=[],drafts=[],scope=1,route="",root="",opened=0,stopped=0,mapPoints=[],storedDraft=null;
+let submitted=[],drafts=[],scope=1,route="",root="",opened=0,stopped=0,mapPoints=[],mapOptions,mapSelections=[],storedDraft=null;
 const c=vm.createContext({
   n:{tab:"assistant"},dateReturn:null,beginDateHistory(){},finishDateHistory(){},Ue:{querySelectorAll:()=>[]},k:node,window:{},F:{open:false,close(){this.open=false;}},
   venueSearchContext:()=>scope,dateDraftKey:()=>String(scope),setTimeout,clearTimeout,AbortController,personalPage:(_t,html)=>{root=html;},personalRow:()=>"",
@@ -18,7 +18,7 @@ const c=vm.createContext({
   transientDatePlace:p=>p.source==="KAKAO",courseRecommendationCards:places=>places.map(p=>'<li>'+p.id+'</li>').join(""),
   gt:(_m,q)=>submitted.push(q),H:t=>{if(t!==c.n.tab)c.n.stopDiscoverView?.();route=t;c.n.tab=t;},resetExplorer(){},E:()=>{opened++;c.F.open=true;c.n.dialogKey="discoverCourseMap";},
   appendToDate:(places,minutes,_review,_stay,initial)=>drafts.push({ids:places.map(p=>p.id),minutes:places.map(minutes),initial}),
-  N(){},publicResultMap:(_t,_s,points)=>{mapPoints=points.map(p=>p.id);return ()=>{stopped++;};},drawPlacesMap(){},ROWS:rows,
+  N(){},dateAddressLabel:()=>"주소",publicResultMap:(_t,_s,points,_initial,_valid,_fallback,options)=>{mapPoints=points.map(p=>p.id);mapOptions=options;const stop=()=>{stopped++;};stop.select=index=>mapSelections.push(index);return stop;},drawPlacesMap(){},ROWS:rows,
 });
 const core=read("legacy-core");
 vm.runInContext(core.slice(0,core.indexOf("var Ua =")),c);
@@ -83,7 +83,11 @@ await send("2번만 바꿔줘");const swapped=ids();assert.equal(initial[0],swap
 await send("9번만 바꿔줘");assert.deepEqual(ids(),swapped);
 await send("홍대 1분 이내 데이트 코스 추천");assert.deepEqual(ids(),swapped);assert.match(node("#discover-conversation").innerHTML,/이전 추천/);
 assert.equal(drafts.length,0);
+const listButtons=[0,1].map(i=>({dataset:{mapStop:String(i)},attrs:{},setAttribute(k,v){this.attrs[k]=v;}}));
+node("#discover-route-map").parentElement={querySelectorAll:()=>listButtons};node("#discover-route-fallback").hidden=true;
 node("#discover-course-map").onclick();assert.equal(opened,1);assert.deepEqual([...mapPoints],swapped);
+assert.equal(mapOptions.course,true);mapOptions.onPick(1);assert.equal(listButtons[1].attrs["aria-pressed"],"true");assert.equal(listButtons[0].attrs["aria-pressed"],"false");assert.equal(mapSelections.at(-1),1);
+listButtons[0].onclick();assert.equal(mapSelections.at(-1),0);assert.equal(listButtons[0].attrs["aria-pressed"],"true");assert.equal(drafts.length,0);
 c.n.closeDiscoverCourseMap();assert.equal(stopped,1);assert.equal(c.F.open,false);
 const dialogBefore=node("#discover-conversation").innerHTML;
 await send("지도 보여줘");assert.equal(opened,2);assert.deepEqual([...mapPoints],swapped);assert.equal(c.n.tab,"assistant");

@@ -172,7 +172,7 @@ async function openSavedMap(places, shared = true) {
     else ze(U(id));
   });
 }
-async function drawPlacesMap(target, status, places, select, current = () => true) {
+async function drawPlacesMap(target, status, places, select, current = () => true, options = {}) {
   const points = places.filter((place) => Number.isFinite(place.lat) && Number.isFinite(place.lng));
   status.textContent = "";
   if (!points.length) return;
@@ -203,6 +203,8 @@ async function drawPlacesMap(target, status, places, select, current = () => tru
       places: points.slice(0, 65),
       pose: { lat, lng, scale },
       start: [lng, lat],
+      coursePins: options.course===true,
+      active: options.active?.(),
     });
     target.onclick = (event) => {
       const id = event.target.closest("[data-place]")?.dataset.place;
