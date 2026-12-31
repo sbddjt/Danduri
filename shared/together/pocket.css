@@ -3161,3 +3161,12 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .workers-reply-label { display:block; color:var(--muted); font-size:.72rem; margin-top:6px; }
 
 .workers-chat-unavailable{margin:0 0 10px;display:grid;gap:6px;justify-items:start}.workers-chat-unavailable[hidden],.workers-chat-unavailable button[hidden]{display:none}.workers-chat-unavailable p{margin:0;font-size:.78rem;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}.workers-chat-unavailable button{min-height:44px;border-radius:14px;padding:8px 14px}
+/* Recommendation facts wrap in the existing mobile card, not a new action row. */
+.course-stop-copy{min-width:0;overflow-wrap:anywhere}
+.course-stop-copy strong{display:block;overflow-wrap:anywhere}
+.course-stop-copy small{line-height:1.45}
+.course-stop-address{margin-top:2px}
+.course-stop-reason{color:var(--j-wine)!important;margin-top:5px;font-weight:650}
+.course-stop-estimate{margin-top:2px}
+.course-review-note{margin:2px 0 8px;overflow-wrap:anywhere}
+@media(max-width:350px){.course-recommendation-list li{grid-template-columns:24px 44px minmax(0,1fr);gap:7px}.course-recommendation-list li>.place-thumb{width:44px;height:44px}}

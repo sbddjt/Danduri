@@ -593,7 +593,7 @@ function discoveryPage() {
        ...(options.groups||[]).map(g=>discoverGroupWords[g]+(options.groupCounts?.[g]?" "+options.groupCounts[g]+"곳":"")),...(options.excluded||[]).map(g=>discoverGroupWords[g]+" 제외"),
        options.time!=null?"전체 "+options.time+"분 이내":"",
        options.cost!=null?"두 사람 "+options.cost.toLocaleString("ko-KR")+"원 이내(추정)":""
-       ].filter(Boolean).join(" · "))+'</p><p class="meta">'+h("예상 "+estimate.minutes+"분 · 두 사람 "+(estimate.cost==null?"비용 미정":estimate.cost.toLocaleString("ko-KR")+"원"))+'</p>'+courseRecommendationCards(places)+'<p class="meta">‘2번만 바꿔줘’처럼 요청하면 나머지 장소는 유지해요.</p>'+
+       ].filter(Boolean).join(" · "))+'</p><p class="meta">'+h("예상 "+estimate.minutes+"분 · 두 사람 "+(estimate.cost==null?"비용 미정":estimate.cost.toLocaleString("ko-KR")+"원"))+'</p>'+courseRecommendationCards(places,options)+'<p class="meta">‘2번만 바꿔줘’처럼 요청하면 나머지 장소는 유지해요.</p>'+
        '<button type="button" id="discover-course-map" class="secondary wide">코스 지도 보기</button>'+
        (pairReady()?(existing?'<p class="meta">작성 중인 일정의 날짜·시간은 그대로 유지돼요.</p>':"")+'<button type="button" id="discover-course-apply" class="primary wide">'+(existing?"작성 중인 일정에 장소 추가":"데이트에 담고 확인하기")+'</button>':
         '<button type="button" id="discover-course-apply" class="primary wide">코스 확인하기</button>')+'</section>':"");
@@ -633,7 +633,7 @@ function discoveryPage() {
     if(map)map.onclick=()=>{
       if(!current()||pending||dateReturn||!places.every(p=>ga(p.id)===p))return;
       const rows=[...places];
-      E("코스 지도",'<div id="discover-route-map"><div class="mapbox route-map" id="discover-route-fallback" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div><a class="j-source" data-ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></div></div><p id="discover-route-status" role="status"></p>'+courseRecommendationCards(rows),"discoverCourseMap");
+      E("코스 지도",'<div id="discover-route-map"><div class="mapbox route-map" id="discover-route-fallback" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div><a class="j-source" data-ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></div></div><p id="discover-route-status" role="status"></p>'+courseRecommendationCards(rows,options),"discoverCourseMap");
       const target=k("#discover-route-map"),status=k("#discover-route-status"),fallback=k("#discover-route-fallback");
       const valid=()=>current()&&F.open&&n.dialogKey==="discoverCourseMap"&&target.isConnected;
       const center={lat:(Math.min(...rows.map(p=>p.lat))+Math.max(...rows.map(p=>p.lat)))/2,lng:(Math.min(...rows.map(p=>p.lng))+Math.max(...rows.map(p=>p.lng)))/2,level:Math.min(9,Math.max(5,Math.ceil(Math.log2(Math.max(1,Ke(rows)/400)))+5)),active:0};

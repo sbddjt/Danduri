@@ -101,13 +101,21 @@ def check(browser, server, width, height, preview=False):
     if preview:
         emit_preview(page, "course")
     assert_layout("course")
+    cards=page.locator(".discover-course-preview .course-recommendation-list li")
+    expect(cards.locator(".course-stop-address")).to_have_count(2)
+    expect(cards.locator(".course-stop-reason")).to_have_count(2)
+    expect(cards.locator(".course-stop-estimate")).to_have_count(2)
+    expect(page.locator(".discover-course-preview .course-review-note")).to_contain_text("별점·방문 후기 데이터는 없어요")
+    assert cards.evaluate_all("rows => rows.every(row => row.scrollWidth <= row.clientWidth+1 && row.querySelector('.course-stop-copy').scrollWidth <= row.querySelector('.course-stop-copy').clientWidth+1)")
     names_before = page.locator(".discover-course-preview li strong").all_text_contents()
+    facts_before = cards.all_text_contents()
     page.locator("#discover-query").fill("지도 보여줘")
     page.locator("#discover-search-form button[type=submit]").click()
     expect(page.get_by_role("dialog",name="코스 지도")).to_be_visible()
     page.go_back()
     expect(page.get_by_role("dialog",name="코스 지도")).to_be_hidden()
     assert page.locator(".discover-course-preview li strong").all_text_contents() == names_before
+    assert cards.all_text_contents() == facts_before
     page.locator("#discover-course-map").click()
     expect(page.get_by_role("dialog",name="코스 지도")).to_be_visible()
     assert page.evaluate("() => window.danduriBack()")
@@ -122,6 +130,7 @@ def check(browser, server, width, height, preview=False):
     page.go_back()
     expect(page.locator(".discover-course-preview li")).to_have_count(2)
     assert page.locator(".discover-course-preview li strong").all_text_contents() == names_before
+    assert cards.all_text_contents() == facts_before
     assert draft(page) is None and not server.saves
     page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")
     assert_layout("same_seat_return")

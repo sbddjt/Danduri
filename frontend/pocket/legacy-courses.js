@@ -304,13 +304,40 @@ function courseReasonSummary(area,places,result) {
     (reasons.length?'<div class="course-reason-chips" aria-label="추천 기준">'+reasons.map(reason=>'<span>'+h(reason)+'</span>').join("")+'</div>':"")+
     '<p class="meta">실제 위치와 선택 조건을 기준으로 묶었어요. 영업시간과 가격은 확인이 필요해요.</p></section>';
 }
-function courseRecommendationCards(places) {
+// Only exact bundled public rows may supply factual recommendation details.
+function courseCardPublicPlace(place) {
+  if (!place || place.custom || place.source==="manual" || place.source==="KAKAO" || !/^osm-[nwr]\d{1,16}$/.test(place.id||"")) return null;
+  const known=ga(place.id);
+  return known && known.id===place.id && known.name===place.name && known.group===place.group &&
+    known.lat===place.lat && known.lng===place.lng ? known : null;
+}
+function courseRecommendationCards(places,options={}) {
+  const knownRows=places.map(courseCardPublicPlace);
   return '<ol class="course-recommendation-list">'+places.map((place,index)=>{
+    const known=knownRows[index], type=known?.categoryLabel||(place.group==="food"?"음식점":le[place.group])||"장소";
+    const area=known?.neighborhood||known?.district||"";
+    const address=known?.address||"";
     const distance=index?Q(places[index-1],place):null;
-    const reason=index===0?"첫 번째 장소":Number.isFinite(distance)?"앞 장소에서 직선 "+Vt(distance):"이동 거리 확인 필요";
+    const reasons=[];
+    if(known && options.groups?.includes(known.group)) reasons.push("요청 업종: "+(known.group==="food"?"음식점":le[known.group]||type));
+    if(!index) reasons.push(known&&options.area&&Dt(known,options.area)?"요청 지역에서 첫 방문":"첫 번째 장소");
+    else if(Number.isFinite(distance)&&distance>=0){
+      const previous=knownRows[index-1];
+      reasons.push(distance<5?(address&&previous?.address===address?"공개 주소 동일 · 직선 5m 미만":"앞 장소에서 직선 5m 미만"):
+        "앞 장소에서 직선 "+Vt(distance));
+    }else reasons.push("이동 거리 확인 필요");
+    const date=options.date;
+    const estimate=known&&typeof date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(date)?Et(known,date):null;
+    // Zero in Et is a planning assumption for some categories (e.g. shops),
+    // not proof of free entry. Only positive assumptions are shown as prices.
+    const estimateLabel=estimate?["체류 약 "+estimate.minutes+"분",
+      estimate.cost>0?"두 사람 약 "+estimate.cost.toLocaleString("ko-KR")+"원":"비용 확인 필요"].join(" · ")+" (계획용)":"";
     return '<li><span class="course-stop-index">'+(index+1)+'</span>'+placeThumbnail(place)+
-      '<div><strong>'+h(he(place))+'</strong><small>'+h(le[place.group]||"장소")+'</small><small>'+h(reason)+'</small></div></li>';
-  }).join("")+'</ol>';
+      '<div class="course-stop-copy"><strong>'+h(he(place))+'</strong><small>'+h([type,area].filter(Boolean).join(" · "))+'</small>'+
+      (address?'<small class="course-stop-address">'+h(address)+'</small>':known?'<small>상세 주소 정보 없음</small>':"")+
+      '<small class="course-stop-reason">'+h(reasons.join(" · "))+'</small>'+
+      (estimateLabel?'<small class="course-stop-estimate">'+h(estimateLabel)+'</small>':"")+'</div></li>';
+  }).join("")+'</ol><p class="meta course-review-note">별점·방문 후기 데이터는 없어요. '+(knownRows.every(Boolean)?"공개 지도 정보":"위치 정보")+'와 업종, 요청 조건으로 골랐어요.</p>';
 }
 async function Qa() {
   var r, l, c, p;
@@ -363,7 +390,7 @@ async function Qa() {
     E(
       "\uCD94\uCC9C \uCF54\uC2A4",
       courseReasonSummary(t,i,o) +
-        courseRecommendationCards(i) +
+        courseRecommendationCards(i,{date:k("#rec-day").value,area:t}) +
         '<div class="meta">\uC7A5\uC18C \uAC04 \uC9C1\uC120\uAC70\uB9AC \uD569 ' +
         Vt(Ke(i)) +
         ' \xB7 \uC774\uB3D9\uBD84\uC740 \uC9C1\uC120\uAC70\uB9AC \xD7 1.25, \uBD84\uB2F9 65m \uAC00\uC815\uC774\uC5D0\uC694. \uC2E4\uC81C \uAE38\uC740 \uAE38\uCC3E\uAE30\uC5D0\uC11C \uD655\uC778\uD574\uC694.</div><p class="helperbox">\uC608\uC0C1 \uCD1D ' +
