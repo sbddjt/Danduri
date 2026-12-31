@@ -14,6 +14,12 @@ jobs:
   runtime:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:59cd210e49bfff2705f50a78ee85563b73f2e2f8875808533c69a3f8d83063f1
+      options: --shm-size=1g
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -25,7 +31,7 @@ jobs:
       - run: npm ci --prefix backend/d1
       - run: node tools/build-pocket.mjs --check
       - run: |
-          git ls-files -z -- '*.js' '*.mjs' | xargs -0 -r -n 1 node --check
+          git -c safe.directory="$GITHUB_WORKSPACE" ls-files -z -- '*.js' '*.mjs' | xargs -0 -r -n 1 node --check
       - name: Run frontend runtime regressions
         run: |
           set -e
@@ -39,7 +45,6 @@ jobs:
       - run: |
           ruff check --select E9,F63,F7,F82 backend tools
           python -m unittest discover -s backend -t .
-      - run: python -m playwright install --with-deps chromium webkit
       - run: python tools/check_date_assistant.py
         env:
           DANDURI_QA_PREVIEW: ${{ github.event_name == 'push' && github.ref_name == 'codex/danduri-dot-discover-qa-20261231' && '1' || '0' }}
