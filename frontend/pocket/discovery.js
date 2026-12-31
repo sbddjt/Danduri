@@ -573,11 +573,11 @@ function discoveryPage() {
   workerAllow.onclick=async()=>{
     if(!current()||!workers||workersConnecting||pending)return;
     workersConnecting=true;workerAllow.disabled=true;workerUi("연결 확인 중…");
-    const target=workers,enabled=await target.enable(true);
+    const target=workers,status=await target.enable(true);
     if(!current()||target!==workers)return;
     workersConnecting=false;workerAllow.disabled=false;consent.hidden=true;
-    if(enabled)workerUi("AI 연결됨 · 일반 대화는 AI, 앱 정보와 일정은 기기에서 처리해요.");
-    else{resetWorkers();workerUi("외부 AI 연결이 아직 준비되지 않았어요. 앱 도움 기능은 그대로 사용할 수 있어요.");}
+    if(status==="ok")workerUi("AI 연결됨 · 일반 대화는 AI, 앱 정보와 일정은 기기에서 처리해요.");
+    else{resetWorkers();workerUi(workersChatConnectionMessage(status)+" 장소 찾기와 일정 기능은 계속 사용할 수 있어요.");}
   };
   workerUi();
   function canWorkersTalk(query){
@@ -595,9 +595,9 @@ function discoveryPage() {
     pending=false;workersPending=false;
     if(result?.status==="ok")push("assistant",result.reply,"workers");
     else {
-      if(result?.status==="quota"){resetWorkers();workerUi("오늘의 무료 AI 대화 한도에 도달했어요.");}
+      if(result?.status==="quota"){resetWorkers();workerUi(workersChatConnectionMessage("quota"));}
       else if(result?.status==="private")workerUi("개인정보가 포함된 메시지는 외부 AI로 보내지 않아요.");
-      else{resetWorkers();workerUi("AI 연결이 일시적으로 끊겼어요.");}
+      else{resetWorkers();workerUi(workersChatConnectionMessage(result?.status));}
       if(!followup)push("assistant","AI 답변을 받지 못했어요. 장소 찾기나 일정 확인은 계속 도와드릴 수 있어요.");
     }
     if(followup)push("assistant",followup);

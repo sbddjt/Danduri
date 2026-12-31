@@ -20,6 +20,67 @@ def emit_preview(page, name):
     print(f"DANDURI_QA_IMAGE_{name}=" + base64.b64encode(picture).decode("ascii"), flush=True)
 
 
+class AiTransportFixtures(RecordingFixtures):
+    """Serve the actual transport source and inspect browser-generated headers."""
+    def do_GET(self):
+        if self.path == "/qa-origin-check?synthetic=not-for-referrer":
+            return self.send_payload(
+                b'<!doctype html><script src="/qa-workers-chat.js"></script><script src="/qa-date-transport.js"></script>',
+                "text/html", cookie="qa_scope=fixture; SameSite=Strict; Path=/")
+        sources = {"/qa-workers-chat.js": "workers-chat.js", "/qa-date-transport.js": "date-transport.js"}
+        if self.path in sources:
+            source = ROOT / "frontend/pocket" / sources[self.path]
+            return self.send_payload(source.read_bytes(), "application/javascript")
+        return super().do_GET()
+
+    def do_POST(self):
+        if self.path not in {"/v1/workers-chat", "/v1/date-assistant"}:
+            return super().do_POST()
+        payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        origin = self.headers.get("Origin")
+        self.server.qa_origin_records.append({
+            "path": self.path, "origin": origin, "referer": self.headers.get("Referer"),
+            "cookie": self.cookie("qa_scope"), "body": payload,
+        })
+        # Identical exact-origin comparison to production, except this fixture
+        # is intentionally HTTP loopback rather than the production HTTPS host.
+        expected = f"http://127.0.0.1:{self.server.server_port}"
+        if origin != expected:
+            return self.respond({"detail": "invalid_origin"}, status=403)
+        if payload != {"capability": True}:
+            return self.respond({"detail": "fixture_only"}, status=422)
+        return self.respond({"ticket": "1798761600." + "a" * 64})
+
+
+def check_ai_transport_origin(browser, server):
+    origin = f"http://127.0.0.1:{server.server_port}"
+    server.qa_origin_records = []
+    ctx = browser.new_context(service_workers="block")
+    page = ctx.new_page()
+    page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(origin+"/") else r.abort())
+    page.goto(origin+"/qa-origin-check?synthetic=not-for-referrer")
+    # Negative control reproduces the previous exact Fetch option. No authored
+    # Origin header: record what the engine actually sends to the HTTP server.
+    status = page.evaluate("""async () => (await fetch('/v1/workers-chat',{
+        method:'POST', mode:'same-origin', credentials:'same-origin',
+        redirect:'error', cache:'no-store', referrerPolicy:'no-referrer',
+        headers:{'Content-Type':'application/json'}, body:JSON.stringify({capability:true})
+    })).status""")
+    assert status == 403, server.qa_origin_records
+    negative = server.qa_origin_records[0]
+    assert negative["origin"] == "null" and negative["referer"] is None, negative
+    for transport in ["workersChatPost", "datePost"]:
+        ticket = page.evaluate(f"async () => (await {transport}({{capability:true}},new AbortController().signal)).ticket")
+        assert ticket == "1798761600." + "a" * 64
+    records = server.qa_origin_records
+    assert len(records) == 3, records
+    assert [r["path"] for r in records[1:]] == ["/v1/workers-chat", "/v1/date-assistant"]
+    assert all(r["origin"] == origin and r["referer"] == origin+"/" and r["cookie"] == "fixture"
+               and r["body"] == {"capability": True} for r in records[1:]), records
+    ctx.close()
+    print("PASS AI transport exact Origin, origin-only referrer and negative control",flush=True)
+
+
 def check(browser, server, width, height, preview=False):
     server.items, server.personal, server.saves = [plan(2)], [], []
     origin = f"http://127.0.0.1:{server.server_port}"
@@ -262,13 +323,14 @@ def check_normal_motion(browser, server):
 
 if __name__ == "__main__":
     Path(".handoff/ux").mkdir(parents=True,exist_ok=True)
-    server = ThreadingHTTPServer(("127.0.0.1",0),partial(RecordingFixtures,directory=ROOT/"shared"))
+    server = ThreadingHTTPServer(("127.0.0.1",0),partial(AiTransportFixtures,directory=ROOT/"shared"))
     server.mode, server.invite, server.baseline, server.shell_phase = "paired","",{},"original"
     Thread(target=server.serve_forever,daemon=True).start()
     try:
         with sync_playwright() as p:
             for engine in [p.chromium,p.webkit]:
                 browser = engine.launch()
+                check_ai_transport_origin(browser,server)
                 for size in [(390,844),(320,568)]:
                     check(browser,server,*size,preview=(engine.name == "chromium" and size[0] == 390 and os.environ.get("DANDURI_QA_PREVIEW") == "1"))
                 check_normal_motion(browser,server)

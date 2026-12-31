@@ -35,9 +35,11 @@ function publicDateChoices(stops) {
   return rows.length ? {anchor:anchor.id,rows} : null;
 }
 
+// Origin-only referrer avoids suppressing the POST Origin header. The
+// server still validates the exact HTTPS origin; no path or query is sent.
 async function datePost(body,signal) {
   const response=await fetch("/v1/date-assistant",{method:"POST",mode:"same-origin",credentials:"same-origin",
-    redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal,
+    redirect:"error",cache:"no-store",referrerPolicy:"strict-origin",signal,
     headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   if (response.status===429) return {quotaReached:true,reply:"무료 이용 한도에 도달했어요. 기기에서 순서 변경은 계속 할 수 있어요."};
   if (!response.ok) throw Error("unavailable");

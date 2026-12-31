@@ -502,3 +502,27 @@ scope++;c.n.tab="assistant";c.discoveryPage();await send("뭐하지");await send
 assert.equal(drafts.length,followupDrafts);assert.equal(workerBodies.length,followupWorkers);
 assert.equal(c.discoverAreaSuggestion("홍댜"),"홍대");assert.equal(c.discoverAreaSuggestion("012345"),"");
 console.log("Actual user followups: identity, contextual spelling clarification, district catalog, rain continuity, crowd honesty, exact place search and no side effects passed.");
+// Each failed capability check provides useful public guidance without
+// automatically authenticating, authorizing any model, or exposing a body.
+c.coupleState=membership(2);c.n.tab="assistant";c.window.DanduriWeb=true;scope++;c.discoveryPage();
+const diagnosticRequests=[],diagnosticAuth=[loginClicks,partnerClicks];
+let diagnosticStatus=404,diagnosticReads=0;
+c.fetch=async(path,request)=>{
+  assert.equal(path,"/v1/workers-chat");
+  diagnosticRequests.push(JSON.parse(request.body));
+  return {ok:false,status:diagnosticStatus,json(){diagnosticReads++;throw Error("provider-secret");}};
+};
+for(const [status,expected] of [[404,/설정되지 않았거나 꺼져/],[401,/다시 로그인/],[403,/커플 연결 및 보안 연결/],[429,/한도/],[503,/일시적으로 응답하지/],[422,/응답을 확인/]]){
+  diagnosticStatus=status;
+  node("#workers-chat-toggle").onclick();await node("#workers-chat-allow").onclick();
+  assert.match(node("#workers-chat-status").textContent,expected);
+  assert.match(node("#workers-chat-status").textContent,/계속 사용할 수 있어요/);
+  assert.doesNotMatch(node("#workers-chat-status").textContent,/provider-secret/);
+  assert.equal(node("#workers-chat-toggle").textContent,"AI 대화 연결");
+}
+assert.deepEqual(diagnosticRequests,Array(6).fill({capability:true}));
+assert.equal(diagnosticReads,0);
+assert.deepEqual([loginClicks,partnerClicks],diagnosticAuth);
+await send("고마워");assert.match(node("#discover-conversation").innerHTML,/언제든지/);
+assert.equal(diagnosticRequests.length,6,"local fallback never calls an unavailable model");
+console.log("Capability failure UI: all actionable reason classes, no automatic login/partner actions, local chat remains usable.");
