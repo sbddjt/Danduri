@@ -457,6 +457,14 @@ async def date_assistant_turn(request: Request):
                     headers={"Cache-Control": "private, no-store"})
 
 
+@APP.post("/v1/workers-chat")
+async def workers_chat_turn(request: Request):
+    from . import workers_chat, main
+    result = await workers_chat.handle(request, main)
+    return Response(json.dumps(result, ensure_ascii=False), media_type="application/json",
+                    headers={"Cache-Control": "private, no-store"})
+
+
 @APP.post("/v1/courses/recommend")
 async def recommend_course(request: Request):
     account = await analysis_account(request)

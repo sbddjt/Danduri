@@ -1,0 +1,132 @@
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import AsyncMock, patch
+
+import httpx
+from fastapi.testclient import TestClient
+
+from . import main, couple, workers_chat
+
+URL = "/v1/workers-chat"
+ORIGIN = "https://fixture.invalid"
+FLAGS = {"DANDURI_WORKERS_CHAT":"1", "DANDURI_WORKERS_AI_FREE_CONFIRMED":"1",
+         "DANDURI_WORKERS_AI_ACCOUNT_ID":"a"*32, "DANDURI_WORKERS_AI_TOKEN":"synthetic",
+         "DANDURI_COUPLE_SPACE":"private-space"}
+
+
+class WorkersChatTest(TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, FLAGS))
+        self.path = Path(self.enterContext(TemporaryDirectory())) / "quota.db"
+        self.enterContext(patch.multiple(main, CACHE=self.path, DATABASE=""))
+        self.state = {"signed":True, "space":{"id":"private-space","seat":1,"people":[1,2]}}
+        self.enterContext(patch.object(couple, "upstream", new=AsyncMock(
+            side_effect=lambda token: httpx.Response(200, json=self.state))))
+        self.client = TestClient(main.APP, base_url=ORIGIN)
+        self.addCleanup(self.client.close)
+        self.client.cookies.set(couple.COOKIE, "a"*48)
+        self.provider = self.enterContext(patch.object(workers_chat, "complete",
+                                    new=AsyncMock(return_value="따뜻한 실내 데이트는 어때요?")))
+    def post(self, data):
+        return self.client.post(URL, json=data, headers={"Origin": ORIGIN})
+    def ticket(self):
+        response = self.post({"capability":True})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store",response.headers["cache-control"])
+        return response.json()["ticket"]
+    def turn(self, **extra):
+        return {"ticket":self.ticket(),"consent":True,"message":"실내에서 할 만한 데이트 아이디어?",**extra}
+    def test_auth_default_off(self):
+        self.assertEqual(self.client.post(URL,json={}).status_code,403)
+        for flag in FLAGS.keys()-{"DANDURI_COUPLE_SPACE"}:
+            with patch.dict(os.environ,{flag:""}):
+                self.assertEqual(self.post({"capability":True}).status_code,404)
+        payload=self.turn()
+        self.state["space"]["seat"]=2
+        self.assertEqual(self.post(payload).status_code,403)
+        self.state["space"]["seat"]=1
+        self.assertEqual(self.post({**payload,"consent":False}).status_code,422)
+        self.assertEqual(self.client.post(URL,json=payload,headers={"Origin":ORIGIN,"Authorization":"Bearer fixture"}).status_code,401)
+        self.provider.assert_not_awaited()
+    def test_no_hidden_state_or_private_input(self):
+        payload=self.turn()
+        for bad in ({"history":[]},{"draft":"private"},{"message":"010-1234-1234"},
+                    {"message":"비밀번호를 알려줄게"},{"message":"example@abc.com"},
+                    {"message":"https://example.com"},{"message":"osm-n1"},{"message":"semas-A"},{"message":"<script>"},{"message":"hello\nsecret"},
+                    {"message":"a"*161},{"message":"지난 일정 사진에 있는 개인정보"}):
+            self.assertEqual(self.post({**payload,**bad}).status_code,422)
+        self.provider.assert_not_awaited()
+        reply=self.post(payload)
+        self.assertEqual(reply.status_code,200)
+        sent=self.provider.await_args.args[1]
+        self.assertEqual(sent,[{"role":"system","content":workers_chat.SYSTEM},
+                               {"role":"user","content":payload["message"]}])
+        for forbidden in ("private-space","ticket","seat","photo"):
+            self.assertNotIn(forbidden,json.dumps(sent,ensure_ascii=False))
+    def test_signed_single_prior(self):
+        p=self.turn()
+        result=self.post(p).json()
+        prior={"user":p["message"],**result}
+        follow=self.turn(message="다른 느낌으로 부탁해",prior=prior)
+        forged={**prior,"reply":"임의로 바꾼 내용"}
+        self.assertEqual(self.post({**follow,"prior":forged}).status_code,422)
+        self.assertEqual(self.post(follow).status_code,200)
+        sent=self.provider.await_args.args[1]
+        self.assertEqual([m["role"] for m in sent],["system","user","assistant","user"])
+        self.assertEqual(sent[1]["content"],p["message"])
+        self.assertEqual(sent[2]["content"],result["reply"])
+        self.assertEqual(self.post(self.turn()).status_code,429)
+        self.assertEqual(self.provider.await_count,2)
+    def test_provider_429_and_stale(self):
+        p=self.turn()
+        async def changed(*args):
+            self.state["space"]["seat"]=2
+            return "다른 장소를 찾아보세요."
+        self.provider.side_effect=changed
+        self.assertEqual(self.post(p).status_code,403)
+        self.state["space"]["seat"]=1
+        self.provider.side_effect=httpx.HTTPStatusError("synthetic",request=httpx.Request("POST",ORIGIN),
+                                                        response=httpx.Response(429))
+        self.assertEqual(self.post(p).status_code,429)
+        self.assertFalse(workers_chat.reserve(self.path,"another"))
+    def test_quota_independent_and_output_guard(self):
+        now=2000000000
+        with patch("backend.workers_chat.time.time",return_value=now):
+            for i in range(10):
+                with patch("backend.workers_chat.time.time",return_value=now+i*61):
+                    self.assertTrue(workers_chat.reserve(self.path,"seat-a"))
+            with patch("backend.workers_chat.time.time",return_value=now+10*61):
+                self.assertFalse(workers_chat.reserve(self.path,"seat-a"))
+            for i in range(10,20):
+                with patch("backend.workers_chat.time.time",return_value=now+i*61):
+                    self.assertTrue(workers_chat.reserve(self.path,"seat-b"))
+            with patch("backend.workers_chat.time.time",return_value=now+20*61):
+                self.assertFalse(workers_chat.reserve(self.path,"seat-c"))
+        p=self.turn()
+        self.provider.return_value="<script>"
+        # Use independent quota DB for malformed response validation.
+        extra=Path(self.enterContext(TemporaryDirectory())) / "fresh.db"
+        with patch.object(main,"CACHE",extra):
+            self.assertEqual(self.post(p).status_code,503)
+
+    def test_http_serializer(self):
+        transport=AsyncMock()
+        transport.__aenter__.return_value=transport
+        transport.post.return_value=httpx.Response(200,request=httpx.Request("POST",ORIGIN),
+              json={"choices":[{"finish_reason":"stop","message":{"content":"따뜻한 차를 마셔 보세요."}}]})
+        import asyncio
+        with patch("backend.workers_chat.httpx.AsyncClient",return_value=transport):
+            settings=("a"*32,"synthetic")
+            messages=[{"role":"user","content":"차를 마실까요?"}]
+            self.assertEqual(asyncio.run(self.provider_original(settings,messages)),"따뜻한 차를 마셔 보세요.")
+        sent=transport.post.await_args
+        self.assertEqual(sent.args[0],"https://api.cloudflare.com/client/v4/accounts/"+"a"*32+"/ai/v1/chat/completions")
+        self.assertFalse(sent.kwargs["json"]["store"])
+        self.assertEqual(sent.kwargs["json"]["max_completion_tokens"],160)
+        self.assertEqual(sent.kwargs["json"]["messages"],messages)
+
+    # Capture production function before the setUp mock.
+    provider_original = staticmethod(workers_chat.complete)

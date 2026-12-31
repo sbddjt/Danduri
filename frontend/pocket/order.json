@@ -25,6 +25,7 @@
   "notifications.js",
   "couple-photos-feedback.js",
   "home.js",
+  "workers-chat.js",
   "discovery.js",
   "discover-root.js",
   "discovery-saves.js",

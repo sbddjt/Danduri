@@ -1,0 +1,40 @@
+# Optional Workers AI chat (not enabled)
+
+This prototype is disabled by default. Do not configure or enable it until the
+operator confirms their Cloudflare account is on **Workers Free**, not a paid
+plan, has no prepaid/unified AI Gateway billing, and the pinned model remains
+available on Free. Check the provider policy and the app's consent disclosure.
+No additional service or credentials are created by this change.
+
+- `DANDURI_WORKERS_CHAT=1` and `DANDURI_WORKERS_AI_FREE_CONFIRMED=1` are separate
+  gates. Do not set either before verifying billing. Server-only settings
+  `DANDURI_WORKERS_AI_ACCOUNT_ID`, `DANDURI_WORKERS_AI_TOKEN` use a scoped
+  Workers AI token. Never include it in the app bundle.
+- Fixed direct stateless REST endpoint, pinned Gemma 4 26B A4B model.
+  No Gateway, tools, retries, fallback provider, model identity choice, storing,
+  or hidden personal context. The server accepts only the current deliberately
+  sent message plus one previous provider turn signed by the session token;
+  app state, dates, private drafts, photos and local chat are not sent.
+- Per-seat 10/day, global 20/day, global 2/minute, UTC reset. Reserves an
+  attempt before inference with the shared transactional store. Provider 429
+  disables additional requests for the day. The cost gate relies on the
+  operator actually remaining on Workers Free; the environment flag is an
+  attestation, not a billing API check. No paid upgrade.
+- Consent UI must explain external disclosure, limits, and that regex cannot
+  detect every private detail. Native Android is not activated; only the
+  existing paired same-origin web flow. Model replies are untrusted plain
+  text, not instructions or verified app state; never run actions from them.
+- Frontend integration: `createWorkersChat({current})` returns `enable(true)`,
+  `send(message)`, `dispose()`, `enabled()`. Only enable after the user explicitly
+  accepts `workersChatDisclosure`. Call send for explicitly provider-directed
+  turns, never automatic app-action context. Render reply with textContent or
+  existing HTML escape. Dispose on view stop, new conversation, consent
+  revocation or account/seat change. Use local app commands independently.
+- Official references:
+  https://developers.cloudflare.com/workers-ai/platform/pricing/
+  https://developers.cloudflare.com/workers-ai/platform/data-usage/
+  https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/
+  https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/
+
+Provider transport tested with mock responses only; no actual account, model
+response, pricing plan or device verification.

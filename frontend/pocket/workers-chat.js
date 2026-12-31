@@ -1,0 +1,60 @@
+// Optional provider conversation. Only deliberately sent messages (and one
+// server-signed previous provider turn) are accepted; never app state.
+const workersChatDisclosure="AI 대화는 Cloudflare로 지금 입력한 메시지와 직전 AI 대화 한 쌍을 전송해요. 이름, 주소, 연락처, 일정, 사진, 건강·금융 등 개인 정보는 입력하지 마세요. 개인정보 필터가 모든 정보를 찾지는 못해요. AI는 앱을 직접 변경하지 않으며 답변이 부정확할 수 있어요.";
+const workersChatPrivate=/(?:https?:\/\/|www\.|@|[0-9]{3,}|(?:[0-9]+\s*[-./]\s*){2}|(?:osm-[nwr][0-9]+|semas-[a-z0-9]+)|\b(?:bearer|password|api[_ -]?key|token|secret)\b|비밀번호|암호|인증번호|주민등록|연락처|전화번호|계좌|카드번호|집주소|상세주소|우리집|실명|생년월일|병력|진단|성생활|개인정보|[<>\p{C}])/iu;
+function workersChatSafeText(value,limit=160){
+  return typeof value==="string"&&value.trim()&&value.length<=limit&&value.normalize("NFKC")===value&&!workersChatPrivate.test(value);
+}
+async function workersChatPost(body,signal){
+  const response=await fetch("/v1/workers-chat",{method:"POST",mode:"same-origin",credentials:"same-origin",
+    redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",signal,
+    headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  if(response.status===429)return {quota:true};
+  if(!response.ok)throw Error("unavailable");
+  return response.json();
+}
+// UI must call enable(true) only after showing workersChatDisclosure and an
+// explicit activation click. dispose() on view stop, account/draft scope change,
+// new conversation or consent revoke. Do not route local actions to this module.
+function createWorkersChat({current,post=workersChatPost,allowed=()=>window.location?.protocol==="https:"&&!window.DanduriNative}){
+  let consent=false, prior=null, token="", active=null, sealed=false;
+  const validProof=value=>typeof value==="string"&&/^[0-9]{10}\.[a-f0-9]{64}$/.test(value);
+  function dispose(){
+    active?.abort();active=null;consent=false;prior=null;token="";sealed=true;
+  }
+  const good=controller=>!sealed&&current()&&active===controller&&!controller.signal.aborted;
+  async function enable(accepted){
+    if(accepted!==true||sealed||!allowed()||!current()||active)return false;
+    const controller=new AbortController();
+    active=controller;
+    try{
+      const result=await post({capability:true},controller.signal);
+      if(!good(controller)||!validProof(result.ticket))return false;
+      token=result.ticket;consent=true;
+      return true;
+    }catch{return false;}
+    finally{if(active===controller)active=null;}
+  }
+  async function send(message){
+    if(!consent||sealed||!allowed()||!current()||active)return {status:"disabled"};
+    if(!workersChatSafeText(message))return {status:"private"};
+    const controller=new AbortController();
+    active=controller;
+    try{
+      // Refresh only the short authorization ticket. Never retry inference.
+      const capability=await post({capability:true},controller.signal);
+      if(!good(controller)||!validProof(capability.ticket))return {status:"unavailable"};
+      token=capability.ticket;
+      // Only the last server-signed Cloudflare turn, never local chat history.
+      const recent=prior&&Date.now()/1000-Number(prior.proof.split(".")[0])<540?prior:null;
+      const result=await post({ticket:token,consent:true,message,...(recent?{prior:recent}:{})},controller.signal);
+      if(!good(controller))return {status:"stale"};
+      if(result.quota===true){dispose();return {status:"quota"};}
+      if(!workersChatSafeText(result.reply,400)||!validProof(result.proof))throw Error("invalid");
+      prior={user:message,reply:result.reply,proof:result.proof};
+      return {status:"ok",reply:result.reply};
+    }catch{dispose();return {status:"unavailable"};}
+    finally{if(active===controller)active=null;}
+  }
+  return {enable,send,dispose,enabled:()=>consent&&!sealed};
+}

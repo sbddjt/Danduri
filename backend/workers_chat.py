@@ -1,0 +1,195 @@
+"""Optional stateless Cloudflare chat; isolated from app actions and Gemini."""
+import asyncio
+import hashlib
+import hmac
+import json
+import os
+import re
+import time
+import unicodedata
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from . import couple
+from .date_assistant import unique
+from .state import transaction
+
+MODEL = "@cf/google/gemma-4-26b-a4b-it"
+SYSTEM = (
+    "너는 단둘이의 친근한 한국어 데이트 아이디어 도우미다. 짧고 자연스럽게 대화하되 "
+    "개인정보를 묻거나 저장하지 마라. 실제 앱 화면, 계정, 장소 검색, 일정, 날씨, 가격, "
+    "예약 정보를 알 수 없고 어떤 앱 작업도 할 수 없다. 일반적인 아이디어만 말하고 "
+    "구체적인 앱 기능이나 장소의 사실을 지어내지 마라. 앱 정보가 필요하다고 하면 "
+    "앱 안의 지도나 일정 기능에서 확인하도록 안내해라. URL, HTML, 코드, 명령어를 출력하지 마라."
+)
+SECRET_OR_PRIVATE = re.compile(
+    r"(?i)https?://|www\.|@|[0-9]{3,}|(?:[0-9]+\s*[-./]\s*){2}|"
+    r"(?:osm-[nwr][0-9]+|semas-[a-z0-9]+)|\b(?:bearer|password|api[_ -]?key|token|secret)\b|"
+    r"비밀번호|암호|인증번호|주민등록|연락처|전화번호|계좌|카드번호|"
+    r"집주소|상세주소|우리집|실명|생년월일|병력|진단|성생활|개인정보|"
+    r"[<>\x00-\x1f\x7f]"
+)
+PROOF = r"^[0-9]{10}\.[a-f0-9]{64}$"
+
+
+def public_text(value: str, *, limit: int) -> bool:
+    # Conservative screen, not a promise to detect every private message.
+    normalized = unicodedata.normalize("NFKC", value)
+    return (1 <= len(value) <= limit and normalized == value and
+            not any(unicodedata.category(c).startswith("C") for c in value) and
+            not SECRET_OR_PRIVATE.search(value) and bool(value.strip()))
+
+
+class Prior(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    user: str = Field(max_length=160)
+    reply: str = Field(max_length=400)
+    proof: str = Field(pattern=PROOF)
+
+
+class ChatTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    ticket: str = Field(pattern=PROOF)
+    message: str = Field(max_length=160)
+    consent: bool
+    prior: Prior | None = None
+
+
+def config():
+    if os.getenv("DANDURI_WORKERS_CHAT") != "1" or os.getenv("DANDURI_WORKERS_AI_FREE_CONFIRMED") != "1":
+        return None
+    account = os.getenv("DANDURI_WORKERS_AI_ACCOUNT_ID", "")
+    token = os.getenv("DANDURI_WORKERS_AI_TOKEN", "")
+    if not re.fullmatch(r"[a-fA-F0-9]{32}", account) or not token.strip():
+        return None
+    return account, token
+
+
+def reserve(path: Path | str, seat: str):
+    now = int(time.time())
+    day = int(datetime.fromtimestamp(now, UTC).replace(hour=0, minute=0, second=0,
+                                                       microsecond=0).timestamp())
+    with transaction(path, quota=True) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS workers_chat_attempts (at BIGINT NOT NULL, seat_hash TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS workers_chat_cooldown (singleton INT PRIMARY KEY, until BIGINT NOT NULL)")
+        db.execute("DELETE FROM workers_chat_attempts WHERE at < ?", (min(day, now-59),))
+        if db.execute("SELECT 1 FROM workers_chat_cooldown WHERE singleton=1 AND until>?", (now,)).fetchone():
+            return False
+        total, recent, own = db.execute(
+            "SELECT count(CASE WHEN at>=? THEN 1 END), count(CASE WHEN at>=? THEN 1 END), "
+            "count(CASE WHEN at>=? AND seat_hash=? THEN 1 END) FROM workers_chat_attempts",
+            (day, now-59, day, seat)).fetchone()
+        if total >= 20 or own >= 10 or recent >= 2:
+            return False
+        db.execute("INSERT INTO workers_chat_attempts VALUES (?,?)", (now, seat))
+        return True
+
+
+def cooldown(path: Path | str):
+    now = datetime.now(UTC)
+    until = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())+86400
+    with transaction(path, quota=True) as db:
+        db.execute("INSERT INTO workers_chat_cooldown VALUES(1,?) ON CONFLICT(singleton) "
+                   "DO UPDATE SET until=CASE WHEN workers_chat_cooldown.until>excluded.until "
+                   "THEN workers_chat_cooldown.until ELSE excluded.until END", (until,))
+
+
+async def complete(settings, messages):
+    account, token = settings
+    # Fixed host/model; no Gateway, tools, user identifiers, storage, retries.
+    async with httpx.AsyncClient(timeout=9, follow_redirects=False, trust_env=False) as client:
+        response = await client.post(
+            f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"model": MODEL, "messages": messages, "max_completion_tokens": 160,
+                  "temperature": 0.6, "stream": False, "store": False, "tool_choice": "none",
+                  "options": {"rejectIfBusy": True}})
+        response.raise_for_status()
+        if len(response.content) > 65536:
+            raise ValueError()
+        result = response.json()
+        choice = result["choices"][0]
+        message = choice["message"]
+        if choice.get("finish_reason") != "stop" or message.get("tool_calls"):
+            raise ValueError()
+        reply = message["content"]
+        if not isinstance(reply, str) or not public_text(reply, limit=400):
+            raise ValueError()
+        return reply
+
+
+async def handle(request, main):
+    main.require_web_origin(request)
+    settings = config()
+    if not settings:
+        raise HTTPException(404, "disabled")
+    token = couple.session_token(request)
+    if not token or request.headers.get("authorization"):
+        raise HTTPException(401, "unauthorized")
+    account = await main.analysis_account(request)
+    if not re.fullmatch(r"couple:.+:[12]", account):
+        raise HTTPException(403, "invalid_scope")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>4096:
+            raise HTTPException(413, "input_too_large")
+        body.extend(chunk)
+
+    def sign(at, purpose, values=()):
+        encoded = json.dumps([purpose, account, at, *values], ensure_ascii=False,
+                             separators=(",", ":")).encode()
+        mac = hmac.digest(token.encode(), encoded, "sha256").hex()
+        return f"{at}.{mac}"
+
+    def valid(proof, purpose, seconds, values=()):
+        at = int(proof.split(".")[0])
+        return 0 <= time.time()-at < seconds and hmac.compare_digest(proof, sign(at, purpose, values))
+
+    try:
+        payload = json.loads(body, object_pairs_hook=unique)
+        if payload == {"capability": True} and payload["capability"] is True:
+            return {"ticket": sign(int(time.time()), "workers-chat")}
+        turn = ChatTurn.model_validate(payload)
+        if not valid(turn.ticket, "workers-chat", 300):
+            raise HTTPException(403, "expired")
+        if not turn.consent or not public_text(turn.message, limit=160):
+            raise ValueError()
+        messages = [{"role": "system", "content": SYSTEM}]
+        if turn.prior is not None:
+            p = turn.prior
+            if (not public_text(p.user, limit=160) or not public_text(p.reply, limit=400)
+                    or not valid(p.proof, "workers-prior", 600, (p.user, p.reply))):
+                raise ValueError()
+            messages += [{"role": "user", "content": p.user}, {"role": "assistant", "content": p.reply}]
+        messages.append({"role": "user", "content": turn.message})
+    except (ValueError, TypeError, KeyError, RecursionError):
+        raise HTTPException(422, "invalid_request") from None
+    path = main.DATABASE or main.CACHE
+    try:
+        if not main.DATABASE and Path(os.getenv("DANDURI_AI_QUOTA_PATH", str(main.CACHE))) != main.CACHE:
+            raise HTTPException(503, "unavailable")
+        seat_hash = hashlib.sha256(account.encode()).hexdigest()
+        if not await asyncio.to_thread(reserve, path, seat_hash):
+            raise HTTPException(429, "quota")
+        reply = await asyncio.wait_for(complete(settings, messages), timeout=10)
+        if not isinstance(reply, str) or not public_text(reply, limit=400):
+            raise ValueError()
+        if await main.analysis_account(request) != account or not valid(turn.ticket, "workers-chat", 300):
+            raise HTTPException(403, "expired")
+        return {"reply": reply, "proof": sign(int(time.time()), "workers-prior", (turn.message, reply))}
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 429:
+            try:
+                await asyncio.to_thread(cooldown, path)
+            except Exception:
+                raise HTTPException(503, "unavailable") from None
+            raise HTTPException(429, "quota") from None
+        raise HTTPException(503, "unavailable") from None
+    except Exception:
+        raise HTTPException(503, "unavailable") from None
