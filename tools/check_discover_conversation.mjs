@@ -270,6 +270,27 @@ let observed,observerCallback,refreshes=0;
 c.IntersectionObserver=class{constructor(cb){observerCallback=cb;}observe(el){observed=el;refreshes++;}unobserve(){}takeRecords(){return [];}disconnect(){}};
 c.discoveryPage();observerCallback([{target:observed,isIntersecting:false},{target:observed,isIntersecting:true}]);assert.equal(avatar.dataset.visible,"true");
 await send("안녕");assert(refreshes>=2);observerCallback([{target:observed,isIntersecting:false}]);assert.equal(avatar.dataset.visible,"false");
+// Current app context: canonical public pin, exact epoch/key/draft stamp,
+// explicit local preview, no writes on cancel or stale state.
+scope++;c.n.tab="assistant";c.discoveryPage();c.window.DanduriWeb=false;
+const selected=c.discoverPublicCandidates("hongdae")[0];
+c.explorer={stage:"detail",id:selected.id,busy:false,rows:[selected]};
+storedDraft=null;c.captureDiscoverAssistantContext("explore");
+const writesBeforeContext=drafts.length;
+await send("여기 일정에 넣어줘");assert.match(node("#discover-conversation").innerHTML,/선택한 장소를 확인/);assert.equal(drafts.length,writesBeforeContext);
+node("#discover-context-cancel").onclick();assert.equal(drafts.length,writesBeforeContext);
+await send("여기 일정에 넣어줘");storedDraft={item:"test",revision:1,body:{date:"2027-01-02",start:"",stops:[]}};
+node("#discover-context-apply").onclick();assert.equal(drafts.length,writesBeforeContext);assert.match(node("#discover-conversation").innerHTML,/연결 상태가 달라/);
+storedDraft=null;c.captureDiscoverAssistantContext("explore");await send("여기 일정에 넣어줘");node("#discover-context-apply").onclick();assert.equal(drafts.length,writesBeforeContext+1);assert.deepEqual([...drafts.at(-1).ids],[selected.id]);
+// Temporary Kakao rows or non-matching public rows cannot be captured.
+c.explorer={stage:"detail",id:"kakao-123",busy:false,rows:[{...selected,id:"kakao-123",source:"KAKAO"}]};c.captureDiscoverAssistantContext("explore");await send("여기 일정에 넣어줘");assert.match(node("#discover-conversation").innerHTML,/연결된 장소나 일정이 없거나/);assert.equal(drafts.length,writesBeforeContext+1);
+// Draft handoff is a review route; never silently replace a selected slot.
+storedDraft={item:"test",revision:1,body:{date:"2027-01-02",start:"",stops:[selected,c.discoverPublicCandidates("hongdae")[1]]}};
+c.captureDiscoverAssistantContext("plans");await send("두 번째 장소만 바꿔줘");assert.match(node("#discover-conversation").innerHTML,/일정 편집 열기/);node("#discover-context-apply").onclick();assert.equal(route,"plans");assert.equal(drafts.length,writesBeforeContext+1);
+c.n.tab="assistant";c.discoveryPage();await send("데이트 신청하는 법");assert.match(node("#discover-conversation").innerHTML,/데이트 화면 열기/);node("#discover-context-apply").onclick();assert.equal(route,"plans");
+c.n.tab="assistant";c.discoveryPage();await send("장소 어떻게 추가");assert.match(node("#discover-conversation").innerHTML,/장소 찾기 열기/);node("#discover-context-apply").onclick();assert.equal(route,"explore");
+c.n.tab="assistant";c.discoveryPage();c.captureDiscoverAssistantContext("plans");c.invalidateVenueSearch();c.discoveryPage();await send("두 번째 장소만 바꿔줘");assert.match(node("#discover-conversation").innerHTML,/연결된 장소나 일정이 없거나/);assert.equal(drafts.length,writesBeforeContext+1);
+console.log("Context preview: public pin, explicit confirmation, stale rejection, draft review and safe help routes passed.");
 console.log("Basic conversation and latest visibility observation pass.");
 console.log("Ephemeral Discover session: film/saved/explore/draft and same-seat redraw retain accepted constraints, redaction/clear and no automatic draft passed.");
 console.log("Discover multi-turn continuation: real catalog area/date/count/indoor/slot edits, unchanged budget/time, failed/conflicting conditions, explicit draft and stale scope passed.");

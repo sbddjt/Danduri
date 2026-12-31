@@ -214,6 +214,8 @@ var Se = () => {
   },
   He = [];
 function H(e, t = !0, refresh = true) {
+  if(e!==n.tab&&e==="assistant")captureDiscoverAssistantContext(n.tab);
+  else if(e!==n.tab&&n.tab==="assistant")discoverAssistantContext=null;
   if(e!==n.tab){n.stopDiscoverView?.();n.cancelDiscoverProvider?.();n.stopDiscoverMotion?.();}
   if (e !== n.tab) k("#toast").classList.remove("show");
   var a, s;

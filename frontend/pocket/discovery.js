@@ -336,14 +336,50 @@ function discoverNavigationIntent(text) {
   if(/^(?:장소)(?:를|을)?\s*(?:보여\s*(?:줘|주세요)|열어\s*(?:줘|주세요)|찾기)$/.test(query))return "explore";
   if(/^영화(?:를)?\s*(?:보여\s*줘|찾기|열어\s*줘)$/.test(query))return "movies";
   if(/^(?:공연(?:[·ㆍ·/ ]행사)?|행사)(?:를)?\s*(?:보여\s*줘|찾기|열어\s*줘)$/.test(query))return "events";
-  if(/^저장한 장소(?:를)?\s*(?:보여\s*줘|열어\s*줘)$/.test(query))return "saved";
+  if(/^저장한 (?:장소|곳)(?:를)?\s*(?:보여\s*줘|열어\s*줘)$/.test(query))return "saved";
+  if(/^우리 일정(?:을)?\s*(?:보여\s*줘|열어\s*줘)$/.test(query))return "plans";
   if(/^작성 중인 일정(?:을)?\s*(?:보여\s*줘|열어\s*줘)$/.test(query))return "draft";
   return "";
 }
 // One ephemeral session, never persisted or passed to the model. A verified
 // account/seat epoch change discards both the session and any live view.
+// Only the previous visible app's public selection/current draft structure;
+// never read a screen image, couple note/title, credentials or send context.
+let discoverAssistantContext=null;
+function discoverDraftStamp(draft){
+  if(!draft)return "none";
+  return JSON.stringify([draft.item||"",draft.revision||0,draft.body.date||"",draft.body.start||"",
+    draft.body.stops.map(p=>[p.id,p.minutes,p.cost])]);
+}
+function captureDiscoverAssistantContext(origin){
+  discoverAssistantContext=null;
+  if(!["explore","plans"].includes(origin))return;
+  const epoch=venueSearchContext(),key=dateDraftKey();
+  if(!pairReady()||!key)return;
+  const draft=storedDateDraft();let id="";
+  if(origin==="explore"&&typeof explorer!=="undefined"&&explorer.stage==="detail"&&explorer.id&&!explorer.busy){
+    const selected=explorer.rows.find(p=>p.id===explorer.id),canonical=ga(explorer.id);
+    if(selected&&canonical&&be(canonical.id)&&!canonical.custom&&!transientDatePlace(canonical)&&hasPoint(canonical)&&
+       selected.lat===canonical.lat&&selected.lng===canonical.lng&&he(selected)===he(canonical))id=canonical.id;
+  }
+  if(!id&&!draft)return;
+  discoverAssistantContext={epoch,key,id,origin,draftStamp:discoverDraftStamp(draft),hasDraft:Boolean(draft)};
+}
+function validDiscoverAssistantContext(context){
+  return Boolean(context&&context===discoverAssistantContext&&pairReady()&&context.epoch===venueSearchContext()&&
+    context===discoverAssistantContext&&context.key===dateDraftKey()&&context.draftStamp===discoverDraftStamp(storedDateDraft()));
+}
+function discoverContextIntent(query){
+  const text=query.trim().replace(/[.!?？]+$/g,"");
+  if(/^데이트(?:를)?\s*(?:신청|만들기|만들)(?:하는)?\s*(?:법|방법|어떻게(?: 해|해요)?)$/.test(text))return "helpDate";
+  if(/^(?:장소|가고 싶은 곳)(?:를)?\s*(?:어떻게\s*(?:추가|담아)|추가(?:하는)?\s*(?:법|방법))$/.test(text))return "helpPlace";
+  if(/^(?:여기|이 장소|방금 본 장소)(?:를)?\s*(?:일정|데이트)(?:에)?\s*(?:넣어|담아|추가해)\s*(?:줘|주세요)$/.test(text))return "add";
+  if(/^(?:(?:작성 중인|이)\s*일정(?:에서|의)?\s*)?(?:두 번째|2번(?:째)?)\s*(?:장소)?(?:만|를|을)?\s*바꿔\s*(?:줘|주세요)$/.test(text))return "edit";
+  return "";
+}
 let discoverSession=null;
 function clearDiscoverSession(){
+  discoverAssistantContext=null;
   const visible=n.tab==="assistant"&&Boolean(n.stopDiscoverView);
   n.stopDiscoverView?.(true);
   if(discoverSession)Object.assign(discoverSession,{options:null,ids:[],messages:[],waiting:null,ambiguousQuery:"",scrollTop:0});
@@ -399,7 +435,7 @@ function discoveryPage() {
     discoverSession={scope,draftScope,options:null,ids:[],messages:[],waiting:null,ambiguousQuery:"",scrollTop:0};
   const session=discoverSession;
   let active=true,options=session.options?discoverAcceptedOptions(session.options):null,places=session.ids.map(id=>ga(id)),pending=false,
-    messages=[...session.messages],waiting=discoverWaitingSnapshot(session.waiting),ambiguousQuery=session.ambiguousQuery,turn=0,followNext=false,cancelCatalog=null;
+    messages=[...session.messages],waiting=discoverWaitingSnapshot(session.waiting),ambiguousQuery=session.ambiguousQuery,turn=0,followNext=false,cancelCatalog=null,contextPreview=null;
   // Rehydrate only canonical bundled public rows, never a temporary/provider
   // object or a previously cached copy of a place. Invalid accepted plans are
   // discarded explicitly instead of being applied to a new catalogue.
@@ -423,7 +459,7 @@ function discoveryPage() {
   const cancelTurn=()=>{turn++;cancelCatalog?.();cancelCatalog=null;n.cancelDiscoverProvider?.();};
   const stopView=(discard=false)=>{
     if(!active)return;
-    cancelTurn();
+    cancelTurn();contextPreview=null;
     if(discard){
       options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
       session.options=null;session.ids=[];session.messages=[];session.waiting=null;session.ambiguousQuery="";session.scrollTop=0;
@@ -459,6 +495,7 @@ function discoveryPage() {
       '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
       '<p class="assistant-message reply">'+h(m.text)+'</p></div>').join("")+
       (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">장소를 확인하고 있어요…</p></div>':"")+
+      (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"")+
       (!pending&&places.length?'<section class="discover-course-preview"><div class="discover-course-title"><span>우리의 데이트 코스</span><small>'+places.length+'곳</small></div>'+(waiting?'<p class="meta">아래는 이전 추천이에요.</p>':'')+'<p class="meta">영업시간·가격은 방문 전에 확인해 주세요. 가격·이동 시간은 계획용 추정치예요.</p>'+
        '<p class="meta discover-course-conditions">'+h([_(options.area),options.date,options.start,places.length+"곳",options.indoors?"실내 우선":"",
@@ -480,6 +517,19 @@ function discoveryPage() {
        (Math.abs(before.x-after.x)>3||Math.abs(before.y-after.y)>3||before.width!==after.width)){
       companion.animate([{transform:`translate(${before.x-after.x}px,${before.y-after.y}px) scale(${before.width/after.width})`},{transform:"none"}],{duration:320,easing:"cubic-bezier(.2,.7,.3,1)"});
     }
+    const previewApply=log.querySelector("#discover-context-apply"),previewCancel=log.querySelector("#discover-context-cancel");
+    if(previewCancel)previewCancel.onclick=()=>{if(current()&&contextPreview){contextPreview=null;push("assistant","취소했어요. 기존 일정은 그대로예요.");paint();}};
+    if(previewApply)previewApply.onclick=()=>{
+      if(!current()||!contextPreview)return;
+      const preview=contextPreview;contextPreview=null;
+      if(preview.type==="helpDate"){H("plans");return;}
+      if(preview.type==="helpPlace"){resetExplorer();H("explore");return;}
+      if(!validDiscoverAssistantContext(preview.context)){push("assistant","일정이나 연결 상태가 달라졌어요. 다시 확인해 주세요.");paint();return;}
+      if(preview.type==="edit"){openExplorerDraft();return;}
+      const place=ga(preview.context.id);
+      if(!place||!be(place.id)||place.custom||transientDatePlace(place)||!hasPoint(place)){push("assistant","장소 정보를 다시 확인해 주세요.");paint();return;}
+      appendToDate([place],p=>Et(p,storedDateDraft()?.body.date||seoulDay()).minutes,true,false);
+    };
     const search=log.querySelector("#discover-confirm-search");
     if(search)search.onclick=()=>{const query=ambiguousQuery;if(current()&&query&&discoverSafeQuery(query)){ambiguousQuery="";gt("",query);}};
     const apply=log.querySelector("#discover-course-apply");
@@ -526,7 +576,7 @@ function discoveryPage() {
   }
   k("#discover-new-chat").onclick=()=>{
     if(!current())return;
-    cancelTurn();pending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
+    cancelTurn();contextPreview=null;pending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
     paint();k("#discover-query").focus();
   };
   form.onsubmit=async event=>{
@@ -550,6 +600,23 @@ function discoveryPage() {
         else {input.value="";followNext=true;push("user",query);push("assistant","아직 작성 중인 일정이 없어요. 원하는 데이트를 먼저 말해 주세요.");paint();}
       }else H(navigation);
       return;
+    }
+    contextPreview=null;
+    const contextIntent=discoverContextIntent(query);
+    if(contextIntent&&(contextIntent!=="edit"||!places.length||/일정/.test(query))){
+      input.value="";ambiguousQuery="";followNext=true;push("user",query);
+      const context=discoverAssistantContext;
+      if(contextIntent==="helpDate"){contextPreview={type:"helpDate",label:"데이트 화면에서 날짜부터 또는 장소부터 일정을 만들 수 있어요."};push("assistant","데이트 화면에서 일정 만들기를 선택하세요. 내용을 확인한 다음 저장하고 공유할 수 있어요.");}
+      else if(contextIntent==="helpPlace"){contextPreview={type:"helpPlace",label:"지도에서 장소를 선택하고 일정에 담을 수 있어요."};push("assistant","원하는 장소를 검색한 뒤 상세 화면에서 일정에 담기를 선택하세요.");}
+      else if(!validDiscoverAssistantContext(context))push("assistant","이 화면에서 연결된 장소나 일정이 없거나 바뀌었어요. 먼저 지도에서 장소를 선택하거나 작성 중인 일정 화면에서 찾아 주세요.");
+      else if(contextIntent==="add"){
+        const place=context.id&&ga(context.id);
+        if(!place||!be(place.id)||place.custom||transientDatePlace(place)||!hasPoint(place))push("assistant","연결된 공개 장소가 없어요. 먼저 지도에서 장소를 선택해 주세요.");
+        else {contextPreview={type:"add",context,label:he(place)+"을(를) "+(context.hasDraft?"작성 중인 일정에":"새 일정에")+" 담을까요?"};push("assistant","선택한 장소를 확인했어요. 아래에서 추가를 확인해 주세요.");}
+      }else if(context.hasDraft&&storedDateDraft()?.body.stops.length>=2){
+        contextPreview={type:"edit",context,label:"작성 중인 일정의 두 번째 장소를 편집하려면 기존 일정 편집 화면으로 이어갈게요."};push("assistant","일정 편집에서 장소를 바꾸고 확인한 뒤 저장할 수 있어요.");
+      }else push("assistant","작성 중인 일정에 두 번째 장소가 없어요. 먼저 일정을 확인해 주세요.");
+      paint();return;
     }
     const smallTalk=discoverSmallTalk(query);
     if(smallTalk){
