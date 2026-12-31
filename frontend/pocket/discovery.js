@@ -503,7 +503,7 @@ function discoveryPage() {
       '<label class="visually-hidden" for="discover-query">장소 검색 또는 코스 추천 요청</label>'+
       '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="예: 홍대에서 2시간 데이트 코스">'+
       '<button type="submit" aria-label="보내기">↑</button></form>'+
-    '</div>',
+    '<p class="discover-chat-warning">단둘이도 실수할 수 있어요. 중요한 정보는 직접 확인해 주세요.</p></div>',
     "",true);
   bindDiscoverHeartAssets(Ue);
   fitDiscoverViewport();
@@ -750,7 +750,7 @@ function discoveryPage() {
     const lastReply=messages.findLastIndex(m=>m.role==="assistant");
     log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>':
       '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
-      '<div class="discover-reply-content"><p class="assistant-message reply">'+h(m.text)+'</p>'+(["workers","gemini"].includes(m.source)?'<small class="workers-reply-label">AI 아이디어 · 사실 확인 필요</small>':'')+'</div></div>'+renderCourse(m.course,i)).join("")+
+      '<div class="discover-reply-content"><p class="assistant-message reply">'+h(m.text)+'</p>'+(m.source==="workers"&&!m.course?'<small class="workers-reply-label">AI 답변</small>':'')+'</div></div>'+renderCourse(m.course,i)).join("")+
       (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":chooserPending?"추천 후보를 비교하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
       (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
