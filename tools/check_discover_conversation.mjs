@@ -344,7 +344,7 @@ const proof=()=>Math.floor(Date.now()/1000)+"."+"a".repeat(64);
 c.fetch=async(path,request)=>{
   assert.equal(path,"/v1/workers-chat");assert.equal(request.mode,"same-origin");
   const body=JSON.parse(request.body);workerBodies.push(body);
-  return {ok:true,json:async()=>body.capability?{ticket:proof()}:{reply:"따뜻한 실내에서 대화하는 건 어때요?",historyProof:proof()}};
+  return {ok:true,json:async()=>body.capability?{ticket:proof()}:{reply:/이름이 뭐야|ai 맞니/.test(body.message)?"나는 단둘이 앱의 AI 비서 단둘이야.":"따뜻한 실내에서 대화하는 건 어때요?",historyProof:proof()}};
 };
 const flushWorkers=()=>new Promise(resolve=>setTimeout(resolve,0));
 c.discoveryPage();await flushWorkers();
@@ -366,16 +366,17 @@ assert.equal(workerBodies.length,3);assert.match(node("#discover-conversation").
 assert.equal(workerBodies[2].history.turns[0].user,"안녕");
 await send("요즘 재미있는 취미가 뭐야?");assert.equal(workerBodies.length,4);
 assert.equal(workerBodies[3].history.turns[1].user,"눈 오니까 실내 데이트 추천해줘");
-await send("너 ai 맞니");assert.equal(workerBodies.length,4);assert.match(node("#discover-conversation").innerHTML,/AI가 연결/);
-await send("내 이름은 테스트 이름이야");assert.equal(workerBodies.length,4);assert.doesNotMatch(node("#discover-conversation").innerHTML,/테스트 이름/);
-await send("영화 보여줘");assert.equal(workerBodies.length,4);assert.equal(route,"movies");
+await send("너 ai 맞니");assert.equal(workerBodies.length,5);assert.match(node("#discover-conversation").innerHTML,/AI 비서 단둘이야/);
+await send("너 이름이 뭐야");assert.equal(workerBodies.length,6);assert.equal(workerBodies.at(-1).message,"너 이름이 뭐야");assert.match(node("#discover-conversation").innerHTML,/AI 비서 단둘이야/);
+await send("내 이름은 테스트 이름이야");assert.equal(workerBodies.length,6);assert.doesNotMatch(node("#discover-conversation").innerHTML,/테스트 이름/);
+await send("영화 보여줘");assert.equal(workerBodies.length,6);assert.equal(route,"movies");
 c.n.tab="assistant";c.discoveryPage();await flushWorkers();assert(node("#workers-chat-consent").hidden);
-await send("안녕");assert.equal(workerBodies.length,5,"view change preserves scoped consent");
-assert.deepEqual(workerBodies[4].history.turns.map(p=>p.user),["눈 오니까 실내 데이트 추천해줘","요즘 재미있는 취미가 뭐야?"],"only explicitly submitted model turns persist across same-seat navigation");
-assert.equal(workerBodies[4].conversation,workerBodies[1].conversation);
+await send("안녕");assert.equal(workerBodies.length,7,"view change preserves scoped consent");
+assert.deepEqual(workerBodies[6].history.turns.map(p=>p.user),["너 ai 맞니","너 이름이 뭐야"],"only explicitly submitted model turns persist across same-seat navigation");
+assert.equal(workerBodies[6].conversation,workerBodies[1].conversation);
 node("#discover-new-chat").onclick();assert.equal(node("#discover-conversation").innerHTML,"");
-await send("안녕");assert.equal(workerBodies.length,6,"new chat preserves scoped permission");
-assert.deepEqual(Object.keys(workerBodies[5]).sort(),["consent","conversation","historyVersion","message","ticket"]);
+await send("안녕");assert.equal(workerBodies.length,8,"new chat preserves scoped permission");
+assert.deepEqual(Object.keys(workerBodies[7]).sort(),["consent","conversation","historyVersion","message","ticket"]);
 const beforeShort=workerBodies.length;
 for(const query of ["배고파","심심해","고민돼","뭐가 좋을까?"]){await send(query);assert.equal(workerBodies.at(-1).message,query);}
 assert.equal(workerBodies.length,beforeShort+4);
@@ -384,6 +385,16 @@ await send("눈 오니까 실내 데이트 추천해줘");
 const pendingGeneral=workerBodies.length;await send("뭐가 좋을까?");
 assert.equal(workerBodies.length,pendingGeneral+1,"pending area question does not swallow general question");
 assert.equal(workerBodies.at(-1).message,"뭐가 좋을까?");
+const pendingBeforeNeutral=vm.runInContext("discoverSession.waiting.field",c);
+for(const question of ["연인이란 뭐야","연인과 대화 주제 추천해줘","데이트 예산은 어떻게 정해?","데이트 시간은 어떻게 보내면 좋을까?"]){
+  const before=workerBodies.length;await send(question);
+  assert.equal(workerBodies.length,before+1);
+  assert.equal(workerBodies.at(-1).message,question);
+  assert.equal(vm.runInContext("discoverSession.waiting.field",c),pendingBeforeNeutral);
+}
+const privateBefore=workerBodies.length;
+for(const question of ["내 일정 알려줘","우리 예산은 5만원이야","여자친구 이름은 테스트야"])await send(question);
+assert.equal(workerBodies.length,privateBefore,"private app context stays local");
 
 assert.equal(drafts.length,writesBeforeContext+1);
 console.log("Automatic readiness, one-time consent, no hidden inference, scoped route/new-chat permission, private/local intent guard passed.");

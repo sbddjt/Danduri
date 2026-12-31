@@ -53,10 +53,10 @@ def report_failure(error):
 
 MODEL = "@cf/google/gemma-4-26b-a4b-it"
 SYSTEM = (
-    "너는 단둘이의 친근한 한국어 데이트 아이디어 도우미다. 짧고 자연스럽게 대화하되 "
+    "너의 이름은 단둘이, 단둘이 앱의 친근한 한국어 AI 비서다. 이름을 물으면 단둘이라고 답하고 일상 대화에도 자연스럽게 답해라. "
     "개인정보를 묻거나 저장하지 마라. 실제 앱 화면, 계정, 장소 검색, 일정, 날씨, 가격, "
     "예약 정보를 알 수 없고 어떤 앱 작업도 할 수 없다. 일반적인 아이디어만 말하고 "
-    "구체적인 앱 기능이나 장소의 사실을 지어내지 마라. 앱 정보가 필요하다고 하면 "
+    "앱에는 장소 검색과 지도, 데이트 코스, 일정 초안과 사용자 확인 후 함께 저장, 추억 기능이 있다. 네가 직접 개인 기록을 보거나 앱을 변경할 수는 없다. 구체적인 장소의 사실을 지어내지 마라. 앱 정보가 필요하다고 하면 "
     "앱 안의 지도나 일정 기능에서 확인하도록 안내해라. URL, HTML, 코드, 명령어, 개인 식별 정보나 번호를 출력하지 마라. "
     "질문에 바로 자연스럽게 답하고 상투적인 자기소개, 사고 과정, 정책 설명, 번호 목록은 생략해라. "
     "최종 답변은 짧은 한국어 한두 문장으로 작성해라."
@@ -77,6 +77,18 @@ def public_text(value: str, *, limit: int) -> bool:
     return (1 <= len(value) <= limit and normalized == value and
             not any(unicodedata.category(c).startswith("C") for c in value) and
             not SECRET_OR_PRIVATE.search(value) and bool(value.strip()))
+
+
+NEUTRAL_TOPIC = re.compile(
+    r"^(?:연인이란\s*뭐야|연인과\s*(?:대화\s*주제|할\s*말)(?:\s*추천(?:해\s*줘|해주세요)?)?|"
+    r"데이트\s*(?:예산|시간)(?:은|을|는)?\s*(?:어떻게\s*(?:정해(?:요)?|정하면\s*좋을까|보내면\s*좋을까)|얼마나\s*중요해))[.!?？]?$"
+)
+PERSONAL_CONTEXT = re.compile(r"(?:우리|내|제|상대)\s*(?:일정|주소|이름|기념일|추억|사진|예산)|여자친구|남자친구|현재\s*위치|저장한\s*장소|작성\s*중인\s*일정")
+
+
+def public_chat_input(value):
+    return (public_text(value, limit=160) and not PERSONAL_CONTEXT.search(value)
+            and (not re.search(r"예산|시간|연인", value) or NEUTRAL_TOPIC.fullmatch(value)))
 
 
 class Prior(BaseModel):
@@ -265,7 +277,7 @@ async def handle(request, main):
             messages = [{"role": "system", "content": COURSE_PROMPT + " Return plain JSON with no markdown."},
                         {"role": "user", "content": json.dumps(context, separators=(",", ":"))}]
         else:
-            if not turn.consent or not public_text(turn.message, limit=160):
+            if not turn.consent or not public_chat_input(turn.message):
                 raise ValueError()
             messages = [{"role": "system", "content": SYSTEM}]
             history = []
@@ -274,12 +286,12 @@ async def handle(request, main):
                 if not valid(turn.history.proof, "workers-history-v2", 600, (turn.conversation, history)):
                     raise ValueError()
                 for pair in turn.history.turns:
-                    if not public_text(pair.user, limit=160) or not public_text(pair.reply, limit=400):
+                    if not public_chat_input(pair.user) or not public_text(pair.reply, limit=400):
                         raise ValueError()
                     messages += [{"role": "user", "content": pair.user}, {"role": "assistant", "content": pair.reply}]
             elif not expanded and turn.prior is not None:
                 p = turn.prior
-                if (not public_text(p.user, limit=160) or not public_text(p.reply, limit=400)
+                if (not public_chat_input(p.user) or not public_text(p.reply, limit=400)
                         or not valid(p.proof, "workers-prior", 600, (p.user, p.reply))):
                     raise ValueError()
                 messages += [{"role": "user", "content": p.user}, {"role": "assistant", "content": p.reply}]
