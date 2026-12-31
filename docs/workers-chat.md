@@ -92,3 +92,14 @@ response, pricing plan or device verification.
   does not reserve another model call, write a draft, or send app context.
   Older v1 clients retain their old static enum. No disclosure expansion to
   app records or saved preferences is introduced.
+
+## 대화 제안 v3 로컬 후보
+
+서버가 연결 확인에 proposalVersion 3을 알리면 새 클라이언트가 사용한다. 기존 서버는 v2 경로를 유지한다. 모델은 reply와 proposal 두 키만 반환한다. 모델이 장소명, URL, 검색 문자열, 좌표, 저장 명령을 앱에 인자로 전달하지 않는다.
+
+- none은 답변만 표시한다. ask_course는 앱이 사용자 입력에서 해석한 조건만 현재 화면에서 최대 2분간 유지한다. 공개 장소는 이때 찾지 않는다.
+- preview_course는 사용자가 요청한 코스 또는 후속 조건을 앱이 확인했을 때만 버튼을 표시한다. 버튼을 누르면 앱이 후보를 만든다. 서로 다른 공개 후보를 비교할 수 있고 동의와 한도가 유효하면 기존 비교 요청 한 번을 허용한다. 입력과 버튼은 별개 요청이므로 두 동작이 일일 한도에서 최대 두 건을 사용할 수 있다.
+- open_explore, open_date, open_movies, open_events는 사용자 요청과 일치하는 버튼만 허용한다. 사용자가 누르기 전에는 이동하지 않는다.
+- 로컬 취향이 적용된 후보 비교는 기기에서 처리한다. 비공개 기록과 민감한 조건은 기존 로컬 흐름에 남긴다. AI가 실행·공유·저장 권한을 갖지 않는다.
+
+로컬 화면 검사용으로 node tools/dialogue_smoke.mjs 뒤에 새 HTML 파일 경로를 지정한다. 격리 브라우저에서 이 파일을 열어 두 프레임 모두 PASS인지 확인한다. 화면 코드와 CSS에 합성 사용자·서버를 결합한 검사이며 실제 로그인, 외부 모델, WebKit 실기기 검증은 별도다.

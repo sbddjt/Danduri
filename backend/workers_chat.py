@@ -88,11 +88,26 @@ NEUTRAL_TOPIC = re.compile(
 NEUTRAL_TIME_QUESTION = re.compile(
     r"^(?:(?:그렇구나|그렇네|좋아|아하)[,.!]?\s*)?(?:오늘|내일)?\s*(?:(?:너(?:는|가)?|넌)\s*)?(?:뭐\s*(?:해(?:요)?|했어(?:요)?|먹었어(?:요)?)|시간(?:은|이)?\s*(?:있(?:어(?:요)?|니|나요)|되(?:니|나요)|돼(?:요)?))[.!?？]?$"
 )
-PERSONAL_CONTEXT = re.compile(r"(?:우리|내|제|상대)\s*(?:일정|주소|이름|기념일|추억|사진|예산)|여자친구|남자친구|현재\s*위치|저장한\s*장소|작성\s*중인\s*일정")
+PERSONAL_CONTEXT = re.compile(
+    r"(?:우리|내|제|상대)\s*(?:일정|주소|이름|기념일|추억|사진|예산|메모|초안|좌표|취향|개인\s*기록)|"
+    r"여자친구|남자친구|현재\s*위치|저장한|작성\s*중인|커플\s*공간|개인\s*기록|"
+    r"(?:메모|초안|좌표)\s*(?:을|를|는|은|가|이|의|에)?\s*(?:[:：]|내용|보여|읽|열어|삭제|수정|추가|바꿔|저장|알려|보내|공유)|"
+    r"(?:일정|장소|사진|기록|메모|취향|초안)\s*(?:을|를)?\s*공유"
+)
+# Input only; provider replies are validated separately. Keep this boundary
+# in sync with workersChatExactPrivate and apply to each signed user turn.
+EXACT_PRIVATE = re.compile(
+    r"[0-9]{1,2}\s*:\s*[0-9]{1,2}|[0-9]+(?:[,.][0-9]+)?\s*(?:월|일|시간|시|분|만\s*원?|천\s*원?|원|달러)|"
+    r"[₩$]\s*[0-9]+|(?:^|[^가-힣])(?:오전|오후)?\s*[일이삼사오육칠팔구십백천만억한두세네다섯여섯일곱여덟아홉열]+\s*"
+    r"(?:월\s*[일이삼사오육칠팔구십]+\s*일|시간|시|분|만\s*원|천\s*원|원)(?=$|[^가-힣]|(?:에|로|부터|까지|이내|정도|동안|뒤|후|야|예요|으로))"
+)
 
 
 def public_chat_input(value):
+    relative_schedule = (re.search(r"내일|다음\s*주|이번\s*주|요일|주말|오전|오후", value)
+                         and re.search(r"데이트|코스|일정|예약|출발|바꿔|변경|추가|담아", value))
     return (public_text(value, limit=160) and not PERSONAL_CONTEXT.search(value)
+            and not EXACT_PRIVATE.search(value) and not relative_schedule
             and (not re.search(r"예산|시간|연인", value) or NEUTRAL_TOPIC.fullmatch(value) or NEUTRAL_TIME_QUESTION.fullmatch(value)))
 
 
@@ -145,7 +160,7 @@ PROPOSAL_PROMPT = (
 
 
 class ProposalTurn(HistoryTurn):
-    proposalVersion: int = Field(ge=1, le=2)
+    proposalVersion: int = Field(ge=1, le=3, strict=True)
     consentVersion: int = Field(ge=4, le=4)
 
 
@@ -156,14 +171,29 @@ COURSE_PROPOSAL = (
 )
 
 
+DIALOGUE_PROPOSAL = (
+    "너는 단둘이의 데이트 도우미야. 편하게 대화하고, 데이트 계획을 원할 때만 다음 단계를 도와줘. "
+    "사담과 날씨, 후기 질문에는 질문 자체에 답하고 none. 코스를 원하지만 동네가 없으면 ask_course로 동네 하나만 물어봐. "
+    "동네와 종류가 있거나 알아서 추천, 다른 코스, 한 장소 교체 요청이면 preview_course를 제안해. "
+    "짧은 대답은 최근 대화와 연결해. 후보 비교는 버튼을 누른 뒤에만 진행돼. 장소나 일정을 조회하거나 바꿨다고 하지 마. "
+    "명시적으로 검색이나 화면 열기를 원하면 open_explore(장소 검색), open_date(데이트), open_movies(영화), open_events(행사) 중 하나. "
+    '실행 인자 없이 JSON {"reply":"자연스러운 한국어 답변","proposal":"위 이름 하나"}만 출력해.'
+)
+
+
 def parse_proposal(reply, version=1):
+    allowed = PROPOSALS
+    if version >= 2:
+        allowed = allowed | {"preview_course"}
+    if version == 3:
+        allowed = (allowed - {"open_saved"}) | {"ask_course"}
     try:
         result = json.loads(reply, object_pairs_hook=unique)
     except (ValueError, TypeError, RecursionError):
         raise ProviderResponseError("json") from None
     if (not isinstance(result, dict) or set(result) != {"reply", "proposal"} or
             not isinstance(result["reply"], str) or not isinstance(result["proposal"], str)
-            or result["proposal"] not in (PROPOSALS | {"preview_course"} if version == 2 else PROPOSALS)):
+            or result["proposal"] not in allowed):
         raise ProviderResponseError("shape")
     if not public_text(result["reply"], limit=300):
         raise ProviderResponseError("unsafe")
@@ -441,7 +471,7 @@ async def handle(request, main):
     try:
         payload = json.loads(body, object_pairs_hook=unique)
         if payload == {"capability": True} and payload["capability"] is True:
-            return {"ticket": sign(int(time.time()), "workers-chat")}
+            return {"ticket": sign(int(time.time()), "workers-chat"), "proposalVersion": 3}
         course = isinstance(payload, dict) and payload.get("kind") == "choose_course"
         narrative = course and "narrativeVersion" in payload
         expanded = isinstance(payload, dict) and "historyVersion" in payload
@@ -465,7 +495,11 @@ async def handle(request, main):
         else:
             if not turn.consent or not public_chat_input(turn.message):
                 raise ValueError()
-            messages = [{"role": "system", "content": SYSTEM + (PROPOSAL_PROMPT + (COURSE_PROPOSAL if turn.proposalVersion == 2 else "") if proposing else "")}]
+            instructions = ""
+            if proposing:
+                instructions = {1: PROPOSAL_PROMPT, 2: PROPOSAL_PROMPT + COURSE_PROPOSAL,
+                                3: DIALOGUE_PROPOSAL}[turn.proposalVersion]
+            messages = [{"role": "system", "content": SYSTEM + instructions}]
             history = []
             if expanded and turn.history is not None:
                 history = [pair.model_dump() for pair in turn.history.turns]

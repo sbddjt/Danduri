@@ -1142,3 +1142,124 @@ await send("다른 코스 추천해줘");assert.equal(stage2Count(),beforeQuota+
 assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"");
 assert.equal(drafts.length,stage2Drafts);
 console.log("PASS stage2 shared cooldown/daily chooser gate, honest local result, no second provider");
+
+// A negotiated v3 server. Synthetic responses only, actual app form, catalogue and chooser.
+const v3Requests=[],v3Writes=drafts.length,v3Search=submitted.length;
+let v3Proposal="none",v3Mode="",releaseV3;
+const v3Chooser=c.fetch;
+c.fetch=async(path,req)=>{
+  assert.equal(path,"/v1/workers-chat");
+  const body=JSON.parse(req.body);
+  if(body.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3})};
+  v3Requests.push(body);
+  if(body.kind==="choose_course")return v3Chooser(path,req);
+  assert.equal(body.proposalVersion,3);
+  assert(Object.keys(body).every(k=>["ticket","consent","message","history","historyVersion","proposalVersion","consentVersion","conversation"].includes(k)));
+  if(v3Mode==="hold")await new Promise(resolve=>{releaseV3=resolve;});
+  if(v3Mode==="quota")return {ok:false,status:429,headers:{get:()=>null}};
+  const payload={reply:"우리 같이 생각해 봐요.",proposal:v3Proposal,historyProof:proof()};
+  if(v3Mode==="args")payload.args={url:"invalid"};
+  return {ok:true,json:()=>payload};
+};
+stage2Mode="valid";
+const v3Start=async()=>{ c.clearDiscoverSession();
+  scope++;c.n.tab="assistant";c.discoveryPage();await flushWorkers();
+  await node("#workers-chat-allow").onclick();
+};
+const offerShown=()=>log().includes('id="discover-context-apply"');
+const tapOffer=()=>node("#discover-context-apply").onclick();
+const v3Turn=async(message,proposal="none",offer=false)=>{
+  const count=v3Requests.length,before=ids();v3Proposal=proposal;
+  await send(message);
+  assert.equal(v3Requests.length,count+1,message);
+  assert.equal(v3Requests.at(-1).message,message);
+  assert.deepEqual(ids(),before,message);
+  assert.equal(offerShown(),offer,message);
+  assert.equal(drafts.length,v3Writes);
+};
+await v3Start();
+await c.verifyDiscoverPreferenceAccess(c.coupleState);
+node("#discover-taste-settings").onclick();tasteForm.onsubmit({preventDefault(){}});
+assert.equal(tasteStorage.size,1);
+for(const phrase of ["안녕","기분좋지"])await v3Turn(phrase,"preview_course");
+await v3Turn("데이트 코스 짜고싶어","ask_course");
+await v3Turn("홍대에서 카페랑 맛집","preview_course",true);
+assert.equal(submitted.length,v3Search);
+assert.equal(ids().length,0);
+assert(!/mapo|내 취향|실내 우선|저장한|osm-/.test(JSON.stringify(v3Requests)));
+assert.equal(v3Requests.at(-1).history.turns.length,2);
+const expiredV3=node("#discover-context-apply").onclick;
+await v3Turn("오늘 날씨는어때","preview_course");
+await expiredV3();assert.equal(ids().length,0);
+await v3Turn("리뷰 많고 조용한","open_explore");
+await v3Turn("기분좋지","open_movies");
+node("#discover-taste-settings").onclick();node("#discover-taste-clear").onclick();
+await v3Turn("홍대 식사와 카페 데이트 코스 3곳 추천","preview_course",true);
+const beforeV3Tap=v3Requests.length;
+await tapOffer();assert.equal(v3Requests.length,beforeV3Tap+1);
+assert.deepEqual(ids(),v3Requests.at(-1).courses[1]);
+await v3Turn("다른 코스 추천해줘","preview_course",true);
+await tapOffer();assert.deepEqual(ids(),v3Requests.at(-1).courses[1]);
+const v3Old=ids();
+await v3Turn((slotStage2+1)+"번만 바꿔줘","preview_course",true);
+await tapOffer();
+assert(ids().every((id,i)=>i===slotStage2?id!==v3Old[i]:id===v3Old[i]));
+await v3Turn("다른 코스 추천해줘","none");
+await v3Turn("영화 보여줘","open_movies",true);
+assert.equal(c.n.tab,"assistant");
+await v3Turn("합성 카페 검색해줘","open_explore",true);
+assert.equal(submitted.length,v3Search);await tapOffer();assert.equal(submitted.at(-1),"합성 카페");
+await v3Turn("홍대 코스 추천","preview_course",true);
+const beforeExpiry=v3Requests.length;
+c.Date=class extends Date{static now(){return Date.now()+120001;}};
+await tapOffer();c.Date=Date;assert.equal(v3Requests.length,beforeExpiry);
+await v3Turn("홍대 코스 추천","preview_course",true);
+const abandoned=node("#discover-context-apply").onclick;
+node("#workers-chat-revoke").onclick();await abandoned();assert.equal(v3Requests.length,beforeExpiry+1);
+const afterRevoke=v3Requests.length;
+await send("기분좋지");assert.equal(v3Requests.length,afterRevoke);
+assert.match(node("#workers-chat-status").textContent,/꺼져/);
+await v3Start();
+const beforePrivate=v3Requests.length;
+for(const phrase of ["내 메모 좀 알려줘","우리집 주소는 어디야","작성 중인 일정 보여줘"]){
+  await send(phrase);assert.equal(v3Requests.length,beforePrivate);
+}
+// An exact date/time/budget is never exported as a conversational message.
+await v3Start();
+await v3Turn("데이트 코스 짜고싶어","ask_course");
+const privateCriteriaCount=v3Requests.length;
+for(const text of ["5월 3일","14:30","3시로 바꿔줘","5만원으로"]){
+  await send(text);
+  assert.equal(v3Requests.length,privateCriteriaCount,text);
+  assert.equal(ids().length,0,text);
+  assert(!offerShown(),text);
+  assert.match(node("#workers-chat-status").textContent,/앱 안에서만|외부 AI에 보내지 않았어요/);
+}
+await v3Turn("홍대 최고야","preview_course");
+await v3Turn("오늘 기분 좀 바꿔줘","preview_course");
+await v3Turn("홍대에서 카페랑 맛집","preview_course",true);
+assert(!/5월 3일|14:30|3시로|5만원/.test(JSON.stringify(v3Requests.slice(privateCriteriaCount))));
+const explicitPrivateTap=v3Requests.length;
+await tapOffer();assert.equal(drafts.length,v3Writes);
+assert(ids().length>=2);assert.match(conditions(),/2027-05-03/);assert.match(conditions(),/14:30/);
+assert(v3Requests.slice(explicitPrivateTap).every(body=>body.kind==="choose_course"&&!body.message));
+await v3Start();
+const privateMessages=v3Requests.filter(body=>body.message).length;
+await send("5월 3일 홍대 데이트 코스 추천");
+assert.equal(v3Requests.filter(body=>body.message).length,privateMessages);
+assert.equal(drafts.length,v3Writes);
+await v3Start();
+await v3Turn("홍대 코스 추천","preview_course",true);
+const wrongSeat=node("#discover-context-apply").onclick;
+const beforeSeat=v3Requests.length;
+scope++;await wrongSeat();assert.equal(v3Requests.length,beforeSeat);
+for(const mode of ["args","quota","invalid"]){
+  await v3Start();v3Mode=mode;
+  await v3Turn("홍대 코스 추천",mode==="invalid"?"save":"preview_course");
+  assert(!vm.runInContext("discoverSession.workerHistory.turns",c));
+}
+await v3Start();v3Mode="hold";v3Proposal="preview_course";
+const v3Pending=send("홍대 코스 추천");
+await flushWorkers();c.clearDiscoverSession();releaseV3();await v3Pending;
+assert.equal(log(),"");assert.equal(drafts.length,v3Writes);
+console.log("PASS v3 model-first dialogue, private taste, explicit actions, slots, expiry, quota and logout");

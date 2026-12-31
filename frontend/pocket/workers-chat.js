@@ -5,6 +5,14 @@ const workersChatPrivate=/(?:https?:\/\/|www\.|@|[0-9]{3,}|(?:[0-9]+\s*[-./]\s*)
 function workersChatSafeText(value,limit=160){
   return typeof value==="string"&&value.trim()&&value.length<=limit&&value.normalize("NFKC")===value&&!workersChatPrivate.test(value);
 }
+// Input-only privacy boundary; do not apply to model prose or generic
+// capability labels. Mirror backend public_chat_input and recheck history.
+const workersChatExactPrivate=/(?:[0-9]{1,2}\s*:\s*[0-9]{1,2}|[0-9]+(?:[,.][0-9]+)?\s*(?:월|일|시간|시|분|만\s*원?|천\s*원?|원|달러)|[₩$]\s*[0-9]+|(?:^|[^가-힣])(?:오전|오후)?\s*[일이삼사오육칠팔구십백천만억한두세네다섯여섯일곱여덟아홉열]+\s*(?:월\s*[일이삼사오육칠팔구십]+\s*일|시간|시|분|만\s*원|천\s*원|원)(?=$|[^가-힣]|(?:에|로|부터|까지|이내|정도|동안|뒤|후|야|예요|으로)))/u;
+const workersChatAppPrivate=/(?:(?:우리|내|제|상대)\s*(?:일정|주소|이름|기념일|추억|사진|예산|메모|초안|좌표|취향|개인\s*기록)|여자친구|남자친구|현재\s*위치|저장한|작성\s*중인|커플\s*공간|개인\s*기록|(?:메모|초안|좌표)\s*(?:을|를|는|은|가|이|의|에)?\s*(?:[:：]|내용|보여|읽|열어|삭제|수정|추가|바꿔|저장|알려|보내|공유)|(?:일정|장소|사진|기록|메모|취향|초안)\s*(?:을|를)?\s*공유)/u;
+function workersChatSafeInput(value){
+  const relativeSchedule=/(?:내일|다음\s*주|이번\s*주|요일|주말|오전|오후)/.test(value)&&/(?:데이트|코스|일정|예약|출발|바꿔|변경|추가|담아)/.test(value);
+  return Boolean(workersChatSafeText(value)&&!workersChatExactPrivate.test(value)&&!workersChatAppPrivate.test(value)&&!relativeSchedule);
+}
 // Only locally defined status categories may reach the UI. Never read an
 // HTTP error body (it may contain private provider diagnostics).
 class WorkersChatFailure extends Error {
@@ -123,6 +131,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       const result=await boundedPost({capability:true},controller,8000);
       if(!good(controller))return "cancelled";
       if(!validProof(result?.ticket))return fail("protocol");
+      permission.dialogueFirst=result.proposalVersion===3;
       permission.ticket=result.ticket;permission.status="ok";delete permission.quotaReason;
       return "ok";
     }catch(error){
@@ -140,7 +149,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
   }
   async function send(message){
     if(!permission.consent||!ready()||active)return {status:"disabled"};
-    if(!workersChatSafeText(message))return {status:"private"};
+    if(!workersChatSafeInput(message))return {status:"private"};
     const cooling=cooldownStatus();if(cooling)return {status:cooling};
     const controller=new AbortController();
     active=controller;
@@ -151,6 +160,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
         const capability=await boundedPost({capability:true},controller,8000);
         if(!good(controller))return {status:"stale"};
         if(!validProof(capability?.ticket))throw new WorkersChatFailure("protocol");
+        if(permission.dialogueFirst&&capability.proposalVersion!==3)throw new WorkersChatFailure("protocol");
         permission.ticket=capability.ticket;
       }
       // Only the last two complete server-signed Cloudflare pairs, never local
@@ -158,14 +168,18 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       const age=validProof(history.proof)?Date.now()/1000-Number(history.proof.split(".")[0]):-1;
       if(!/^[a-f0-9]{32}$/.test(history.conversation||"")||age<0||age>=540||
           !Array.isArray(history.turns)||history.turns.length<1||history.turns.length>2||
-          history.turns.some(pair=>!workersChatSafeText(pair.user)||!workersChatSafeText(pair.reply,400)))clearHistory();
+          history.turns.some(pair=>!workersChatSafeInput(pair.user)||!workersChatSafeText(pair.reply,400)))clearHistory();
       const conversation=history.conversation||nonce();
       const turns=history.turns||[];
       const recent=turns.length?{turns,proof:history.proof}:null;
-      const result=await boundedPost({ticket:permission.ticket,consent:true,message,historyVersion:2,proposalVersion:2,consentVersion:4,conversation,
+      const result=await boundedPost({ticket:permission.ticket,consent:true,message,historyVersion:2,proposalVersion:permission.dialogueFirst?3:2,consentVersion:4,conversation,
         ...(recent?{history:recent}:{})},controller,12000);
       if(!good(controller))return {status:"stale"};
-      if(!workersChatSafeText(result?.reply,400)||!validProof(result?.historyProof)||!["none","open_explore","open_date","open_movies","open_events","open_saved","preview_course"].includes(result?.proposal))throw new WorkersChatFailure("protocol");
+      const allowed=["none","open_explore","open_date","open_movies","open_events","preview_course",
+        permission.dialogueFirst?"ask_course":"open_saved"];
+      if(!workersChatSafeText(result?.reply,400)||!validProof(result?.historyProof)||
+         Object.keys(result).sort().join(",")!=="historyProof,proposal,reply"||
+         !allowed.includes(result.proposal))throw new WorkersChatFailure("protocol");
       delete permission.cooldown;Object.assign(history,{conversation,turns:[...turns,{user:message,reply:result.reply}].slice(-2),proof:result.historyProof});
       return {status:"ok",reply:result.reply,proposal:result.proposal};
     }catch(error){

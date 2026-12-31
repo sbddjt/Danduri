@@ -250,7 +250,7 @@ class WorkersChatTest(TestCase):
     def test_model_navigation_is_static_ephemeral_and_quota_limited(self):
         payload=self.turn(message="오늘은 어떤 활동이 좋을까요?",historyVersion=2,
                           conversation="a"*32, proposalVersion=1, consentVersion=4)
-        for extra in ({"consentVersion":3},{"consent":False},{"proposalVersion":3},
+        for extra in ({"consentVersion":3},{"consent":False},{"proposalVersion":4},
                       {"screen":"private"},{"context":{"draft":"private"}},{"message":"내 일정 보여줘"}):
             self.assertEqual(self.post({**payload,**extra}).status_code,422)
         self.provider.assert_not_awaited()
@@ -278,7 +278,7 @@ class WorkersChatTest(TestCase):
     def test_preview_course_proposal_v2_legacy_and_strict(self):
         payload=self.turn(message="홍대 데이트 코스 추천",historyVersion=2,
                           conversation="a"*32,proposalVersion=2,consentVersion=4)
-        for extra in ({"proposalVersion":3},{"consent":False},{"course":{"id":"private"}},{"context":"private"}):
+        for extra in ({"proposalVersion":4},{"consent":False},{"course":{"id":"private"}},{"context":"private"}):
             self.assertEqual(self.post({**payload,**extra}).status_code,422)
         self.provider.assert_not_awaited()
         self.provider.return_value='{"reply":"코스를 미리 볼까요?","proposal":"preview_course"}'
@@ -293,6 +293,52 @@ class WorkersChatTest(TestCase):
             self.assertIn("preview_course",sent[0]["content"])
             self.provider.return_value='{"reply":"코스를 골랐어요","proposal":"preview_course","placeId":"osm-n1"}'
             self.assertEqual(self.post(payload).status_code,503)
+
+    def test_dialogue_only_no_execution_arguments(self):
+        self.assertEqual(self.post({"capability": True}).json()["proposalVersion"], 3)
+        data = self.turn(message="데이트 코스 짜고싶어", historyVersion=2,
+                         conversation="a"*32, proposalVersion=3, consentVersion=4)
+        with patch.object(workers_chat, "reserve", return_value=True):
+            self.provider.return_value = '{"reply":"어느 동네가 좋아요?","proposal":"ask_course"}'
+            self.assertEqual(self.post(data).json()["proposal"], "ask_course")
+            self.provider.assert_awaited_once()
+            self.assertEqual(self.provider.await_args.args[1][1:], [{"role":"user","content":data["message"]}])
+            self.assertEqual(self.post({**data,"proposalVersion":2}).status_code, 503)
+            for invalid in ('"save"', '"open_saved"', '{"type":"preview_course"}',
+                            '"preview_course","args":{"id":"fake"}'):
+                self.provider.return_value = '{"reply":"좋아요","proposal":' + invalid + '}'
+                self.assertEqual(self.post(data).status_code, 503)
+
+    def test_v3_private_numeric_and_app_context_before_reserve(self):
+        data = self.turn(historyVersion=2, conversation="a"*32, proposalVersion=3, consentVersion=4)
+        private = ("5월 3일 홍대 데이트 코스 추천", "5월3일", "14:30 홍대 데이트 코스 추천",
+                   "3시로 바꿔줘", "오후 세 시에 만나", "오월 삼일에 만나", "십오분 이내",
+                   "5만원으로 추천", "오천원", "삼만 원", "내일 홍대 데이트 코스 추천",
+                   "내 메모 좀 알려줘", "메모를 읽어줘", "초안: 비공개 제목", "좌표 알려줘",
+                   "내 취향은 뭐야", "개인 기록", "일정 공유해줘")
+        with patch.object(workers_chat, "reserve") as reserve:
+            for text in private:
+                self.assertFalse(workers_chat.public_chat_input(text), text)
+                self.assertEqual(self.post({**data, "message": text}).status_code, 422, text)
+            reserve.assert_not_called()
+            self.provider.assert_not_awaited()
+        for text in ("오늘 뭐하지", "내일 시간 있어?", "그렇구나 오늘 날씨는어때",
+                     "내일 날씨는어때", "지식을 공유하는 방법 알려줘", "기분좋지"):
+            self.assertTrue(workers_chat.public_chat_input(text), text)
+        # Simulate a valid previously signed turn from the old policy. The new
+        # input boundary rejects it before reserve/provider on history replay.
+        self.provider.return_value = '{"reply":"좋아요","proposal":"none"}'
+        old = {**data, "message": "5월 3일 홍대 데이트 코스 추천"}
+        with patch.object(workers_chat, "public_chat_input", return_value=True), patch.object(workers_chat, "reserve", return_value=True):
+            reply = self.post(old)
+            self.assertEqual(reply.status_code, 200)
+        proof = reply.json()["historyProof"]
+        self.provider.reset_mock()
+        with patch.object(workers_chat, "reserve") as reserve:
+            follow = {**data, "message": "고마워", "history": {"turns": [{"user": old["message"], "reply": "좋아요"}], "proof": proof}}
+            self.assertEqual(self.post(follow).status_code, 422)
+            reserve.assert_not_called()
+            self.provider.assert_not_awaited()
 
     def test_provider_429_and_stale(self):
         p=self.turn()
