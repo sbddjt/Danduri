@@ -1044,6 +1044,9 @@ assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"local_
 const acceptedProposal=accepted();
 oldProposalApply();assert.deepEqual(accepted(),acceptedProposal);
 await send("오늘 뭐해");assert.equal(proposalBodies.length,3);assert.deepEqual(accepted(),acceptedProposal);assert.doesNotMatch(log(),/id="discover-context-apply"/);
+node("#discover-new-chat").onclick();await send("홍대 데이트 코스 추천");
+await send("노래 추천해줘");assert.equal(ids().length,0);assert.doesNotMatch(log(),/id="discover-context-apply"/);
+assert.equal(vm.runInContext("discoverSession.waiting.field",c),"preference");
 node("#discover-new-chat").onclick();await send("홍대 데이트 코스 추천");const staleProposal=node("#discover-context-apply").onclick;
 scope++;c.discoveryPage();staleProposal();assert.equal(ids().length,0);assert.equal(drafts.length,proposalDrafts);
 await flushWorkers();await node("#workers-chat-allow").onclick();await send("홍대 데이트 코스 추천");
@@ -1051,5 +1054,12 @@ const expiringApply=node("#discover-context-apply").onclick,expiryCalls=proposal
 const expiryClock=Date.now();c.Date=class extends Date{static now(){return expiryClock+120001;}};
 await expiringApply();c.Date=Date;
 assert.equal(ids().length,0);assert.equal(proposalBodies.length,expiryCalls);assert.equal(drafts.length,proposalDrafts);
+node("#discover-new-chat").onclick();await send("홍대 데이트 코스 추천");
+vm.runInContext("ot=[]",c);let finishPreviewCatalog;c.ke=()=>new Promise(resolve=>{finishPreviewCatalog=resolve;});
+const pendingPreview=node("#discover-context-apply").onclick();
+node("#workers-chat-toggle").onclick();node("#workers-chat-revoke").onclick();
+vm.runInContext("ot=ROWS.map(Ss)",c);finishPreviewCatalog();await pendingPreview;
+assert.equal(ids().length,0);assert.equal(drafts.length,proposalDrafts);
+
 
 console.log("PASS model-first v2 explicit course proposal, no second inference, one tap preview, stale/ordinary action guard");

@@ -767,8 +767,8 @@ function discoveryPage() {
       const navigation={open_explore:["explore","장소 찾기"],open_date:["plans","데이트"],open_movies:["movies","영화"],open_events:["events","공연·행사"],open_saved:["saved","저장한 장소"]};
       const targetRoute=Object.hasOwn(navigation,result.proposal)?navigation[result.proposal]:null;
       if(targetRoute)contextPreview={type:"aiNavigation",route:targetRoute[0],label:targetRoute[1]+" 화면에서 더 확인해 볼까요?",button:targetRoute[1]+" 열기",ticket};
-      if(result.proposal==="preview_course"&&waiting?.field==="preference"&&waiting.appPrompt&&waiting.explicitCourse&&
-          waiting.options.providerAllowed!==false&&waiting.options.area&&(discoverRecommendationIntent(query)||discoverCourseArea(query))){
+      if(result.proposal==="preview_course"&&followup==="course"&&waiting?.field==="preference"&&waiting.appPrompt&&waiting.explicitCourse&&
+          waiting.options.providerAllowed!==false&&waiting.options.area){
         contextPreview={type:"aiCourse",label:"앱에서 확인한 공개 장소로 코스를 미리 볼 수 있어요.",button:"코스 미리보기",ticket,
           criteria:waiting,expires:Date.now()+120000};
       }
@@ -788,14 +788,14 @@ function discoveryPage() {
     if(!current())return;
     if(pending||preview.ticket!==turn||Date.now()>preview.expires||!workers?.enabled()||waiting!==preview.criteria||
         !waiting?.explicitCourse||waiting.field!=="preference"||waiting.options.providerAllowed===false){paint();return;}
-    const next=waiting.options;
+    const next=waiting.options,proposalWorkers=workers;
     if(!next.area||next.missingDate||next.conflictingArea||next.conflictingDate||next.conflictingPreference||next.conflictingQuantity||
        next.count<2||next.count>4||!/^\d{4}-\d{2}-\d{2}$/.test(next.date)||!Number.isFinite(Date.parse(next.date))||new Date(next.date).toISOString().slice(0,10)!==next.date||next.date<seoulDay()){paint();return;}
     pending=true;const ticket=++turn;paint();
     let timeout;
     try{
       if(!$().length)await Promise.race([ke(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("catalog_timeout")),12000);}),new Promise(resolve=>{cancelCatalog=resolve;})]);
-      if(!current()||ticket!==turn||Date.now()>preview.expires||waiting!==preview.criteria)return;
+      if(!current()||ticket!==turn||Date.now()>preview.expires||waiting!==preview.criteria||workers!==proposalWorkers||!workers?.enabled())return;
       const result=discoverRankedCourse(next,discoverPublicCandidates(next.area));
       if(!discoverCourseAllowed(next,result.list)||result.unmatched?.length||
           !result.list.every(p=>ga(p.id)===p&&be(p.id)&&!p.custom&&!transientDatePlace(p)&&hasPoint(p))){
@@ -1162,7 +1162,7 @@ function discoveryPage() {
       // Offer general ideas while still asking the locally required area.
       if(explicitCourse&&!followWaiting&&!hasPlan&&next.providerAllowed!==false&&safeWorkersTalk(query)){
         waiting.appPrompt=true;
-        if(await generalWorkersTurn(query))return;
+        if(await generalWorkersTurn(query,"course"))return;
         waiting.appPrompt=false;
       }
       push("assistant",followup);paint();return;
@@ -1171,7 +1171,7 @@ function discoveryPage() {
       waiting={options:next,field:"preference",explicitCourse};
       if(next.providerAllowed!==false&&safeWorkersTalk(query)){
         waiting.appPrompt=true;
-        if(await generalWorkersTurn(query))return;
+        if(await generalWorkersTurn(query,"course"))return;
         waiting.appPrompt=false;
       }
       push("assistant",_(next.area)+" 좋아요! 식사와 카페 위주로 갈까요? 전시나 체험을 넣고 싶다면 원하는 종류를 알려 주세요. ‘알아서 추천’이라고 해도 좋아요.");paint();return;
