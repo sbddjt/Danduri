@@ -9,6 +9,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from . import main, couple, workers_chat
+from .public_places import PlaceCatalog
 
 URL = "/v1/workers-chat"
 ORIGIN = "https://fixture.invalid"
@@ -161,12 +162,17 @@ class WorkersChatTest(TestCase):
         self.provider.assert_not_awaited()
 
     def test_explicit_course_choice_shares_chat_quota(self):
-        catalog = {
-            key: {"id":key,"name":"PUBLIC_FIXTURE_"+key,"source":"OpenStreetMap",
-                  "group":group,"lat":lat,"lng":126.92}
-            for key,group,lat in (("osm-n1","food",37.55),("osm-n2","cafe",37.551),
-                                  ("osm-n3","culture",37.56))
-        }
+        # Use the actual production catalog API, not a subscriptable dict.
+        index = self.path.parent / "test-osm-index.json"
+        index.write_text(json.dumps([
+            [key, "PUBLIC_FIXTURE_" + key, "mapo", group, lat, 126.92,
+             "", "", "", "", []]
+            for key, group, lat in (("osm-n1", "food", 37.55), ("osm-n2", "cafe", 37.551),
+                                    ("osm-n3", "culture", 37.56))
+        ]), encoding="utf-8")
+        catalog = PlaceCatalog(index)
+        self.assertFalse(hasattr(catalog, "__getitem__"))
+        self.assertEqual(catalog.get("osm-n1")["source"], "OpenStreetMap")
         payload={"ticket":self.ticket(),"kind":"choose_course","intent":"none",
                  "consent":True,"consentVersion":3,
                  "courses":[["osm-n1","osm-n2"],["osm-n1","osm-n3"]]}

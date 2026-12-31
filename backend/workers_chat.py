@@ -16,7 +16,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import couple
-from .date_assistant import COURSE_PROMPT, DiscoverCourseTurn, prepare_course, validate_course, unique
+from .date_assistant import COURSE_PROMPT, DiscoverCourseTurn, prepare_course, validate_course, unique, public
 from .course import distance
 from .state import transaction
 
@@ -272,7 +272,7 @@ async def handle(request, main):
             # Coarse ordered leg distances improve route comparison without
             # disclosing coordinates, names, candidate IDs or personal data.
             for option, ids in zip(context["options"], turn.courses, strict=True):
-                rows = [main.CATALOG[identifier] for identifier in ids]
+                rows = [public(main.CATALOG, identifier) for identifier in ids]
                 option["leg_buckets"] = [distance(a, b) // 500 for a, b in zip(rows, rows[1:])]
             messages = [{"role": "system", "content": COURSE_PROMPT + " Return plain JSON with no markdown."},
                         {"role": "user", "content": json.dumps(context, separators=(",", ":"))}]

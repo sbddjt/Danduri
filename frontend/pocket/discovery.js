@@ -23,7 +23,7 @@ function discoverOrdinaryPlace(text) {
     $().some(p=>be(p.id)&&(p.name===text||he(p)===text));
 }
 function discoverDistrictMatches(text){
-  const exactDistrict=text.trim().replace(/(?:으?로|쪽으로)\s*(?:가자|갈까|해줘|해|옮겨)$/,"");
+  const exactDistrict=text.trim().replace(/[.!?？]+$/,"").replace(/(?:에|으?로|쪽으로)?\s*(?:가고\s*싶(?:어|어요|다)|갈래(?:요)?|가볼래(?:요)?)$/,"").replace(/(?:으?로|쪽으로)\s*(?:가자|갈까|해줘|해|옮겨)$/,"").trim();
   return Object.keys(B).filter(id=>{
     const name=B[id].name,alias=name.replace(/구$/,"");
     return text.includes(name)||alias.length>=2&&(exactDistrict===alias||discoverRecommendationIntent(text)&&new RegExp("(?:^|\\s)"+alias+"(?=$|\\s|에서|으로|로)").test(text));

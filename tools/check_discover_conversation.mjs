@@ -562,8 +562,11 @@ for(const query of ["사람없고 괜찮은곳","사람 없는 곳","한적한 �
 await send("탕화쿵푸 구산역점");assert.equal(submitted.at(-1),"탕화쿵푸 구산역점");assert.deepEqual(ids(),followupIds);
 // Broad district must use actual district records, never a different district.
 assert.equal(c.discoverCourseArea("강남"),"gangnam");
+assert.equal(c.discoverCourseArea("강남 가고 싶어"),"gangnam");
+assert.equal(c.discoverCourseArea("강남에 가고 싶어요"),"gangnam");
 const gangnamOptions=c.discoverCourseOptions("강남 실내 데이트 코스 추천"),gangnamCourse=c.discoverRankedCourse(gangnamOptions,c.discoverPublicCandidates("gangnam"));assert(c.discoverCourseAllowed(gangnamOptions,gangnamCourse.list));assert(gangnamCourse.list.every(p=>c.Dt(p,"gangnam")));
 scope++;c.n.tab="assistant";c.discoveryPage();await send("뭐하지");await send("강남");assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);await send("알아서 추천");assert(ids().length>=2);assert.match(conditions(),/gangnam/);await send("비와");assert.match(conditions(),/강남|gangnam/);assert.match(conditions(),/실내 우선/);
+scope++;c.n.tab="assistant";c.discoveryPage();await send("그래 오늘 좀 추워서 실내 데이트를 하고싶어");assert.match(log(),/어느 동네/);await send("강남 가고 싶어");assert(ids().length>=2);assert.match(conditions(),/gangnam/);assert.match(conditions(),/실내 우선/);assert.equal(vm.runInContext("discoverSession.waiting",c),null);
 assert.equal(drafts.length,followupDrafts);assert.equal(workerBodies.length,followupWorkers);
 assert.equal(c.discoverAreaSuggestion("홍댜"),"홍대");assert.equal(c.discoverAreaSuggestion("012345"),"");
 console.log("Actual user followups: identity, contextual spelling clarification, district catalog, rain continuity, crowd honesty, exact place search and no side effects passed.");
@@ -766,5 +769,25 @@ for(const answer of ["전시도 넣어줘","구경도 넣어줘"]){
   assert(ids().some(id=>c.ga(id).group==="culture"));
   assert.equal(vm.runInContext("discoverSession.waiting",c),null);
 }
+// Exact natural area answer must finish the pending plan and reach the
+// opted-in Worker chooser once, without a draft/server write.
+node("#discover-new-chat").onclick();
+const beforeGangnamChoices=choicesCount(),beforeGangnamDrafts=drafts.length;
+c.fetch=async(path,request)=>{
+  assert.equal(path,"/v1/workers-chat");const body=JSON.parse(request.body);routeBodies.push(body);
+  if(body.kind==="choose_course")assert.equal(body.intent,"indoors");
+  return {ok:true,json:async()=>body.capability?{ticket:proof()}:body.kind==="choose_course"?
+    {index:1,reason:"avoids_walk"}:{reply:"좋아요",historyProof:proof()}};
+};
+await send("실내 데이트 코스 2곳 추천");
+assert.match(node("#discover-conversation").innerHTML,/어느 동네/);
+await send("강남 가고 싶어");
+assert.equal(choicesCount(),beforeGangnamChoices+1);
+const gangnamChoice=routeBodies.filter(body=>body.kind==="choose_course").at(-1);
+assert.deepEqual(ids(),gangnamChoice.courses[1]);
+assert(ids().every(id=>c.Dt(c.ga(id),"gangnam")));
+assert.match(conditions(),/실내 우선/);
+assert.equal(drafts.length,beforeGangnamDrafts);
+assert.equal(vm.runInContext("discoverSession.waiting",c),null);
 c.datePost=oldGemini;
 console.log("PASS opted-in Workers course selection, missing-criteria dialogue, no second provider, verified canonical rows and minimal payload");
