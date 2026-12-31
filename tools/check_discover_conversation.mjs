@@ -36,7 +36,7 @@ assert(c.discoverCourseAllowed(demo,demoCourse.list));
 assert(c.discoverRecommendationIntent("연남동에서 데이트하고 싶어"));
 assert(!c.discoverOrdinaryPlace("우리 집 주소는 123456789"));
 c.discoveryPage();
-assert.match(root,/우리, 이번엔 어디 갈까/);assert.doesNotMatch(root,/공개 장소 후보로 추천해요|discover-chat-disclaimer/);assert.match(root,/<\/form><p class="discover-chat-warning">AI 답변은 검증이 필요해요\.<\/p>/);assert.equal((root.match(/class="discover-chat-warning"/g)||[]).length,1);assert.match(root,/<button type="submit" aria-label="보내기"><svg[^>]+aria-hidden="true"[^>]+focusable="false"/);
+assert.match(root,/우리, 이번엔 어디 갈까/);assert.doesNotMatch(root,/공개 장소 후보로 추천해요|discover-chat-disclaimer/);assert.match(root,/<\/form><p class="discover-chat-warning">AI 답변은 검증이 필요해요\.<\/p>/);assert.equal((root.match(/class="discover-chat-warning"/g)||[]).length,1);assert.match(root,/<button type="submit" aria-label="보내기"><svg[^>]+aria-hidden="true"[^>]+focusable="false"/);assert.match(root,/<button type="submit" aria-label="보내기"><svg[^>]+fill="currentColor"><path d="M2\.7 9\.8[^>]+\/><path fill="#e4bacd"[^>]+\/><\/svg><\/button>/);
 assert.match(root,/class="discover-heart idle" role="img" aria-label="단둘이 하트 캐릭터"/);
 assert.equal((root.match(/class="discover-heart idle"/g)||[]).length,1);
 const avatar=node("#discover-companion");

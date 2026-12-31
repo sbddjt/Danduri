@@ -595,7 +595,7 @@ function discoveryPage() {
     '<form id="discover-search-form" class="discover-search" role="search">'+
       '<label class="visually-hidden" for="discover-query">장소 검색 또는 코스 추천 요청</label>'+
       '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="예: 홍대에서 2시간 데이트 코스">'+
-      '<button type="submit" aria-label="보내기"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 3.5 3.8 10.5l6.7 3 3 6.7 7-16.7ZM10.5 13.5l10-10"/></svg></button></form>'+
+      '<button type="submit" aria-label="보내기"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M2.7 9.8 20.9 2.4q.8-.3.5.5L15.9 21q-.2.7-.7.1l-4.8-5.6-2.8 2.9.3-5.1-5.2-2.5q-.8-.4 0-1Z"/><path fill="#e4bacd" d="M7.9 13.3 21.4 2.5 10.4 15.5 7.6 18.4Z"/></svg></button></form>'+
     '<p class="discover-chat-warning">AI 답변은 검증이 필요해요.</p></div>',
     "",true);
   bindDiscoverHeartAssets(Ue);

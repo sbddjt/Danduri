@@ -140,6 +140,8 @@ def check(browser, server, width, height, preview=False):
     send_button=page.get_by_role("button",name="보내기",exact=True)
     expect(send_button).to_have_count(1)
     expect(send_button.locator("svg[aria-hidden=true][focusable=false]")).to_be_visible()
+    expect(send_button.locator("svg[fill=currentColor] > path")).to_have_count(2)
+    expect(send_button.locator('svg > path[fill="#e4bacd"]')).to_have_count(1)
     button_rect=send_button.bounding_box()
     assert button_rect and button_rect["width"]>=44 and button_rect["height"]>=44,button_rect
     expect(page.locator(".top")).to_be_visible()
