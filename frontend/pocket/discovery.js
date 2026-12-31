@@ -492,7 +492,7 @@ function discoveryPage() {
   n.stopDiscoverView?.();
   n.stopDiscoverMotion?.();
   personalPage("하트 AI",
-    '<div class="discover-chat" data-active="false"><div class="discover-chat-tools" id="discover-chat-tools" hidden><button type="button" id="workers-chat-toggle" class="secondary" aria-label="AI 대화 설정" hidden>AI 설정</button><button type="button" id="discover-new-chat" class="secondary" hidden><span aria-hidden="true">＋</span> 새 대화</button></div><div class="discover-scroll"><div class="discover-chat-hero"><span id="discover-hero-slot"><span id="discover-companion" data-state="idle">'+discoverHeart("idle",true,true)+'</span></span>'+
+    '<div class="discover-chat" data-active="false"><div class="discover-chat-tools" id="discover-chat-tools" hidden><button type="button" id="workers-chat-toggle" class="secondary" aria-label="AI 대화 설정" hidden>AI 설정</button><button type="button" id="discover-taste-settings" class="secondary" hidden>내 취향</button><button type="button" id="discover-new-chat" class="secondary" hidden><span aria-hidden="true">＋</span> 새 대화</button></div><div class="discover-scroll"><div class="discover-chat-hero"><span id="discover-hero-slot"><span id="discover-companion" data-state="idle">'+discoverHeart("idle",true,true)+'</span></span>'+
     '<div class="discover-greeting-bubble"><p class="discover-welcome">우리, 이번엔 어디 갈까?</p><p class="discover-chat-sub">원하는 데이트를 말해 주세요. 함께 코스를 만들어 볼게요.</p></div></div>'+
     '<div id="workers-chat-unavailable" class="workers-chat-unavailable" hidden><p id="workers-chat-unavailable-reason" role="status"></p><button type="button" id="workers-chat-unavailable-action" class="secondary" hidden></button></div>'+
     '<div id="workers-chat-connect" class="workers-chat-connect" hidden>'+
@@ -570,8 +570,19 @@ function discoveryPage() {
   let workers=makeWorkers(),workersConnecting=false,workersPending=false,pendingConsent=null;
   const connect=k("#workers-chat-connect"),toggle=k("#workers-chat-toggle"),consent=k("#workers-chat-consent"),workerStatus=k("#workers-chat-status"),workerAllow=k("#workers-chat-allow"),tools=k("#discover-chat-tools"),newChat=k("#discover-new-chat"),workerOptions=k("#workers-chat-options"),workerStop=k("#workers-chat-stop"),workerRetry=k("#workers-chat-retry");
   consent.hidden=true;workerOptions.hidden=true;toggle.hidden=!workersAvailable;
-  const updateTools=()=>{tools.hidden=toggle.hidden&&newChat.hidden;};
-  newChat.hidden=messages.length===0;updateTools();
+  const tasteButton=k("#discover-taste-settings");
+  const preferenceStore=typeof discoverPreferenceStore==="undefined"?null:discoverPreferenceStore;
+  const updateTools=()=>{tools.hidden=toggle.hidden&&newChat.hidden&&tasteButton.hidden;};
+  const refreshTaste=()=>{
+    tasteButton.hidden=!preferenceStore?.ready;
+    tasteButton.textContent=preferenceStore?.profile?(session.tastesPaused?"취향 끔":"내 취향 ✓"):"내 취향";
+    updateTools();
+  };
+  n.refreshDiscoverPreferenceAccess=refreshTaste;
+  tasteButton.onclick=()=>{if(current()&&!pending&&preferenceStore?.ready)openDiscoverTasteSettings({
+    current,paused:session.tastesPaused===true,setPaused:value=>{session.tastesPaused=value;},onChange:refreshTaste
+  });};
+  newChat.hidden=messages.length===0;refreshTaste();
   const workerUi=(status="")=>{
     workerStatus.textContent=status;
     toggle.disabled=workersConnecting;
@@ -700,6 +711,7 @@ function discoveryPage() {
       snapshot();
     }
     pending=false;active=false;
+    if(n.refreshDiscoverPreferenceAccess===refreshTaste)delete n.refreshDiscoverPreferenceAccess;
     if(n.stopDiscoverView===stopView)delete n.stopDiscoverView;
   };
   n.stopDiscoverView=stopView;
@@ -830,7 +842,7 @@ function discoveryPage() {
     if(!current())return;
     cancelTurn();pendingConsent=null;resetWorkers(true);
     if(workers&&permission.status==="ok"&&!permission.consent&&!permission.declined){consent.hidden=false;workerUi();}
-    contextPreview=null;pending=false;chooserPending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
+    contextPreview=null;pending=false;chooserPending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";session.tastesPaused=false;refreshTaste();
     paint();k("#discover-query").focus();
     // Reset can abort the initial check before it produced a status. A new
     // chat is an explicit action; restart that one unfinished check only.
@@ -948,7 +960,16 @@ function discoveryPage() {
     const followWaiting=Boolean(waiting&&!fresh&&(!(explicitPlan&&followArea)||completingArea));
     const explicitCourse=Boolean(!alternate&&(followWaiting&&waiting.explicitCourse||!editingPrior&&explicitPlan&&(fresh||!hasPlan)));
     const base=fresh?null:followWaiting?waiting.options:options;
-    const next=discoverCourseOptions(query,base);
+    let next=discoverCourseOptions(query,base);
+    const baseline=next;
+    const tastes=!base&&explicitPlan&&!session.tastesPaused&&preferenceStore?.profile&&
+      !next.conflictingArea&&!next.conflictingDate&&!next.conflictingPreference&&!next.conflictingQuantity
+      ? discoverWithPreferences(next,query,preferenceStore.profile):null;
+    let tasteLabels=tastes?.labels||[];
+    if(tasteLabels.length){
+      next=tastes.options;
+      if(next.missingDate||!next.area)push("assistant","요청에서 정하지 않은 조건엔 이 기기의 저장 취향("+tasteLabels.join(" · ")+")을 참고할게요.");
+    }
     if(followWaiting&&!explicitPlan){
       const relevant={area:Boolean(followArea),date:/[월화수목금토일]요일|오늘|내일|\d{4}-\d{2}-\d{2}|\d+월\s*\d+일/.test(query),cost:next.explicitCost,time:next.explicitTime,start:next.explicitClock};
       if(!relevant[waiting.field]&&(!structured||waiting.field==="area")&&!next.explicitCost&&!next.explicitTime&&!next.explicitClock){push("assistant","아직 "+({area:"동네",date:"방문할 날짜",cost:"예산",time:"전체 시간",start:"출발 시간"}[waiting.field]||"조건")+"이 필요해요. 기존 코스는 그대로예요.");paint();return;}
@@ -992,8 +1013,15 @@ function discoveryPage() {
     try {
       if(!$().length)await Promise.race([ke(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("catalog_timeout")),12000);}),new Promise(resolve=>{cancelCatalog=resolve;})]);
       if(!current()||ticket!==turn)return;
+      if(tasteLabels.length&&!preferenceStore?.ready){push("assistant","개인 취향을 읽을 수 없어요. 조건을 다시 알려 주세요.");return;}
       const candidates=discoverPublicCandidates(next.area);
       let result=discoverRankedCourse(next,candidates);
+      if(tasteLabels.length&&(!discoverCourseAllowed(next,result.list)||result.unmatched?.length)){
+        if(!baseline.area){waiting={options:baseline,field:"area"};push("assistant","저장한 취향으로는 조건에 맞는 코스를 찾지 못했어요. 다른 동네를 알려 주세요.");return;}
+        next={...baseline,providerAllowed:false};tasteLabels=[];
+        push("assistant","저장한 취향에 맞는 코스가 부족해 이번에는 직접 요청한 조건만 사용했어요.");
+        result=discoverRankedCourse(next,next.area===tastes.options.area?candidates:discoverPublicCandidates(next.area));
+      }
       if(alternate&&hasPlan){
         const oldIds=new Set(places.map(p=>p.id)),distinct=rows=>rows.some(p=>!oldIds.has(p.id));
         if(!discoverCourseAllowed(next,result.list)||!distinct(result.list)){
@@ -1029,7 +1057,7 @@ function discoveryPage() {
         }
       }
       places=selected?.rows||result.list;options=discoverAcceptedOptions(next);waiting=null;
-      recommend(_(next.area)+"에서 "+places.length+"곳을 골랐어요. "+
+      recommend((tasteLabels.length?"이 기기에 저장한 취향("+tasteLabels.join(" · ")+")을 참고했어요. 원하면 “취향 없이 새 코스 추천”이라고 말해 주세요. ":"")+_(next.area)+"에서 "+places.length+"곳을 골랐어요. "+
         (selected?"Gemini가 검증된 공개 후보 중 "+selected.reason+"를 골랐어요.":"기기에서 "+result.reason+"을 기준으로 추천했어요.")+
         (places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":"")+(crowdPreference?" 실제 혼잡도나 리뷰는 확인할 수 없어요. 요청하신 장소 종류와 동선으로 골랐어요.":""));
     }catch{if(current()&&ticket===turn)push("assistant","장소 목록을 불러오지 못했어요. 다시 시도해 주세요.");}

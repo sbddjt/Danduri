@@ -16,6 +16,7 @@ const placesBeingSaved = new Set();
 const venueRequests = new Map();
 let venueScope = null, venueEpoch = 0;
 function invalidateVenueSearch() {
+  if(typeof clearDiscoverPreferenceAccess==="function")clearDiscoverPreferenceAccess();
   if (typeof clearDiscoverSession === "function") clearDiscoverSession();
   if (typeof n !== "undefined") {n.closeDateAssistant?.();n.closeDiscoverCourseMap?.();n.cancelDiscoverProvider?.();}
   venueRequests.clear();
@@ -51,8 +52,13 @@ window.danduriCoupleResult = (id, raw) => {
   }
 };
 function coupleRequest(payload) {
-  if (["logout","passwordLogin","join","leave","deleteAccount","socialUnlink"].includes(payload?.action))
+  if (["logout","passwordLogin","join","leave","deleteAccount","socialUnlink"].includes(payload?.action)) {
     invalidateVenueSearch();
+    if(typeof beginDiscoverPreferenceAuth==="function"){
+      beginDiscoverPreferenceAuth();
+      return Promise.resolve().then(()=>sendCoupleRequest(payload)).finally(endDiscoverPreferenceAuth);
+    }
+  }
   if (payload?.action !== "venueSearch") return sendCoupleRequest(payload);
   const epoch=venueSearchContext(), key=venueRequestKey(payload);
   if (key===null) return sendCoupleRequest(payload);
@@ -99,10 +105,12 @@ async function refreshAfterChange() {
 }
 async function refreshCoupleState() {
   const previous = coupleState;
+  const preferenceReadEpoch=typeof discoverPreferenceReadEpoch==="function"?discoverPreferenceReadEpoch():null;
   const awaitingPartner = F.open && n.dialogKey === "couplePartner" && Boolean(k("#couple-invite"));
   const state = await Promise.resolve()
     .then(() => coupleRequest())
     .catch(() => null);
+  const preferenceFresh=typeof validDiscoverPreferenceRead==="function"&&validDiscoverPreferenceRead(preferenceReadEpoch);
   coupleBusy = false;
   coupleLastRefresh = Date.now();
   coupleError = !state || typeof state.signed !== "boolean";
@@ -159,8 +167,10 @@ async function refreshCoupleState() {
     if (pairingChanged && wasPaired && !spaceChanged && previous?.signed === state.signed)
       invalidateVenueSearch();
     venueSearchContext();
+    if(preferenceFresh&&typeof verifyDiscoverPreferenceAccess==="function")verifyDiscoverPreferenceAccess(state);
     for (const place of accountPlaces()) if (!U(place.id)) ta(place);
   }
+  if(coupleError&&typeof clearDiscoverPreferenceAccess==="function")clearDiscoverPreferenceAccess();
   if (n.tab === "saved") $s();
   if (F.open && n.dialogKey === "sharedShelf") updateSharedShelf();
   if (F.open && n.dialogKey === "sharedCalendar") refreshSharedCalendar();

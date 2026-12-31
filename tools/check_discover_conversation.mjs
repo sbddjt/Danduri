@@ -24,6 +24,7 @@ const c=vm.createContext({
 const core=read("legacy-core");
 vm.runInContext(core.slice(0,core.indexOf("var Ua =")),c);
 vm.runInContext("ot=ROWS.map(Ss)",c);
+vm.runInContext(read("discover-preferences"),c);
 vm.runInContext(read("discovery"),c);
 const candidates=c.discoverPublicCandidates("hongdae");
 assert(candidates.length>10&&candidates.every(p=>/^osm-[nwr]\d+$/.test(p.id)));
@@ -641,3 +642,37 @@ assert.equal(ids().length,3);
 for(let i=0;i<10;i++)await send("고마워");
 assert.doesNotMatch(node("#discover-conversation").innerHTML,/data-course-turn=/);
 console.log("PASS independent plans, earlier draft selection and bounded cards");
+
+// Opt-in preference settings are device-only, separate from the short-lived
+// conversation. Test UI saving, actual catalog rank, local override and clear.
+const {webcrypto}=await import("node:crypto");
+const tasteStorage=new Map();
+c.crypto=webcrypto;c.TextEncoder=TextEncoder;
+c.window.localStorage={getItem:key=>tasteStorage.get(key)||null,setItem:(key,value)=>tasteStorage.set(key,value),removeItem:key=>tasteStorage.delete(key)};
+c.coupleState={signed:true,space:{id:"11111111-1111-4111-8111-111111111111",seat:1,closed:null,people:[{seat:1},{seat:2}]}};
+scope++;c.discoveryPage();
+await c.verifyDiscoverPreferenceAccess(c.coupleState);
+assert.equal(node("#discover-taste-settings").hidden,false);
+assert.equal(tasteStorage.size,0,"opening chat must not write a profile");
+let tasteSheet="";
+c.E=(title,html,key)=>{c.F.open=true;c.n.dialogKey=key;tasteSheet=html;};
+c.Se=()=>{c.F.open=false;c.n.dialogKey="";};
+node("#discover-taste-settings").onclick();assert.match(tasteSheet,/이 기기에 저장/);
+const tasteForm=node("#discover-taste-form");
+tasteForm.querySelectorAll=()=>[{value:"cafe"}];tasteForm.elements={indoors:{checked:true},area:{value:"mapo"}};
+tasteForm.onsubmit({preventDefault(){}});
+assert.equal(tasteStorage.size,1);
+node("#discover-new-chat").onclick();
+await send("데이트 코스 추천");
+assert.match(node("#discover-conversation").innerHTML,/저장한 취향/);assert.match(conditions(),/mapo.*실내 우선/);
+assert.match(conditions(),/카페/);
+await send("취향 없이 새 코스 추천");
+assert.match(node("#discover-conversation").innerHTML,/어느 동네/);
+node("#discover-new-chat").onclick();await send("성수 카페 데이트 코스 추천 야외도 괜찮아");assert.match(conditions(),/seongsu/);
+assert.doesNotMatch(conditions(),/실내 우선/);
+node("#discover-taste-settings").onclick();
+assert.match(tasteSheet,/저장한 취향 삭제/);
+node("#discover-taste-clear").onclick();
+assert.equal(tasteStorage.size,0);
+assert.equal(node("#discover-taste-settings").textContent,"내 취향");
+console.log("PASS explicit taste UI save/delete, actual catalog default, new chat override and independent conversation");
