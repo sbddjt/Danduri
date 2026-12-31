@@ -862,3 +862,21 @@ assert.match(vm.runInContext("discoverSession.messages.at(-1).text",c),/AI 답�
 assert.equal(vm.runInContext("discoverSession.waiting.field",c),"area");
 assert.equal(drafts.length,beforeNaturalPlans);assert.equal(route,"assistant");
 console.log("PASS exact Galaxy dialogue, signed same session, single model reply, safe optional navigation and honest failure while pending");
+
+// The user's next explicit message, not a reconnect button or hidden rerun,
+// recovers after a known temporary provider/local capacity limit.
+let recoveryClock=Date.now(),capacityMode="ok",recoveryBodies=[];
+c.Date=class extends Date{static now(){return recoveryClock;}};
+const recoveryProof=()=>Math.floor(recoveryClock/1000)+"."+"a".repeat(64);
+c.fetch=async(_path,request)=>{const body=JSON.parse(request.body);recoveryBodies.push(body);
+ if(body.capability)return {ok:true,json:async()=>({ticket:recoveryProof()})};
+ if(capacityMode!=="ok")return {ok:false,status:capacityMode==="busy"?503:429,headers:{get:key=>key==="Retry-After"?"2":capacityMode==="busy"?"busy":"minute"},json(){throw Error("private");}};
+ return {ok:true,json:async()=>({reply:"좋아요, 계속 이야기해요.",historyProof:recoveryProof(),proposal:"none"})};};
+scope++;c.n.tab="assistant";c.discoveryPage();await flushWorkers();await node("#workers-chat-allow").onclick();await send("안녕");
+const recoveryHistory=vm.runInContext("JSON.stringify(discoverSession.workerHistory)",c),beforeRecoveryDrafts=drafts.length;
+capacityMode="busy";await send("심심해");assert.equal(recoveryBodies.length,3);assert.match(node("#workers-chat-status").textContent,/새 메시지/);assert(node("#workers-chat-retry").hidden);assert.equal(vm.runInContext("JSON.stringify(discoverSession.workerHistory)",c),recoveryHistory);assert.equal(vm.runInContext("discoverSession.workerPermission.consent",c),true);
+await send("고마워");assert.equal(recoveryBodies.length,3);assert.match(node("#discover-conversation").innerHTML,/요청이 몰렸어요/);
+c.H("discover");c.n.tab="assistant";c.discoveryPage();await flushWorkers();assert.equal(recoveryBodies.length,3);assert(node("#workers-chat-retry").hidden);assert.match(node("#workers-chat-status").textContent,/새 메시지/);
+recoveryClock+=2000;capacityMode="ok";await send("너 이름이 뭐야");assert.equal(recoveryBodies.length,4);assert.deepEqual(recoveryBodies.at(-1).history.turns.map(turn=>turn.user),["안녕"]);assert.equal(recoveryBodies.at(-1).message,"너 이름이 뭐야");assert.equal(node("#workers-chat-status").textContent,"");
+capacityMode="rate_limit";await send("심심해");const oldPermission=vm.runInContext("discoverSession.workerPermission",c);assert(oldPermission.cooldown);c.clearDiscoverSession();assert(!oldPermission.cooldown);assert.equal(oldPermission.consent,false);assert.equal(drafts.length,beforeRecoveryDrafts);c.Date=Date;
+console.log("PASS transient conversation recovery without reconnect, scoped navigation and invalidation");

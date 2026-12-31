@@ -8,8 +8,9 @@ function workersChatSafeText(value,limit=160){
 // Only locally defined status categories may reach the UI. Never read an
 // HTTP error body (it may contain private provider diagnostics).
 class WorkersChatFailure extends Error {
-  constructor(status){super("workers-chat");this.status=status;}
+  constructor(status,retryAfter=0){super("workers-chat");this.status=status;this.retryAfter=retryAfter;}
 }
+const workersChatTransient=status=>status==="rate_limit"||status==="busy";
 function workersChatFailureStatus(error){
   return error instanceof WorkersChatFailure?error.status:"network";
 }
@@ -28,8 +29,8 @@ function workersChatConnectionMessage(status){
     case "scope":return "로그인, 커플 연결 및 보안 연결 상태를 확인해 주세요.";
     case "not_configured":return "AI 대화 연결이 아직 설정되지 않았거나 꺼져 있어요.";
     case "quota":return "오늘의 무료 AI 대화 한도에 도달했어요. 다음 일일 초기화 후 다시 시도해 주세요.";
-    case "rate_limit":return "AI 요청이 많아요. 잠시(최대 1분) 기다린 뒤 다시 연결해 주세요.";
-    case "busy":return "AI 서버에 요청이 몰렸어요. 잠시 후 다시 연결해 주세요.";
+    case "rate_limit":return "AI 요청이 많아요. 최대 1분 뒤 새 메시지를 보내 주세요.";
+    case "busy":return "AI 서버에 요청이 몰렸어요. 잠시 기다렸다가 새 메시지를 보내 주세요.";
     case "unavailable":return "AI 대화 서버가 일시적으로 응답하지 않아요. 잠시 후 다시 연결해 주세요.";
     case "protocol":return "AI 연결 응답을 확인할 수 없어요. 앱을 새로 열고 다시 시도해 주세요.";
     case "network":return "인터넷 연결을 확인하고 다시 연결해 주세요.";
@@ -47,7 +48,12 @@ async function workersChatPost(body,signal){
       redirect:"error",cache:"no-store",referrerPolicy:"strict-origin",signal,
       headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   }catch{throw new WorkersChatFailure(signal.aborted?"cancelled":"network");}
-  if(!response.ok)throw new WorkersChatFailure(workersChatHttpStatus(response.status,response.headers?.get?.("X-Danduri-AI-Status")||""));
+  if(!response.ok){
+    const status=workersChatHttpStatus(response.status,response.headers?.get?.("X-Danduri-AI-Status")||"");
+    const raw=response.headers?.get?.("Retry-After")||"";
+    const retryAfter=workersChatTransient(status)&&/^[1-9]\d?$/.test(raw)&&Number(raw)<=60?Number(raw):60;
+    throw new WorkersChatFailure(status,workersChatTransient(status)?retryAfter:0);
+  }
   try{return await response.json();}
   catch{throw new WorkersChatFailure(signal.aborted?"cancelled":"protocol");}
 }
@@ -59,18 +65,23 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
   let active=null,sealed=false;
   const clearHistory=()=>{delete history.conversation;delete history.turns;delete history.proof;};
   // A prior disclosure authorized one pair, not the expanded memory.
-  if(permission.historyVersion!==2||permission.consentVersion!==4){permission.consent=false;clearHistory();}
+  if(permission.historyVersion!==2||permission.consentVersion!==4){permission.consent=false;clearHistory();delete permission.cooldown;}
   const nonce=()=>Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
   const validProof=value=>typeof value==="string"&&/^[0-9]{10}\.[a-f0-9]{64}$/.test(value);
   function dispose(keepPermission=false,keepHistory=false){
     active?.abort();active=null;sealed=true;
     if(!keepPermission||!keepHistory)clearHistory();
-    if(!keepPermission)Object.assign(permission,{consent:false,ticket:"",status:"idle",declined:false,historyVersion:0});
+    if(!keepPermission){delete permission.cooldown;Object.assign(permission,{consent:false,ticket:"",status:"idle",declined:false,historyVersion:0});}
   }
   const ready=()=>!sealed&&allowed()&&current()&&permission.status==="ok";
   const fresh=()=>validProof(permission.ticket)&&Date.now()/1000-Number(permission.ticket.split(".")[0])>=0&&Date.now()/1000-Number(permission.ticket.split(".")[0])<240;
+  const cooldownStatus=()=>{
+    const cooldown=permission.cooldown;
+    if(!cooldown||!workersChatTransient(cooldown.status)||!Number.isFinite(cooldown.until)||cooldown.until<=Date.now()||cooldown.until>Date.now()+60000){delete permission.cooldown;return "";}
+    return cooldown.status;
+  };
   const fail=status=>{
-    clearHistory();permission.ticket="";permission.status=status;
+    delete permission.cooldown;clearHistory();permission.ticket="";permission.status=status;
     if(["login","scope"].includes(status))permission.consent=false;
     return status;
   };
@@ -124,6 +135,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
   async function send(message){
     if(!permission.consent||!ready()||active)return {status:"disabled"};
     if(!workersChatSafeText(message))return {status:"private"};
+    const cooling=cooldownStatus();if(cooling)return {status:cooling};
     const controller=new AbortController();
     active=controller;
     try{
@@ -148,13 +160,18 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
         ...(recent?{history:recent}:{})},controller,12000);
       if(!good(controller))return {status:"stale"};
       if(!workersChatSafeText(result?.reply,400)||!validProof(result?.historyProof)||!["none","open_explore","open_date","open_movies","open_events","open_saved"].includes(result?.proposal))throw new WorkersChatFailure("protocol");
-      Object.assign(history,{conversation,turns:[...turns,{user:message,reply:result.reply}].slice(-2),proof:result.historyProof});
+      delete permission.cooldown;Object.assign(history,{conversation,turns:[...turns,{user:message,reply:result.reply}].slice(-2),proof:result.historyProof});
       return {status:"ok",reply:result.reply,proposal:result.proposal};
     }catch(error){
       const status=sealed||!current()||active!==controller?"stale":workersChatFailureStatus(error);
-      if(status!=="stale"){fail(status);dispose(true);}return {status};
+      if(status!=="stale"){
+        if(workersChatTransient(status)&&good(controller)&&allowed()&&permission.consent&&permission.consentVersion===4&&permission.historyVersion===2&&permission.status==="ok"&&fresh()){
+          const seconds=Number.isInteger(error.retryAfter)&&error.retryAfter>=1&&error.retryAfter<=60?error.retryAfter:60;
+          permission.cooldown={status,until:Date.now()+seconds*1000};
+        }else{fail(status);dispose(true);}
+      }return {status};
     }
     finally{if(active===controller)active=null;}
   }
-  return {check,authorize,enable,send,dispose,enabled:()=>permission.consent&&ready()};
+  return {check,authorize,enable,send,dispose,cooldownStatus,enabled:()=>permission.consent&&ready()};
 }

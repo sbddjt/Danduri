@@ -42,7 +42,11 @@ No additional service or credentials are created by this change.
   accepts `workersChatDisclosure`. Call send for explicitly provider-directed
   turns, never automatic app-action context. Render reply with textContent or
   existing HTML escape. Keep only the signed recent history in same-seat volatile navigation state; clear on new conversation, consent
-  revocation, error or account/seat change. Expanded history requires new disclosure consent; old clients retain the one-pair protocol. Neither raw history nor app context is stored durably. Use local app commands independently.
+  revocation, unclassified error or account/seat change. Only a recognized temporary
+  capacity/minute rejection may retain already-signed successful history in the
+  same authorized scope; a bounded Retry-After suppresses repeat requests, and
+  a new explicit message is required after it expires. Revalidate ticket/history
+  expiry before each send. Expanded history requires new disclosure consent; old clients retain the one-pair protocol. Neither raw history nor app context is stored durably. Use local app commands independently.
 - Official references:
   https://developers.cloudflare.com/workers-ai/platform/pricing/
   https://developers.cloudflare.com/workers-ai/platform/data-usage/

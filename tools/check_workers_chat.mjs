@@ -141,3 +141,30 @@ for(const [status,category,expected] of [[429,"minute","rate_limit"],[429,"daily
  try{await ctx.workersChatPost({},new AbortController().signal);}catch(error){requests++;assert.equal(ctx.workersChatFailureStatus(error),expected);}
  assert.equal(requests,1);assert.equal(bodyReads,0);
 }
+
+// Transient capacity failures preserve only successful signed turns in the
+// same consented scope. No request during cooldown, no failed-turn replay.
+let clock=Date.now(),transientMode="ok",transientCalls=[],sameScope=true;
+ctx.Date=class extends Date{static now(){return clock;}};
+const transientProof=()=>Math.floor(clock/1000)+"."+"a".repeat(64);
+ctx.fetch=async(_path,request)=>{
+ const body=JSON.parse(request.body);transientCalls.push(body);
+ if(body.capability)return {ok:true,json:()=>({ticket:transientProof()})};
+ if(transientMode!=="ok")return {ok:false,status:transientMode==="busy"?503:transientMode==="scope"?403:429,headers:{get:key=>key==="Retry-After"?"5":transientMode==="busy"?"busy":"minute"},json(){throw Error("private");}};
+ return {ok:true,json:()=>({reply:"확인했어요.",historyProof:transientProof(),proposal:"none"})};};
+const scopedPermission={consent:false,ticket:"",status:"idle",declined:false},scopedHistory={};
+const transientChat=()=>ctx.create({current:()=>sameScope,allowed:()=>true,permission:scopedPermission,history:scopedHistory});
+chat=transientChat();assert.equal(await chat.enable(true),"ok");await chat.send("안녕");
+const initialTicket=scopedPermission.ticket,initialHistory=JSON.stringify(scopedHistory);
+for(const mode of ["rate_limit","busy"]){
+ transientMode=mode;const before=transientCalls.length;
+ assert.equal((await chat.send("실패한 질문")).status,mode);assert(chat.enabled());assert.equal(scopedPermission.ticket,initialTicket);assert.equal(JSON.stringify(scopedHistory),initialHistory);
+ const coolingBefore=transientCalls.length;assert.equal((await chat.send("너무 일찍 보냄")).status,mode);assert.equal(transientCalls.length,coolingBefore);assert.equal(coolingBefore,before+1);
+ chat.dispose(true,true);chat=transientChat();assert.equal(await chat.check(),"ok");assert.equal(transientCalls.length,coolingBefore);assert.equal(chat.cooldownStatus(),mode);
+ clock+=5000;
+}
+transientMode="ok";assert.equal((await chat.send("새 질문")).status,"ok");assert.deepEqual(transientCalls.at(-1).history.turns.map(turn=>turn.user),["안녕"]);assert.equal(transientCalls.at(-1).message,"새 질문");
+transientMode="busy";await chat.send("또 실패");clock+=600000;transientMode="ok";const expireBefore=transientCalls.length;await chat.send("시간이 지난 새 질문");assert.equal(transientCalls.length,expireBefore+2);assert.deepEqual(transientCalls[expireBefore],{capability:true});assert(!( "history" in transientCalls.at(-1)));
+transientMode="scope";assert.equal((await chat.send("권한 변경")).status,"scope");assert(!chat.enabled());assert.equal(scopedPermission.consent,false);assert.equal(scopedPermission.ticket,"");assert.deepEqual(scopedHistory,{});
+chat.dispose();assert(!("cooldown" in scopedPermission));ctx.Date=Date;
+console.log("Transient capacity: exact scoped history, no automatic retry/duplicate, expiry revalidation, failed messages excluded and auth invalidation passed.");
