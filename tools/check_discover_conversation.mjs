@@ -353,3 +353,21 @@ node("#workers-chat-cancel").onclick();
 await connecting;
 assert.match(node("#workers-chat-status").textContent,/연결을 취소/);
 console.log("Immediate in-flight AI revocation and consent cancellation passed.");
+
+// User's actual Korean conversation, offline public catalogue only.
+scope++;c.n.tab="assistant";c.discoveryPage();c.window.DanduriWeb=false;
+const beforeNaturalDrafts=drafts.length,beforeNaturalWorkers=workerBodies.length;
+await send("안녕");await send("밖에 눈이 많이 와서 실내 데이트를 하고싶어");await send("홍대로 가자");
+assert(ids().length>=2);assert.match(conditions(),/hongdae/);assert.match(conditions(),/실내 우선/);
+const categoryRequest="사람많이 없고 한적한 곳 카페 한곳이랑 편집샵도 가고싶어";
+const parsedNatural=c.discoverCourseOptions(categoryRequest,c.discoverCourseOptions("홍대 실내 데이트 코스 추천"));
+assert(!parsedNatural.conflictingQuantity);assert.equal(parsedNatural.groupCounts.cafe,1);assert.equal(parsedNatural.count,3);
+await send(categoryRequest);assert.match(node("#discover-conversation").innerHTML,/혼잡도나 리뷰|혼잡도는/);
+assert.equal(ids().filter(id=>c.ga(id).group==="cafe").length,1);assert(ids().some(id=>c.ga(id).group==="shop"));
+const naturalFirst=ids();const dateBefore=conditions().match(/\d{4}-\d{2}-\d{2}/)[0];
+await send("다른 코스 추천해줘 좀 걸어도 돼");assert.match(conditions(),/hongdae/);assert(conditions().includes(dateBefore));assert.doesNotMatch(conditions(),/실내 우선/);
+assert(ids().some(id=>!naturalFirst.includes(id)));assert.equal(ids().filter(id=>c.ga(id).group==="cafe").length,1);assert(ids().some(id=>c.ga(id).group==="shop"));
+assert.equal(drafts.length,beforeNaturalDrafts);assert.equal(workerBodies.length,beforeNaturalWorkers);
+console.log("Actual Korean natural refinement: category count, cafe/shop, crowd limitation, alternate route and walking relaxation passed.");
+
+const preservedOptions=c.discoverCourseOptions("다른 코스 추천해줘 좀 걸어도 돼",c.discoverCourseOptions("토요일 홍대에서 5만원으로 실내 데이트 코스 2곳 추천"));assert.equal(preservedOptions.area,"hongdae");assert.equal(preservedOptions.date,"2027-01-02");assert.equal(preservedOptions.cost,50000);assert.equal(preservedOptions.count,2);assert(!preservedOptions.indoors);

@@ -35,11 +35,11 @@ function discoverPublicCandidates(area) {
 // Prior raw user messages are never reparsed to reconstruct constraints.
 const discoverGroupWords={food:"맛집",cafe:"카페",walk:"산책",culture:"전시",shop:"소품숍",experience:"체험",popup:"팝업"};
 const discoverGroupPatterns={food:/식당|맛집|밥집|음식점|식사/,cafe:/카페|커피|디저트/,
-  walk:/산책|공원|야외/,culture:/전시|미술관|박물관/,shop:/소품샵|소품숍|쇼핑|책방/,experience:/체험|공방|놀거리/,popup:/팝업/};
+  walk:/산책|공원|야외/,culture:/전시|미술관|박물관/,shop:/소품샵|소품숍|편집샵|편집숍|쇼핑|책방/,experience:/체험|공방|놀거리/,popup:/팝업/};
 function discoverStructuredEdit(text) {
   return Boolean(/바꿔|변경|(?:으?로|쪽으로)\s*(?:해|가자|갈까|옮겨|가고)/.test(text)&&discoverCourseArea(text)||
     /[월화수목금토일]요일|\d{4}-\d{2}-\d{2}|\d+월\s*\d+일|주말|이번\s*주|다음\s*주|오늘|내일|\d+\s*곳|[한두세네]\s*곳|예산|만원|천원|\d+\s*원|전체 시간|\d+\s*시간|[한두세네]\s*시간|\d+\s*분|오전|오후|출발|늦춰|앞당겨|\d{1,2}:\d{2}|실내|야외|빼줘|제외|빼고|없이/.test(text)||
-    Object.values(discoverGroupPatterns).some(pattern=>pattern.test(text))&&/포함|넣어|추가|위주|말고/.test(text));
+    Object.values(discoverGroupPatterns).some(pattern=>pattern.test(text))&&/포함|넣어|추가|위주|말고|가고\s*싶/.test(text));
 }
 function discoverCourseOptions(text,previous=null) {
   const areas=[...new Set([[/성수|서울숲|뚝섬/,"seongsu"],[/홍대|연남|서교|홍익/,"hongdae"],[/안국|북촌|삼청|인사동/,"anguk"],
@@ -74,35 +74,46 @@ function discoverCourseOptions(text,previous=null) {
     date=new Date(anchor.getTime()+offset*86400000).toISOString().slice(0,10);
   }else if(!date&&relative)date=new Date(today+(/내일/.test(text)?86400000:0)).toISOString().slice(0,10);
   if(!date)date=previous?.date||seoulDay();
-  const countMatch=text.match(/(\d+|한|두|세|네)\s*곳/), count=countMatch?Number(({한:1,두:2,세:3,네:4})[countMatch[1]]||countMatch[1]):previous?.count??3;
+  // Distinguish a total stop count from a count attached to a category;
+  // a word ending in 한 (e.g. 한적한 곳) is not a count token.
+  const groupCounts={...(previous?.groupCounts||{})},totalCounts=[],requestedCounts={};
+  for(const match of text.matchAll(/(?:^|[\s,·])(\d+|한|두|세|네)\s*곳/g)){
+    const amount=Number(({한:1,두:2,세:3,네:4})[match[1]]||match[1]);
+    const prefix=text.slice(0,match.index).trim(),group=Object.entries(discoverGroupPatterns).find(([,pattern])=>new RegExp("(?:"+pattern.source+")$").test(prefix))?.[0];
+    if(group){(requestedCounts[group]??=[]).push(amount);groupCounts[group]=amount;}
+    else totalCounts.push(amount);
+  }
+  const countMatch=totalCounts.length>0,count=countMatch?totalCounts[0]:previous?.count??3;
   const clock=text.match(/(오전|오후)?\s*(\d{1,2}):(\d{2})/)||text.match(/(오전|오후)\s*(\d{1,2})시(?:\s*(\d{1,2})분)?/);
   const hour=clock?Number(clock[2]):null,minute=clock?Number(clock[3]||0):null;
   const validClock=clock&&hour<24&&minute<60&&(!clock[1]||hour>=1&&hour<=12);
   const clearStart=/출발\s*시간\s*(?:미정|없애|지워)/.test(text);
   const start=validClock?(String(clock[1]==="오후"?hour%12+12:clock[1]==="오전"?hour%12:hour).padStart(2,"0")+":"+String(minute).padStart(2,"0")):clearStart?"":previous?.start||"";
   const limitText=clock?text.replace(clock[0],""):text, limits=wa(limitText);
-  const conflictingQuantity=[/\d+(?:\.\d+)?\s*(?:만|천)\s*원?|[\d,]+\s*원/g,/(?:\d+(?:\.\d+)?|[한두세네])\s*시간(?:\s*\d+\s*분)?|\d+\s*분/g,/(?:\d+|[한두세네])\s*곳/g].some(pattern=>[...limitText.matchAll(pattern)].length>1)||
-    [...text.matchAll(/(?:오전|오후)?\s*\d{1,2}:\d{2}|(?:오전|오후)\s*\d{1,2}시(?:\s*\d{1,2}분)?/g)].length>1;
+  const conflictingQuantity=[/\d+(?:\.\d+)?\s*(?:만|천)\s*원?|[\d,]+\s*원/g,/(?:\d+(?:\.\d+)?|[한두세네])\s*시간(?:\s*\d+\s*분)?|\d+\s*분/g].some(pattern=>[...limitText.matchAll(pattern)].length>1)||
+    [...text.matchAll(/(?:오전|오후)?\s*\d{1,2}:\d{2}|(?:오전|오후)\s*\d{1,2}시(?:\s*\d{1,2}분)?/g)].length>1||totalCounts.length>1||Object.values(requestedCounts).some(a=>a.length>1||a.some(n=>n<1||n>4));
   const clearCost=/예산\s*(?:제한\s*)?(?:없이|없애|미정)/.test(text),clearTime=/전체\s*시간\s*(?:제한\s*)?(?:없이|없애|미정)/.test(text);
   const cost=clearCost?null:limits.cost??previous?.cost??null,time=clearTime?null:limits.time??previous?.time??null;
   const groups=new Set(previous?.groups||[]),excluded=new Set(previous?.explicitExcluded||((!previous?.indoors&&previous?.excluded)||[]));
-  const clearIndoor=/실내\s*(?:조건\s*)?(?:은|는|을|를)?\s*(?:빼|제외|없애|상관없)/.test(text);
+  const walkingAllowed=/(?:좀\s*)?걸어도\s*(?:돼|괜찮|좋아)|(?:산책|야외)(?:도|는)?\s*(?:괜찮|가능)/.test(text);
+  const clearIndoor=walkingAllowed||/실내\s*(?:조건\s*)?(?:은|는|을|를)?\s*(?:빼|제외|없애|상관없)/.test(text);
   const indoorSet=!clearIndoor&&/실내|비 오는|비가|우천|추운|추워|눈(?:이)?\s*오/.test(text),outdoorSet=/야외\s*(?:위주|도|포함)|산책(?:도|을)\s*(?:포함|추가)/.test(text);
   let indoors=indoorSet?true:outdoorSet||clearIndoor?false:Boolean(previous?.indoors);
   for(const [group,pattern] of Object.entries(discoverGroupPatterns)){
     const match=pattern.exec(text);if(!match)continue;
     const suffix=text.slice(match.index+match[0].length);
     if(/^\s*(?:은|는|을|를|만)?\s*(?:빼|제외|없이|말고|싫어)/.test(suffix)){
-      excluded.add(group);groups.delete(group);
+      excluded.add(group);groups.delete(group);delete groupCounts[group];
     }else if(!(/산책은 빼|산책을 빼/.test(text)&&group==="walk")){
       excluded.delete(group);groups.add(group);
     }
   }
+  if(walkingAllowed){excluded.delete("walk");}
   const explicitExcluded=[...excluded];
   if(indoors){excluded.add("walk");groups.delete("walk");}
   const normalized=[indoors?"실내":"",...[...groups].map(g=>discoverGroupWords[g])].filter(Boolean).join(" ");
   const conflictingPreference=indoorSet&&outdoorSet;
-  return {area,date,start,count,missingDate,weekMode,time,cost,text:normalized,indoors,groups:[...groups],excluded:[...excluded],explicitExcluded,
+  return {area,date,start,count,missingDate,weekMode,time,cost,text:normalized,indoors,groups:[...groups],excluded:[...excluded],explicitExcluded,groupCounts,
     invalidClock:Boolean(clock&&!validClock),conflictingArea,conflictingDate,conflictingPreference,conflictingQuantity,
     ambiguousDate:Boolean(/주말|이번\s*주|다음\s*주/.test(text)&&!weekday&&!explicit&&!monthDay&&!relative),
     countStrict:Boolean(countMatch)||Boolean(previous?.countStrict),explicitCount:Boolean(countMatch),explicitClock:Boolean(clock||clearStart),explicitTime:limits.time!=null||clearTime,
@@ -111,8 +122,8 @@ function discoverCourseOptions(text,previous=null) {
 function discoverAcceptedOptions(parsed) {
   // Explicitly retain only structured, validated fields, not transient parser
   // flags or raw messages from earlier turns.
-  const {area,date,start,count,countStrict,time,cost,text,indoors,groups,excluded,explicitExcluded,providerAllowed}=parsed;
-  return {area,date,start,count,countStrict,time,cost,text,indoors,groups:[...groups],excluded:[...excluded],explicitExcluded:[...explicitExcluded],providerAllowed};
+  const {area,date,start,count,countStrict,time,cost,text,indoors,groups,excluded,explicitExcluded,groupCounts,providerAllowed}=parsed;
+  return {area,date,start,count,countStrict,time,cost,text,indoors,groups:[...groups],excluded:[...excluded],explicitExcluded:[...explicitExcluded],groupCounts:{...(groupCounts||{})},providerAllowed};
 }
 function discoverCourseEstimates(options,list) {
   const stats=list.map(p=>Et(p,options.date));
@@ -122,7 +133,7 @@ function discoverCourseEstimates(options,list) {
 function discoverCourseAllowed(options,list) {
   if(list.length<2||new Set(list.map(p=>p.id)).size!==list.length||Le(list).length!==list.length||list.length>options.count||(options.countStrict&&list.length!==options.count)||
       (options.area&&list.some(p=>!Dt(p,options.area)))||
-      (options.groups||[]).some(g=>!list.some(p=>p.group===g))||
+      (options.groups||[]).some(g=>!list.some(p=>p.group===g))||Object.entries(options.groupCounts||{}).some(([g,n])=>list.filter(p=>p.group===g).length!==n)||
       list.some(p=>(options.excluded||[]).includes(p.group)))return false;
   if(list.some(p=>p.closedWeekdays?.includes(new Date(options.date+"T12:00:00+09:00").getUTCDay())||
       ((options.indoors||/실내|비 오는|비가|우천|추운/.test(options.text))&&p.group==="walk")))return false;
@@ -564,7 +575,7 @@ function discoveryPage() {
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"")+
       (!pending&&places.length?'<section class="discover-course-preview"><div class="discover-course-title"><span>우리의 데이트 코스</span><small>'+places.length+'곳</small></div>'+(waiting?'<p class="meta">아래는 이전 추천이에요.</p>':'')+'<p class="meta">영업시간·가격은 방문 전에 확인해 주세요. 가격·이동 시간은 계획용 추정치예요.</p>'+
        '<p class="meta discover-course-conditions">'+h([_(options.area),options.date,options.start,places.length+"곳",options.indoors?"실내 우선":"",
-       ...(options.groups||[]).map(g=>discoverGroupWords[g]),...(options.excluded||[]).map(g=>discoverGroupWords[g]+" 제외"),
+       ...(options.groups||[]).map(g=>discoverGroupWords[g]+(options.groupCounts?.[g]?" "+options.groupCounts[g]+"곳":"")),...(options.excluded||[]).map(g=>discoverGroupWords[g]+" 제외"),
        options.time!=null?"전체 "+options.time+"분 이내":"",
        options.cost!=null?"두 사람 "+options.cost.toLocaleString("ko-KR")+"원 이내(추정)":""
        ].filter(Boolean).join(" · "))+'</p><p class="meta">'+h("예상 "+estimate.minutes+"분 · 두 사람 "+(estimate.cost==null?"비용 미정":estimate.cost.toLocaleString("ko-KR")+"원"))+'</p>'+courseRecommendationCards(places)+'<p class="meta">‘2번만 바꿔줘’처럼 요청하면 나머지 장소는 유지해요.</p>'+
@@ -712,8 +723,10 @@ function discoveryPage() {
     if(/영화|공연|팝업|축제/.test(query)&&(explicitPlan||structured||hasPlan)){
       push("assistant","실제 상영·공연·행사 정보는 ‘영화 보여줘’ 또는 ‘공연·행사 보여줘’라고 말해 먼저 확인해 주세요. 기존 코스는 바꾸지 않았어요.");paint();return;
     }
+    const crowdPreference=/한적|사람\s*(?:이|들이)?\s*(?:많이\s*없|적)|붐비지|조용/.test(query);
+    if(crowdPreference&&!structured&&!explicitPlan){push("assistant","실제 혼잡도와 리뷰는 현재 장소 정보로 확인할 수 없어요. 원하는 장소 종류나 동네를 알려 주세요."+(places.length?" 기존 코스는 그대로예요.":""));paint();return;}
     // No pretending a subjective or unsupported condition was satisfied.
-    if(/알레르기|휠체어|주차|영업 중|영업시간|예약 가능|반려견|비건|가성비|리뷰|평점|인기|조용|사진 잘|분위기 좋은|현재 날씨|날씨에 맞|비(?:가)?\s*안\s*오|비가 그치/.test(query)){
+    if(/알레르기|휠체어|주차|영업 중|영업시간|예약 가능|반려견|비건|가성비|리뷰|평점|인기|사진 잘|분위기 좋은|현재 날씨|날씨에 맞|비(?:가)?\s*안\s*오|비가 그치/.test(query)){
       push("assistant","그 조건은 현재 장소 정보만으로 확인할 수 없어요. 이전 코스는 그대로예요. 확인 가능한 조건이나 장소 이름을 알려 주세요.");paint();return;
     }
     if(slotEdit){
@@ -742,7 +755,8 @@ function discoveryPage() {
     // than an unfinished clarification. Otherwise the next direct answer
     // completes the pending structured request without overwriting the old plan.
     const followWaiting=Boolean(waiting&&!(explicitPlan&&followArea));
-    const fresh=Boolean(/새로|새 코스|처음부터|다른 코스/.test(query)&&explicitPlan);
+    const alternate=Boolean(/다른\s*코스/.test(query)&&explicitPlan);
+    const fresh=Boolean(/새로|새 코스|처음부터/.test(query)&&explicitPlan);
     const base=fresh?null:followWaiting?waiting.options:options;
     const next=discoverCourseOptions(query,base);
     if(followWaiting&&!explicitPlan){
@@ -775,11 +789,11 @@ function discoveryPage() {
     if(waiting&&!explicitPlan&&!structured&&!followArea){
       push("assistant","방금 물어본 조건을 다시 알려 주세요. 이전 코스는 그대로예요.");paint();return;
     }
-    const editing=hasPlan&&!fresh&&structured;
+    const editing=hasPlan&&!fresh&&!alternate&&structured;
     // Keep the already chosen places when they satisfy the new condition.
     if(editing&&next.area===options.area&&(!next.explicitCount||places.length===next.count)&&discoverCourseAllowed(next,places)){
       options=discoverAcceptedOptions(next);waiting=null;
-      push("assistant","요청한 조건만 바꿨어요. 기존 장소와 순서는 그대로 유지했어요.");paint();return;
+      push("assistant","요청한 조건만 바꿨어요. 기존 장소와 순서는 그대로 유지했어요."+(crowdPreference?" 실제 혼잡도는 확인할 수 없어요.":""));paint();return;
     }
     pending=true;const ticket=++turn;paint();
     let timeout;
@@ -787,7 +801,19 @@ function discoveryPage() {
       if(!$().length)await Promise.race([ke(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error("catalog_timeout")),12000);}),new Promise(resolve=>{cancelCatalog=resolve;})]);
       if(!current()||ticket!==turn)return;
       const candidates=discoverPublicCandidates(next.area);
-      const result=discoverRankedCourse(next,candidates);
+      let result=discoverRankedCourse(next,candidates);
+      if(alternate&&hasPlan){
+        const oldIds=new Set(places.map(p=>p.id)),distinct=rows=>rows.some(p=>!oldIds.has(p.id));
+        if(!discoverCourseAllowed(next,result.list)||!distinct(result.list)){
+          const newOnly=discoverRankedCourse(next,candidates.filter(p=>!oldIds.has(p.id)));
+          if(discoverCourseAllowed(next,newOnly.list)&&!newOnly.unmatched?.length)result=newOnly;
+          else {const choice=places.flatMap((old,i)=>candidates.filter(p=>p.group===old.group&&!oldIds.has(p.id)).map(p=>places.map((q,j)=>j===i?p:q)))
+            .filter(rows=>discoverCourseAllowed(next,rows)).sort((a,b)=>Ke(a)-Ke(b))[0];
+            if(choice)result={list:choice,reason:"같은 조건에서 다른 장소를 담은 가까운 동선",unmatched:[]};
+          }
+        }
+        if(!distinct(result.list)){push("assistant","같은 조건을 지키면서 다른 장소를 충분히 찾지 못했어요. 기존 코스는 그대로예요.");return;}
+      }
       if(!discoverCourseAllowed(next,result.list)||result.unmatched?.length||(editing&&next.explicitCount&&result.list.length!==next.count)){
         push("assistant","조건에 맞는 코스를 충분히 찾지 못했어요. 시간·예산이나 장소 종류를 조정해 주세요."+(places.length?" 아래 코스는 이전 추천이에요.":""));return;
       }
@@ -795,7 +821,7 @@ function discoveryPage() {
       // Only an explicit, sufficiently understood recommendation on secure
       // paired web may call the capability-gated server. Never on app entry.
       if(window.DanduriWeb&&!window.DanduriNative&&window.location?.protocol==="https:"&&pairReady()&&
-          explicitPlan&&!editing&&next.providerAllowed&&discoverChoiceQuota!==quotaScope){
+          explicitPlan&&!editing&&!alternate&&next.providerAllowed&&discoverChoiceQuota!==quotaScope){
         const alternatives=discoverCourseAlternatives(next,result.list,candidates);
         if(alternatives.length>=2){
           const controller=new AbortController(),cancel=()=>controller.abort();
@@ -809,7 +835,7 @@ function discoveryPage() {
       places=selected?.rows||result.list;options=discoverAcceptedOptions(next);waiting=null;
       push("assistant",_(next.area)+"에서 "+places.length+"곳을 골랐어요. "+
         (selected?"Gemini가 검증된 공개 후보 중 "+selected.reason+"를 골랐어요.":"기기에서 "+result.reason+"을 기준으로 추천했어요.")+
-        (places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":""));
+        (places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":"")+(crowdPreference?" 실제 혼잡도나 리뷰는 확인할 수 없어요. 요청하신 장소 종류와 동선으로 골랐어요.":""));
     }catch{if(current()&&ticket===turn)push("assistant","장소 목록을 불러오지 못했어요. 다시 시도해 주세요.");}
     finally{clearTimeout(timeout);if(ticket===turn){cancelCatalog=null;pending=false;paint();}}
   };
