@@ -405,6 +405,7 @@ window.visualViewport?.addEventListener("scroll",fitDiscoverViewport);
 // search, and never pretend the local routing layer is a live model.
 function discoverSmallTalk(text){
   const value=text.trim().replace(/[.!?？~]+$/g,"").toLowerCase();
+  if(/^(?:응|그래|아니|음|오케이)$/.test(value))return "acknowledge";
   if(/^(?:안녕(?:하세요|하십니까)?|반가워(?:요)?|하이|hello|hi)$/.test(value))return "greeting";
   if(/^(?:너(?:는|의)?\s*)?이름(?:이|은)?\s*(?:뭐야|뭐니|뭔가요|뭐예요)$/.test(value))return "identity";
   if(/^(?:너(?:는|가)?\s*)?누구(?:야|니|세요|인가요|예요)$/.test(value))return "capability";
@@ -496,7 +497,6 @@ function discoverAbstractRecommendation(query){
     (!/^[가-힣A-Za-z0-9]{2,20}\s*추천(?:해\s*줘|해주세요)?[.!?]?$/.test(query)||/취미|대화|질문|책|음악|노래|게임|선물|휴식|기분\s*전환/.test(query));
 }
 function discoverGeneralConversation(query){
-  if(/^(?:응|그래|아니|음|오케이)[.!~?？]*$/.test(query))return true;
   return /(?:[?？]|뭐야|뭔가요|어때|어떤|궁금해|알려줘|말해줘|뭐가 좋을까|배고파|심심해|고민돼|피곤해|졸려|기분이 좋아|재밌겠다|어땠어|했어|좋겠어|괜찮아|그렇구나|그렇네|있지|있어|모르겠어|모르겠네)[.!~]*$/.test(query);
 }
 function discoverWorkersReadiness({web,native,secure,paired,signed,transport}){
@@ -927,7 +927,7 @@ function discoveryPage() {
     if(smallTalk){
       input.value="";followNext=true;push("user",query);
       if(smallTalk!=="cancel"&&smallTalk!=="help"&&await generalWorkersTurn(query))return;
-      const replies={identity:"기기 안내: 제 이름은 단둘이예요. 단둘이 앱의 AI 비서이며 외부 AI 연결 없이도 장소와 일정 기능을 안내해 드릴 수 있어요.",greeting:"안녕하세요! 두 분이 가고 싶은 동네나 데이트 조건을 알려 주세요. 함께 코스를 찾아볼게요.",capability:workers?.enabled()?"저는 단둘이의 데이트 도우미예요. 지금은 일반 대화 AI가 연결돼 있고, 앱 기능과 일정은 기기에서 직접 확인해요. AI 답변이 실제 장소나 예약 사실을 보장하지는 않아요.":"저는 단둘이의 데이트 도우미예요. 장소와 조건을 기기에서 비교하고, AI 연결이 가능할 때는 공개 장소 후보 비교에도 AI를 활용해요. 모든 대답이 AI로 생성되는 것은 아니에요.",thanks:"언제든지요! 더 찾아보고 싶은 곳이 있으면 알려 주세요.",help:"지역, 날짜, 예산을 알려 주시면 코스를 찾아요. ‘2번만 바꿔줘’, ‘지도 보여줘’도 가능해요.",cancel:"알겠어요. 기존 코스는 건드리지 않을게요."};
+      const replies={acknowledge:"기기 안내: 지금은 일반 AI 대화에 연결되지 않아요.",identity:"기기 안내: 제 이름은 단둘이예요. 단둘이 앱의 AI 비서이며 외부 AI 연결 없이도 장소와 일정 기능을 안내해 드릴 수 있어요.",greeting:"안녕하세요! 두 분이 가고 싶은 동네나 데이트 조건을 알려 주세요. 함께 코스를 찾아볼게요.",capability:workers?.enabled()?"저는 단둘이의 데이트 도우미예요. 지금은 일반 대화 AI가 연결돼 있고, 앱 기능과 일정은 기기에서 직접 확인해요. AI 답변이 실제 장소나 예약 사실을 보장하지는 않아요.":"저는 단둘이의 데이트 도우미예요. 장소와 조건을 기기에서 비교하고, AI 연결이 가능할 때는 공개 장소 후보 비교에도 AI를 활용해요. 모든 대답이 AI로 생성되는 것은 아니에요.",thanks:"언제든지요! 더 찾아보고 싶은 곳이 있으면 알려 주세요.",help:"지역, 날짜, 예산을 알려 주시면 코스를 찾아요. ‘2번만 바꿔줘’, ‘지도 보여줘’도 가능해요.",cancel:"알겠어요. 기존 코스는 건드리지 않을게요."};
       if(smallTalk==="cancel"){waiting=null;ambiguousQuery="";}
       push("assistant",replies[smallTalk]);
       paint();return;
