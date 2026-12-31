@@ -740,5 +740,17 @@ before=inferenceCount();await send("데이트 추천");assert.match(node("#disco
 await send("홍대");assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);assert.equal(inferenceCount(),before);
 await send("알아서 추천");assert.equal(inferenceCount(),before+1);assert.equal(choicesCount(),4);
 assert.equal(vm.runInContext("discoverSession.waiting",c),null);
+// The actual offered option and the previous natural viewing wording both
+// complete the same clarification instead of looping or searching a venue.
+for(const answer of ["전시도 넣어줘","구경도 넣어줘"]){
+  node("#discover-new-chat").onclick();before=inferenceCount();
+  await send("홍대 데이트 코스 추천");
+  assert.match(node("#discover-conversation").innerHTML,/전시나 체험/);
+  assert.equal(inferenceCount(),before);
+  await send(answer);
+  assert.equal(inferenceCount(),before+1);
+  assert(ids().some(id=>c.ga(id).group==="culture"));
+  assert.equal(vm.runInContext("discoverSession.waiting",c),null);
+}
 c.datePost=oldGemini;
 console.log("PASS opted-in Workers course selection, missing-criteria dialogue, no second provider, verified canonical rows and minimal payload");

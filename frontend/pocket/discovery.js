@@ -900,8 +900,9 @@ function discoveryPage() {
     }
     const hasPlan=Boolean(options&&places.length),explicitPlan=discoverRecommendationIntent(query);
     const skipPreference=waiting?.field==="preference"&&/^(?:알아서|바로|아무거나|상관없어(?:요)?)(?:\s*추천(?:해\s*줘|해주세요)?)?[.!?]?$/.test(query);
+    const viewingPreference=waiting?.field==="preference"&&/^구경(?:할\s*곳)?(?:도|을|은)?(?:\s*(?:넣어(?:\s*줘|주세요)?|추가(?:해\s*줘|해주세요)?|포함(?:해\s*줘|해주세요)?|하고\s*싶어))?[.!?]?$/.test(query);
     const simplePreference=waiting?.field==="preference"&&/^(?:(?:카페|커피|맛집|식당|밥집|식사|전시|산책|소품숍|편집샵|체험|공방)(?:\s*(?:랑|하고|그리고|와|과|,|·|만|도|위주로?)?\s*))+[.!?]?$/.test(query);
-    const structured=discoverStructuredEdit(query)||skipPreference||simplePreference,crowdPreference=discoverCrowdPreference.test(query);
+    const structured=discoverStructuredEdit(query)||skipPreference||simplePreference||viewingPreference,crowdPreference=discoverCrowdPreference.test(query);
     // A canonical venue name containing words like 오후/실내/500원 is still a name.
     if((structured||crowdPreference)&&discoverSafeQuery(query)&&$().some(p=>be(p.id)&&(p.name===query||he(p)===query)))return gt("",query);
     const slotEdit=hasPlan?discoverSlotEdit(query,places):null;
@@ -963,7 +964,7 @@ function discoveryPage() {
     const followWaiting=Boolean(waiting&&!fresh&&(!(explicitPlan&&followArea)||completingArea));
     const explicitCourse=Boolean(!alternate&&(followWaiting&&waiting.explicitCourse||!editingPrior&&explicitPlan&&(fresh||!hasPlan)));
     const base=fresh?null:followWaiting?waiting.options:options;
-    let next=discoverCourseOptions(query,base);
+    let next=discoverCourseOptions(viewingPreference?"전시 포함":query,base);
     const baseline=next;
     const tastes=!base&&explicitPlan&&!session.tastesPaused&&preferenceStore?.profile&&
       !next.conflictingArea&&!next.conflictingDate&&!next.conflictingPreference&&!next.conflictingQuantity
@@ -1005,11 +1006,12 @@ function discoveryPage() {
     }
     if(explicitCourse&&underspecified&&!tasteLabels.length&&waiting?.field!=="preference"&&!/바로\s*추천|알아서\s*추천|아무거나/.test(query)){
       waiting={options:next,field:"preference",explicitCourse};
-      push("assistant",_(next.area)+" 좋아요! 식사와 카페 위주로 갈까요, 아니면 구경할 곳도 넣을까요? ‘알아서 추천’이라고 해도 좋아요.");paint();return;
+      push("assistant",_(next.area)+" 좋아요! 식사와 카페 위주로 갈까요? 전시나 체험을 넣고 싶다면 원하는 종류를 알려 주세요. ‘알아서 추천’이라고 해도 좋아요.");paint();return;
     }
     if(waiting&&!explicitPlan&&!structured&&!followArea){
       push("assistant","방금 물어본 조건을 다시 알려 주세요. 이전 코스는 그대로예요.");paint();return;
     }
+    if(viewingPreference)push("assistant","구경할 곳은 전시 장소 위주로 찾아볼게요.");
     const editing=hasPlan&&!fresh&&!explicitCourse&&!alternate&&structured;
     // Keep the already chosen places when they satisfy the new condition.
     if(editing&&next.area===options.area&&(!next.explicitCount||places.length===next.count)&&discoverCourseAllowed(next,places)){
