@@ -346,7 +346,7 @@ const proof=()=>Math.floor(Date.now()/1000)+"."+"a".repeat(64);
 c.fetch=async(path,request)=>{
   assert.equal(path,"/v1/workers-chat");assert.equal(request.mode,"same-origin");
   const body=JSON.parse(request.body);workerBodies.push(body);
-  return {ok:true,json:async()=>body.capability?{ticket:proof()}:{reply:/이름이 뭐야|ai 맞니/.test(body.message)?"나는 단둘이 앱의 AI 비서 단둘이야.":"따뜻한 실내에서 대화하는 건 어때요?",historyProof:proof()}};
+  return {ok:true,json:async()=>body.capability?{ticket:proof()}:{reply:/이름이 뭐야|ai 맞니/.test(body.message)?"나는 단둘이 앱의 AI 비서 단둘이야.":"따뜻한 실내에서 대화하는 건 어때요?",historyProof:proof(),proposal:"none"}};
 };
 const flushWorkers=()=>new Promise(resolve=>setTimeout(resolve,0));
 c.discoveryPage();await flushWorkers();
@@ -362,7 +362,7 @@ node("#workers-chat-toggle").onclick();assert(!node("#workers-chat-consent").hid
 await send("안녕");assert.equal(workerBodies.length,1,"first typed message is only staged before consent");
 await node("#workers-chat-allow").onclick();assert.equal(workerBodies.length,2,"explicit consent sends only the staged message");
 assert.match(node("#discover-conversation").innerHTML,/<\/p><small class="workers-reply-label">AI 답변<\/small>/);assert.doesNotMatch(node("#discover-conversation").innerHTML,/AI 아이디어 · 사실 확인 필요|discover-chat-warning/);
-assert.deepEqual(Object.keys(workerBodies[1]).sort(),["consent","conversation","historyVersion","message","ticket"]);
+assert.deepEqual(Object.keys(workerBodies[1]).sort(),["consent","consentVersion","conversation","historyVersion","message","proposalVersion","ticket"]);
 await send("눈 오니까 실내 데이트 추천해줘");
 assert.equal(workerBodies.length,3);assert.match(node("#discover-conversation").innerHTML,/어느 동네/);
 assert.equal(workerBodies[2].history.turns[0].user,"안녕");
@@ -378,7 +378,7 @@ assert.deepEqual(workerBodies[6].history.turns.map(p=>p.user),["너 ai 맞니","
 assert.equal(workerBodies[6].conversation,workerBodies[1].conversation);
 node("#discover-new-chat").onclick();assert.equal(node("#discover-conversation").innerHTML,"");
 await send("안녕");assert.equal(workerBodies.length,8,"new chat preserves scoped permission");
-assert.deepEqual(Object.keys(workerBodies[7]).sort(),["consent","conversation","historyVersion","message","ticket"]);
+assert.deepEqual(Object.keys(workerBodies[7]).sort(),["consent","consentVersion","conversation","historyVersion","message","proposalVersion","ticket"]);
 const beforeShort=workerBodies.length;
 for(const query of ["배고파","심심해","고민돼","뭐가 좋을까?"]){await send(query);assert.equal(workerBodies.at(-1).message,query);}
 assert.equal(workerBodies.length,beforeShort+4);
@@ -413,7 +413,7 @@ assert.match(node("#discover-conversation").innerHTML,/AI 답변을 준비/);
 node("#workers-chat-toggle").onclick();assert(!node("#workers-chat-options").hidden);
 node("#workers-chat-revoke").onclick();await unanswered;
 assert.match(node("#discover-conversation").innerHTML,/AI 답변을 중단/);
-workerLate?.({ok:true,json:async()=>({reply:"늦게 온 답변",historyProof:proof()})});
+workerLate?.({ok:true,json:async()=>({reply:"늦게 온 답변",historyProof:proof(),proposal:"none"})});
 await flushWorkers();assert.doesNotMatch(node("#discover-conversation").innerHTML,/늦게 온 답변/);
 let cancelledSignal;c.fetch=(_path,request)=>{cancelledSignal=request.signal;return new Promise(()=>{});};
 node("#workers-chat-toggle").onclick();await flushWorkers();
@@ -501,7 +501,7 @@ assert.equal(vm.runInContext("venueEpoch",c),localEpoch+1);
 assert.equal(node("#workers-chat-connect").hidden,true);
 assert.match(node("#workers-chat-unavailable-reason").textContent,/커플 연결/);
 assert.equal(node("#discover-conversation").innerHTML,"");
-lateMembership({ok:true,json:async()=>({reply:"이전 커플의 늦은 응답",historyProof:proof()})});
+lateMembership({ok:true,json:async()=>({reply:"이전 커플의 늦은 응답",historyProof:proof(),proposal:"none"})});
 await new Promise(resolve=>setTimeout(resolve,0));
 assert.equal(node("#discover-conversation").innerHTML,"");
 nextMembers=2;await c.refreshCoupleState();await flushWorkers();
@@ -603,7 +603,7 @@ let warmResolve,warmSignal;const warmBodies=[];
 c.fetch=(_path,request)=>{
   const body=JSON.parse(request.body);warmBodies.push(body);
   if(body.capability){warmSignal=request.signal;return new Promise(resolve=>{warmResolve=resolve;});}
-  return Promise.resolve({ok:true,json:async()=>({reply:"외부 답변",historyProof:proof()})});
+  return Promise.resolve({ok:true,json:async()=>({reply:"외부 답변",historyProof:proof(),proposal:"none"})});
 };
 scope++;c.discoveryPage();await flushWorkers();await send("배고파");
 assert.deepEqual(warmBodies,[{capability:true}]);assert.equal(node("#workers-chat-allow").textContent,"동의하고 보내기");assert(node("#workers-chat-allow").disabled);
@@ -623,7 +623,7 @@ const freshProbes=[],freshSends=[];
 c.fetch=(_path,request)=>{
   const body=JSON.parse(request.body);
   if(body.capability)return new Promise(resolve=>freshProbes.push({signal:request.signal,resolve}));
-  freshSends.push(body);return Promise.resolve({ok:true,json:async()=>({reply:"새 AI 답변",historyProof:proof()})});
+  freshSends.push(body);return Promise.resolve({ok:true,json:async()=>({reply:"새 AI 답변",historyProof:proof(),proposal:"none"})});
 };
 scope++;c.discoveryPage();await flushWorkers();await send("배고파");
 assert.equal(freshProbes.length,1);assert.equal(node("#workers-chat-allow").textContent,"동의하고 보내기");
@@ -700,7 +700,7 @@ c.window.DanduriWeb=true;
 c.window.location={protocol:"https:"};
 c.fetch=async(_path,request)=>{
   const body=JSON.parse(request.body);integratedChatBodies.push(body);
-  return {ok:true,json:async()=>body.capability?{ticket:proof()}:{reply:"가볍게 간식을 먹어 볼까요?",historyProof:proof()}};
+  return {ok:true,json:async()=>body.capability?{ticket:proof()}:{reply:"가볍게 간식을 먹어 볼까요?",historyProof:proof(),proposal:"none"}};
 };
 c.datePost=async body=>{integratedChooserBodies.push(body);return {ticket:proof()};};
 scope++;c.discoveryPage();await c.verifyDiscoverPreferenceAccess(c.coupleState);await flushWorkers();
@@ -714,7 +714,7 @@ assert.deepEqual(integratedChatBodies,[{capability:true}],"no inference from loc
 await node("#workers-chat-allow").onclick();await send("배고파");
 assert.equal(integratedChatBodies.length,2);
 assert.equal(integratedChatBodies[1].message,"배고파");
-assert.deepEqual(Object.keys(integratedChatBodies[1]).sort(),["consent","conversation","historyVersion","message","ticket"]);
+assert.deepEqual(Object.keys(integratedChatBodies[1]).sort(),["consent","consentVersion","conversation","historyVersion","message","proposalVersion","ticket"]);
 assert.doesNotMatch(JSON.stringify(integratedChatBodies[1]),/mapo|내 취향|실내 우선|카페|데이트 코스 추천/);
 node("#discover-taste-settings").onclick();node("#discover-taste-clear").onclick();
 assert.equal(tasteStorage.size,0);
@@ -728,7 +728,7 @@ c.fetch=async(path,request)=>{
   assert.equal(path,"/v1/workers-chat");
   const body=JSON.parse(request.body);routeBodies.push(body);
   return {ok:true,json:async()=>body.capability?{ticket:proof()}:
-    body.kind==="choose_course"?{index:1,reason:"varied_stops"}:{reply:"좋아요",historyProof:proof()}};
+    body.kind==="choose_course"?{index:1,reason:"varied_stops"}:{reply:"좋아요",historyProof:proof(),proposal:"none"}};
 };
 scope++;c.discoveryPage();await flushWorkers();
 await node("#workers-chat-allow").onclick();
@@ -777,7 +777,7 @@ c.fetch=async(path,request)=>{
   assert.equal(path,"/v1/workers-chat");const body=JSON.parse(request.body);routeBodies.push(body);
   if(body.kind==="choose_course")assert.equal(body.intent,"indoors");
   return {ok:true,json:async()=>body.capability?{ticket:proof()}:body.kind==="choose_course"?
-    {index:1,reason:"avoids_walk"}:{reply:"좋아요",historyProof:proof()}};
+    {index:1,reason:"avoids_walk"}:{reply:"좋아요",historyProof:proof(),proposal:"none"}};
 };
 await send("실내 데이트 코스 2곳 추천");
 assert.match(node("#discover-conversation").innerHTML,/어느 동네/);
@@ -791,3 +791,36 @@ assert.equal(drafts.length,beforeGangnamDrafts);
 assert.equal(vm.runInContext("discoverSession.waiting",c),null);
 c.datePost=oldGemini;
 console.log("PASS opted-in Workers course selection, missing-criteria dialogue, no second provider, verified canonical rows and minimal payload");
+
+
+// Model proposals are view-local, fixed navigation capabilities. No private
+// surface/context or draft content is in the request, nor automatic navigation.
+const navBodies=[];let proposal="open_movies";
+c.fetch=async(path,request)=>{
+  assert.equal(path,"/v1/workers-chat");const body=JSON.parse(request.body);navBodies.push(body);
+  return {ok:true,json:async()=>body.capability?{ticket:proof()}:
+    {reply:"같이 영화 보는 건 어때요?",historyProof:proof(),proposal}};
+};
+scope++;c.n.tab="assistant";c.discoveryPage();await flushWorkers();
+await node("#workers-chat-allow").onclick();
+const beforeNavDrafts=drafts.length;
+route="assistant";
+await send("심심해");assert.equal(route,"assistant");
+assert.match(node("#discover-conversation").innerHTML,/영화 열기/);
+const oldApply=node("#discover-context-apply").onclick;
+const request=navBodies.at(-1);
+assert.deepEqual(Object.keys(request).sort(),["consent","consentVersion","conversation","historyVersion","message","proposalVersion","ticket"]);
+assert.equal(request.consentVersion,4);
+node("#discover-context-cancel").onclick();oldApply();assert.equal(route,"assistant");
+await send("다른 것도 알려줘");assert.equal(route,"assistant");
+assert.equal(navBodies.at(-1).history.turns[0].reply,"같이 영화 보는 건 어때요?");
+assert(!("proposal" in navBodies.at(-1).history.turns[0]));
+oldApply();assert.equal(route,"assistant","old proposal cannot activate a new proposal");
+node("#discover-context-apply").onclick();assert.equal(route,"movies");assert.equal(drafts.length,beforeNavDrafts);
+c.n.tab="assistant";c.discoveryPage();await flushWorkers();route="assistant";
+await send("심심해");const staleApply=node("#discover-context-apply").onclick;
+scope++;c.discoveryPage();staleApply();assert.equal(route,"assistant");assert.equal(drafts.length,beforeNavDrafts);
+await flushWorkers();await node("#workers-chat-allow").onclick();proposal="delete_all";
+await send("심심해");assert.equal(route,"assistant");assert.doesNotMatch(node("#discover-conversation").innerHTML,/delete_all|영화 열기/);
+assert.equal(drafts.length,beforeNavDrafts);
+console.log("PASS explicit model navigation, static payload, signed plain reply history, cancel/stale/unknown no action");

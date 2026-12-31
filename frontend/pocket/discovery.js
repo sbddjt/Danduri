@@ -650,10 +650,11 @@ function discoveryPage() {
   k("#workers-chat-revoke").onclick=()=>{
     if(!current()||!workers)return;
     const wasPending=workersPending;
+    if(contextPreview?.type==="aiNavigation")contextPreview=null;
     if(chooserPending)n.cancelDiscoverProvider?.();
     if(wasPending){cancelTurn();pending=false;push("assistant","AI 답변을 중단했어요. 기존 일정은 그대로예요.");}
     resetWorkers();permission.declined=true;workerUi();
-    if(wasPending){followNext=true;paint();}
+    if(wasPending){followNext=true;}paint();
   };
   workerAllow.onclick=async()=>{
     if(!current()||!workers||workersConnecting||pending||consent.hidden)return;
@@ -692,7 +693,12 @@ function discoveryPage() {
     try{result=await target.send(query);}catch{result={status:"unavailable"};}
     if(!current()||ticket!==turn||target!==workers)return;
     pending=false;workersPending=false;
-    if(result?.status==="ok")push("assistant",result.reply,"workers");
+    if(result?.status==="ok"){
+      push("assistant",result.reply,"workers");
+      const navigation={open_explore:["explore","장소 찾기"],open_date:["plans","데이트"],open_movies:["movies","영화"],open_events:["events","공연·행사"],open_saved:["saved","저장한 장소"]};
+      const targetRoute=Object.hasOwn(navigation,result.proposal)?navigation[result.proposal]:null;
+      if(targetRoute&&!followup)contextPreview={type:"aiNavigation",route:targetRoute[0],label:targetRoute[1]+" 화면에서 더 확인해 볼까요?",button:targetRoute[1]+" 열기",ticket};
+    }
     else {
       if(result?.status==="quota"){resetWorkers(true);workerUi(workersChatConnectionMessage("quota"));}
       else if(result?.status==="private")workerUi("개인정보가 포함된 메시지는 외부 AI로 보내지 않아요.");
@@ -769,7 +775,7 @@ function discoveryPage() {
       '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
       '<div class="discover-reply-content"><p class="assistant-message reply">'+h(m.text)+'</p>'+(m.source==="workers"&&!m.course?'<small class="workers-reply-label">AI 답변</small>':'')+'</div></div>'+renderCourse(m.course,i)).join("")+
       (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":chooserPending?"추천 후보를 비교하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
-      (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
+      (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(contextPreview.type==="aiNavigation"?h(contextPreview.button):contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
     const reply=messages[lastReply];
     // A failed/aborted local action is acknowledged calmly. Never infer a
@@ -786,11 +792,16 @@ function discoveryPage() {
        (Math.abs(before.x-after.x)>3||Math.abs(before.y-after.y)>3||before.width!==after.width)){
       companion.animate([{transform:`translate(${before.x-after.x}px,${before.y-after.y}px) scale(${before.width/after.width})`},{transform:"none"}],{duration:320,easing:"cubic-bezier(.2,.7,.3,1)"});
     }
-    const previewApply=log.querySelector("#discover-context-apply"),previewCancel=log.querySelector("#discover-context-cancel");
-    if(previewCancel)previewCancel.onclick=()=>{if(current()&&contextPreview){contextPreview=null;push("assistant","취소했어요. 기존 일정은 그대로예요.");paint();}};
+    const previewApply=log.querySelector("#discover-context-apply"),previewCancel=log.querySelector("#discover-context-cancel"),boundPreview=contextPreview;
+    if(previewCancel)previewCancel.onclick=()=>{if(current()&&contextPreview&&contextPreview===boundPreview&&previewCancel.isConnected!==false){contextPreview=null;push("assistant","취소했어요. 기존 일정은 그대로예요.");paint();}};
     if(previewApply)previewApply.onclick=()=>{
-      if(!current()||!contextPreview)return;
+      if(!current()||!contextPreview||contextPreview!==boundPreview||previewApply.isConnected===false)return;
       const preview=contextPreview;contextPreview=null;
+      if(preview.type==="aiNavigation"){
+        if(pending||preview.ticket!==turn||!workers?.enabled()||!["explore","plans","movies","events","saved"].includes(preview.route)){paint();return;}
+        if(preview.route==="explore")resetExplorer();
+        H(preview.route);return;
+      }
       if(preview.type==="helpDate"){H("plans");return;}
       if(preview.type==="helpPlace"){resetExplorer();H("explore");return;}
       if(!validDiscoverAssistantContext(preview.context)){push("assistant","일정이나 연결 상태가 달라졌어요. 다시 확인해 주세요.");paint();return;}
@@ -1074,7 +1085,7 @@ function discoveryPage() {
         push("assistant","조건에 맞는 코스를 충분히 찾지 못했어요. 시간·예산이나 장소 종류를 조정해 주세요."+(places.length?" 이전 추천은 위에서 확인할 수 있어요.":""));return;
       }
       let selected=null;
-      const usingWorkers=Boolean(workers?.enabled()&&permission.consentVersion===3);
+      const usingWorkers=Boolean(workers?.enabled()&&permission.consentVersion===4);
       // Only an explicit, sufficiently understood recommendation on secure
       // paired web may call the capability-gated server. Never on app entry.
       if(window.DanduriWeb&&!window.DanduriNative&&window.location?.protocol==="https:"&&pairReady()&&
