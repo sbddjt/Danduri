@@ -6,8 +6,10 @@ const eventFilters = { period: "all", district: "", kind: "", free: false };
 
 // Discover is a local, explicit public-catalog conversation, not a live chatbot.
 // No account data or raw request is sent to an AI/provider from this flow.
+const discoverRainFeedback=/(?:^|\s)비(?:가)?\s*(?:와(?:요)?|왔어|오(?:고\s*있어|네|는\s*중|는\s*날|는\s*데)|올(?:라나|까|것 같아))(?=$|\s|[.!?,？])/;
+const discoverCrowdPreference=/한적|사람\s*(?:이|들이)?\s*(?:많이\s*)?(?:없|적)|붐비지|조용/;
 function discoverRecommendationIntent(query) {
-  return /(?:비\s*오는\s*날|비가\s*올|눈(?:이)?\s*오|추워|추운|실내\s*데이트|데이트\s*코스|뭐\s*(?:하지|할까)|추천|(?:에서|근처).*(?:먹고|구경|데이트|놀고|가고 싶)|\d+\s*만원\s*이내|\d+\s*시간.*데이트)/.test(query);
+  return discoverRainFeedback.test(query)||/(?:비\s*오는\s*날|비가\s*올|눈(?:이)?\s*오|추워|추운|실내\s*데이트|데이트\s*코스|뭐\s*(?:하지|할까)|추천|(?:에서|근처).*(?:먹고|구경|데이트|놀고|가고 싶)|\d+\s*만원\s*이내|\d+\s*시간.*데이트)/.test(query);
 }
 function discoverSafeQuery(text) {
   // Only short place-like keywords may enter the normal search provider/history.
@@ -20,9 +22,24 @@ function discoverOrdinaryPlace(text) {
   return /카페|커피|식당|맛집|레스토랑|역점|본점|지점|백화점|공원|미술관|박물관|쇼핑몰|극장|영화관|시장|매장|(?:역|동|구)$/.test(text)||
     $().some(p=>be(p.id)&&(p.name===text||he(p)===text));
 }
+function discoverDistrictMatches(text){
+  const exactDistrict=text.trim().replace(/(?:으?로|쪽으로)\s*(?:가자|갈까|해줘|해|옮겨)$/,"");
+  return Object.keys(B).filter(id=>{
+    const name=B[id].name,alias=name.replace(/구$/,"");
+    return text.includes(name)||alias.length>=2&&(exactDistrict===alias||discoverRecommendationIntent(text)&&new RegExp("(?:^|\\s)"+alias+"(?=$|\\s|에서|으로|로)").test(text));
+  });
+}
 function discoverCourseArea(text) {
-  return rt(text)||Object.keys(B).find(id=>text.includes(B[id].name))||
+  return rt(text)||discoverDistrictMatches(text)[0]||
     (/연신내|구산역|역촌동|불광역/.test(text)?"eunpyeong":"");
+}
+// A short typo is only a clarification while a region is explicitly awaited.
+// Never substitute a guessed place or send that guess to external search.
+function discoverAreaSuggestion(text){
+  const value=text.trim();if(!/^[가-힣]{2,4}$/.test(value)||discoverCourseArea(value))return "";
+  const letters=value.normalize("NFD"),aliases=["홍대","연남","성수","안국","연신내","구산역","역촌동","불광역","서울숲","뚝섬",...Object.values(B).map(d=>d.name.replace(/구$/,""))];
+  const matches=aliases.filter(name=>name.length===value.length&&name.normalize("NFD").length===letters.length&&[...letters].filter((char,i)=>char!==name.normalize("NFD")[i]).length===1);
+  return matches.length===1?matches[0]:"";
 }
 function discoverPublicCandidates(area) {
   const center=G[area]?.center;
@@ -38,13 +55,13 @@ const discoverGroupPatterns={food:/식당|맛집|밥집|음식점|식사/,cafe:/
   walk:/산책|공원|야외/,culture:/전시|미술관|박물관/,shop:/소품샵|소품숍|편집샵|편집숍|쇼핑|책방/,experience:/체험|공방|놀거리/,popup:/팝업/};
 const discoverWalkingPermission=/(?:좀\s*)?걸어도\s*(?:돼|괜찮|좋아)|(?:산책|야외)(?:도|는)?\s*(?:괜찮|가능)/;
 function discoverStructuredEdit(text) {
-  return Boolean(discoverWalkingPermission.test(text)||/바꿔|변경|(?:으?로|쪽으로)\s*(?:해|가자|갈까|옮겨|가고)/.test(text)&&discoverCourseArea(text)||
+  return Boolean(discoverRainFeedback.test(text)||discoverWalkingPermission.test(text)||/바꿔|변경|(?:으?로|쪽으로)\s*(?:해|가자|갈까|옮겨|가고)/.test(text)&&discoverCourseArea(text)||
     /[월화수목금토일]요일|\d{4}-\d{2}-\d{2}|\d+월\s*\d+일|주말|이번\s*주|다음\s*주|오늘|내일|\d+\s*곳|[한두세네]\s*곳|예산|만원|천원|\d+\s*원|전체 시간|\d+\s*시간|[한두세네]\s*시간|\d+\s*분|오전|오후|출발|늦춰|앞당겨|\d{1,2}:\d{2}|실내|야외|빼줘|제외|빼고|없이/.test(text)||
     Object.values(discoverGroupPatterns).some(pattern=>pattern.test(text))&&/포함|넣어|추가|위주|말고|가고\s*싶/.test(text));
 }
 function discoverCourseOptions(text,previous=null) {
   const areas=[...new Set([[/성수|서울숲|뚝섬/,"seongsu"],[/홍대|연남|서교|홍익/,"hongdae"],[/안국|북촌|삼청|인사동/,"anguk"],
-    [/연신내|구산역|역촌동|불광역/,"eunpyeong"],...Object.keys(B).map(id=>[new RegExp(B[id].name),id])]
+    [/연신내|구산역|역촌동|불광역/,"eunpyeong"],...discoverDistrictMatches(text).map(id=>[/.*/,id])]
     .filter(([pattern])=>pattern.test(text)).map(([,id])=>id))];
   const conflictingArea=new Set(areas.map(id=>G[id]?.district||id)).size>1;
   const area=discoverCourseArea(text)||previous?.area||"";
@@ -105,7 +122,7 @@ function discoverCourseOptions(text,previous=null) {
   const groups=new Set(previous?.groups||[]),excluded=new Set(previous?.explicitExcluded||((!previous?.indoors&&previous?.excluded)||[]));
   const explicitOutdoor=/(?:산책|야외)(?:도|는)?\s*(?:괜찮|가능)|야외\s*(?:위주|도|포함)|산책(?:도|을)\s*(?:포함|추가)/.test(text);
   const clearIndoor=explicitOutdoor||/실내\s*(?:조건\s*)?(?:은|는|을|를)?\s*(?:빼|제외|없애|상관없)/.test(text);
-  const indoorSet=!clearIndoor&&/실내|비 오는|비가|우천|추운|추워|눈(?:이)?\s*오/.test(text),outdoorSet=/야외\s*(?:위주|도|포함)|산책(?:도|을)\s*(?:포함|추가)/.test(text);
+  const indoorSet=!clearIndoor&&(discoverRainFeedback.test(text)||/실내|비 오는|비가|우천|추운|추워|눈(?:이)?\s*오/.test(text)),outdoorSet=/야외\s*(?:위주|도|포함)|산책(?:도|을)\s*(?:포함|추가)/.test(text);
   let indoors=indoorSet?true:outdoorSet||clearIndoor?false:Boolean(previous?.indoors);
   for(const [group,pattern] of Object.entries(discoverGroupPatterns)){
     const match=pattern.exec(text);if(!match)continue;
@@ -380,6 +397,7 @@ window.visualViewport?.addEventListener("scroll",fitDiscoverViewport);
 function discoverSmallTalk(text){
   const value=text.trim().replace(/[.!?？~]+$/g,"").toLowerCase();
   if(/^(?:안녕(?:하세요|하십니까)?|반가워(?:요)?|하이|hello|hi)$/.test(value))return "greeting";
+  if(/^(?:너(?:는|가)?\s*)?누구(?:야|니|세요|인가요|예요)$/.test(value))return "capability";
   if(/^(?:너(?:는|가)?\s*)?(?:ai|인공지능|챗봇)(?:가|이)?\s*(?:맞(?:니|아|아요|나요|습니까)|야|에요|인가요|이니|인지 알려줘)$/.test(value))return "capability";
   if(/^(?:고마워(?:요)?|감사합니다|감사해요|고맙습니다|땡큐|thanks)$/.test(value))return "thanks";
   if(/^(?:도와\s*줘|도움말|뭐(?:를|할 수)\s*해|뭐 할 수 있어|무엇을 할 수 있니|어떻게 써)$/.test(value))return "help";
@@ -779,16 +797,16 @@ function discoveryPage() {
       paint();return;
     }
     const hasPlan=Boolean(options&&places.length),explicitPlan=discoverRecommendationIntent(query);
-    const structured=discoverStructuredEdit(query);
+    const structured=discoverStructuredEdit(query),crowdPreference=discoverCrowdPreference.test(query);
     // A canonical venue name containing words like 오후/실내/500원 is still a name.
-    if(structured&&discoverSafeQuery(query)&&$().some(p=>be(p.id)&&(p.name===query||he(p)===query)))return gt("",query);
+    if((structured||crowdPreference)&&discoverSafeQuery(query)&&$().some(p=>be(p.id)&&(p.name===query||he(p)===query)))return gt("",query);
     const slotEdit=hasPlan?discoverSlotEdit(query,places):null;
     const genericRefine=/바꿔|변경해/.test(query);
     const followArea=waiting?discoverCourseArea(query):"";
     // Exact venue names still take normal search; context does not turn every
     // subsequent short message into a recommendation.
-    if(!slotEdit&&!explicitPlan&&!structured&&!genericRefine&&!waiting&&discoverOrdinaryPlace(query))return gt("",query);
-    if(waiting&&!explicitPlan&&!structured&&!followArea&&!genericRefine&&discoverOrdinaryPlace(query))return gt("",query);
+    if(!slotEdit&&!explicitPlan&&!structured&&!crowdPreference&&!genericRefine&&!waiting&&discoverOrdinaryPlace(query))return gt("",query);
+    if(waiting&&!explicitPlan&&!structured&&!crowdPreference&&!followArea&&!genericRefine&&discoverOrdinaryPlace(query))return gt("",query);
     input.value="";ambiguousQuery="";followNext=true;
     const privateQuery=discoverChoicePrivate(query);
     push("user",privateQuery?"개인정보가 포함된 메시지":query);
@@ -798,8 +816,14 @@ function discoveryPage() {
     if(/영화|공연|팝업|축제/.test(query)&&(explicitPlan||structured||hasPlan)){
       push("assistant","실제 상영·공연·행사 정보는 ‘영화 보여줘’ 또는 ‘공연·행사 보여줘’라고 말해 먼저 확인해 주세요. 기존 코스는 바꾸지 않았어요.");paint();return;
     }
-    const crowdPreference=/한적|사람\s*(?:이|들이)?\s*(?:많이\s*없|적)|붐비지|조용/.test(query);
-    if(crowdPreference&&!structured&&!explicitPlan){push("assistant","실제 혼잡도와 리뷰는 현재 장소 정보로 확인할 수 없어요. 원하는 장소 종류나 동네를 알려 주세요."+(places.length?" 기존 코스는 그대로예요.":""));paint();return;}
+    if(waiting?.field==="area"&&!followArea&&!structured&&!explicitPlan){
+      const suggestion=discoverAreaSuggestion(query);
+      if(suggestion){push("assistant","혹시 ‘"+suggestion+"’를 말씀하신 걸까요? 맞다면 지명을 한 번만 확인해 주세요. 앞서 말씀하신 조건은 유지할게요.");paint();return;}
+    }
+    if(crowdPreference&&!structured&&!explicitPlan){
+      const area=options?.area||waiting?.options.area;
+      push("assistant","한적한 곳에서 편하게 데이트하고 싶으시군요. 실제 혼잡도와 리뷰는 확인할 수 없어요. "+(area&&places.length?_(area)+"의 기존 조건은 유지할게요. ‘다른 코스 추천해줘’라고 하면 같은 조건으로 가까운 동선의 다른 장소를 찾을 수 있어요.":"카페, 전시 등 원하는 장소 종류와 동네를 알려 주시면 확인 가능한 조건으로 함께 찾아볼게요."));paint();return;
+    }
     // No pretending a subjective or unsupported condition was satisfied.
     if(/알레르기|휠체어|주차|영업 중|영업시간|예약 가능|반려견|비건|가성비|리뷰|평점|인기|사진 잘|분위기 좋은|현재 날씨|날씨에 맞|비(?:가)?\s*안\s*오|비가 그치/.test(query)){
       push("assistant","그 조건은 현재 장소 정보만으로 확인할 수 없어요. 이전 코스는 그대로예요. 확인 가능한 조건이나 장소 이름을 알려 주세요.");paint();return;
@@ -858,7 +882,7 @@ function discoveryPage() {
     if(!/^\d{4}-\d{2}-\d{2}$/.test(next.date)||!Number.isFinite(Date.parse(next.date))||new Date(next.date).toISOString().slice(0,10)!==next.date||next.date<seoulDay()){push("assistant","방문할 날짜를 다시 확인해 주세요.");paint();return;}
     if(!next.area){
       waiting={options:next,field:"area"};
-      const followup="어느 동네에서 데이트할까요? 예를 들어 홍대나 성수처럼 말해 주세요.";
+      const followup=(discoverRainFeedback.test(query)?"비가 온다고 하셨으니 실내 장소 위주로 찾아볼게요. ":"")+"어느 동네에서 데이트할까요? 예를 들어 홍대나 성수처럼 말해 주세요.";
       // Offer general ideas while still asking the locally required area.
       if(explicitPlan&&!followWaiting&&!hasPlan&&canWorkersTalk(query)){await workerTurn(query,followup);return;}
       push("assistant",followup);paint();return;

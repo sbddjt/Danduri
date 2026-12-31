@@ -479,3 +479,26 @@ await send("다른 코스 추천해줘 좀 걸어도 돼");assert(ids().some(id=
 const beforeImpossible=ids();await send("카페 두곳 식당 두곳으로 해줘");assert.deepEqual(ids(),beforeImpossible);assert.match(node("#discover-conversation").innerHTML,/최소 4곳/);
 assert.equal(drafts.length,quantityDrafts);assert.equal(workerBodies.length,quantityWorkers);
 console.log("Exact no-space/word quantities, real catalog constrained ranking, standalone walking and alternate indoor course continuity passed.");
+
+// Actual user feedback: identity, waiting-area typo, weather and crowd preference.
+scope++;c.n.tab="assistant";c.window.DanduriWeb=false;c.discoveryPage();
+const followupDrafts=drafts.length,followupWorkers=workerBodies.length,followupSearches=submitted.length;
+const log=()=>node("#discover-conversation").innerHTML;
+await send("너누구야?");assert.match(log(),/데이트 도우미/);assert.equal(submitted.length,followupSearches);
+await send("뭐하지");assert.match(log(),/어느 동네/);
+await send("비와");assert.match(log(),/비가 온다고 하셨으니 실내/);
+await send("홍댜");assert.match(log(),/혹시 ‘홍대’/);assert.equal(ids().length,0);assert.equal(submitted.length,followupSearches);
+await send("홍대");assert(ids().length>=2);assert.match(conditions(),/hongdae/);assert.match(conditions(),/실내 우선/);
+await send("성수로가자");assert.match(conditions(),/seongsu/);assert.match(conditions(),/실내 우선/);
+const followupIds=ids(),followupConditions=conditions();
+for(const query of ["사람없고 괜찮은곳","사람 없는 곳","한적한 데로"]){
+ await send(query);assert.match(log(),/실제 혼잡도와 리뷰는 확인할 수 없어요/);assert.deepEqual(ids(),followupIds);assert.equal(conditions(),followupConditions);assert.equal(submitted.length,followupSearches);
+}
+await send("탕화쿵푸 구산역점");assert.equal(submitted.at(-1),"탕화쿵푸 구산역점");assert.deepEqual(ids(),followupIds);
+// Broad district must use actual district records, never a different district.
+assert.equal(c.discoverCourseArea("강남"),"gangnam");
+const gangnamOptions=c.discoverCourseOptions("강남 실내 데이트 코스 추천"),gangnamCourse=c.discoverRankedCourse(gangnamOptions,c.discoverPublicCandidates("gangnam"));assert(c.discoverCourseAllowed(gangnamOptions,gangnamCourse.list));assert(gangnamCourse.list.every(p=>c.Dt(p,"gangnam")));
+scope++;c.n.tab="assistant";c.discoveryPage();await send("뭐하지");await send("강남");assert(ids().length>=2);assert.match(conditions(),/gangnam/);await send("비와");assert.match(conditions(),/강남|gangnam/);assert.match(conditions(),/실내 우선/);
+assert.equal(drafts.length,followupDrafts);assert.equal(workerBodies.length,followupWorkers);
+assert.equal(c.discoverAreaSuggestion("홍댜"),"홍대");assert.equal(c.discoverAreaSuggestion("012345"),"");
+console.log("Actual user followups: identity, contextual spelling clarification, district catalog, rain continuity, crowd honesty, exact place search and no side effects passed.");
