@@ -390,3 +390,64 @@ c.coupleState={signed:true};scope++;c.discoveryPage();assert.match(node("#worker
 c.pairReady=()=>true;scope++;c.discoveryPage();assert.equal(node("#workers-chat-connect").hidden,false);assert.equal(node("#workers-chat-unavailable").hidden,true);
 assert.match(css,/rotate\(-3deg\)/);assert.match(css,/rotate\(3deg\)/);assert.match(css,/42%,48%\{transform:scaleY\(\.12\)/);
 console.log("AI readiness: guest/paired/native/security status and explicit existing auth actions; reduced-motion safe sway passed.");
+
+// A verified same-scope membership change must update the live assistant.
+// A join preserves the account's local conversation; losing the partner
+// revokes consent and clears previous context even without changing the seat.
+const refreshBody=stateSource.slice(stateSource.indexOf("async function refreshCoupleState()"),stateSource.indexOf("function refreshVisibleCouple()"));
+let nextMembers=1,refreshError=false,discoverRedraws=0;
+const membership=count=>({signed:true,space:{id:"same",seat:1,people:Array.from({length:count},(_,i)=>({seat:i+1}))}});
+Object.assign(c,{coupleState:membership(1),coupleBusy:false,coupleLastRefresh:0,coupleError:false,
+  coupleRequest:async()=>refreshError?null:membership(nextMembers),accountPlaces:()=>[],syncDateDay(){},
+  updateNotifications(){},discoverRootPage(){discoverRedraws++;},k:sel=>{const e=node(sel);e.remove=()=>{};return e;}});
+c.pairReady=()=>Boolean(c.coupleState?.signed&&c.coupleState.space?.people?.length===2);
+vm.runInContext(refreshBody,c);
+scope++;
+c.discoveryPage();
+await send("홍대 데이트 코스 2곳 추천");
+const joinConversation=node("#discover-conversation").innerHTML,joinIds=ids();
+assert(joinIds.length===2);
+const localEpoch=vm.runInContext("venueEpoch",c);
+const membershipWorkerCalls=workerBodies.length;
+nextMembers=2;await c.refreshCoupleState();
+assert.equal(vm.runInContext("venueEpoch",c),localEpoch,"join is not an account loss");
+assert.equal(node("#workers-chat-connect").hidden,false);
+assert.deepEqual(ids(),joinIds);
+assert.match(node("#discover-conversation").innerHTML,/홍대 데이트 코스 2곳 추천/);
+assert(joinConversation.length>0);
+assert.equal(workerBodies.length,membershipWorkerCalls,"join does not authorize a model");
+const sameView=c.n.stopDiscoverView;
+await c.refreshCoupleState();assert.equal(c.n.stopDiscoverView,sameView,"unchanged membership does not redraw");
+refreshError=true;await c.refreshCoupleState();assert.equal(c.n.stopDiscoverView,sameView,"failed refresh does not falsely clear membership");refreshError=false;
+let pendingMembershipSignal,lateMembership;
+c.fetch=(_path,request)=>{
+  const body=JSON.parse(request.body);workerBodies.push(body);
+  if(body.capability)return Promise.resolve({ok:true,json:async()=>({ticket:proof()})});
+  pendingMembershipSignal=request.signal;
+  return new Promise(resolve=>{lateMembership=resolve;});
+};
+node("#workers-chat-toggle").onclick();await node("#workers-chat-allow").onclick();
+const leavingRequest=send("안녕");
+await new Promise(resolve=>setTimeout(resolve,0));
+assert(pendingMembershipSignal&&!pendingMembershipSignal.aborted);
+nextMembers=1;await c.refreshCoupleState();await leavingRequest;
+assert(pendingMembershipSignal.aborted,"partner removal aborts old AI transport");
+assert.equal(vm.runInContext("venueEpoch",c),localEpoch+1);
+assert.equal(node("#workers-chat-connect").hidden,true);
+assert.match(node("#workers-chat-unavailable-reason").textContent,/커플 연결/);
+assert.equal(node("#discover-conversation").innerHTML,"");
+lateMembership({ok:true,json:async()=>({reply:"이전 커플의 늦은 응답",proof:proof()})});
+await new Promise(resolve=>setTimeout(resolve,0));
+assert.equal(node("#discover-conversation").innerHTML,"");
+nextMembers=2;await c.refreshCoupleState();
+assert.equal(node("#workers-chat-toggle").textContent,"AI 대화 연결");
+assert.equal(node("#discover-conversation").innerHTML,"");
+// Leaving on another tab clears the retained assistant history as well.
+await send("고마워");assert.match(node("#discover-conversation").innerHTML,/언제든지/);c.H("discover");
+nextMembers=1;await c.refreshCoupleState();
+assert.equal(discoverRedraws,1);
+assert.equal(vm.runInContext("discoverSession",c),null);
+// The DOM double reuses nodes; a real personalPage replaces the log.
+node("#discover-conversation").innerHTML="";
+c.n.tab="assistant";c.discoveryPage();assert.equal(node("#discover-conversation").innerHTML,"");
+console.log("Same-seat pair join/leave: retained local chat on join, no model authorization, unchanged/error refresh stable, pending AI abort and transcript clear on partner removal including off-tab.");

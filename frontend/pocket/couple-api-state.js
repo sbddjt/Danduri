@@ -108,6 +108,9 @@ async function refreshCoupleState() {
   coupleError = !state || typeof state.signed !== "boolean";
   const spaceChanged = !coupleError &&
     (previous?.space?.id !== state.space?.id || previous?.space?.seat !== state.space?.seat);
+  const wasPaired = Boolean(previous?.signed && previous.space?.people?.length === 2);
+  const paired = !coupleError && Boolean(state.signed && state.space?.people?.length === 2);
+  const pairingChanged = !coupleError && wasPaired !== paired;
   if (!coupleError) {
     if (coupleState?.signed && !state.signed) {
       sharedPosts = null;
@@ -149,6 +152,12 @@ async function refreshCoupleState() {
     }
     k("#connection-banner")?.remove();
     coupleState = state;
+    // Partner removal can keep the same signed account, space and seat.
+    // Revoke the old private context and any AI consent/pending requests.
+    // A newly joined partner only requires a readiness redraw; preserve the
+    // local conversation when its verified account and space still match.
+    if (pairingChanged && wasPaired && !spaceChanged && previous?.signed === state.signed)
+      invalidateVenueSearch();
     venueSearchContext();
     for (const place of accountPlaces()) if (!U(place.id)) ta(place);
   }
@@ -159,7 +168,7 @@ async function refreshCoupleState() {
   if (n.tab === "plans") Qs();
   if (n.tab === "memories") memoryPage();
   if (n.tab === "explore" && (previous?.signed !== coupleState?.signed || spaceChanged)) explorePage();
-  if (previous?.signed !== coupleState?.signed || spaceChanged) {
+  if (previous?.signed !== coupleState?.signed || spaceChanged || pairingChanged) {
     if (n.tab==="assistant") discoveryPage();
     else if (n.tab==="discover") discoverRootPage();
   }
