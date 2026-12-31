@@ -53,6 +53,8 @@ photo.naturalWidth=384;onLoad();assert.equal(readyCount,1,"successful decode act
 const asset=readFileSync(new URL("../shared/together/danduri-heart-body.webp",import.meta.url));
 assert.equal(asset.subarray(0,4).toString(),"RIFF");assert.equal(asset.subarray(8,12).toString(),"WEBP");assert(asset.length<30000);
 const css=readFileSync(new URL("../shared/together/pocket.css",import.meta.url),"utf8");
+assert.equal((css.match(/transition:\s*none\s*!important/g)||[]).length>=2,true,"both reduced-motion global rules disable transitions rather than creating phantom all-property transitions");
+assert.doesNotMatch(css,/transition-duration:\s*\.01ms/);
 assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.discover-heart[^}]+animation:none!important/);
 assert.match(css,/grid-template-columns:38px minmax\(0,1fr\)/);
 assert.match(css,/discover-heart-float 3\.8s ease-in-out infinite/);

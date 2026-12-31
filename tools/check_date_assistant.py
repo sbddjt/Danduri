@@ -46,7 +46,9 @@ def check(browser, server, width, height, preview=False):
                       clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,clientHeight:el.clientHeight,scrollHeight:el.scrollHeight,
                       display:s.display,position:s.position,flex:s.flex,heightCss:s.height,minHeight:s.minHeight,
                       className:String(el.className),dataPage:el.dataset.page||null,cssLeft:s.left,cssRight:s.right,transform:s.transform,
-                      paddingTop:s.paddingTop,paddingBottom:s.paddingBottom,overflowY:s.overflowY};
+                      paddingTop:s.paddingTop,paddingBottom:s.paddingBottom,overflowY:s.overflowY,
+                      transitionProperty:s.transitionProperty,transitionDuration:s.transitionDuration,
+                      animations:(el.getAnimations?.()||[]).map(a=>({type:a.constructor.name,property:a.transitionProperty||null,time:a.currentTime}))};
             };
             const composer=inspect('#discover-search-form'),tabs=inspect('#tabs'),top=inspect('.top');
             const viewport=window.visualViewport;
@@ -61,7 +63,9 @@ def check(browser, server, width, height, preview=False):
                             nearTabs:tabs.top-composer.bottom<80,noXOverflow:document.documentElement.scrollWidth<=innerWidth,
                             tabsInViewport:tabs.left>=-1&&tabs.right<=innerWidth+1&&tabs.bottom<=innerHeight+1&&tabs.top>=top.bottom,
                             tabsFullWidth:Math.abs(tabs.width-document.querySelector(".phone").getBoundingClientRect().width)<=1,
-                            noYOverflow:document.documentElement.scrollHeight<=innerHeight+1}};
+                            noYOverflow:document.documentElement.scrollHeight<=innerHeight+1,
+                            noReducedMotionLayoutTransitions:[document.querySelector(".phone"),document.querySelector("#page"),document.querySelector("#tabs")].every(el=>{
+                              const s=getComputedStyle(el);return s.transitionProperty==="none"&&(el.getAnimations?.()||[]).every(a=>!a.transitionProperty);})}};
         }""")
         if not all(metrics["checks"].values()) or preview:
             print("DANDURI_QA_LAYOUT_"+stage+"="+json.dumps(metrics,separators=(",",":")),flush=True)
