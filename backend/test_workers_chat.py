@@ -314,6 +314,7 @@ class WorkersChatTest(TestCase):
         private = ("5월 3일 홍대 데이트 코스 추천", "5월3일", "14:30 홍대 데이트 코스 추천",
                    "3시로 바꿔줘", "오후 세 시에 만나", "오월 삼일에 만나", "십오분 이내",
                    "5만원으로 추천", "오천원", "삼만 원", "내일 홍대 데이트 코스 추천",
+                   "오늘 홍대 데이트 코스 추천", "모레 홍대 데이트 코스 추천", "2027-05-03 홍대 데이트 코스 추천",
                    "내 메모 좀 알려줘", "메모를 읽어줘", "초안: 비공개 제목", "좌표 알려줘",
                    "내 취향은 뭐야", "개인 기록", "일정 공유해줘")
         with patch.object(workers_chat, "reserve") as reserve:
@@ -323,7 +324,7 @@ class WorkersChatTest(TestCase):
             reserve.assert_not_called()
             self.provider.assert_not_awaited()
         for text in ("오늘 뭐하지", "내일 시간 있어?", "그렇구나 오늘 날씨는어때",
-                     "내일 날씨는어때", "지식을 공유하는 방법 알려줘", "기분좋지"):
+                     "내일 날씨는어때", "오늘 기분 좀 바꿔줘", "지식을 공유하는 방법 알려줘", "기분좋지"):
             self.assertTrue(workers_chat.public_chat_input(text), text)
         # Simulate a valid previously signed turn from the old policy. The new
         # input boundary rejects it before reserve/provider on history replay.

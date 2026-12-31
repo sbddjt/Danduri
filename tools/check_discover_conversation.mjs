@@ -1228,25 +1228,28 @@ for(const phrase of ["내 메모 좀 알려줘","우리집 주소는 어디야",
 await v3Start();
 await v3Turn("데이트 코스 짜고싶어","ask_course");
 const privateCriteriaCount=v3Requests.length;
-for(const text of ["5월 3일","14:30","3시로 바꿔줘","5만원으로"]){
+for(const text of ["5월 3일","14:30","3시로 바꿔줘","5만원으로","2월 30일","5 월 4 일"]){
   await send(text);
   assert.equal(v3Requests.length,privateCriteriaCount,text);
   assert.equal(ids().length,0,text);
   assert(!offerShown(),text);
   assert.match(node("#workers-chat-status").textContent,/앱 안에서만|외부 AI에 보내지 않았어요/);
+  if(text==="2월 30일"||text==="5 월 4 일")assert.match(node("#workers-chat-status").textContent,/외부 AI에 보내지 않았어요/);
 }
 await v3Turn("홍대 최고야","preview_course");
 await v3Turn("오늘 기분 좀 바꿔줘","preview_course");
 await v3Turn("홍대에서 카페랑 맛집","preview_course",true);
-assert(!/5월 3일|14:30|3시로|5만원/.test(JSON.stringify(v3Requests.slice(privateCriteriaCount))));
+assert(!/5월 3일|14:30|3시로|5만원|2월 30일|5 월 4 일/.test(JSON.stringify(v3Requests.slice(privateCriteriaCount))));
 const explicitPrivateTap=v3Requests.length;
 await tapOffer();assert.equal(drafts.length,v3Writes);
 assert(ids().length>=2);assert.match(conditions(),/2027-05-03/);assert.match(conditions(),/14:30/);
 assert(v3Requests.slice(explicitPrivateTap).every(body=>body.kind==="choose_course"&&!body.message));
 await v3Start();
 const privateMessages=v3Requests.filter(body=>body.message).length;
-await send("5월 3일 홍대 데이트 코스 추천");
-assert.equal(v3Requests.filter(body=>body.message).length,privateMessages);
+for(const text of ["5월 3일 홍대 데이트 코스 추천","오늘 홍대 데이트 코스 2곳 추천","모레 홍대 데이트 코스 2곳 추천"]){
+  await send(text);assert.equal(v3Requests.filter(body=>body.message).length,privateMessages);
+}
+assert.match(conditions(),/2027-01-03/,"모레 is parsed locally, not silently today");
 assert.equal(drafts.length,v3Writes);
 await v3Start();
 await v3Turn("홍대 코스 추천","preview_course",true);

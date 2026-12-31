@@ -93,7 +93,7 @@ const discoverGroupPatterns={food:/식당|맛집|밥집|음식점|식사/,cafe:/
 const discoverWalkingPermission=/(?:좀\s*)?걸어도\s*(?:돼|괜찮|좋아)|(?:산책|야외)(?:도|는)?\s*(?:괜찮|가능)/;
 function discoverStructuredEdit(text) {
   return Boolean(discoverRainFeedback.test(text)||discoverWalkingPermission.test(text)||/바꿔|변경|(?:으?로|쪽으로)\s*(?:해|가자|갈까|옮겨|가고)/.test(text)&&discoverCourseArea(text)||
-    /[월화수목금토일]요일|\d{4}-\d{2}-\d{2}|\d+월\s*\d+일|주말|이번\s*주|다음\s*주|오늘|내일|\d+\s*곳|[한두세네]\s*곳|예산|만원|천원|\d+\s*원|전체 시간|\d+\s*시간|[한두세네]\s*시간|\d+\s*분|오전|오후|출발|늦춰|앞당겨|\d{1,2}:\d{2}|실내|야외|빼줘|제외|빼고|없이/.test(text)||
+    /[월화수목금토일]요일|\d{4}-\d{2}-\d{2}|\d+월\s*\d+일|주말|이번\s*주|다음\s*주|오늘|내일|모레|\d+\s*곳|[한두세네]\s*곳|예산|만원|천원|\d+\s*원|전체 시간|\d+\s*시간|[한두세네]\s*시간|\d+\s*분|오전|오후|출발|늦춰|앞당겨|\d{1,2}:\d{2}|실내|야외|빼줘|제외|빼고|없이/.test(text)||
     Object.values(discoverGroupPatterns).some(pattern=>pattern.test(text))&&/포함|넣어|추가|위주|말고|가고\s*싶/.test(text));
 }
 function discoverCourseOptions(text,previous=null) {
@@ -105,12 +105,12 @@ function discoverCourseOptions(text,previous=null) {
   const today=Date.parse(seoulDay()+"T00:00:00Z"), base=new Date(today);
   const dates=[...text.matchAll(/\b(\d{4}-\d{2}-\d{2})\b/g)], weekdays=[...text.matchAll(/([월화수목금토일])요일/g)],
     monthDays=[...text.matchAll(/(\d{1,2})월\s*(\d{1,2})일/g)];
-  const explicit=dates[0],weekday=weekdays[0],monthDay=monthDays[0],relative=/오늘|내일/.test(text);
+  const explicit=dates[0],weekday=weekdays[0],monthDay=monthDays[0],relative=/오늘|내일|모레/.test(text);
   const weekMode=/다음\s*주/.test(text)?"next":/이번\s*주/.test(text)?"this":previous?.missingDate?previous.weekMode||"":/주말/.test(text)&&previous?.date?"accepted":"";
   const hasDate=Boolean(explicit||weekday||monthDay||relative||/주말|이번\s*주|다음\s*주/.test(text));
   let missingDate=Boolean(/주말|이번\s*주|다음\s*주/.test(text)&&!weekday&&!explicit&&!monthDay&&!relative||
     previous?.missingDate&&!hasDate);
-  const conflictingDate=dates.length+weekdays.length+monthDays.length+Number(relative)>1||(/오늘/.test(text)&&/내일/.test(text));
+  const conflictingDate=dates.length+weekdays.length+monthDays.length+new Set(text.match(/오늘|내일|모레/g)||[]).size>1;
   let date=explicit?.[1]||"";
   if(!date&&monthDay){
     const year=base.getUTCFullYear(),mm=String(Number(monthDay[1])).padStart(2,"0"),dd=String(Number(monthDay[2])).padStart(2,"0");
@@ -127,7 +127,7 @@ function discoverCourseOptions(text,previous=null) {
       weekMode==="this"?(day+6)%7-(now+6)%7:
       previous?.date&&(!previous.missingDate||weekMode==="accepted")?(day+6)%7-(anchorDow+6)%7:(day-now+7)%7;
     date=new Date(anchor.getTime()+offset*86400000).toISOString().slice(0,10);
-  }else if(!date&&relative)date=new Date(today+(/내일/.test(text)?86400000:0)).toISOString().slice(0,10);
+  }else if(!date&&relative)date=new Date(today+(/모레/.test(text)?172800000:/내일/.test(text)?86400000:0)).toISOString().slice(0,10);
   if(!date)date=previous?.date||seoulDay();
   // Distinguish a total stop count from a count attached to a category;
   // a word ending in 한 (e.g. 한적한 곳) is not a count token.
@@ -1213,15 +1213,23 @@ function discoveryPage() {
        typeof workersChatExactPrivate!=="undefined"&&workersChatExactPrivate.test(query)&&
        !discoverChoicePrivate(query)&&!workersChatAppPrivate.test(query)){
       const before=collecting.options,next=discoverCourseOptions(query,before);
-      const dateInput=/[0-9]{1,2}\s*월\s*[0-9]{1,2}\s*일|[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(query);
-      const parsed=next.explicitClock||next.explicitCost||next.explicitTime||dateInput&&!next.missingDate;
+      const dateMention=/[0-9]{1,2}\s*월\s*[0-9]{1,2}\s*일|[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(query);
+      const dateInput=/[0-9]{1,2}월\s*[0-9]{1,2}일|[0-9]{4}-[0-9]{2}-[0-9]{2}/.test(query);
+      const canonicalDate=/^\d{4}-\d{2}-\d{2}$/.test(next.date)&&Number.isFinite(Date.parse(next.date))&&
+        new Date(next.date).toISOString().slice(0,10)===next.date;
+      const parsed=(!dateMention||dateInput)&&(next.explicitClock||next.explicitCost||next.explicitTime||dateInput&&!next.missingDate);
       input.value="";contextPreview=null;followNext=true;push("user",query);
       if(parsed&&!next.conflictingArea&&!next.conflictingDate&&!next.conflictingPreference&&!next.conflictingQuantity&&!next.invalidClock&&
-         next.count>=2&&next.count<=4&&next.date>=seoulDay()){
+         next.count>=2&&next.count<=4&&canonicalDate&&next.date>=seoulDay()){
         collecting={options:next,expires:Date.now()+120000};
         workerUi("입력하신 날짜·시간·예산은 앱 안에서만 반영했어요. 장소를 더 이야기해 주세요.");
       }else workerUi("입력한 숫자 조건은 외부 AI에 보내지 않았어요. 날짜·시간·예산을 앱에서 다시 지정해 주세요.");
       paint();return;
+    }
+    if(permission.dialogueFirst&&typeof workersChatExactPrivate!=="undefined"&&workersChatExactPrivate.test(query)&&
+       !discoverChoicePrivate(query)&&!discoverExplicitCourseRequest(query)&&!discoverExplicitConstraint(query,waiting,Boolean(options))){
+      input.value="";contextPreview=null;collecting=null;followNext=true;push("user",query);
+      workerUi("입력한 숫자 조건은 외부 AI에 보내지 않았어요. 날짜·시간·예산을 앱에서 지정해 주세요.");paint();return;
     }
     if(permission.dialogueFirst)collecting=null;
     const navigation=discoverNavigationIntent(query);
@@ -1356,7 +1364,7 @@ function discoveryPage() {
       if(next.missingDate||!next.area)push("assistant","요청에서 정하지 않은 조건엔 이 기기의 저장 취향("+tasteLabels.join(" · ")+")을 참고할게요.");
     }
     if(followWaiting&&!explicitPlan){
-      const relevant={preference:skipPreference||simplePreference||structured,area:Boolean(followArea),date:/[월화수목금토일]요일|오늘|내일|\d{4}-\d{2}-\d{2}|\d+월\s*\d+일/.test(query),cost:next.explicitCost,time:next.explicitTime,start:next.explicitClock};
+      const relevant={preference:skipPreference||simplePreference||structured,area:Boolean(followArea),date:/[월화수목금토일]요일|오늘|내일|모레|\d{4}-\d{2}-\d{2}|\d+월\s*\d+일/.test(query),cost:next.explicitCost,time:next.explicitTime,start:next.explicitClock};
       if(!relevant[waiting.field]&&(!structured||waiting.field==="area")&&!next.explicitCost&&!next.explicitTime&&!next.explicitClock){push("assistant","아직 "+({area:"동네",date:"방문할 날짜",cost:"예산",time:"전체 시간",start:"출발 시간"}[waiting.field]||"조건")+"이 필요해요. 기존 코스는 그대로예요.");paint();return;}
     }
     if(next.conflictingArea||next.conflictingDate||next.conflictingPreference||next.conflictingQuantity){

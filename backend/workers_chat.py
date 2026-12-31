@@ -97,15 +97,16 @@ PERSONAL_CONTEXT = re.compile(
 # Input only; provider replies are validated separately. Keep this boundary
 # in sync with workersChatExactPrivate and apply to each signed user turn.
 EXACT_PRIVATE = re.compile(
-    r"[0-9]{1,2}\s*:\s*[0-9]{1,2}|[0-9]+(?:[,.][0-9]+)?\s*(?:월|일|시간|시|분|만\s*원?|천\s*원?|원|달러)|"
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\s*:\s*[0-9]{1,2}|[0-9]+(?:[,.][0-9]+)?\s*(?:월|일|시간|시|분|만\s*원?|천\s*원?|원|달러)|"
     r"[₩$]\s*[0-9]+|(?:^|[^가-힣])(?:오전|오후)?\s*[일이삼사오육칠팔구십백천만억한두세네다섯여섯일곱여덟아홉열]+\s*"
     r"(?:월\s*[일이삼사오육칠팔구십]+\s*일|시간|시|분|만\s*원|천\s*원|원)(?=$|[^가-힣]|(?:에|로|부터|까지|이내|정도|동안|뒤|후|야|예요|으로))"
 )
 
 
 def public_chat_input(value):
-    relative_schedule = (re.search(r"내일|다음\s*주|이번\s*주|요일|주말|오전|오후", value)
-                         and re.search(r"데이트|코스|일정|예약|출발|바꿔|변경|추가|담아", value))
+    relative_schedule = (re.search(r"오늘|내일|모레|다음\s*주|이번\s*주|요일|주말|오전|오후", value)
+                         and (re.search(r"데이트|코스|일정|예약|출발", value)
+                              or re.fullmatch(r"(?:오늘|내일|모레|[월화수목금토일]요일|주말)(?:으?로)?\s*(?:바꿔|변경해?|옮겨)\s*(?:줘|주세요)?[.!?]?", value)))
     return (public_text(value, limit=160) and not PERSONAL_CONTEXT.search(value)
             and not EXACT_PRIVATE.search(value) and not relative_schedule
             and (not re.search(r"예산|시간|연인", value) or NEUTRAL_TOPIC.fullmatch(value) or NEUTRAL_TIME_QUESTION.fullmatch(value)))

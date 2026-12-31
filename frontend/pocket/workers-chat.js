@@ -7,10 +7,11 @@ function workersChatSafeText(value,limit=160){
 }
 // Input-only privacy boundary; do not apply to model prose or generic
 // capability labels. Mirror backend public_chat_input and recheck history.
-const workersChatExactPrivate=/(?:[0-9]{1,2}\s*:\s*[0-9]{1,2}|[0-9]+(?:[,.][0-9]+)?\s*(?:월|일|시간|시|분|만\s*원?|천\s*원?|원|달러)|[₩$]\s*[0-9]+|(?:^|[^가-힣])(?:오전|오후)?\s*[일이삼사오육칠팔구십백천만억한두세네다섯여섯일곱여덟아홉열]+\s*(?:월\s*[일이삼사오육칠팔구십]+\s*일|시간|시|분|만\s*원|천\s*원|원)(?=$|[^가-힣]|(?:에|로|부터|까지|이내|정도|동안|뒤|후|야|예요|으로)))/u;
+const workersChatExactPrivate=/(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\s*:\s*[0-9]{1,2}|[0-9]+(?:[,.][0-9]+)?\s*(?:월|일|시간|시|분|만\s*원?|천\s*원?|원|달러)|[₩$]\s*[0-9]+|(?:^|[^가-힣])(?:오전|오후)?\s*[일이삼사오육칠팔구십백천만억한두세네다섯여섯일곱여덟아홉열]+\s*(?:월\s*[일이삼사오육칠팔구십]+\s*일|시간|시|분|만\s*원|천\s*원|원)(?=$|[^가-힣]|(?:에|로|부터|까지|이내|정도|동안|뒤|후|야|예요|으로)))/u;
 const workersChatAppPrivate=/(?:(?:우리|내|제|상대)\s*(?:일정|주소|이름|기념일|추억|사진|예산|메모|초안|좌표|취향|개인\s*기록)|여자친구|남자친구|현재\s*위치|저장한|작성\s*중인|커플\s*공간|개인\s*기록|(?:메모|초안|좌표)\s*(?:을|를|는|은|가|이|의|에)?\s*(?:[:：]|내용|보여|읽|열어|삭제|수정|추가|바꿔|저장|알려|보내|공유)|(?:일정|장소|사진|기록|메모|취향|초안)\s*(?:을|를)?\s*공유)/u;
 function workersChatSafeInput(value){
-  const relativeSchedule=/(?:내일|다음\s*주|이번\s*주|요일|주말|오전|오후)/.test(value)&&/(?:데이트|코스|일정|예약|출발|바꿔|변경|추가|담아)/.test(value);
+  const relativeSchedule=/(?:오늘|내일|모레|다음\s*주|이번\s*주|요일|주말|오전|오후)/.test(value)&&
+    (/(?:데이트|코스|일정|예약|출발)/.test(value)||/^(?:오늘|내일|모레|[월화수목금토일]요일|주말)(?:으?로)?\s*(?:바꿔|변경해?|옮겨)\s*(?:줘|주세요)?[.!?]?$/.test(value));
   return Boolean(workersChatSafeText(value)&&!workersChatExactPrivate.test(value)&&!workersChatAppPrivate.test(value)&&!relativeSchedule);
 }
 // Only locally defined status categories may reach the UI. Never read an
