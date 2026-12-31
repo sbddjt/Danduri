@@ -496,7 +496,7 @@ function discoverAbstractRecommendation(query){
     (!/^[가-힣A-Za-z0-9]{2,20}\s*추천(?:해\s*줘|해주세요)?[.!?]?$/.test(query)||/취미|대화|질문|책|음악|노래|게임|선물|휴식|기분\s*전환/.test(query));
 }
 function discoverGeneralConversation(query){
-  return /(?:[?？]|뭐야|뭔가요|어때|어떤|궁금해|알려줘|말해줘|뭐가 좋을까|배고파|심심해|고민돼|피곤해|졸려|기분이 좋아|재밌겠다|어땠어|했어|좋겠어|괜찮아|그렇구나|그렇네)[.!~]*$/.test(query);
+  return /(?:[?？]|뭐야|뭔가요|어때|어떤|궁금해|알려줘|말해줘|뭐가 좋을까|배고파|심심해|고민돼|피곤해|졸려|기분이 좋아|재밌겠다|어땠어|했어|좋겠어|괜찮아|그렇구나|그렇네|있지|있어|모르겠어|모르겠네)[.!~]*$/.test(query);
 }
 function discoverWorkersReadiness({web,native,secure,paired,signed,transport}){
   if(!web||native)return {available:false,reason:"이 앱 환경에서는 일반 AI 대화를 아직 지원하지 않아요. 장소와 데이트 코스는 기기에서 추천할 수 있어요.",action:""};
@@ -697,15 +697,16 @@ function discoveryPage() {
       push("assistant",result.reply,"workers");
       const navigation={open_explore:["explore","장소 찾기"],open_date:["plans","데이트"],open_movies:["movies","영화"],open_events:["events","공연·행사"],open_saved:["saved","저장한 장소"]};
       const targetRoute=Object.hasOwn(navigation,result.proposal)?navigation[result.proposal]:null;
-      if(targetRoute&&!followup)contextPreview={type:"aiNavigation",route:targetRoute[0],label:targetRoute[1]+" 화면에서 더 확인해 볼까요?",button:targetRoute[1]+" 열기",ticket};
+      if(targetRoute)contextPreview={type:"aiNavigation",route:targetRoute[0],label:targetRoute[1]+" 화면에서 더 확인해 볼까요?",button:targetRoute[1]+" 열기",ticket};
     }
     else {
       if(result?.status==="quota"){resetWorkers(true);workerUi(workersChatConnectionMessage("quota"));}
       else if(result?.status==="private")workerUi("개인정보가 포함된 메시지는 외부 AI로 보내지 않아요.");
       else{resetWorkers(true);workerUi(workersChatConnectionMessage(result?.status));}
-      if(!followup)push("assistant","AI 답변을 받지 못했어요. 장소 찾기나 일정 확인은 계속 도와드릴 수 있어요.");
+      push("assistant","AI 답변을 받지 못했어요. 장소 찾기나 일정 확인은 계속 도와드릴 수 있어요.");
     }
-    if(followup)push("assistant",followup);
+    // The model answer is the single reply; the local pending field is
+    // retained without appending a second canned clarification.
     followNext=true;paint();
   }
   const snapshot=()=>{
@@ -980,16 +981,21 @@ function discoveryPage() {
       else {places=places.map((old,i)=>i===slot?choice:old);waiting=null;recommend((slot+1)+"번째만 "+he(choice)+"으로 바꿨어요. 다른 장소는 유지했어요.");}
       paint();return;
     }
-    const generalQuestion=!structured&&!explicitPlan&&!genericRefine&&!slotEdit&&!followArea
-      &&!discoverOrdinaryPlace(query)&&(discoverGeneralConversation(query)||!discoverSafeQuery(query));
-    if(waiting&&generalQuestion&&await generalWorkersTurn(query))return;
+    // Only a single compact unknown name may need explicit search confirmation.
+    // Ordinary multi-word text is not a venue lookup, even mid-clarification.
+    const ambiguousName=discoverSafeQuery(query)&&!query.match(/\s/)&&!discoverGeneralConversation(query)&&
+      !/(?:니|나요|해요|했어|할래|어때|해줘|인가|이야|거야)$/.test(query);
+    const ordinaryTurn=!structured&&!explicitPlan&&!genericRefine&&!slotEdit&&!followArea&&
+      !discoverOrdinaryPlace(query)&&!ambiguousName;
+    if(ordinaryTurn){
+      if(await generalWorkersTurn(query))return;
+      push("assistant","기기 안내: 지금은 일반 AI 대화에 연결되지 않아요. 장소 찾기와 일정은 계속 도와드릴 수 있어요.");paint();return;
+    }
     if(genericRefine&&hasPlan&&!structured&&!explicitPlan){
       push("assistant","몇 번째 장소를 바꿀까요? ‘2번만 바꿔줘’처럼 말해 주세요.");paint();return;
     }
     if(!explicitPlan&&!structured&&!waiting){
-      const shortPlace=discoverSafeQuery(query)&&query.split(/\s+/).length<=2&&!discoverGeneralConversation(query)&&!/(?:니|나요|해요|했어|할래|어때|해줘|인가|이야|거야)$/.test(query);
-      if(!shortPlace&&!genericRefine&&await generalWorkersTurn(query))return;
-      if(shortPlace){ambiguousQuery=query;push("assistant","장소 이름을 찾으려는 건가요? 아래 검색 버튼을 누르면 일반 장소 검색으로 이어져요.");}
+      if(ambiguousName){ambiguousQuery=query;push("assistant","장소 이름을 찾으려는 건가요? 아래 검색 버튼을 누르면 일반 장소 검색으로 이어져요.");}
       else push("assistant","장소 이름으로 검색하거나 ‘홍대에서 데이트 코스 추천’처럼 말해 주세요.");
       paint();return;
     }
@@ -1038,7 +1044,7 @@ function discoveryPage() {
       waiting={options:next,field:"area",explicitCourse};
       const followup=(discoverRainFeedback.test(query)?"비가 온다고 하셨으니 실내 장소 위주로 찾아볼게요. ":"")+"어느 동네에서 데이트할까요? 예를 들어 홍대나 성수처럼 말해 주세요.";
       // Offer general ideas while still asking the locally required area.
-      if(!underspecified&&explicitPlan&&!followWaiting&&!hasPlan&&canWorkersTalk(query)){await workerTurn(query,followup);return;}
+      if(!underspecified&&explicitPlan&&!followWaiting&&!hasPlan&&canWorkersTalk(query)){await workerTurn(query);return;}
       push("assistant",followup);paint();return;
     }
     if(explicitCourse&&underspecified&&!tasteLabels.length&&waiting?.field!=="preference"&&!/바로\s*추천|알아서\s*추천|아무거나/.test(query)){

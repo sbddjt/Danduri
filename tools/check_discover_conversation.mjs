@@ -364,7 +364,7 @@ await node("#workers-chat-allow").onclick();assert.equal(workerBodies.length,2,"
 assert.match(node("#discover-conversation").innerHTML,/<\/p><small class="workers-reply-label">AI 답변<\/small>/);assert.doesNotMatch(node("#discover-conversation").innerHTML,/AI 아이디어 · 사실 확인 필요|discover-chat-warning/);
 assert.deepEqual(Object.keys(workerBodies[1]).sort(),["consent","consentVersion","conversation","historyVersion","message","proposalVersion","ticket"]);
 await send("눈 오니까 실내 데이트 추천해줘");
-assert.equal(workerBodies.length,3);assert.match(node("#discover-conversation").innerHTML,/어느 동네/);
+assert.equal(workerBodies.length,3);assert.equal(vm.runInContext("discoverSession.waiting.field",c),"area");assert.doesNotMatch(node("#discover-conversation").innerHTML,/어느 동네/);assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"workers");
 assert.equal(workerBodies[2].history.turns[0].user,"안녕");
 await send("요즘 재미있는 취미가 뭐야?");assert.equal(workerBodies.length,4);
 assert.equal(workerBodies[3].history.turns[1].user,"눈 오니까 실내 데이트 추천해줘");
@@ -780,7 +780,8 @@ c.fetch=async(path,request)=>{
     {index:1,reason:"avoids_walk"}:{reply:"좋아요",historyProof:proof(),proposal:"none"}};
 };
 await send("실내 데이트 코스 2곳 추천");
-assert.match(node("#discover-conversation").innerHTML,/어느 동네/);
+assert.equal(vm.runInContext("discoverSession.waiting.field",c),"area");
+assert.doesNotMatch(node("#discover-conversation").innerHTML,/어느 동네/);
 await send("강남 가고 싶어");
 assert.equal(choicesCount(),beforeGangnamChoices+1);
 const gangnamChoice=routeBodies.filter(body=>body.kind==="choose_course").at(-1);
@@ -824,3 +825,40 @@ await flushWorkers();await node("#workers-chat-allow").onclick();proposal="delet
 await send("심심해");assert.equal(route,"assistant");assert.doesNotMatch(node("#discover-conversation").innerHTML,/delete_all|영화 열기/);
 assert.equal(drafts.length,beforeNavDrafts);
 console.log("PASS explicit model navigation, static payload, signed plain reply history, cancel/stale/unknown no action");
+
+// User's actual Galaxy dialogue: ordinary phrasing uses the same signed
+// provider session, one reply only, and no accidental venue lookup.
+const naturalBodies=[];let naturalFailure=false;
+const fixtureReplies={
+ "안녕":"안녕, 나는 단둘이야.",
+ "잘보내고 있지":"그럼, 잘 지내고 있어. 오늘은 어떤 하루였어?",
+ "실내데이트가 하고싶어":"따뜻한 실내 데이트 좋지. 어느 지역에서 만나고 싶어?",
+ "음 어디갈지모르겠어":"편안한 카페나 전시부터 생각해 볼까?"
+};
+c.fetch=async(path,request)=>{
+ assert.equal(path,"/v1/workers-chat");const body=JSON.parse(request.body);naturalBodies.push(body);
+ if(body.capability)return {ok:true,json:async()=>({ticket:proof()})};
+ if(naturalFailure)return {ok:false,status:503,json(){throw Error("must not read provider body");}};
+ return {ok:true,json:async()=>({reply:fixtureReplies[body.message],historyProof:proof(),proposal:body.message==="음 어디갈지모르겠어"?"open_explore":"none"})};
+};
+scope++;c.n.tab="assistant";route="assistant";c.discoveryPage();await flushWorkers();await node("#workers-chat-allow").onclick();
+const beforeNaturalSearch=submitted.length,beforeNaturalPlans=drafts.length;
+for(const query of ["안녕","잘보내고 있지","실내데이트가 하고싶어","음 어디갈지모르겠어"]){
+ const before=naturalBodies.length;const count=vm.runInContext("discoverSession.messages.length",c);
+ await send(query);assert.equal(naturalBodies.length,before+1);assert.equal(naturalBodies.at(-1).message,query);
+ assert.equal(vm.runInContext("discoverSession.messages.length",c),count+2);
+ assert.equal(vm.runInContext("discoverSession.messages.at(-1).text",c),fixtureReplies[query]);
+ assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"workers");
+}
+assert.equal(naturalBodies[2].history.turns[0].user,"안녕");
+assert.equal(vm.runInContext("discoverSession.waiting.field",c),"area");
+assert.doesNotMatch(node("#discover-conversation").innerHTML,/장소 이름을 찾으려는 건가요|어느 동네에서 데이트할까요/);
+assert.match(node("#discover-conversation").innerHTML,/장소 찾기 열기/);assert.equal(route,"assistant");
+assert.equal(submitted.length,beforeNaturalSearch);assert.equal(drafts.length,beforeNaturalPlans);
+naturalFailure=true;const beforeFail=naturalBodies.length,countFail=vm.runInContext("discoverSession.messages.length",c);
+await send("음 어디갈지모르겠어");assert.equal(naturalBodies.length,beforeFail+1);
+assert.equal(vm.runInContext("discoverSession.messages.length",c),countFail+2);
+assert.match(vm.runInContext("discoverSession.messages.at(-1).text",c),/AI 답변을 받지 못했어요/);
+assert.equal(vm.runInContext("discoverSession.waiting.field",c),"area");
+assert.equal(drafts.length,beforeNaturalPlans);assert.equal(route,"assistant");
+console.log("PASS exact Galaxy dialogue, signed same session, single model reply, safe optional navigation and honest failure while pending");
