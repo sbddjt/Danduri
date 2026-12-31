@@ -36,7 +36,7 @@ assert(c.discoverCourseAllowed(demo,demoCourse.list));
 assert(c.discoverRecommendationIntent("연남동에서 데이트하고 싶어"));
 assert(!c.discoverOrdinaryPlace("우리 집 주소는 123456789"));
 c.discoveryPage();
-assert.match(root,/우리, 이번엔 어디 갈까/);
+assert.match(root,/우리, 이번엔 어디 갈까/);assert.doesNotMatch(root,/공개 장소 후보로 추천해요|discover-chat-disclaimer/);
 assert.match(root,/class="discover-heart idle" role="img" aria-label="단둘이 하트 캐릭터"/);
 assert.equal((root.match(/class="discover-heart idle"/g)||[]).length,1);
 const avatar=node("#discover-companion");
@@ -130,7 +130,7 @@ c.discoveryPage();assert.equal(calls.length,0);
 await send("탕화쿵푸 구산역점");assert.equal(calls.length,0);
 await send("5만원으로 데이트 코스 추천");assert.equal(calls.length,0);
 await send("토요일에 연남동에서 5만원으로 실내 데이트하고 싶어");assert.equal(calls.length,2);
-assert.match(node("#discover-conversation").innerHTML,/Gemini가 검증된 공개 후보/);
+assert.match(node("#discover-conversation").innerHTML,/Gemini가 검증된 공개 후보/);assert.match(node("#discover-conversation").innerHTML,/<\/p><small class="workers-reply-label">AI 아이디어 · 사실 확인 필요<\/small>/);
 assert.deepEqual(calls[0],{capability:true});
 assert.deepEqual(Object.keys(calls[1]).sort(),["courses","intent","kind","ticket"]);
 assert.equal(calls[1].kind,"choose_course");assert.equal(calls[1].intent,"indoors");
@@ -169,7 +169,7 @@ for(const mode of ["404","invalid","extra","429"]){
   await send("홍대 데이트 코스 2곳 추천");
   assert.equal(calls.length,mode==="404"?1:2);
   assert.match(node("#discover-conversation").innerHTML,/기기에서/);
-  assert.doesNotMatch(node("#discover-conversation").innerHTML,/Gemini가/);
+  assert.doesNotMatch(node("#discover-conversation").innerHTML,/Gemini가|workers-reply-label/);
   if(mode==="429"){await send("홍대 데이트 코스 2곳 추천");assert.equal(calls.length,2,"no retry after quota");}
 }
 behavior="stale";calls=[];scope++;c.discoveryPage();
@@ -359,7 +359,7 @@ await send("고마워");assert.equal(workerBodies.length,1);assert.match(node("#
 node("#workers-chat-toggle").onclick();assert(!node("#workers-chat-consent").hidden);
 await send("안녕");assert.equal(workerBodies.length,1,"first typed message is only staged before consent");
 await node("#workers-chat-allow").onclick();assert.equal(workerBodies.length,2,"explicit consent sends only the staged message");
-assert.match(node("#discover-conversation").innerHTML,/AI 아이디어/);
+assert.match(node("#discover-conversation").innerHTML,/<\/p><small class="workers-reply-label">AI 아이디어 · 사실 확인 필요<\/small>/);
 assert.deepEqual(Object.keys(workerBodies[1]).sort(),["consent","conversation","historyVersion","message","ticket"]);
 await send("눈 오니까 실내 데이트 추천해줘");
 assert.equal(workerBodies.length,3);assert.match(node("#discover-conversation").innerHTML,/어느 동네/);
