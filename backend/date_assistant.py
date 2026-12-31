@@ -21,7 +21,7 @@ PUBLIC = re.compile(r"^(?:osm-[nwr][0-9]{1,16}|semas-[A-Za-z0-9]{1,30})$")
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["type"],
           "properties": {"type": {"type": "string", "enum": ["insert", "replace", "move", "clarify"]},
                          "slot": {"type": "integer"}, "to": {"type": "integer"},
-                         "candidateId": {"type": "string"}}}
+                         "candidateIndex": {"type": "integer", "minimum": 0, "maximum": 19}}}
 COURSE_INTENT = Literal["none", "food", "cafe", "walk", "culture", "shop", "experience", "popup", "indoors"]
 COURSE_GROUPS = frozenset(("food", "cafe", "walk", "culture", "shop", "experience", "popup"))
 COURSE_REASONS = ("short_route", "varied_stops", "requested_category", "avoids_walk")
@@ -33,7 +33,7 @@ COURSE_PROMPT = ("Choose one of the already prepared options. Only compare the s
                  "Never invent facts, advice, places, dates, opening hours, prices, weather or prose.")
 COURSE_TIMEOUT = 12
 
-PROMPT = ("Select only the requested operation and slot. For insert/replace choose a matching candidateId "
+PROMPT = ("Select only the requested operation and slot. For insert/replace choose a matching candidateIndex "
           "from the list, prioritizing nearby places, using prior categories for variety. For move use slot "
           "and to only. If unclear return only type clarify. Never include other fields or prose.")
 
@@ -86,12 +86,12 @@ def prepare(data, catalog):
     if len(set(data.candidates)) != len(data.candidates):
         raise ValueError()
     choices = []
-    for identifier in data.candidates:
+    for index, identifier in enumerate(data.candidates):
         row = public(catalog, identifier)
         metres = distance(anchor, row)
         if identifier == data.anchor or metres > 1500 or row["group"] != data.group:
             raise ValueError()
-        choices.append({"id": identifier, "group": data.group, "near": metres <= 500})
+        choices.append({"index": index, "group": data.group, "near": metres <= 500})
     return {**data.model_dump(include={"count", "kind", "slot", "to", "group", "history"}), "choices": choices}
 
 
@@ -166,24 +166,31 @@ def unique(pairs):
 
 
 def validate(answer, data):
+    if not isinstance(answer, str) or len(answer) > 512:
+        raise ValueError("invalid_response")
     reply = json.loads(answer, object_pairs_hook=unique)
     if reply == {"type": "clarify"}:
         return {"reply": "어느 장소를 바꿀까요? 번호와 원하는 종류를 함께 알려 주세요."}
-    action = {"type": data.kind, "slot": data.slot}
+    expected = {"type": data.kind, "slot": data.slot}
     if not isinstance(reply, dict) or type(reply.get("slot")) is not int:
         raise ValueError()
     if data.kind == "move":
         if type(reply.get("to")) is not int:
             raise ValueError()
-        action["to"] = data.to
+        expected["to"] = data.to
         reason = "요청한 장소를 옮기고 나머지 순서는 유지해요."
     else:
-        if reply.get("candidateId") not in data.candidates:
+        index = reply.get("candidateIndex")
+        if type(index) is not int or not 0 <= index < len(data.candidates):
             raise ValueError()
-        action["candidateId"] = reply["candidateId"]
+        expected["candidateIndex"] = index
         reason = "첫 장소에서 직선거리 1.5km 안에 있는 요청하신 종류의 장소예요."
-    if reply != action:
+    if reply != expected:
         raise ValueError()
+    action = dict(expected)
+    # Resolve the verified index locally; a remote model never sees canonical IDs.
+    if "candidateIndex" in action:
+        action["candidateId"] = data.candidates[action.pop("candidateIndex")]
     return {"reply": reason, "action": action}
 
 

@@ -19,7 +19,7 @@ ORIGIN = "https://fixture.invalid"
 URL = "/v1/date-assistant"
 FAKE = {"DANDURI_DATE_ASSISTANT":"1", "DANDURI_AI_PROVIDER":"gemini",
         "DANDURI_GEMINI_FREE_CONFIRMED":"1", "DANDURI_COUPLE_SPACE":"private-space"}
-INSERT = {"type":"insert", "slot":3, "candidateId":"osm-n2"}
+INSERT = {"type":"insert", "slot":3, "candidateIndex":0}
 
 
 class AssistantTest(TestCase):
@@ -86,6 +86,8 @@ class AssistantTest(TestCase):
         self.assertEqual(self.post(self.data).status_code,429)
         self.assertEqual(self.provider.structured.await_count,2)
         for bad in ({"type":"delete"}, {**INSERT,"candidateId":"osm-n3"}, {**INSERT,"hours":"open"},
+                    *({**INSERT,"candidateIndex":index} for index in (-1, 1, 20, "0", False, 0.0, None)),
+                    {"type":"insert","slot":3,"candidateId":"osm-n2"},
                     {**INSERT,"url":"x"}, {**INSERT,"slot":3.0}, {"type":"clarify","text":"arbitrary"}):
             with self.assertRaises(ValueError):
                 validate(json.dumps(bad),Turn(**self.data))
@@ -94,7 +96,11 @@ class AssistantTest(TestCase):
         self.ready()
         for action, ids in [({"type":"move","slot":1,"to":2},[]),
                             ({"type":"replace","slot":1,"candidateId":"semas-A"},["semas-A"])]:
-            self.provider.structured.return_value=json.dumps(action)
+            provider_action = dict(action)
+            if "candidateId" in provider_action:
+                provider_action.pop("candidateId")
+                provider_action["candidateIndex"] = 0
+            self.provider.structured.return_value=json.dumps(provider_action)
             payload={**self.data,"kind":action["type"],"slot":1,"to":action.get("to"),"candidates":ids}
             self.assertEqual(self.post(payload).json()["action"],action)
 
@@ -122,7 +128,7 @@ class AssistantTest(TestCase):
 
     def test_client_submit_through_asgi(self):
         # Pipe the production JS transport through TestClient. No listening socket.
-        self.provider.structured.side_effect=[json.dumps(INSERT),json.dumps({**INSERT,"candidateId":"osm-n3"})]
+        self.provider.structured.side_effect=[json.dumps(INSERT),json.dumps(INSERT)]
         with subprocess.Popen(["node","tools/date_assistant_fixture.mjs"],cwd=main.ROOT,
                               stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True) as proc:
             for step in range(3):
@@ -137,9 +143,17 @@ class AssistantTest(TestCase):
             proc.stdin.close()
             self.assertEqual(proc.wait(timeout=8),0)
         self.assertEqual(self.provider.structured.await_count,2)
-        sent=self.provider.structured.await_args.args[0][0]["text"]
-        for forbidden in ("private","37.55","126.92","ticket","osm-n1","seat","photo","카페"):
-            self.assertNotIn(forbidden,sent)
+        for call, size in zip(self.provider.structured.await_args_list, (2, 1), strict=True):
+            sent=call.args[0][0]["text"]
+            self.assertEqual(json.loads(sent)["choices"], [{"index": index, "group": "cafe", "near": True} for index in range(size)])
+            for forbidden in ("private","37.55","126.92","ticket","osm-n1","osm-n2","osm-n3","semas-A","seat","photo","카페"):
+                self.assertNotIn(forbidden,sent)
+        # Legacy raw IDs, booleans, or out-of-range indices are never usable actions.
+        for invalid in ('{"type":"insert","slot":3,"candidateIndex":0,"candidateIndex":1}',
+                        '{"type":"insert","slot":3,"candidateIndex":false}',
+                        '{"type":"insert","slot":3,"candidateIndex":1}'):
+            with self.assertRaises(ValueError):
+                validate(invalid,Turn(**self.data))
 
 
     def discover_payload(self, intent="cafe"):
