@@ -23,8 +23,20 @@ from .state import transaction
 log = logging.getLogger(__name__)
 
 
+class ProviderResponseError(ValueError):
+    """Only fixed, non-content categories may be reported."""
+    reasons = frozenset({"oversized", "json", "shape", "finish_length", "finish_other",
+                         "tool_calls", "refusal", "reasoning_only", "empty", "unsafe"})
+
+    def __init__(self, reason):
+        self.reason = reason if reason in self.reasons else "shape"
+        super().__init__(self.reason)
+
+
 def report_failure(error):
-    if isinstance(error, httpx.HTTPStatusError):
+    if isinstance(error, ProviderResponseError):
+        category = "response_" + error.reason
+    elif isinstance(error, httpx.HTTPStatusError):
         code = error.response.status_code
         category = f"http_{code}" if 400 <= code <= 599 else "unexpected_status"
     elif isinstance(error, (TimeoutError, httpx.TimeoutException)):
@@ -44,7 +56,9 @@ SYSTEM = (
     "개인정보를 묻거나 저장하지 마라. 실제 앱 화면, 계정, 장소 검색, 일정, 날씨, 가격, "
     "예약 정보를 알 수 없고 어떤 앱 작업도 할 수 없다. 일반적인 아이디어만 말하고 "
     "구체적인 앱 기능이나 장소의 사실을 지어내지 마라. 앱 정보가 필요하다고 하면 "
-    "앱 안의 지도나 일정 기능에서 확인하도록 안내해라. URL, HTML, 코드, 명령어를 출력하지 마라. 한 문단으로 간결하게 답해라."
+    "앱 안의 지도나 일정 기능에서 확인하도록 안내해라. URL, HTML, 코드, 명령어, 개인 식별 정보나 번호를 출력하지 마라. "
+    "질문에 바로 자연스럽게 답하고 상투적인 자기소개, 사고 과정, 정책 설명, 번호 목록은 생략해라. "
+    "최종 답변은 짧은 한국어 한두 문장으로 작성해라."
 )
 SECRET_OR_PRIVATE = re.compile(
     r"(?i)https?://|www\.|@|[0-9]{3,}|(?:[0-9]+\s*[-./]\s*){2}|"
@@ -118,6 +132,46 @@ def cooldown(path: Path | str):
                    "THEN workers_chat_cooldown.until ELSE excluded.until END", (until,))
 
 
+def parse_provider_reply(response):
+    if len(response.content) > 65536:
+        raise ProviderResponseError("oversized")
+    try:
+        result = json.loads(response.content, object_pairs_hook=unique)
+    except (ValueError, TypeError, RecursionError):
+        raise ProviderResponseError("json") from None
+    if not isinstance(result, dict):
+        raise ProviderResponseError("shape")
+    choices = result.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise ProviderResponseError("shape")
+    choice = choices[0]
+    message = choice.get("message")
+    if not isinstance(message, dict) or message.get("role", "assistant") != "assistant":
+        raise ProviderResponseError("shape")
+    finish = choice.get("finish_reason")
+    if finish in ("tool_calls", "function_call") or message.get("tool_calls") or message.get("function_call"):
+        raise ProviderResponseError("tool_calls")
+    if finish == "content_filter" or message.get("refusal"):
+        raise ProviderResponseError("refusal")
+    if finish == "length":
+        raise ProviderResponseError("finish_length")
+    if finish != "stop":
+        raise ProviderResponseError("finish_other")
+    reply = message.get("content")
+    if reply is None or (isinstance(reply, str) and not reply.strip()):
+        if message.get("reasoning_content") or message.get("reasoning"):
+            raise ProviderResponseError("reasoning_only")
+        raise ProviderResponseError("empty")
+    if not isinstance(reply, str):
+        raise ProviderResponseError("shape")
+    # Keep the original narrow whitespace normalization and privacy screen.
+    # Never use reasoning, refusal, tools or other fields as the answer.
+    reply = re.sub(r"[\r\n\t]+", " ", reply).strip()
+    if not public_text(reply, limit=400):
+        raise ProviderResponseError("unsafe")
+    return reply
+
+
 async def complete(settings, messages):
     account, token = settings
     # Fixed host/model; no Gateway, tools, user identifiers, storage, retries.
@@ -127,21 +181,10 @@ async def complete(settings, messages):
             headers={"Authorization": f"Bearer {token}"},
             json={"model": MODEL, "messages": messages, "max_completion_tokens": 160,
                   "temperature": 0.6, "stream": False, "store": False, "tool_choice": "none",
+                  "chat_template_kwargs": {"enable_thinking": False},
                   "options": {"rejectIfBusy": True}})
         response.raise_for_status()
-        if len(response.content) > 65536:
-            raise ValueError()
-        result = response.json()
-        choice = result["choices"][0]
-        message = choice["message"]
-        if choice.get("finish_reason") != "stop" or message.get("tool_calls"):
-            raise ValueError()
-        reply = message["content"]
-        if isinstance(reply, str):
-            reply = re.sub(r"[\r\n\t]+", " ", reply).strip()
-        if not isinstance(reply, str) or not public_text(reply, limit=400):
-            raise ValueError()
-        return reply
+        return parse_provider_reply(response)
 
 
 async def handle(request, main):
@@ -205,8 +248,10 @@ async def handle(request, main):
             raise HTTPException(429, "quota")
         try:
             reply = await asyncio.wait_for(complete(settings, messages), timeout=10)
-            if not isinstance(reply, str) or not public_text(reply, limit=400):
-                raise ValueError()
+            if not isinstance(reply, str):
+                raise ProviderResponseError("shape")
+            if not public_text(reply, limit=400):
+                raise ProviderResponseError("unsafe")
         except Exception as error:
             report_failure(error)
             raise

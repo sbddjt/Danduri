@@ -140,7 +140,7 @@ class WorkersChatTest(TestCase):
         transport=AsyncMock()
         transport.__aenter__.return_value=transport
         transport.post.return_value=httpx.Response(200,request=httpx.Request("POST",ORIGIN),
-              json={"choices":[{"finish_reason":"stop","message":{"content":"따뜻한 차를 마셔 보세요."}}]})
+              json={"object":"chat.completion","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"따뜻한 차를 마셔 보세요.","reasoning_content":None}}],"usage":{"prompt_tokens":38,"completion_tokens":12}})
         import asyncio
         with patch("backend.workers_chat.httpx.AsyncClient",return_value=transport):
             settings=("a"*32,"synthetic")
@@ -151,6 +151,72 @@ class WorkersChatTest(TestCase):
         self.assertFalse(sent.kwargs["json"]["store"])
         self.assertEqual(sent.kwargs["json"]["max_completion_tokens"],160)
         self.assertEqual(sent.kwargs["json"]["messages"],messages)
+        self.assertEqual(sent.kwargs["json"]["chat_template_kwargs"], {"enable_thinking": False})
+        self.assertEqual(sent.kwargs["json"]["model"], workers_chat.MODEL)
+        self.assertEqual(sent.kwargs["json"]["tool_choice"], "none")
+        self.assertEqual(sent.kwargs["json"]["options"], {"rejectIfBusy": True})
+        transport.post.assert_awaited_once()
+
+    def test_provider_response_classes_and_no_reasoning_or_private_leak(self):
+        # Actual provider serialization/parser + endpoint, with no network.
+        def standard(message, finish="stop"):
+            return {"object": "chat.completion", "choices": [{"index": 0,
+                    "finish_reason": finish, "message": {"role": "assistant", **message}}]}
+        transport = AsyncMock()
+        transport.__aenter__.return_value = transport
+        self.provider.side_effect = self.provider_original
+        private = "PRIVATE-DO-NOT-LOG"
+        raw_cases = [
+            ("oversized", b"a" * 65537),
+            ("json", ("bad json " + private).encode()),
+            ("json", b'{"choices":[],"choices":[]}'),
+        ]
+        json_cases = [
+            ("shape", {"result": {"response": private}}),
+            ("shape", standard({"content": [{"text": private}]})),
+            ("shape", standard({"role": "tool", "content": private})),
+            ("finish_length", standard({"content": "짧은 답변", "reasoning_content": private}, "length")),
+            ("finish_other", standard({"content": "짧은 답변"}, "unexpected")),
+            ("tool_calls", standard({"content": "짧은 답변", "tool_calls": [{"id": private}]})),
+            ("tool_calls", standard({"content": "짧은 답변"}, "function_call")),
+            ("tool_calls", standard({"content": "짧은 답변", "function_call": {"name": private}})),
+            ("refusal", standard({"content": "짧은 답변", "refusal": private})),
+            ("refusal", standard({"content": "짧은 답변"}, "content_filter")),
+            ("reasoning_only", standard({"content": None, "reasoning_content": private})),
+            ("reasoning_only", standard({"content": "", "reasoning": private})),
+            ("empty", standard({"content": " \n\t "})),
+            ("unsafe", standard({"content": "<think>" + private + "</think>"})),
+            ("unsafe", standard({"content": "<script>" + private + "</script>"})),
+            ("unsafe", standard({"content": "전화번호 010-1234-1234"})),
+            ("unsafe", standard({"content": "https://fixture.invalid/" + private})),
+            ("unsafe", standard({"content": "가" * 401})),
+            ("unsafe", standard({"content": "전각 Ａ를 보내요"})),
+        ]
+        raw_cases += [(category, json.dumps(payload, ensure_ascii=False).encode())
+                      for category, payload in json_cases]
+        with patch("backend.workers_chat.httpx.AsyncClient", return_value=transport), \
+                patch.object(workers_chat, "reserve", return_value=True):
+            for category, raw in raw_cases:
+                with self.subTest(category=category):
+                    transport.post.return_value = httpx.Response(
+                        200, request=httpx.Request("POST", ORIGIN), content=raw)
+                    with self.assertLogs(workers_chat.log, level="WARNING") as captured:
+                        rejected = self.post(self.turn())
+                    self.assertEqual(rejected.status_code, 503)
+                    self.assertEqual(rejected.json(), {"detail": "unavailable"})
+                    self.assertEqual([r.getMessage() for r in captured.records],
+                                     ["workers_chat failure=response_" + category])
+            # Only final content is returned/signed. Reasoning and usage are
+            # never exposed or copied to subsequent provider requests.
+            transport.post.return_value = httpx.Response(200,
+                request=httpx.Request("POST", ORIGIN),
+                json=standard({"content": "따뜻하게\n차 한 잔 어때요?", "reasoning_content": private}))
+            accepted = self.post(self.turn())
+            self.assertEqual(accepted.status_code, 200)
+            self.assertEqual(accepted.json()["reply"], "따뜻하게 차 한 잔 어때요?")
+            self.assertEqual(set(accepted.json()), {"reply", "proof"})
+            self.assertNotIn(private, accepted.text)
+        self.assertEqual(transport.post.await_count, len(raw_cases) + 1, "no hidden retry")
 
     # Capture production function before the setUp mock.
     provider_original = staticmethod(workers_chat.complete)
