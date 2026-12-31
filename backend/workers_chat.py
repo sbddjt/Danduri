@@ -9,6 +9,7 @@ import re
 import time
 import unicodedata
 from datetime import UTC, datetime
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
@@ -39,7 +40,8 @@ def report_failure(error):
         category = "response_" + error.reason
     elif isinstance(error, httpx.HTTPStatusError):
         code = error.response.status_code
-        category = f"http_{code}" if 400 <= code <= 599 else "unexpected_status"
+        limit = provider_limit(error.response)
+        category = "provider_" + limit if limit else f"http_{code}" if 400 <= code <= 599 else "unexpected_status"
     elif isinstance(error, (TimeoutError, httpx.TimeoutException)):
         category = "timeout"
     elif isinstance(error, httpx.RequestError):
@@ -173,33 +175,94 @@ def config():
     return account, token
 
 
+def quota_limits():
+    defaults = (10, 20, 2)
+    # Higher operator limits require an additional explicit free-capacity
+    # attestation; absent/invalid configuration never raises the default.
+    if (os.getenv("DANDURI_WORKERS_AI_FREE_CONFIRMED") != "1" or
+            os.getenv("DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED") != "1"):
+        return defaults
+    fields = ("SEAT_DAY", "GLOBAL_DAY", "GLOBAL_MINUTE")
+    values = [os.getenv("DANDURI_WORKERS_CHAT_LIMIT_" + name, str(default))
+              for name, default in zip(fields, defaults)]
+    if any(not re.fullmatch(r"[1-9][0-9]{0,2}", value) for value in values):
+        return defaults
+    seat, day, minute = map(int, values)
+    return (seat, day, minute) if 1 <= seat <= 50 and seat <= day <= 100 and 1 <= minute <= 4 else defaults
+
+
+@dataclass(frozen=True)
+class Reservation:
+    accepted: bool
+    category: str = ""
+    seconds: int = 0
+
+    def __bool__(self):
+        return self.accepted
+
+
 def reserve(path: Path | str, seat: str):
     now = int(time.time())
     day = int(datetime.fromtimestamp(now, UTC).replace(hour=0, minute=0, second=0,
                                                        microsecond=0).timestamp())
+    seat_limit, day_limit, minute_limit = quota_limits()
     with transaction(path, quota=True) as db:
         db.execute("CREATE TABLE IF NOT EXISTS workers_chat_attempts (at BIGINT NOT NULL, seat_hash TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS workers_chat_cooldown (singleton INT PRIMARY KEY, until BIGINT NOT NULL)")
         db.execute("DELETE FROM workers_chat_attempts WHERE at < ?", (min(day, now-59),))
-        if db.execute("SELECT 1 FROM workers_chat_cooldown WHERE singleton=1 AND until>?", (now,)).fetchone():
-            return False
+        blocked = db.execute("SELECT singleton,until FROM workers_chat_cooldown WHERE singleton IN (1,2) AND until>? ORDER BY singleton LIMIT 1", (now,)).fetchone()
+        if blocked:
+            kind, until = blocked
+            return Reservation(False, "daily" if kind == 1 else "busy", max(1, int(until)-now))
         total, recent, own = db.execute(
             "SELECT count(CASE WHEN at>=? THEN 1 END), count(CASE WHEN at>=? THEN 1 END), "
             "count(CASE WHEN at>=? AND seat_hash=? THEN 1 END) FROM workers_chat_attempts",
             (day, now-59, day, seat)).fetchone()
-        if total >= 20 or own >= 10 or recent >= 2:
-            return False
+        if total >= day_limit or own >= seat_limit:
+            return Reservation(False, "daily", max(1, day+86400-now))
+        if recent >= minute_limit:
+            oldest = db.execute("SELECT at FROM workers_chat_attempts WHERE at>=? ORDER BY at LIMIT 1 OFFSET ?",
+                                (now-59, recent-minute_limit)).fetchone()[0]
+            return Reservation(False, "minute", max(1, int(oldest)+60-now))
         db.execute("INSERT INTO workers_chat_attempts VALUES (?,?)", (now, seat))
-        return True
+        return Reservation(True)
 
 
-def cooldown(path: Path | str):
-    now = datetime.now(UTC)
-    until = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())+86400
+def cooldown(path: Path | str, category="daily"):
+    now = int(time.time())
+    day = int(datetime.fromtimestamp(now, UTC).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    until = day+86400 if category == "daily" else now+60
     with transaction(path, quota=True) as db:
-        db.execute("INSERT INTO workers_chat_cooldown VALUES(1,?) ON CONFLICT(singleton) "
+        db.execute("INSERT INTO workers_chat_cooldown VALUES(?,?) ON CONFLICT(singleton) "
                    "DO UPDATE SET until=CASE WHEN workers_chat_cooldown.until>excluded.until "
-                   "THEN workers_chat_cooldown.until ELSE excluded.until END", (until,))
+                   "THEN workers_chat_cooldown.until ELSE excluded.until END", (1 if category == "daily" else 2, until,))
+    return max(1, until-now)
+
+
+def provider_limit(response):
+    # Cloudflare's numeric error codes are the only evidence of a temporary
+    # capacity rejection. Do not log or pass through error text or headers.
+    if response.status_code not in (429, 503) or len(response.content) > 16384:
+        return ""
+    try:
+        body = json.loads(response.content, object_pairs_hook=unique)
+    except (ValueError, TypeError, RecursionError):
+        return ""
+    if not isinstance(body, dict) or body.get("success") is not False:
+        return ""
+    errors = body.get("errors")
+    if not isinstance(errors, list) or not errors or len(errors) > 8 or any(
+            not isinstance(error, dict) or type(error.get("code")) is not int for error in errors):
+        return ""
+    codes = {error["code"] for error in errors}
+    return "daily" if codes == {3036} else "busy" if codes == {3040} else ""
+
+
+def limit_error(category, seconds):
+    return HTTPException(503 if category == "busy" else 429,
+                         "unavailable" if category == "busy" else "quota",
+                         headers={"Retry-After": str(max(1, min(86400, seconds))),
+                                  "X-Danduri-AI-Status": category})
 
 
 def parse_provider_reply(response):
@@ -341,7 +404,7 @@ async def handle(request, main):
             log.warning("workers_chat failure=quota_storage")
             raise
         if not reserved:
-            raise HTTPException(429, "quota")
+            raise limit_error(reserved.category, reserved.seconds)
         try:
             reply = await asyncio.wait_for(complete(settings, messages), timeout=10)
             if not isinstance(reply, str):
@@ -366,12 +429,15 @@ async def handle(request, main):
     except HTTPException:
         raise
     except httpx.HTTPStatusError as error:
-        if error.response.status_code == 429:
+        category = provider_limit(error.response)
+        if category or error.response.status_code == 429:
+            # Undiagnosable 429 remains conservatively blocked for the day.
+            category = category or "daily"
             try:
-                await asyncio.to_thread(cooldown, path)
+                seconds = await asyncio.to_thread(cooldown, path, category)
             except Exception:
                 raise HTTPException(503, "unavailable") from None
-            raise HTTPException(429, "quota") from None
+            raise limit_error(category, seconds) from None
         raise HTTPException(503, "unavailable") from None
     except Exception:
         raise HTTPException(503, "unavailable") from None

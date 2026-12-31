@@ -16,8 +16,16 @@ No additional service or credentials are created by this change.
   sent message plus up to two complete previous provider pairs, signed as an ordered envelope by the session token and conversation nonce;
   app state, dates, private drafts, photos and local chat are not sent.
 - Per-seat 10/day, global 20/day, global 2/minute, UTC reset. Reserves an
-  attempt before inference with the shared transactional store. Provider 429
-  disables additional requests for the day. The cost gate relies on the
+  attempt before inference with the shared transactional store. Daily quota
+  exhaustion (3036) or unclassified HTTP 429 conservatively blocks until UTC reset;
+  numeric error 3040 in a strict error envelope (HTTP 429/503) applies only a
+  60-second capacity cooldown. Local minute/day limits include a bounded
+  Retry-After and fixed status category. No automatic retry. Optional operator
+  limits require `DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED=1` in addition
+  to the existing free attestation; `DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY`,
+  `DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY`, `DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE`
+  remain bounded to 50, 100, 4 respectively (invalid config uses defaults).
+  Do not set them before verifying free capacity. The cost gate relies on the
   operator actually remaining on Workers Free; the request cap is not a guaranteed token/Neuron cap; the environment flag is an
   attestation, not a billing API check. No paid upgrade.
 - Consent UI must explain external disclosure, limits, and that regex cannot

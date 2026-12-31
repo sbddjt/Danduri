@@ -237,6 +237,51 @@ class WorkersChatTest(TestCase):
                                                         response=httpx.Response(429))
         self.assertEqual(self.post(p).status_code,429)
         self.assertFalse(workers_chat.reserve(self.path,"another"))
+    def test_provider_limit_envelope_and_cooldown(self):
+        fixture = "PRIVATE-DO-NOT-LOG"
+        for code, status, expected_status, category in [(3036,429,429,"daily"),(3040,429,503,"busy"),(3040,503,503,"busy")]:
+            with self.subTest(code=code, status=status), patch.object(main,"CACHE",Path(self.enterContext(TemporaryDirectory()))/"limit.db"), patch("backend.workers_chat.time.time",return_value=2000000000):
+                self.provider.reset_mock()
+                self.provider.side_effect=httpx.HTTPStatusError(fixture,request=httpx.Request("POST",ORIGIN),response=httpx.Response(status,json={"success":False,"errors":[{"code":code,"message":fixture}]}))
+                payload=self.turn()
+                with self.assertLogs(workers_chat.log,level="WARNING") as captured:
+                    rejected=self.post(payload)
+                self.assertEqual(rejected.status_code,expected_status)
+                self.assertEqual(rejected.headers["x-danduri-ai-status"],category)
+                self.assertEqual([r.getMessage() for r in captured.records],["workers_chat failure=provider_"+category])
+                self.assertNotIn(fixture,rejected.text)
+                self.provider.assert_awaited_once()
+                again=self.post(payload);self.assertEqual(again.headers["x-danduri-ai-status"],category)
+                self.assertEqual(again.status_code,expected_status);self.provider.assert_awaited_once()
+                seconds=int(rejected.headers["retry-after"])
+                if category=="busy":
+                    self.assertEqual(seconds,60)
+                    with patch("backend.workers_chat.time.time",return_value=2000000060):
+                        self.assertTrue(workers_chat.reserve(main.CACHE,"other"))
+                else:
+                    self.assertGreater(seconds,60)
+                    with patch("backend.workers_chat.time.time",return_value=2000000060):
+                        self.assertFalse(workers_chat.reserve(main.CACHE,"other"))
+        for raw in (b'{"success":false,"errors":[{"code":"3040"}]}',b'{"success":true,"errors":[{"code":3040}]}',b'{"success":false,"errors":[{"code":3040},{"code":3036}]}',b'{"success":false,"errors":[{"code":3040,"code":3036}]}',b'busy 3040',b'a'*16385):
+            self.assertEqual(workers_chat.provider_limit(httpx.Response(429,content=raw)),"")
+
+    def test_local_retry_after_and_default_limits(self):
+        now=2000000000
+        with patch("backend.workers_chat.time.time",return_value=now):
+            for _ in range(2):self.assertEqual(self.post(self.turn()).status_code,200)
+            self.provider.reset_mock()
+            limited=self.post(self.turn());self.assertEqual(limited.status_code,429)
+            self.assertEqual(limited.headers["retry-after"],"60")
+            self.assertEqual(limited.headers["x-danduri-ai-status"],"minute")
+            self.provider.assert_not_awaited()
+            with patch("backend.workers_chat.time.time",return_value=now+60):
+                self.assertTrue(workers_chat.reserve(self.path,"another"))
+        flags={"DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED":"1","DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY":"50","DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY":"100","DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE":"4"}
+        with patch.dict(os.environ,flags):
+            self.assertEqual(workers_chat.quota_limits(),(50,100,4))
+            for flag,value in [("DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED","0"),("DANDURI_WORKERS_AI_FREE_CONFIRMED","0"),("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","51"),("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY","1000"),("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE","5"),("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","NaN"),("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY","20")]:
+                with patch.dict(os.environ,{flag:value}):self.assertEqual(workers_chat.quota_limits(),(10,20,2))
+
     def test_quota_independent_and_output_guard(self):
         now=2000000000
         with patch("backend.workers_chat.time.time",return_value=now):

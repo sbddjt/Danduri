@@ -132,3 +132,12 @@ response=()=>({ok:false,status:429,json(){bodyReads++;}});
 assert.equal((await chat.send("안녕")).status,"quota");assert(!chat.enabled());assert.equal(requests.length,2);assert.equal(bodyReads,0);
 assert(deadlines.includes(8000)&&deadlines.includes(12000),"capability and inference deadlines remain separate");
 console.log("Real capability transport: 401/403/404/429/5xx/protocol/network/timeout/cancel, zero error-body reads, no inference without consent, no retries and safe quota revocation passed.");
+
+// Same-origin fixed response metadata, never error bodies or provider text.
+assert.equal(ctx.workersChatHttpStatus(429,"minute"),"rate_limit");assert.equal(ctx.workersChatHttpStatus(429,"daily"),"quota");assert.equal(ctx.workersChatHttpStatus(503,"busy"),"busy");
+assert.equal(ctx.workersChatHttpStatus(429,"untrusted"),"quota");assert.equal(ctx.workersChatHttpStatus(503,"untrusted"),"unavailable");
+for(const [status,category,expected] of [[429,"minute","rate_limit"],[429,"daily","quota"],[503,"busy","busy"]]){
+ let requests=0,bodyReads=0;ctx.fetch=async()=>({ok:false,status,headers:{get:()=>category},json(){bodyReads++;}});
+ try{await ctx.workersChatPost({},new AbortController().signal);}catch(error){requests++;assert.equal(ctx.workersChatFailureStatus(error),expected);}
+ assert.equal(requests,1);assert.equal(bodyReads,0);
+}
