@@ -218,7 +218,7 @@ function H(e, t = !0, refresh = true) {
   // Final editor capture must happen before taking the context stamp. If
   // local storage fails, keep the editor open and do not switch tabs.
   const enteringFromEditor=Boolean(assistantOrigin&&F.open&&n.dialogKey==="couplePlan");
-  if(enteringFromEditor&&captureDateDraft()===false)return;
+  if(enteringFromEditor&&captureDateDraft()===false)return false;
   if(assistantOrigin){Se(enteringFromEditor);captureDiscoverAssistantContext(assistantOrigin);}
   else if(e!==n.tab&&n.tab==="assistant")discoverAssistantContext=null;
   if(e!==n.tab){n.stopDiscoverView?.();n.cancelDiscoverProvider?.();n.stopDiscoverMotion?.();}

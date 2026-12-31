@@ -324,12 +324,24 @@ await send("안녕");assert(refreshes>=2);observerCallback([{target:observed,isI
   vm.runInContext(source.slice(source.indexOf("let discoverAssistantContext"),source.indexOf("function discoverContextIntent"))+
     "\n"+draftSource.slice(draftSource.indexOf("function captureDateDraft()"),draftSource.indexOf("function clearDateDraft()"))+
     "\n"+nav.slice(nav.indexOf("var Se ="),nav.indexOf("function Ee(")),x);
-  fail=true;x.H("assistant",false,false);
+  fail=true;assert.equal(x.H("assistant",false,false),false);
   assert.equal(x.n.tab,"plans");assert.equal(x.F.open,true);assert.equal(stored,old);assert.equal(closed,0);assert.equal(writes,0);
   fail=false;x.H("assistant",false,false);
   assert.equal(x.n.tab,"assistant");assert.equal(x.F.open,false);assert.equal(writes,1);assert.equal(stored,latest);
   assert.equal(vm.runInContext("validDiscoverAssistantContext(discoverAssistantContext)",x),true);
   assert.match(vm.runInContext("discoverAssistantContext.draftStamp",x),/15:00/);
+  // External hash navigation changes the URL first. Rejected editor entry
+  // replaces only that current URL, without push/back or draft mutation.
+  x.n.tab="plans";x.F.open=true;fail=true;
+  const url={pathname:"/together/",search:"?fixture=1",hash:"#assistant"};
+  let replaced=0,handler;
+  x.location=url;x.Ze=["assistant","plans"];x.consumeIncoming=()=>false;
+  x.history={state:{fixture:true},replaceState(state,_title,href){assert.equal(state,this.state);assert.equal(href,"/together/?fixture=1#plans");replaced++;url.hash="#plans";}};
+  x.window.addEventListener=(_event,callback)=>{handler=callback;};
+  const entry=read("app-entry");
+  vm.runInContext(entry.slice(entry.indexOf('window.addEventListener("hashchange"'),entry.indexOf("var rs, is;")),x);
+  handler();assert.equal(replaced,1);assert.equal(url.hash,"#plans");assert.equal(x.F.open,true);assert.equal(writes,1);
+
 }
 console.log("PASS final editor capture before context stamp; storage failure leaves editor and old draft intact");
 // Current app context: canonical public pin, exact epoch/key/draft stamp,

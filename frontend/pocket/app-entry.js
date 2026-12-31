@@ -65,8 +65,10 @@ window.danduriBack = () => {
   if (n.tab === "explore" && exploreBack()) return true;
   if (n.pin) return ((n.pin = null), q(), !0);
   if (He.length || n.tab !== "home") {
-    let e = He.pop() || "home";
-    return (H(e, !1), history.replaceState(null, "", location.pathname + "#" + e), !0);
+    const previous = He.pop();
+    const e = previous || "home";
+    if(H(e,!1)===false){if(previous)He.push(previous);return true;}
+    return (history.replaceState(null, "", location.pathname + "#" + e), !0);
   }
   return !1;
 };
@@ -109,7 +111,10 @@ window.addEventListener("hashchange", () => {
   if (location.hash.startsWith("#course=")) et(location.hash);
   else {
     let e = location.hash.slice(1);
-    Ze.includes(e) ? H(e, !1) : e || H("home", !1);
+    const result=Ze.includes(e)?H(e,!1):e||H("home",!1);
+    // An unsuccessful final local draft capture did not navigate. Restore
+    // the URL of the still-open editor without another history traversal.
+    if(result===false)try{history.replaceState(history.state,"",location.pathname+location.search+"#"+n.tab);}catch{}
   }
 });
 var rs, is;
