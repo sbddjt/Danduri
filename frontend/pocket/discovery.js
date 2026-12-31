@@ -465,11 +465,21 @@ function discoveryPage() {
     workersConnecting=false;workersPending=false;consent.hidden=true;workerAllow.disabled=false;workerUi();
   };
   toggle.onclick=()=>{
-    if(!current()||!workers||pending||workersConnecting)return;
-    if(workers.enabled()){resetWorkers();workerUi("AI 연결을 끊었어요. 앱 기능은 계속 사용할 수 있어요.");}
-    else consent.hidden=false;
+    if(!current()||!workers)return;
+    if(workers.enabled()){
+      const wasPending=workersPending;
+      if(wasPending){cancelTurn();pending=false;workersPending=false;push("assistant","AI 답변을 중단했어요. 기존 일정은 그대로예요.");}
+      resetWorkers();workerUi("AI 연결을 끊었어요. 앱 기능은 계속 사용할 수 있어요.");
+      if(wasPending){followNext=true;paint();}
+      return;
+    }
+    if(!pending&&!workersConnecting)consent.hidden=false;
   };
-  k("#workers-chat-cancel").onclick=()=>{if(current()&&!workersConnecting)consent.hidden=true;};
+  k("#workers-chat-cancel").onclick=()=>{
+    if(!current())return;
+    if(workersConnecting){resetWorkers();workerUi("AI 연결을 취소했어요.");}
+    else consent.hidden=true;
+  };
   workerAllow.onclick=async()=>{
     if(!current()||!workers||workersConnecting||pending)return;
     workersConnecting=true;workerAllow.disabled=true;workerUi("연결 확인 중…");
@@ -715,6 +725,9 @@ function discoveryPage() {
       else {places=places.map((old,i)=>i===slot?choice:old);waiting=null;push("assistant",(slot+1)+"번째만 "+he(choice)+"으로 바꿨어요. 다른 장소는 유지했어요.");}
       paint();return;
     }
+    const generalQuestion=!structured&&!explicitPlan&&!genericRefine&&!slotEdit&&!followArea
+      &&!discoverOrdinaryPlace(query)&&/(?:[?？]|뭐야|뭔가요|어때|어떤|궁금해|알려줘|말해줘)$/.test(query);
+    if(waiting&&generalQuestion&&canWorkersTalk(query)){await workerTurn(query);return;}
     if(genericRefine&&hasPlan&&!structured&&!explicitPlan){
       push("assistant","몇 번째 장소를 바꿀까요? ‘2번만 바꿔줘’처럼 말해 주세요.");paint();return;
     }

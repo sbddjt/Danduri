@@ -24,7 +24,7 @@ SYSTEM = (
     "개인정보를 묻거나 저장하지 마라. 실제 앱 화면, 계정, 장소 검색, 일정, 날씨, 가격, "
     "예약 정보를 알 수 없고 어떤 앱 작업도 할 수 없다. 일반적인 아이디어만 말하고 "
     "구체적인 앱 기능이나 장소의 사실을 지어내지 마라. 앱 정보가 필요하다고 하면 "
-    "앱 안의 지도나 일정 기능에서 확인하도록 안내해라. URL, HTML, 코드, 명령어를 출력하지 마라."
+    "앱 안의 지도나 일정 기능에서 확인하도록 안내해라. URL, HTML, 코드, 명령어를 출력하지 마라. 한 문단으로 간결하게 답해라."
 )
 SECRET_OR_PRIVATE = re.compile(
     r"(?i)https?://|www\.|@|[0-9]{3,}|(?:[0-9]+\s*[-./]\s*){2}|"
@@ -117,6 +117,8 @@ async def complete(settings, messages):
         if choice.get("finish_reason") != "stop" or message.get("tool_calls"):
             raise ValueError()
         reply = message["content"]
+        if isinstance(reply, str):
+            reply = re.sub(r"[\r\n\t]+", " ", reply).strip()
         if not isinstance(reply, str) or not public_text(reply, limit=400):
             raise ValueError()
         return reply

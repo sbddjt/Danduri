@@ -23,12 +23,30 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     active?.abort();active=null;consent=false;prior=null;token="";sealed=true;
   }
   const good=controller=>!sealed&&current()&&active===controller&&!controller.signal.aborted;
+  // Cap client waiting as well as server timeouts; cancellation wins even
+  // if a mocked or interrupted transport never resolves its promise.
+  async function boundedPost(body,controller,ms){
+    const signal=controller.signal;
+    if(signal.aborted)throw Error("aborted");
+    let timer,abort;
+    try{
+      return await Promise.race([
+        Promise.resolve().then(()=>post(body,signal)),
+        new Promise((_,reject)=>{
+          abort=()=>reject(Error("aborted"));
+          signal.addEventListener("abort",abort,{once:true});
+          timer=setTimeout(()=>{controller.abort();reject(Error("timeout"));},ms);
+        })
+      ]);
+    }finally{clearTimeout(timer);if(abort)signal.removeEventListener("abort",abort);}
+  }
+
   async function enable(accepted){
     if(accepted!==true||sealed||!allowed()||!current()||active)return false;
     const controller=new AbortController();
     active=controller;
     try{
-      const result=await post({capability:true},controller.signal);
+      const result=await boundedPost({capability:true},controller,4000);
       if(!good(controller)||!validProof(result.ticket))return false;
       token=result.ticket;consent=true;
       return true;
@@ -41,13 +59,17 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     const controller=new AbortController();
     active=controller;
     try{
-      // Refresh only the short authorization ticket. Never retry inference.
-      const capability=await post({capability:true},controller.signal);
-      if(!good(controller)||!validProof(capability.ticket))return {status:"unavailable"};
-      token=capability.ticket;
+      // Reuse the still-fresh short ticket, avoiding an extra round trip on
+      // every chat turn. The server rechecks the authenticated scope anyway.
+      const age=validProof(token)?Date.now()/1000-Number(token.split(".")[0]):Infinity;
+      if(age<0||age>=240){
+        const capability=await boundedPost({capability:true},controller,4000);
+        if(!good(controller)||!validProof(capability.ticket))return {status:"unavailable"};
+        token=capability.ticket;
+      }
       // Only the last server-signed Cloudflare turn, never local chat history.
       const recent=prior&&Date.now()/1000-Number(prior.proof.split(".")[0])<540?prior:null;
-      const result=await post({ticket:token,consent:true,message,...(recent?{prior:recent}:{})},controller.signal);
+      const result=await boundedPost({ticket:token,consent:true,message,...(recent?{prior:recent}:{})},controller,12000);
       if(!good(controller))return {status:"stale"};
       if(result.quota===true){dispose();return {status:"quota"};}
       if(!workersChatSafeText(result.reply,400)||!validProof(result.proof))throw Error("invalid");
