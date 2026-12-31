@@ -2991,12 +2991,12 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 
 /* Discover: one composer, contextual course actions, no unsolicited feed. */
 /* The phone itself is a bounded column: actual banners take their own space. */
-.phone:has(>#page[data-page=discover]){display:flex;flex-direction:column;height:100vh;height:var(--discover-vh,100dvh);min-height:0;box-sizing:border-box}
-.phone:has(>#page[data-page=discover])>.top,.phone:has(>#page[data-page=discover])>.netnote{flex:none}
-.phone:has(>#page[data-page=discover])>#tabs{position:relative;inset:auto;transform:none;flex:none;width:100%;max-width:100%;margin:0}
+.phone.is-discover{display:flex;flex-direction:column;height:100vh;height:var(--discover-vh,100dvh);min-height:0;box-sizing:border-box}
+.phone.is-discover>.top,.phone.is-discover>.netnote{flex:none}
+.phone.is-discover>#tabs{position:static;top:auto;right:auto;bottom:auto;left:auto;transform:none;flex:0 0 auto;width:100%;max-width:100%;margin:0}
 .phone[data-discover-keyboard=true] #page[data-page=discover] .discover-chat-disclaimer{display:none}
-#page[data-page=discover]{display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0;padding:0;background:linear-gradient(165deg,#fffdfc,#fcf7f7)}
-#page[data-page=discover]>.personal-page{flex:1 1 0;min-height:0;min-width:0;padding:8px var(--gutter) 6px;display:flex;flex-direction:column}
+.phone.is-discover>#page[data-page=discover]{display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0;padding:0;overflow:hidden;background:linear-gradient(165deg,#fffdfc,#fcf7f7)}
+.phone.is-discover>#page[data-page=discover]>.personal-page{flex:1 1 0;min-height:0;min-width:0;overflow:hidden;padding:8px var(--gutter) 6px;display:flex;flex-direction:column}
 .discover-chat{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:8px;min-width:0}
 .discover-scroll{flex:1 1 0;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;overflow-anchor:none;padding:4px 2px 12px}
 .discover-chat-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(10px,3vh,24px) 0 12px;gap:12px}

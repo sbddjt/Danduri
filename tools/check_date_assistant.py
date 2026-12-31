@@ -45,6 +45,7 @@ def check(browser, server, width, height, preview=False):
               return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height,
                       clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,clientHeight:el.clientHeight,scrollHeight:el.scrollHeight,
                       display:s.display,position:s.position,flex:s.flex,heightCss:s.height,minHeight:s.minHeight,
+                      className:String(el.className),dataPage:el.dataset.page||null,cssLeft:s.left,cssRight:s.right,transform:s.transform,
                       paddingTop:s.paddingTop,paddingBottom:s.paddingBottom,overflowY:s.overflowY};
             };
             const composer=inspect('#discover-search-form'),tabs=inspect('#tabs'),top=inspect('.top');
@@ -57,7 +58,10 @@ def check(browser, server, width, height, preview=False):
                     overflowing,innerWidth,innerHeight,docWidth:document.documentElement.scrollWidth,docHeight:document.documentElement.scrollHeight,
                     visual:viewport?{width:viewport.width,height:viewport.height,offsetTop:viewport.offsetTop,scale:viewport.scale}:null,
                     checks:{aboveTabs:composer.bottom<=tabs.top+1,belowHeader:composer.top>=top.bottom,
-                            nearTabs:tabs.top-composer.bottom<80,noXOverflow:document.documentElement.scrollWidth<=innerWidth}};
+                            nearTabs:tabs.top-composer.bottom<80,noXOverflow:document.documentElement.scrollWidth<=innerWidth,
+                            tabsInViewport:tabs.left>=-1&&tabs.right<=innerWidth+1&&tabs.bottom<=innerHeight+1&&tabs.top>=top.bottom,
+                            tabsFullWidth:Math.abs(tabs.width-document.querySelector(".phone").getBoundingClientRect().width)<=1,
+                            noYOverflow:document.documentElement.scrollHeight<=innerHeight+1}};
         }""")
         if not all(metrics["checks"].values()) or preview:
             print("DANDURI_QA_LAYOUT_"+stage+"="+json.dumps(metrics,separators=(",",":")),flush=True)

@@ -5,7 +5,8 @@ import {readFileSync} from "node:fs";
 const read=name=>readFileSync(new URL("../frontend/pocket/"+name+".js",import.meta.url),"utf8");
 let draft=null, paired=true, scope="space:1", writes=0, gets=0, reviews=0, openedConflict=0;
 const rows=[{id:"semas-one",name:"합성 식당",group:"food",lat:37.55,lng:126.92},{id:"semas-two",name:"합성 카페",group:"cafe",lat:37.56,lng:126.92}];
-const n={tab:"explore",searchMode:"",map:null}, Ue={dataset:{},querySelectorAll:()=>[]};
+let discoverClass=false;
+const n={tab:"explore",searchMode:"",map:null}, Ue={dataset:{},querySelectorAll:()=>[],closest:()=>({classList:{toggle:(name,value)=>{assert.equal(name,"is-discover");discoverClass=value;}}})};
 const els=new Map(), k=sel=>{
   if(!els.has(sel))els.set(sel,{scrollTop:57,innerHTML:"",hidden:false,dataset:{},querySelector:s=>k(s),classList:{remove(){}},focus(){},scrollIntoView(){},querySelectorAll(){return[];},setAttribute(){}});
   return els.get(sel);
@@ -52,10 +53,10 @@ assert.equal(x.query,"합성");assert.equal(x.group,"cafe");assert.equal(x.scrol
 assert.equal(title,"준비 중");
 c.H("explore");assert.equal(n.tab,"explore");assert.equal(x.query,"합성");assert.equal(gets,0);
 c.H("plans");assert.equal(gets,1,"Normal Date-tab navigation still refreshes");
-c.H("discover");assert.doesNotMatch(sections,/discover-action-card|dateReviewDraft/);assert.equal(draft.body.stops.length,1);
+c.H("discover");assert.equal(discoverClass,true);assert.doesNotMatch(sections,/discover-action-card|dateReviewDraft/);assert.equal(draft.body.stops.length,1);
 assert.doesNotMatch(sections,/다른 앱에서 가져오기/);assert(hiddenHeading);
 c.H("explore");assert(c.appendToDate([rows[1]],45,true));
-assert.equal(n.tab,"plans");assert.equal(gets,1);assert.equal(writes,1);
+assert.equal(n.tab,"plans");assert.equal(discoverClass,false);assert.equal(gets,1);assert.equal(writes,1);
 assert.deepEqual(draft.body.stops.map(p=>p.id),["semas-one","semas-two"]);
 // Stale revisions open review/conflict, not append places or overwrite the draft.
 plan={id:"old",revision:2,body:{title:"기존 일정",stops:[rows[0]]}};

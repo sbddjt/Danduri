@@ -399,6 +399,14 @@ def mobile_flow(browser, origin, server, options, shots=None):
     expect(page.locator(".discover-heart.idle")).to_be_visible()
     send_button = page.locator("#discover-search-form button[type=submit]")
     assert send_button.bounding_box()["height"] >= 44 and send_button.bounding_box()["width"] >= 44
+    # Check all mobile_flow viewport sizes, including landscape, against the
+    # same geometry bounds and the formerly negative-left clipped tab bar.
+    bounds = page.evaluate("""() => {
+      const c=document.querySelector('#discover-search-form').getBoundingClientRect(),t=document.querySelector('#tabs').getBoundingClientRect(),h=document.querySelector('.top').getBoundingClientRect(),p=document.querySelector('.phone').getBoundingClientRect();
+      return {c:c.toJSON(),t:t.toJSON(),h:h.toJSON(),p:p.toJSON(),innerWidth,innerHeight,docWidth:document.documentElement.scrollWidth,docHeight:document.documentElement.scrollHeight,
+      ok:c.bottom<=t.top+1&&c.top>=h.bottom&&t.top-c.bottom<80&&document.documentElement.scrollWidth<=innerWidth&&t.left>=-1&&t.right<=innerWidth+1&&t.bottom<=innerHeight+1&&t.top>=h.bottom&&Math.abs(t.width-p.width)<=1&&document.documentElement.scrollHeight<=innerHeight+1};
+    }""")
+    assert bounds["ok"],bounds
     shot("05-discover")
     discover_route(page, "events")
     expect(page.get_by_text("진행 중인 검증 행사")).to_be_visible()

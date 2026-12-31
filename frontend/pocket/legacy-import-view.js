@@ -68,6 +68,7 @@ function q() {
   if (n.tab!=="memories") stopGalleryThumbnails();
   const activeTab = ["explore", "saved", "events", "movies", "map"].includes(n.tab) ? "discover" : n.tab === "diary" ? "memories" : n.tab;
   Ue.dataset.page = n.tab;
+  Ue.closest?.(".phone")?.classList.toggle("is-discover",n.tab==="discover");
   var e;
   ((e = n.map) == null || e.destroy(),
     (n.map = null),
