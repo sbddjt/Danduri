@@ -15,7 +15,7 @@ assert.equal((await chat.send("안녕")).status,"disabled");
 assert.equal(await chat.enable(false),false);
 assert.equal(calls.length,0);
 assert.equal(await chat.enable(true),true);
-for(const message of ["연락처 010-1234-1234","비밀번호","foo@bar.com","<script>","hello\nsecret","https://example.com"])
+for(const message of ["내 이름은 김민수","우리 집은 서울","상대 이름은 박지영","연락처 010-1234-1234","비밀번호","foo@bar.com","<script>","hello\nsecret","https://example.com"])
   assert.equal((await chat.send(message)).status,"private");
 assert.equal(calls.length,1);
 assert.equal((await chat.send("안녕")).status,"ok");

@@ -24,6 +24,11 @@ No additional service or credentials are created by this change.
   detect every private detail. Native Android is not activated; only the
   existing paired same-origin web flow. Model replies are untrusted plain
   text, not instructions or verified app state; never run actions from them.
+- The central AI screen offers one consent control and uses the existing single
+  composer. AI replies are labeled as ideas requiring fact checking. Local app
+  actions run first and do not call the general-chat provider. A general indoor
+  recommendation without an area may ask the opted-in model for ideas before
+  the local area question.
 - Frontend integration: `createWorkersChat({current})` returns `enable(true)`,
   `send(message)`, `dispose()`, `enabled()`. Only enable after the user explicitly
   accepts `workersChatDisclosure`. Call send for explicitly provider-directed

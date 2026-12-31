@@ -296,3 +296,33 @@ console.log("Ephemeral Discover session: film/saved/explore/draft and same-seat 
 console.log("Discover multi-turn continuation: real catalog area/date/count/indoor/slot edits, unchanged budget/time, failed/conflicting conditions, explicit draft and stale scope passed.");
 console.log("Discover Gemini chooser: exact ID-only payload, explicit request, local fallback, quota block, private/stale/timeout/provider candidate guards passed.");
 console.log("Discover conversation: real OSM catalog, exact name search, local privacy, no automatic draft, replacement stability and stale-seat guard passed.");
+
+// Opt-in general AI uses the same composer; local app actions stay local.
+// All transport calls are synthetic and inspect exact payload.
+vm.runInContext(read("workers-chat"),c);
+scope++;c.n.tab="assistant";c.window.DanduriWeb=true;c.window.location={protocol:"https:"};
+const workerBodies=[];
+const proof=()=>Math.floor(Date.now()/1000)+"."+"a".repeat(64);
+c.fetch=async(path,request)=>{
+  assert.equal(path,"/v1/workers-chat");assert.equal(request.mode,"same-origin");
+  const body=JSON.parse(request.body);workerBodies.push(body);
+  return {ok:true,json:async()=>body.capability?{ticket:proof()}:{reply:"따뜻한 실내에서 대화하는 건 어때요?",proof:proof()}};
+};
+c.discoveryPage();
+assert.equal(node("#workers-chat-connect").hidden,false);
+assert.equal(workerBodies.length,0);
+node("#workers-chat-toggle").onclick();assert.equal(node("#workers-chat-consent").hidden,false);
+assert.equal(workerBodies.length,0,"opening consent never calls model");
+await node("#workers-chat-allow").onclick();assert.equal(workerBodies.length,1);
+await send("안녕");assert.equal(workerBodies.length,3);
+assert.match(node("#discover-conversation").innerHTML,/AI 아이디어/);
+assert.deepEqual(Object.keys(workerBodies[2]).sort(),["consent","message","ticket"]);
+await send("눈 오니까 실내 데이트 추천해줘");
+assert.equal(workerBodies.length,5);assert.match(node("#discover-conversation").innerHTML,/어느 동네/);
+assert.equal(workerBodies[4].prior.user,"안녕");
+await send("너 ai 맞니");assert.equal(workerBodies.length,5);assert.match(node("#discover-conversation").innerHTML,/AI가 연결/);
+await send("내 이름은 테스트 이름이야");assert.equal(workerBodies.length,5);assert.doesNotMatch(node("#discover-conversation").innerHTML,/테스트 이름/);
+await send("영화 보여줘");assert.equal(workerBodies.length,5);assert.equal(route,"movies");
+c.n.tab="assistant";c.discoveryPage();await send("안녕");assert.equal(workerBodies.length,5,"view change requires separate consent");
+assert.equal(drafts.length,writesBeforeContext+1);
+console.log("Same-composer opt-in AI, explicit general messages only, local route separation and scoped revocation passed.");

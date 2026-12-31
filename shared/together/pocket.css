@@ -3147,3 +3147,15 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-root-list .personal-row:last-child { border-bottom:0; }
 .discover-root-saved { margin-top:12px; }
 .discover-root-saved .personal-row { min-height:56px; }
+
+/* Opt-in external AI: keep the only conversation composer, put disclosure
+   within the scrollable chat instead of taking space from the keyboard. */
+.workers-chat-connect { margin:0 0 10px; display:grid; gap:6px; justify-items:start; }
+.workers-chat-connect[hidden],.workers-chat-consent[hidden] { display:none; }
+.workers-chat-connect>button { min-height:44px; border-radius:14px; padding:8px 14px; }
+.workers-chat-connect>p { margin:0; font-size:.78rem; color:var(--muted); line-height:1.4; }
+.workers-chat-consent { width:100%; background:#fff; border:1px solid var(--j-line); border-radius:15px; padding:12px; }
+.workers-chat-consent p { margin:0 0 10px; line-height:1.5; font-size:.85rem; }
+.workers-chat-consent>div { display:grid; grid-template-columns:1fr 1.5fr; gap:8px; }
+.workers-chat-consent button { min-height:44px; }
+.workers-reply-label { display:block; color:var(--muted); font-size:.72rem; margin-top:6px; }

@@ -401,6 +401,9 @@ function discoveryPage() {
   personalPage("하트 AI",
     '<div class="discover-chat" data-active="false"><div class="discover-scroll"><div class="discover-chat-hero"><span id="discover-hero-slot"><span id="discover-companion" data-state="idle">'+discoverHeart("idle",true,true)+'</span></span>'+
     '<div class="discover-greeting-bubble"><p class="discover-welcome">우리, 이번엔 어디 갈까?</p><p class="discover-chat-sub">원하는 데이트를 말해 주세요. 함께 코스를 만들어 볼게요.</p></div></div>'+
+    '<div id="workers-chat-connect" class="workers-chat-connect" hidden><button type="button" id="workers-chat-toggle" class="secondary">AI 대화 연결</button>'+
+      '<div id="workers-chat-consent" class="workers-chat-consent" hidden><p>'+h(typeof workersChatDisclosure==="string"?workersChatDisclosure:"")+'</p><div><button type="button" id="workers-chat-cancel" class="secondary">취소</button><button type="button" id="workers-chat-allow" class="primary">동의하고 연결</button></div></div>'+
+      '<p id="workers-chat-status" role="status"></p></div>'+
     '<button type="button" id="discover-new-chat" class="secondary" hidden>새 대화</button><div id="discover-conversation" role="log" aria-live="polite"></div></div>'+
     '<form id="discover-search-form" class="discover-search" role="search">'+
       '<label class="visually-hidden" for="discover-query">장소 검색 또는 코스 추천 요청</label>'+
@@ -439,7 +442,7 @@ function discoveryPage() {
   // Rehydrate only canonical bundled public rows, never a temporary/provider
   // object or a previously cached copy of a place. Invalid accepted plans are
   // discarded explicitly instead of being applied to a new catalogue.
-  const push=(role,text)=>{messages=[...messages,{role,text}].slice(-20);};
+  const push=(role,text,source="")=>{messages=[...messages,{role,text,source}].slice(-20);};
   if(session.ids.length&&(!options||options.date<seoulDay()||!places.every(p=>p&&be(p.id)&&!p.custom&&!transientDatePlace(p)&&hasPoint(p))||!discoverCourseAllowed(options,places))){
     options=null;places=[];waiting=null;ambiguousQuery="";
     push("assistant","장소 정보가 달라져 이전 코스는 다시 확인해야 해요. 원하는 조건을 알려 주세요.");
@@ -448,6 +451,58 @@ function discoveryPage() {
     const currentScope=venueSearchContext();
     return active&&discoverSession===session&&n.tab==="assistant"&&k("#discover-search-form")===form&&currentScope===scope&&dateDraftKey()===draftScope;
   };
+  const workersAvailable=typeof createWorkersChat==="function"&&Boolean(window.DanduriWeb)&&!window.DanduriNative&&window.location?.protocol==="https:"&&pairReady();
+  let workers=workersAvailable?createWorkersChat({current}):null,workersConnecting=false,workersPending=false;
+  const connect=k("#workers-chat-connect"),toggle=k("#workers-chat-toggle"),consent=k("#workers-chat-consent"),workerStatus=k("#workers-chat-status"),workerAllow=k("#workers-chat-allow");
+  connect.hidden=!workersAvailable;
+  const workerUi=(status="")=>{
+    toggle.textContent=workers?.enabled()?"AI 연결 끊기":"AI 대화 연결";
+    toggle.disabled=workersConnecting;
+    if(workerStatus)workerStatus.textContent=status;
+  };
+  const resetWorkers=()=>{
+    workers?.dispose();workers=workersAvailable?createWorkersChat({current}):null;
+    workersConnecting=false;workersPending=false;consent.hidden=true;workerAllow.disabled=false;workerUi();
+  };
+  toggle.onclick=()=>{
+    if(!current()||!workers||pending||workersConnecting)return;
+    if(workers.enabled()){resetWorkers();workerUi("AI 연결을 끊었어요. 앱 기능은 계속 사용할 수 있어요.");}
+    else consent.hidden=false;
+  };
+  k("#workers-chat-cancel").onclick=()=>{if(current()&&!workersConnecting)consent.hidden=true;};
+  workerAllow.onclick=async()=>{
+    if(!current()||!workers||workersConnecting||pending)return;
+    workersConnecting=true;workerAllow.disabled=true;workerUi("연결 확인 중…");
+    const target=workers,enabled=await target.enable(true);
+    if(!current()||target!==workers)return;
+    workersConnecting=false;workerAllow.disabled=false;consent.hidden=true;
+    if(enabled)workerUi("AI 연결됨 · 일반 대화는 AI, 앱 정보와 일정은 기기에서 처리해요.");
+    else{resetWorkers();workerUi("외부 AI 연결이 아직 준비되지 않았어요. 앱 도움 기능은 그대로 사용할 수 있어요.");}
+  };
+  workerUi();
+  function canWorkersTalk(query){
+    // Explicitly sent general conversation only. Never auto-forward a local
+    // app command, selected place, private record, or previous local transcript.
+    return Boolean(workers?.enabled()&&typeof workersChatSafeText==="function"&&workersChatSafeText(query)
+      &&!discoverChoicePrivate(query)&&!/우리 (?:일정|집)|내 (?:일정|이름|주소)|이름은|상대방|여자친구|남자친구|커플 공간|기념일|추억|사진|저장한|작성 중|비밀|우리집|앱 (?:설정|화면)|현재 위치/.test(query));
+  }
+  async function workerTurn(query,followup=""){
+    const target=workers;
+    pending=true;workersPending=true;const ticket=++turn;paint();
+    let result;
+    try{result=await target.send(query);}catch{result={status:"unavailable"};}
+    if(!current()||ticket!==turn||target!==workers)return;
+    pending=false;workersPending=false;
+    if(result?.status==="ok")push("assistant",result.reply,"workers");
+    else {
+      if(result?.status==="quota"){resetWorkers();workerUi("오늘의 무료 AI 대화 한도에 도달했어요.");}
+      else if(result?.status==="private")workerUi("개인정보가 포함된 메시지는 외부 AI로 보내지 않아요.");
+      else{resetWorkers();workerUi("AI 연결이 일시적으로 끊겼어요.");}
+      if(!followup)push("assistant","AI 답변을 받지 못했어요. 장소 찾기나 일정 확인은 계속 도와드릴 수 있어요.");
+    }
+    if(followup)push("assistant",followup);
+    followNext=true;paint();
+  }
   const snapshot=()=>{
     if(discoverSession!==session)return;
     session.options=options?discoverAcceptedOptions(options):null;
@@ -459,7 +514,7 @@ function discoveryPage() {
   const cancelTurn=()=>{turn++;cancelCatalog?.();cancelCatalog=null;n.cancelDiscoverProvider?.();};
   const stopView=(discard=false)=>{
     if(!active)return;
-    cancelTurn();contextPreview=null;
+    cancelTurn();contextPreview=null;workers?.dispose();
     if(discard){
       options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
       session.options=null;session.ids=[];session.messages=[];session.waiting=null;session.ambiguousQuery="";session.scrollTop=0;
@@ -493,8 +548,8 @@ function discoveryPage() {
     const lastReply=messages.findLastIndex(m=>m.role==="assistant");
     log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>':
       '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
-      '<p class="assistant-message reply">'+h(m.text)+'</p></div>').join("")+
-      (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">장소를 확인하고 있어요…</p></div>':"")+
+      '<p class="assistant-message reply">'+h(m.text)+(m.source==="workers"?'<small class="workers-reply-label">AI 아이디어 · 사실 확인 필요</small>':'')+'</p></div>').join("")+
+      (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
       (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"")+
       (!pending&&places.length?'<section class="discover-course-preview"><div class="discover-course-title"><span>우리의 데이트 코스</span><small>'+places.length+'곳</small></div>'+(waiting?'<p class="meta">아래는 이전 추천이에요.</p>':'')+'<p class="meta">영업시간·가격은 방문 전에 확인해 주세요. 가격·이동 시간은 계획용 추정치예요.</p>'+
@@ -576,7 +631,7 @@ function discoveryPage() {
   }
   k("#discover-new-chat").onclick=()=>{
     if(!current())return;
-    cancelTurn();contextPreview=null;pending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
+    cancelTurn();resetWorkers();contextPreview=null;pending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
     paint();k("#discover-query").focus();
   };
   form.onsubmit=async event=>{
@@ -621,7 +676,8 @@ function discoveryPage() {
     const smallTalk=discoverSmallTalk(query);
     if(smallTalk){
       input.value="";followNext=true;push("user",query);
-      const replies={greeting:"안녕하세요! 두 분이 가고 싶은 동네나 데이트 조건을 알려 주세요. 함께 코스를 찾아볼게요.",capability:"저는 단둘이의 데이트 도우미예요. 장소와 조건을 기기에서 비교하고, AI 연결이 가능할 때는 공개 장소 후보 비교에도 AI를 활용해요. 모든 대답이 AI로 생성되는 것은 아니에요.",thanks:"언제든지요! 더 찾아보고 싶은 곳이 있으면 알려 주세요.",help:"지역, 날짜, 예산을 알려 주시면 코스를 찾아요. ‘2번만 바꿔줘’, ‘지도 보여줘’도 가능해요.",cancel:"알겠어요. 기존 코스는 건드리지 않을게요."};
+      if((smallTalk==="greeting"||smallTalk==="thanks")&&canWorkersTalk(query)){await workerTurn(query);return;}
+      const replies={greeting:"안녕하세요! 두 분이 가고 싶은 동네나 데이트 조건을 알려 주세요. 함께 코스를 찾아볼게요.",capability:workers?.enabled()?"저는 단둘이의 데이트 도우미예요. 지금은 일반 대화 AI가 연결돼 있고, 앱 기능과 일정은 기기에서 직접 확인해요. AI 답변이 실제 장소나 예약 사실을 보장하지는 않아요.":"저는 단둘이의 데이트 도우미예요. 장소와 조건을 기기에서 비교하고, AI 연결이 가능할 때는 공개 장소 후보 비교에도 AI를 활용해요. 모든 대답이 AI로 생성되는 것은 아니에요.",thanks:"언제든지요! 더 찾아보고 싶은 곳이 있으면 알려 주세요.",help:"지역, 날짜, 예산을 알려 주시면 코스를 찾아요. ‘2번만 바꿔줘’, ‘지도 보여줘’도 가능해요.",cancel:"알겠어요. 기존 코스는 건드리지 않을게요."};
       if(smallTalk==="cancel"){waiting=null;ambiguousQuery="";}
       push("assistant",replies[smallTalk]);
       paint();return;
@@ -663,6 +719,8 @@ function discoveryPage() {
       push("assistant","몇 번째 장소를 바꿀까요? ‘2번만 바꿔줘’처럼 말해 주세요.");paint();return;
     }
     if(!explicitPlan&&!structured&&!waiting){
+      const shortPlace=discoverSafeQuery(query)&&query.split(/\s+/).length<=2&&!/(?:니|나요|해요|했어|할래|어때|해줘|인가|이야|거야)$/.test(query);
+      if(!shortPlace&&!genericRefine&&canWorkersTalk(query)){await workerTurn(query);return;}
       if(discoverSafeQuery(query)&&query.split(/\s+/).length<=2&&!/(?:니|나요|해요|했어|할래|어때|해줘|인가|이야|거야)$/.test(query)){ambiguousQuery=query;push("assistant","장소 이름을 찾으려는 건가요? 아래 검색 버튼을 누르면 일반 장소 검색으로 이어져요.");}
       else push("assistant","장소 이름으로 검색하거나 ‘홍대에서 데이트 코스 추천’처럼 말해 주세요.");
       paint();return;
@@ -694,7 +752,13 @@ function discoveryPage() {
     if(next.missingDate){waiting={options:next,field:"date"};push("assistant","방문할 요일을 알려 주세요. 토요일과 일요일 중 언제인가요?");paint();return;}
     if(next.count<2||next.count>4){push("assistant","코스는 2~4곳 사이에서 골라 주세요.");paint();return;}
     if(!/^\d{4}-\d{2}-\d{2}$/.test(next.date)||!Number.isFinite(Date.parse(next.date))||new Date(next.date).toISOString().slice(0,10)!==next.date||next.date<seoulDay()){push("assistant","방문할 날짜를 다시 확인해 주세요.");paint();return;}
-    if(!next.area){waiting={options:next,field:"area"};push("assistant","어느 동네에서 데이트할까요? 예를 들어 홍대나 성수처럼 말해 주세요.");paint();return;}
+    if(!next.area){
+      waiting={options:next,field:"area"};
+      const followup="어느 동네에서 데이트할까요? 예를 들어 홍대나 성수처럼 말해 주세요.";
+      // Offer general ideas while still asking the locally required area.
+      if(explicitPlan&&!followWaiting&&!hasPlan&&canWorkersTalk(query)){await workerTurn(query,followup);return;}
+      push("assistant",followup);paint();return;
+    }
     if(waiting&&!explicitPlan&&!structured&&!followArea){
       push("assistant","방금 물어본 조건을 다시 알려 주세요. 이전 코스는 그대로예요.");paint();return;
     }

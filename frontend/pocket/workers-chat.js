@@ -1,7 +1,7 @@
 // Optional provider conversation. Only deliberately sent messages (and one
 // server-signed previous provider turn) are accepted; never app state.
 const workersChatDisclosure="AI 대화는 Cloudflare로 지금 입력한 메시지와 직전 AI 대화 한 쌍을 전송해요. 이름, 주소, 연락처, 일정, 사진, 건강·금융 등 개인 정보는 입력하지 마세요. 개인정보 필터가 모든 정보를 찾지는 못해요. AI는 앱을 직접 변경하지 않으며 답변이 부정확할 수 있어요.";
-const workersChatPrivate=/(?:https?:\/\/|www\.|@|[0-9]{3,}|(?:[0-9]+\s*[-./]\s*){2}|(?:osm-[nwr][0-9]+|semas-[a-z0-9]+)|\b(?:bearer|password|api[_ -]?key|token|secret)\b|비밀번호|암호|인증번호|주민등록|연락처|전화번호|계좌|카드번호|집주소|상세주소|우리집|실명|생년월일|병력|진단|성생활|개인정보|[<>\p{C}])/iu;
+const workersChatPrivate=/(?:https?:\/\/|www\.|@|[0-9]{3,}|(?:[0-9]+\s*[-./]\s*){2}|(?:osm-[nwr][0-9]+|semas-[a-z0-9]+)|\b(?:bearer|password|api[_ -]?key|token|secret)\b|비밀번호|암호|인증번호|주민등록|연락처|전화번호|계좌|카드번호|집\s*주소|상세주소|우리\s*집|내\s*이름|제\s*이름|상대\s*이름|여자친구\s*이름|남자친구\s*이름|사는\s*곳|실명|생년월일|병력|진단|성생활|개인정보|[<>\p{C}])/iu;
 function workersChatSafeText(value,limit=160){
   return typeof value==="string"&&value.trim()&&value.length<=limit&&value.normalize("NFKC")===value&&!workersChatPrivate.test(value);
 }

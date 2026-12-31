@@ -53,7 +53,7 @@ class WorkersChatTest(TestCase):
         self.provider.assert_not_awaited()
     def test_no_hidden_state_or_private_input(self):
         payload=self.turn()
-        for bad in ({"history":[]},{"draft":"private"},{"message":"010-1234-1234"},
+        for bad in ({"history":[]},{"draft":"private"},{"message":"010-1234-1234"},{"message":"내 이름은 김민수"},{"message":"우리 집은 서울"},{"message":"상대 이름은 박지영"},
                     {"message":"비밀번호를 알려줄게"},{"message":"example@abc.com"},
                     {"message":"https://example.com"},{"message":"osm-n1"},{"message":"semas-A"},{"message":"<script>"},{"message":"hello\nsecret"},
                     {"message":"a"*161},{"message":"지난 일정 사진에 있는 개인정보"}):
