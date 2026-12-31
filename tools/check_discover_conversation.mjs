@@ -960,3 +960,67 @@ assert.equal(quotaBodies.length,2);assert.match(node("#workers-chat-status").tex
 c.H("discover");c.n.tab="assistant";c.discoveryPage();await flushWorkers();assert.equal(quotaBodies.length,2);assert.match(node("#workers-chat-status").textContent,/내 AI 요청 한도/);
 const oldQuota=vm.runInContext("discoverSession.workerPermission",c);c.clearDiscoverSession();assert(!("quotaReason" in oldQuota));
 console.log("PASS actual quota reason display and scope-bound no automatic inference");
+
+// Actual screenshot sequence: ordinary AI questions with temporal words
+// must never mutate the accepted course or duplicate its visible card.
+scope++;c.n.tab="assistant";c.window.DanduriWeb=true;route="assistant";
+let boundaryMode="ok",boundaryBodies=[];
+const boundaryReplies={
+ "안녕":"나는 단둘이야. 오늘 어떤 기분이야?",
+ "리뷰 많은 곳으로 해줘 조용한 곳이면 좋겠어":"후기 수는 직접 확인할 수 없지만 조용하게 쉬고 싶다면 전시와 카페를 비교해 보는 건 어때요?",
+ "오늘 뭐해":"두 분의 이야기를 듣고 있어요.",
+ "그렇구나 오늘 날씨는어때":"실시간 날씨를 확인할 수 없어요. 외출 전에 예보를 확인해 보세요.",
+ "오늘 날씨는 어떠냐":"실시간 날씨는 알 수 없어요.",
+ "내일 비 와?":"실시간 예보는 확인할 수 없어요.",
+ "내일 시간 있어?":"여기서 언제든 대화할 수 있어요."
+};
+c.fetch=async(path,request)=>{
+ assert.equal(path,"/v1/workers-chat");const body=JSON.parse(request.body);boundaryBodies.push(body);
+ if(body.capability)return {ok:true,json:async()=>({ticket:proof()})};
+ if(body.kind==="choose_course")return {ok:false,status:503,headers:{get:()=>null},json(){throw Error("private");}};
+ if(boundaryMode!=="ok")return {ok:false,status:boundaryMode==="quota"?429:503,headers:{get:key=>key==="X-Danduri-AI-Reason"?"seat_day":boundaryMode==="busy"?(key==="X-Danduri-AI-Status"?"busy":key==="Retry-After"?"2":null):null},json(){throw Error("private");}};
+ return {ok:true,json:async()=>({reply:boundaryReplies[body.message],historyProof:proof(),proposal:body.message.startsWith("리뷰")?"open_explore":"none"})};
+};
+c.discoveryPage();await flushWorkers();await node("#workers-chat-allow").onclick();
+await send("안녕");await send("기분좋지 데이트 코스 짜고싶어");
+assert.match(log(),/어느 동네/);
+await send("성수?");assert.match(log(),/알아서 추천/);
+await send("알아서 추천");assert.equal(ids().length,3);assert.match(conditions(),/seongsu/);
+const boundaryPlan=accepted(),boundaryDrafts=drafts.length,boundarySearches=submitted.length;
+const boundaryCards=()=>vm.runInContext("discoverSession.messages.filter(m=>m.course).length",c);
+const cardsBefore=boundaryCards();
+for(const query of ["리뷰 많은 곳으로 해줘 조용한 곳이면 좋겠어","오늘 뭐해","그렇구나 오늘 날씨는어때","오늘 날씨는 어떠냐","내일 비 와?","내일 시간 있어?"]){
+ const before=boundaryBodies.length;
+ await send(query);assert.equal(boundaryBodies.length,before+1,query);
+ assert.equal(boundaryBodies.at(-1).message,query);
+ assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"workers");
+ assert.deepEqual(accepted(),boundaryPlan);assert.equal(boundaryCards(),cardsBefore);
+ assert.equal(drafts.length,boundaryDrafts);assert.equal(submitted.length,boundarySearches);
+}
+assert.match(log(),/리뷰·혼잡도 데이터 미확인 · 코스 변경 없음/);
+assert.match(log(),/실시간 날씨 데이터 미확인 · 일정 변경 없음/);
+assert(!boundaryBodies.some(body=>body.history?.turns.some(pair=>pair.user==="알아서 추천"||pair.user==="성수?")));
+const beforeDateEdit=boundaryBodies.length;
+await send("내일로 바꿔줘");assert.equal(boundaryBodies.length,beforeDateEdit);
+assert.match(conditions(),/2027-01-02/);assert.deepEqual(ids(),boundaryPlan.ids);
+const afterDateEdit=accepted(),afterDateCards=boundaryCards();
+const boundaryClock=Date.now();let clock=boundaryClock;
+c.Date=class extends Date{static now(){return clock;}};
+boundaryMode="busy";const beforeBusy=boundaryBodies.length;
+await send("그렇구나 오늘 날씨는어때");assert.equal(boundaryBodies.length,beforeBusy+1);
+assert.deepEqual(accepted(),afterDateEdit);assert.equal(boundaryCards(),afterDateCards);assert.match(log(),/요청이 몰렸어요/);
+await send("오늘 뭐해");assert.equal(boundaryBodies.length,beforeBusy+1,"no automatic repeat during cooldown");
+assert.deepEqual(accepted(),afterDateEdit);
+clock+=2000;boundaryMode="quota";
+await send("리뷰 많은 곳으로 해줘 조용한 곳이면 좋겠어");assert.deepEqual(accepted(),afterDateEdit);
+assert(boundaryCards()>=1&&boundaryCards()<=afterDateCards,"old card may age out, no duplicated card");assert.match(log(),/한도/);
+const afterQuota=boundaryBodies.length;
+await send("그렇구나 오늘 날씨는어때");assert.equal(boundaryBodies.length,afterQuota);
+assert.deepEqual(accepted(),afterDateEdit);assert(boundaryCards()>=1&&boundaryCards()<=afterDateCards);assert.equal(drafts.length,boundaryDrafts);c.Date=Date;
+// Separate unavailable-session case must not repeat the old plan either.
+scope++;c.n.tab="assistant";c.window.DanduriWeb=false;c.discoveryPage();
+await send("성수 데이트 코스 3곳 추천");const offlinePlan=accepted(),offlineCards=boundaryCards();
+await send("오늘 날씨는 어때");assert.deepEqual(accepted(),offlinePlan);assert.equal(boundaryCards(),offlineCards);
+assert.match(log(),/실시간 날씨를 확인할 수 없어요/);
+assert.equal(drafts.length,boundaryDrafts);
+console.log("PASS exact active-course screenshot dialogue, genuine review/quiet guidance, temporal questions, explicit date edit, no phantom cards, quota/offline preservation");

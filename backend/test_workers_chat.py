@@ -77,10 +77,12 @@ class WorkersChatTest(TestCase):
         self.assertIn("직접 개인 기록을 보거나 앱을 변경할 수는 없다", workers_chat.SYSTEM)
         for text in ("너 이름이 뭐야", "연인이란 뭐야", "연인과 대화 주제 추천해줘",
                      "데이트 예산은 어떻게 정해?", "데이트 시간은 어떻게 보내면 좋을까?",
-                     "기분 전환할 만한 대화 주제 추천해줘", "연인에게 어떤 질문을 하면 좋아?"):
+                     "기분 전환할 만한 대화 주제 추천해줘", "연인에게 어떤 질문을 하면 좋아?",
+                     "오늘 뭐해", "그렇구나 오늘 날씨는어때", "내일 시간 있어?",
+                     "리뷰 많은 곳으로 해줘 조용한 곳이면 좋겠어"):
             self.assertTrue(workers_chat.public_chat_input(text), text)
         payload=self.turn()
-        for text in ("내 일정 알려줘", "우리 예산은 5만원이야", "여자친구 이름은 테스트야", "데이트 시간은 오후 3시야"):
+        for text in ("내 일정 알려줘", "우리 예산은 5만원이야", "여자친구 이름은 테스트야", "데이트 시간은 오후 3시야", "내일 시간은 오후 3시야", "내 일정 내일 시간 있어?"):
             self.assertEqual(self.post({**payload,"message":text}).status_code,422)
         self.provider.assert_not_awaited()
         self.provider.return_value="나는 단둘이 앱의 AI 비서 단둘이야."
