@@ -383,19 +383,35 @@ def check_normal_motion(browser, server):
         # Actual browser clock must advance AND the rendered transform change.
         page.evaluate("value => {window.qaMotionBefore=value;}",before)
         wait_for_page_condition(page,"""() => {const el=document.querySelector('.discover-heart-media'),s=getComputedStyle(el);return s.animationPlayState==='running' && el.getAnimations()[0]?.currentTime>window.qaMotionBefore.time+100 && s.transform!==window.qaMotionBefore.transform;}""",3500)
+    def assert_face(mode):
+        face=page.locator(".discover-heart-face")
+        expect(face).to_be_visible()
+        expected={"idle":"idle","thinking":"think","answer":"answer","rest":"rest"}[mode]
+        assert face.evaluate("(el,expected)=> [...el.querySelectorAll('.discover-heart-mouth>*')].filter(p=>getComputedStyle(p).visibility==='visible').map(p=>p.getAttribute('class')).join('') === 'discover-heart-mouth-'+expected",expected)
     assert_moving()
+    assert_face("idle")
+    before=page.evaluate("""() => {const face=document.querySelector('.discover-heart-face');return [...face.querySelectorAll('.discover-heart-eyes,.discover-heart-gaze')].map(el=>({time:el.getAnimations()[0]?.currentTime, name:getComputedStyle(el).animationName}));}""")
+    assert [item["name"] for item in before]==["discover-heart-gaze","discover-heart-blink"] and all(item["time"] is not None for item in before),before
+    page.evaluate("value=>{window.qaFaceBefore=value}",before)
+    wait_for_page_condition(page,"""() => [...document.querySelectorAll('.discover-heart-face .discover-heart-gaze,.discover-heart-face .discover-heart-eyes')].every((el,i)=>el.getAnimations()[0]?.currentTime>window.qaFaceBefore[i].time+100 && getComputedStyle(el).animationPlayState==='running')""",3500)
+    # Exercise visible CSS expression states in the real fixture DOM; the
+    # conversation VM independently asserts actual pending/answer transitions.
+    for mode in ("thinking","rest","idle"):
+        page.locator("#discover-companion .discover-heart").evaluate("(el,mode)=>{el.className='discover-heart '+mode}",mode)
+        assert_face(mode)
     for _ in range(9):
         page.locator("#discover-query").fill("안녕")
         page.locator("#discover-search-form button[type=submit]").click()
     wait_for_page_condition(page,"() => document.querySelector('#discover-companion')?.dataset.visible==='true'",3500)
     assert_moving()
+    assert_face("answer")
     page.locator(".discover-scroll").evaluate("el => {el.scrollTop=0;}")
-    wait_for_page_condition(page,"() => document.querySelector('#discover-companion')?.dataset.visible==='false' && getComputedStyle(document.querySelector('.discover-heart-media')).animationPlayState==='paused'",3500)
+    wait_for_page_condition(page,"() => document.querySelector('#discover-companion')?.dataset.visible==='false' && getComputedStyle(document.querySelector('.discover-heart-media')).animationPlayState==='paused' && [...document.querySelectorAll('.discover-heart-face .discover-heart-eyes,.discover-heart-face .discover-heart-gaze')].every(el=>getComputedStyle(el).animationPlayState==='paused')",3500)
     page.locator(".discover-scroll").evaluate("el => {el.scrollTop=el.scrollHeight;}")
     wait_for_page_condition(page,"() => document.querySelector('#discover-companion')?.dataset.visible==='true'",3500)
     assert_moving()
     page.emulate_media(reduced_motion="reduce")
-    wait_for_page_condition(page,"() => getComputedStyle(document.querySelector('.discover-heart-media')).animationName==='none'",3500)
+    wait_for_page_condition(page,"() => getComputedStyle(document.querySelector('.discover-heart-media')).animationName==='none' && [...document.querySelectorAll('.discover-heart-face .discover-heart-eyes,.discover-heart-face .discover-heart-gaze')].every(el=>getComputedStyle(el).animationName==='none')",3500)
     assert draft(page) is None and not server.saves
     ctx.close()
     print("PASS normal/reduced mascot motion",flush=True)

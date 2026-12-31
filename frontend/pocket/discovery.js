@@ -362,11 +362,14 @@ function discoverHeartFallback(state="idle") {
 // visible until the decoder confirms the bundled WebP loaded successfully.
 function discoverHeart(state="idle",hero=false,live=false) {
   const mode=["idle","thinking","answer","rest"].includes(state)?state:"rest";
-  const eyes=mode==="thinking"
-    ? '<g class="discover-heart-eyes"><ellipse cx="44.5" cy="48" rx="2.25" ry="3.35"/><ellipse cx="58.5" cy="48" rx="2.25" ry="3.35"/></g>'
-    : '<g class="discover-heart-eyes"><ellipse cx="43" cy="48" rx="2.25" ry="3.35"/><ellipse cx="57" cy="48" rx="2.25" ry="3.35"/></g>';
+  const eyes='<g class="discover-heart-gaze"><g class="discover-heart-eyes"><ellipse cx="42" cy="47" rx="3.15" ry="4.8"/><ellipse cx="58" cy="47" rx="3.15" ry="4.8"/><g fill="#fff4ef" opacity=".92"><circle cx="41.2" cy="45.5" r="1"/><circle cx="57.2" cy="45.5" r="1"/></g></g></g>';
   const face='<svg class="discover-heart-face" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><g fill="#66334b">'+eyes+
-    (mode==="answer"||live?'<path class="discover-heart-smile" d="M46.5 55.5 Q50 59 53.5 55.5" fill="none" stroke="#66334b" stroke-width="1.7" stroke-linecap="round"/>':"")+'</g>'+
+    '<g class="discover-heart-mouth" stroke="#66334b" stroke-width="1.95" stroke-linecap="round" fill="none">'+
+    '<path class="discover-heart-mouth-idle" d="M46.5 55.5Q50 58 53.5 55.5"/>'+
+    '<ellipse class="discover-heart-mouth-think" cx="50" cy="56.5" rx="2" ry="2.25"/>'+
+    '<path class="discover-heart-mouth-answer" d="M44.5 54.5Q50 61.5 55.5 54.5"/>'+
+    '<path class="discover-heart-mouth-rest" d="M47 56.4Q50 56 53 56.4"/></g></g>'+
+    '<g class="discover-heart-cheeks" fill="#ffabb9"><ellipse cx="35" cy="54" rx="4" ry="2.1"/><ellipse cx="65" cy="54" rx="4" ry="2.1"/></g>'+
     (mode==="answer"||live?'<path class="discover-heart-spark" d="M85 9Q85 14 90 14Q85 14 85 19Q85 14 80 14Q85 14 85 9Z" fill="#eab0c2"/>':"")+'</svg>';
   return '<span class="discover-heart '+mode+'" '+(hero?'role="img" aria-label="단둘이 하트 캐릭터"':'aria-hidden="true"')+'>'+
     '<span class="discover-heart-media">'+discoverHeartFallback(mode)+
@@ -768,7 +771,11 @@ function discoveryPage() {
       (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":chooserPending?"추천 후보를 비교하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
       (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
-    const mode=pending?"thinking":messages.length?"answer":"idle";
+    const reply=messages[lastReply];
+    // A failed/aborted local action is acknowledged calmly. Never infer a
+    // mood from external free-form replies or from the user's private text.
+    const resting=reply&&!["workers","gemini"].includes(reply.source)&&/불러오지 못했|답변을 받지 못했|중단했어요|취소했어요|충분히 찾지 못했/.test(reply.text);
+    const mode=pending?"thinking":messages.length?(resting?"rest":"answer"):"idle";
     companion.dataset.state=mode;
     if(heart)heart.className="discover-heart "+mode;
     const slot=messages.length?k("#discover-reply-slot"):k("#discover-hero-slot");
