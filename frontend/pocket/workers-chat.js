@@ -8,9 +8,10 @@ function workersChatSafeText(value,limit=160){
 // Only locally defined status categories may reach the UI. Never read an
 // HTTP error body (it may contain private provider diagnostics).
 class WorkersChatFailure extends Error {
-  constructor(status,retryAfter=0){super("workers-chat");this.status=status;this.retryAfter=retryAfter;}
+  constructor(status,retryAfter=0,quotaReason=""){super("workers-chat");this.status=status;this.retryAfter=retryAfter;this.quotaReason=status==="quota"?workersChatQuotaReason(quotaReason):"";}
 }
 const workersChatTransient=status=>status==="rate_limit"||status==="busy";
+const workersChatQuotaReason=reason=>["seat_day","global_day","provider_day"].includes(reason)?reason:"unknown_day";
 function workersChatFailureStatus(error){
   return error instanceof WorkersChatFailure?error.status:"network";
 }
@@ -23,12 +24,16 @@ function workersChatHttpStatus(status,category=""){
   if(status>=500&&status<=599)return "unavailable";
   return "protocol";
 }
-function workersChatConnectionMessage(status){
+function workersChatConnectionMessage(status,quotaReason=""){
   switch(status){
     case "login":return "다시 로그인한 뒤 AI 대화를 연결해 주세요.";
     case "scope":return "로그인, 커플 연결 및 보안 연결 상태를 확인해 주세요.";
     case "not_configured":return "AI 대화 연결이 아직 설정되지 않았거나 꺼져 있어요.";
-    case "quota":return "오늘의 무료 AI 대화 한도에 도달했어요. 다음 일일 초기화 후 다시 시도해 주세요.";
+    case "quota":{
+      const copy={seat_day:"오늘 내 AI 요청 한도에 도달했어요.",global_day:"오늘 단둘이 전체 AI 요청 한도에 도달했어요.",provider_day:"AI 제공자의 일일 무료 한도에 도달했어요.",unknown_day:"AI 요청이 일시 제한됐어요. 정확한 한도 원인은 확인되지 않았어요."};
+      const reason=workersChatQuotaReason(quotaReason);
+      return copy[reason]+(reason==="unknown_day"?" 앱의 일일 제한 기준은 한국 시간 오전 9시예요. 이후 다시 시도해 주세요.":" 한국 시간 오전 9시 이후 다시 시도해 주세요.");
+    }
     case "rate_limit":return "AI 요청이 많아요. 최대 1분 뒤 새 메시지를 보내 주세요.";
     case "busy":return "AI 서버에 요청이 몰렸어요. 잠시 기다렸다가 새 메시지를 보내 주세요.";
     case "unavailable":return "AI 대화 서버가 일시적으로 응답하지 않아요. 잠시 후 다시 연결해 주세요.";
@@ -52,7 +57,7 @@ async function workersChatPost(body,signal){
     const status=workersChatHttpStatus(response.status,response.headers?.get?.("X-Danduri-AI-Status")||"");
     const raw=response.headers?.get?.("Retry-After")||"";
     const retryAfter=workersChatTransient(status)&&/^[1-9]\d?$/.test(raw)&&Number(raw)<=60?Number(raw):60;
-    throw new WorkersChatFailure(status,workersChatTransient(status)?retryAfter:0);
+    throw new WorkersChatFailure(status,workersChatTransient(status)?retryAfter:0,status==="quota"?response.headers?.get?.("X-Danduri-AI-Reason"):"");
   }
   try{return await response.json();}
   catch{throw new WorkersChatFailure(signal.aborted?"cancelled":"protocol");}
@@ -71,7 +76,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
   function dispose(keepPermission=false,keepHistory=false){
     active?.abort();active=null;sealed=true;
     if(!keepPermission||!keepHistory)clearHistory();
-    if(!keepPermission){delete permission.cooldown;Object.assign(permission,{consent:false,ticket:"",status:"idle",declined:false,historyVersion:0});}
+    if(!keepPermission){delete permission.cooldown;delete permission.quotaReason;Object.assign(permission,{consent:false,ticket:"",status:"idle",declined:false,historyVersion:0});}
   }
   const ready=()=>!sealed&&allowed()&&current()&&permission.status==="ok";
   const fresh=()=>validProof(permission.ticket)&&Date.now()/1000-Number(permission.ticket.split(".")[0])>=0&&Date.now()/1000-Number(permission.ticket.split(".")[0])<240;
@@ -80,8 +85,9 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     if(!cooldown||!workersChatTransient(cooldown.status)||!Number.isFinite(cooldown.until)||cooldown.until<=Date.now()||cooldown.until>Date.now()+60000){delete permission.cooldown;return "";}
     return cooldown.status;
   };
-  const fail=status=>{
-    delete permission.cooldown;clearHistory();permission.ticket="";permission.status=status;
+  const fail=(status,reason="")=>{
+    delete permission.cooldown;delete permission.quotaReason;clearHistory();permission.ticket="";permission.status=status;
+    if(status==="quota")permission.quotaReason=workersChatQuotaReason(reason);
     if(["login","scope"].includes(status))permission.consent=false;
     return status;
   };
@@ -117,10 +123,10 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       const result=await boundedPost({capability:true},controller,8000);
       if(!good(controller))return "cancelled";
       if(!validProof(result?.ticket))return fail("protocol");
-      permission.ticket=result.ticket;permission.status="ok";
+      permission.ticket=result.ticket;permission.status="ok";delete permission.quotaReason;
       return "ok";
     }catch(error){
-      return sealed||!current()||active!==controller?"cancelled":fail(workersChatFailureStatus(error));
+      return sealed||!current()||active!==controller?"cancelled":fail(workersChatFailureStatus(error),error?.quotaReason);
     }finally{if(active===controller)active=null;}
   }
   function authorize(accepted){
@@ -168,8 +174,8 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
         if(workersChatTransient(status)&&good(controller)&&allowed()&&permission.consent&&permission.consentVersion===4&&permission.historyVersion===2&&permission.status==="ok"&&fresh()){
           const seconds=Number.isInteger(error.retryAfter)&&error.retryAfter>=1&&error.retryAfter<=60?error.retryAfter:60;
           permission.cooldown={status,until:Date.now()+seconds*1000};
-        }else{fail(status);dispose(true);}
-      }return {status};
+        }else{fail(status,error?.quotaReason);dispose(true);}
+      }return {status,...(status==="quota"?{quotaReason:workersChatQuotaReason(error?.quotaReason)}:{})};
     }
     finally{if(active===controller)active=null;}
   }

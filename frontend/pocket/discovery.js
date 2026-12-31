@@ -488,7 +488,7 @@ function clearDiscoverSession(){
   discoverAssistantContext=null;
   const visible=n.tab==="assistant"&&Boolean(n.stopDiscoverView);
   n.stopDiscoverView?.(true);
-  if(discoverSession){if(discoverSession.workerHistory){for(const key of Object.keys(discoverSession.workerHistory))delete discoverSession.workerHistory[key];}if(discoverSession.workerPermission){delete discoverSession.workerPermission.cooldown;Object.assign(discoverSession.workerPermission,{consent:false,ticket:"",status:"idle",declined:false});}Object.assign(discoverSession,{options:null,ids:[],messages:[],waiting:null,ambiguousQuery:"",scrollTop:0});}
+  if(discoverSession){if(discoverSession.workerHistory){for(const key of Object.keys(discoverSession.workerHistory))delete discoverSession.workerHistory[key];}if(discoverSession.workerPermission){delete discoverSession.workerPermission.cooldown;delete discoverSession.workerPermission.quotaReason;Object.assign(discoverSession.workerPermission,{consent:false,ticket:"",status:"idle",declined:false});}Object.assign(discoverSession,{options:null,ids:[],messages:[],waiting:null,ambiguousQuery:"",scrollTop:0});}
   discoverSession=null;
   // Invalidation can happen without a changed seat/signed flag. Rebind an
   // empty view after the epoch increments unless authentication already did.
@@ -647,7 +647,7 @@ function discoveryPage() {
       consent.hidden=permission.consent||permission.declined;
       workerUi();
     }else{
-      consent.hidden=true;abandonConsent();workerUi(workersChatConnectionMessage(status)+" 장소 찾기와 일정 기능은 계속 사용할 수 있어요.");
+      consent.hidden=true;abandonConsent();workerUi(workersChatConnectionMessage(status,permission.quotaReason)+" 장소 찾기와 일정 기능은 계속 사용할 수 있어요.");
     }
   }
   toggle.onclick=()=>{
@@ -724,10 +724,10 @@ function discoveryPage() {
     }
     else {
       if(workersChatTransient(result?.status)&&workers?.enabled()){workerUi(workersChatConnectionMessage(result.status));}
-      else if(result?.status==="quota"){resetWorkers(true);workerUi(workersChatConnectionMessage("quota"));}
+      else if(result?.status==="quota"){resetWorkers(true);workerUi(workersChatConnectionMessage("quota",result.quotaReason));}
       else if(result?.status==="private")workerUi("개인정보가 포함된 메시지는 외부 AI로 보내지 않아요.");
       else{resetWorkers(true);workerUi(workersChatConnectionMessage(result?.status));}
-      push("assistant",workersChatTransient(result?.status)&&workers?.enabled()?workersChatConnectionMessage(result.status):"AI 답변을 받지 못했어요. 장소 찾기나 일정 확인은 계속 도와드릴 수 있어요.");
+      push("assistant",result?.status==="quota"?workersChatConnectionMessage("quota",result.quotaReason):workersChatTransient(result?.status)&&workers?.enabled()?workersChatConnectionMessage(result.status):"AI 답변을 받지 못했어요. 장소 찾기나 일정 확인은 계속 도와드릴 수 있어요.");
     }
     // The model answer is the single reply; the local pending field is
     // retained without appending a second canned clarification.

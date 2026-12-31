@@ -263,6 +263,7 @@ class Reservation:
     accepted: bool
     category: str = ""
     seconds: int = 0
+    reason: str = ""
 
     def __bool__(self):
         return self.accepted
@@ -286,7 +287,7 @@ def reserve(path: Path | str, seat: str):
             "count(CASE WHEN at>=? AND seat_hash=? THEN 1 END) FROM workers_chat_attempts",
             (day, now-59, day, seat)).fetchone()
         if total >= day_limit or own >= seat_limit:
-            return Reservation(False, "daily", max(1, day+86400-now))
+            return Reservation(False, "daily", max(1, day+86400-now), "global_day" if total >= day_limit else "seat_day")
         if recent >= minute_limit:
             oldest = db.execute("SELECT at FROM workers_chat_attempts WHERE at>=? ORDER BY at LIMIT 1 OFFSET ?",
                                 (now-59, recent-minute_limit)).fetchone()[0]
@@ -325,11 +326,14 @@ def provider_limit(response):
     return "daily" if codes == {3036} else "busy" if codes == {3040} else ""
 
 
-def limit_error(category, seconds):
+def limit_error(category, seconds, reason=""):
+    headers = {"Retry-After": str(max(1, min(86400, seconds))), "X-Danduri-AI-Status": category}
+    if category == "daily":
+        # Only fixed coarse causes, never counts, IDs or provider diagnostics.
+        # Existing singleton cooldown records contain no cause and stay unknown.
+        headers["X-Danduri-AI-Reason"] = reason if reason in ("seat_day", "global_day", "provider_day") else "unknown_day"
     return HTTPException(503 if category == "busy" else 429,
-                         "unavailable" if category == "busy" else "quota",
-                         headers={"Retry-After": str(max(1, min(86400, seconds))),
-                                  "X-Danduri-AI-Status": category})
+                         "unavailable" if category == "busy" else "quota", headers=headers)
 
 
 def parse_provider_reply(response, narrative_course=False):
@@ -478,7 +482,7 @@ async def handle(request, main):
             log.warning("workers_chat failure=quota_storage")
             raise
         if not reserved:
-            raise limit_error(reserved.category, reserved.seconds)
+            raise limit_error(reserved.category, reserved.seconds, reserved.reason)
         try:
             reply = await asyncio.wait_for(complete(settings, messages, narrative_course=True) if narrative else complete(settings, messages), timeout=10)
             if not isinstance(reply, str):
@@ -506,12 +510,13 @@ async def handle(request, main):
         category = provider_limit(error.response)
         if category or error.response.status_code == 429:
             # Undiagnosable 429 remains conservatively blocked for the day.
+            reason = "provider_day" if category == "daily" else ""
             category = category or "daily"
             try:
                 seconds = await asyncio.to_thread(cooldown, path, category)
             except Exception:
                 raise HTTPException(503, "unavailable") from None
-            raise limit_error(category, seconds) from None
+            raise limit_error(category, seconds, reason) from None
         raise HTTPException(503, "unavailable") from None
     except Exception:
         raise HTTPException(503, "unavailable") from None

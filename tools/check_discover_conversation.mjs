@@ -900,3 +900,13 @@ console.log("PASS optional Worker commentary guarded independently, Gemini schem
 
 for(const [text,groups] of [["식사를 하고 카페에서 커피를 마시며 이야기를 나눠 보세요.",["food","cafe"]],["식사 후 카페에서 이야기를 나눠 보세요.",["food","cafe"]],["카페에서 잠깐 쉬어 가면 어때요?",["cafe"]],["전시를 보고 함께 차를 마시며 쉬어 보세요.",["culture","cafe"]],["카페에서 함께 얘기를 나누면 좋겠어요.",["cafe"]]])assert(c.discoverSafeCourseCommentary(text,groups.map(group=>({group}))),text);
 for(const [text,groups] of [["식사를 하고 카페에서 커피를 마시며 이야기를 나눠 보세요.",["cafe","food"]],["식사 후 쉬어 보세요.",["food"]],["먼저 카페에서 쉬어 보세요.",["food","cafe"]]])assert(!c.discoverSafeCourseCommentary(text,groups.map(group=>({group}))),text);
+
+// Actual user-facing daily quota message distinguishes only observed reason;
+// same-seat return retains fixed reason without auto-inference or raw diagnostics.
+scope++;c.n.tab="assistant";const quotaBodies=[];let quotaCause="seat_day";
+c.fetch=async(_path,request)=>{const body=JSON.parse(request.body);quotaBodies.push(body);return body.capability?{ok:true,json:async()=>({ticket:proof()})}:{ok:false,status:429,headers:{get:key=>key==="X-Danduri-AI-Status"?"daily":key==="X-Danduri-AI-Reason"?quotaCause:"123"},json(){throw Error("private");}};};
+c.discoveryPage();await flushWorkers();await node("#workers-chat-allow").onclick();await send("안녕");
+assert.equal(quotaBodies.length,2);assert.match(node("#workers-chat-status").textContent,/내 AI 요청 한도.*오전 9시/);assert.match(node("#discover-conversation").innerHTML,/내 AI 요청 한도.*오전 9시/);
+c.H("discover");c.n.tab="assistant";c.discoveryPage();await flushWorkers();assert.equal(quotaBodies.length,2);assert.match(node("#workers-chat-status").textContent,/내 AI 요청 한도/);
+const oldQuota=vm.runInContext("discoverSession.workerPermission",c);c.clearDiscoverSession();assert(!("quotaReason" in oldQuota));
+console.log("PASS actual quota reason display and scope-bound no automatic inference");

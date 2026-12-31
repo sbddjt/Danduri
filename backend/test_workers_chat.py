@@ -283,7 +283,9 @@ class WorkersChatTest(TestCase):
         self.state["space"]["seat"]=1
         self.provider.side_effect=httpx.HTTPStatusError("synthetic",request=httpx.Request("POST",ORIGIN),
                                                         response=httpx.Response(429))
-        self.assertEqual(self.post(p).status_code,429)
+        unknown=self.post(p);self.assertEqual(unknown.status_code,429)
+        self.assertEqual(unknown.headers["x-danduri-ai-status"],"daily")
+        self.assertEqual(unknown.headers["x-danduri-ai-reason"],"unknown_day")
         self.assertFalse(workers_chat.reserve(self.path,"another"))
     def test_provider_limit_envelope_and_cooldown(self):
         fixture = "PRIVATE-DO-NOT-LOG"
@@ -296,10 +298,13 @@ class WorkersChatTest(TestCase):
                     rejected=self.post(payload)
                 self.assertEqual(rejected.status_code,expected_status)
                 self.assertEqual(rejected.headers["x-danduri-ai-status"],category)
+                if category=="daily":self.assertEqual(rejected.headers["x-danduri-ai-reason"],"provider_day")
+                else:self.assertNotIn("x-danduri-ai-reason",rejected.headers)
                 self.assertEqual([r.getMessage() for r in captured.records],["workers_chat failure=provider_"+category])
                 self.assertNotIn(fixture,rejected.text)
                 self.provider.assert_awaited_once()
                 again=self.post(payload);self.assertEqual(again.headers["x-danduri-ai-status"],category)
+                if category=="daily":self.assertEqual(again.headers["x-danduri-ai-reason"],"unknown_day")
                 self.assertEqual(again.status_code,expected_status);self.provider.assert_awaited_once()
                 seconds=int(rejected.headers["retry-after"])
                 if category=="busy":
@@ -329,6 +334,30 @@ class WorkersChatTest(TestCase):
             self.assertEqual(workers_chat.quota_limits(),(50,100,4))
             for flag,value in [("DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED","0"),("DANDURI_WORKERS_AI_FREE_CONFIRMED","0"),("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","51"),("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY","1000"),("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE","5"),("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","NaN"),("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY","20")]:
                 with patch.dict(os.environ,{flag:value}):self.assertEqual(workers_chat.quota_limits(),(10,20,2))
+
+    def test_local_daily_reason_fixed_metadata_and_no_inference(self):
+        import hashlib
+        now=2000000000
+        own=hashlib.sha256(b"couple:private-space:1").hexdigest()
+        for i in range(10):
+            with patch("backend.workers_chat.time.time",return_value=now+i*61):
+                self.assertTrue(workers_chat.reserve(self.path,own))
+        with patch("backend.workers_chat.time.time",return_value=now+10*61):
+            limited=self.post(self.turn());self.assertEqual(limited.status_code,429)
+            self.assertEqual(limited.json(),{"detail":"quota"})
+            self.assertEqual(limited.headers["x-danduri-ai-status"],"daily")
+            self.assertEqual(limited.headers["x-danduri-ai-reason"],"seat_day")
+            self.assertGreater(int(limited.headers["retry-after"]),0)
+            self.assertLessEqual(int(limited.headers["retry-after"]),86400)
+        for i in range(10,20):
+            with patch("backend.workers_chat.time.time",return_value=now+i*61):
+                self.assertTrue(workers_chat.reserve(self.path,"synthetic-other"))
+        with patch("backend.workers_chat.time.time",return_value=now+20*61):
+            limited=self.post(self.turn());self.assertEqual(limited.status_code,429)
+            self.assertEqual(limited.headers["x-danduri-ai-reason"],"global_day")
+            self.assertNotIn(own,str(limited.headers));self.assertNotIn("private-space",limited.text)
+            self.provider.assert_not_awaited()
+        self.assertEqual(workers_chat.quota_limits(),(10,20,2))
 
     def test_quota_independent_and_output_guard(self):
         now=2000000000

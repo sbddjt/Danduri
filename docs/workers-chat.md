@@ -20,7 +20,10 @@ No additional service or credentials are created by this change.
   exhaustion (3036) or unclassified HTTP 429 conservatively blocks until UTC reset;
   numeric error 3040 in a strict error envelope (HTTP 429/503) applies only a
   60-second capacity cooldown. Local minute/day limits include a bounded
-  Retry-After and fixed status category. No automatic retry. Optional operator
+  Retry-After and fixed status category. Daily responses may also indicate only
+  a fixed coarse cause (local seat/global attempts, exact provider daily code,
+  or unknown); previously persisted cooldowns have no cause and remain unknown.
+  No counts or provider diagnostics reach the client. No automatic retry. Optional operator
   limits require `DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED=1` in addition
   to the existing free attestation; `DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY`,
   `DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY`, `DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE`

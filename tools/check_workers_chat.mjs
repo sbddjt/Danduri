@@ -168,3 +168,14 @@ transientMode="busy";await chat.send("또 실패");clock+=600000;transientMode="
 transientMode="scope";assert.equal((await chat.send("권한 변경")).status,"scope");assert(!chat.enabled());assert.equal(scopedPermission.consent,false);assert.equal(scopedPermission.ticket,"");assert.deepEqual(scopedHistory,{});
 chat.dispose();assert(!("cooldown" in scopedPermission));ctx.Date=Date;
 console.log("Transient capacity: exact scoped history, no automatic retry/duplicate, expiry revalidation, failed messages excluded and auth invalidation passed.");
+
+// Fixed quota reason metadata only; old status remains quota and no raw body is read.
+for(const [reason,expectedCopy] of [["seat_day",/내 AI 요청 한도/],["global_day",/단둘이 전체 AI 요청 한도/],["provider_day",/AI 제공자의 일일 무료 한도/],["unknown_day",/정확한 한도 원인은 확인되지/],["PRIVATE-DO-NOT-SHOW",/정확한 한도 원인은 확인되지/]]){
+ let reads=0,posts=0;const permit={consent:false,ticket:"",status:"idle",declined:false};
+ ctx.fetch=async(_path,request)=>{posts++;const body=JSON.parse(request.body);return body.capability?{ok:true,json:()=>({ticket:proof()})}:{ok:false,status:429,headers:{get:key=>key==="X-Danduri-AI-Status"?"daily":key==="X-Danduri-AI-Reason"?reason:"999"},json(){reads++;throw Error("private");}};};
+ chat=ctx.create({current:()=>true,allowed:()=>true,permission:permit});assert.equal(await chat.enable(true),"ok");
+ const result=await chat.send("안녕");assert.equal(result.status,"quota");assert.equal(permit.quotaReason,result.quotaReason);
+ const copy=ctx.workersChatConnectionMessage(result.status,result.quotaReason);assert.match(copy,expectedCopy);assert.match(copy,/오전 9시/);assert.doesNotMatch(copy,/PRIVATE|999/);
+ assert.equal(posts,2);assert.equal(reads,0);chat.dispose();assert(!("quotaReason" in permit));
+}
+console.log("Fixed quota cause metadata and old quota status, no raw diagnostics or hidden requests passed.");
