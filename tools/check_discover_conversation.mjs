@@ -386,7 +386,7 @@ const pendingGeneral=workerBodies.length;await send("뭐가 좋을까?");
 assert.equal(workerBodies.length,pendingGeneral+1,"pending area question does not swallow general question");
 assert.equal(workerBodies.at(-1).message,"뭐가 좋을까?");
 const pendingBeforeNeutral=vm.runInContext("discoverSession.waiting.field",c);
-for(const question of ["연인이란 뭐야","연인과 대화 주제 추천해줘","데이트 예산은 어떻게 정해?","데이트 시간은 어떻게 보내면 좋을까?"]){
+for(const question of ["연인이란 뭐야","연인과 대화 주제 추천해줘","데이트 예산은 어떻게 정해?","데이트 시간은 어떻게 보내면 좋을까?","기분 전환할 만한 대화 주제 추천해줘","연인에게 어떤 질문을 하면 좋아?"]){
   const before=workerBodies.length;await send(question);
   assert.equal(workerBodies.length,before+1);
   assert.equal(workerBodies.at(-1).message,question);
@@ -395,6 +395,7 @@ for(const question of ["연인이란 뭐야","연인과 대화 주제 추천해�
 const privateBefore=workerBodies.length;
 for(const question of ["내 일정 알려줘","우리 예산은 5만원이야","여자친구 이름은 테스트야"])await send(question);
 assert.equal(workerBodies.length,privateBefore,"private app context stays local");
+assert(!c.discoverAbstractRecommendation("오롯 추천해줘"));assert(!c.discoverAbstractRecommendation("홍대 맛집 추천"));assert(!c.discoverAbstractRecommendation("데이트 코스 추천"));
 
 assert.equal(drafts.length,writesBeforeContext+1);
 console.log("Automatic readiness, one-time consent, no hidden inference, scoped route/new-chat permission, private/local intent guard passed.");

@@ -75,7 +75,8 @@ class WorkersChatTest(TestCase):
         self.assertIn("사용자 확인 후 함께 저장", workers_chat.SYSTEM)
         self.assertIn("직접 개인 기록을 보거나 앱을 변경할 수는 없다", workers_chat.SYSTEM)
         for text in ("너 이름이 뭐야", "연인이란 뭐야", "연인과 대화 주제 추천해줘",
-                     "데이트 예산은 어떻게 정해?", "데이트 시간은 어떻게 보내면 좋을까?"):
+                     "데이트 예산은 어떻게 정해?", "데이트 시간은 어떻게 보내면 좋을까?",
+                     "기분 전환할 만한 대화 주제 추천해줘", "연인에게 어떤 질문을 하면 좋아?"):
             self.assertTrue(workers_chat.public_chat_input(text), text)
         payload=self.turn()
         for text in ("내 일정 알려줘", "우리 예산은 5만원이야", "여자친구 이름은 테스트야", "데이트 시간은 오후 3시야"):

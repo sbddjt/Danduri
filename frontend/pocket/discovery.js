@@ -482,7 +482,15 @@ function discoverWaitingSnapshot(waiting){
 // Narrow abstract questions about relationships, time or budgeting are not
 // personal schedule instructions. Do not broaden the private-context filter.
 function discoverNeutralTalk(query){
-  return /^(?:연인이란\s*뭐야|연인과\s*(?:대화\s*주제|할\s*말)(?:\s*추천(?:해\s*줘|해주세요)?)?|데이트\s*(?:예산|시간)(?:은|을|는)?\s*(?:어떻게\s*(?:정해(?:요)?|정하면\s*좋을까|보내면\s*좋을까)|얼마나\s*중요해))[.!?？]?$/.test(query);
+  return /^(?:연인이란\s*뭐야|연인에게\s*(?:어떤|무슨)\s*질문을?\s*(?:하면\s*좋아(?:요)?|해\s*보면\s*좋을까)|연인과\s*(?:대화\s*주제|할\s*말)(?:\s*추천(?:해\s*줘|해주세요)?)?|데이트\s*(?:예산|시간)(?:은|을|는)?\s*(?:어떻게\s*(?:정해(?:요)?|정하면\s*좋을까|보내면\s*좋을까)|얼마나\s*중요해))[.!?？]?$/.test(query);
+}
+function discoverAbstractRecommendation(query){
+  // A generic "recommend" is not itself a date-course instruction. Preserve
+  // recognized place/category/date constraints and short ambiguous proper names.
+  return /추천/.test(query)&&!discoverCourseArea(query)&&!discoverStructuredEdit(query)&&
+    !/데이트|코스|장소|지도|일정|맛집|카페|커피|식당|전시|산책|체험|공방|소품숍|편집샵|영화|공연|팝업|축제/.test(query)&&
+    !/^(?:(?:알아서|바로|아무거나)\s*)?추천(?:해\s*줘|해주세요)?[.!?]?$/.test(query)&&
+    (!/^[가-힣A-Za-z0-9]{2,20}\s*추천(?:해\s*줘|해주세요)?[.!?]?$/.test(query)||/취미|대화|질문|책|음악|노래|게임|선물|휴식|기분\s*전환/.test(query));
 }
 function discoverGeneralConversation(query){
   return /(?:[?？]|뭐야|뭔가요|어때|어떤|궁금해|알려줘|말해줘|뭐가 좋을까|배고파|심심해|고민돼|피곤해|졸려|기분이 좋아|재밌겠다|어땠어|했어|좋겠어|괜찮아|그렇구나|그렇네)[.!~]*$/.test(query);
@@ -656,7 +664,7 @@ function discoveryPage() {
     // Explicitly sent general conversation only. Never auto-forward a local
     // app command, selected place, private record, or previous local transcript.
     return Boolean(workers&&typeof workersChatSafeText==="function"&&workersChatSafeText(query)
-      &&!discoverChoicePrivate(query)&&!/우리 (?:일정|집)|내 (?:일정|이름|주소)|이름은|상대방|여자친구|남자친구|커플 공간|기념일|추억|사진|저장한|작성 중|비밀|우리집|앱 (?:설정|화면)|현재 위치|내일|다음주|이번주|요일|주말|오전|오후|출발|만원/.test(query)&&(!/예산|시간|연인/.test(query)||discoverNeutralTalk(query)));
+      &&!discoverChoicePrivate(query)&&!/우리 (?:일정|집)|내 (?:일정|이름|주소)|상대방|여자친구|남자친구|커플 공간|기념일|추억|사진|저장한|작성 중|비밀|우리집|앱 (?:설정|화면)|현재 위치|내일|다음주|이번주|요일|주말|오전|오후|출발|만원/.test(query)&&(!/이름은/.test(query)||discoverSmallTalk(query)==="identity")&&(!/예산|시간|연인/.test(query)||discoverNeutralTalk(query)));
   }
   function canWorkersTalk(query){return Boolean(workers?.enabled()&&safeWorkersTalk(query));}
   function abandonConsent(){
@@ -904,7 +912,7 @@ function discoveryPage() {
       push("assistant",replies[smallTalk]);
       paint();return;
     }
-    if(discoverNeutralTalk(query)&&safeWorkersTalk(query)){
+    if((discoverNeutralTalk(query)||discoverAbstractRecommendation(query))&&safeWorkersTalk(query)){
       input.value="";followNext=true;push("user",query);
       if(await generalWorkersTurn(query))return;
       push("assistant","기기 안내: 지금은 일반 AI 대화에 연결되지 않아요. 장소 찾기와 일정은 계속 도와드릴 수 있어요.");paint();return;
