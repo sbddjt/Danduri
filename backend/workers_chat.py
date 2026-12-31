@@ -165,6 +165,57 @@ class WorkerCourseTurn(DiscoverCourseTurn):
     consentVersion: int = Field(ge=3, le=3)
 
 
+class WorkerNarrativeCourseTurn(WorkerCourseTurn):
+    narrativeVersion: int = Field(ge=1, le=1)
+
+
+# Optional suggestion only. Keep the small vocabulary intentionally generic:
+# no unverified names, venue facts, times, prices, hours, ratings or promises.
+COURSE_COMMENTARY_WORD = re.compile(
+    r"(?:두|분(?:이|의|과|은|도)?|둘(?:이|만|의)?|함께|천천히|여유롭게|가볍게|편하게|서로|먼저|다음에|마지막에|"
+    r"시간(?:을|도|이|은)?|코스(?:를|도|에)?|장소(?:를|도|에서)?|대화(?:를|도)?|이야기(?:를|도|해|하며)?|"
+    r"쉬(?:어|면서|고)|마시(?:며|고)|마셔|먹(?:으며|고)|먹어|나누(?:며|고)|나눠|즐기(?:며|고)|즐겨|보(?:며|고|는)|둘러보(?:며|고)|둘러봐|"
+    r"이어가(?:며|고)|이어가요|시작해|마무리해|해|보세요|어때요|좋겠어요|보면|좋을까요|괜찮겠어요)"
+)
+COURSE_COMMENTARY_GROUPS = {
+    "food": r"식사|맛집|식당", "cafe": r"카페|커피|차", "walk": r"산책",
+    "culture": r"전시|문화", "shop": r"쇼핑|소품숍|편집샵", "experience": r"체험|공방", "popup": r"팝업",
+}
+COURSE_COMMENTARY_PROMPT = (
+    "Choose one prepared option using only the supplied categories and approximate straight-distance buckets. "
+    "Prefer the requested category; for indoors intent avoid walk, but non-walk does not establish indoors. "
+    'Optional commentary: one short Korean suggestion, max 60 characters, about the selected categories only. '
+    'No venue names, facts, exact distance, price, hours, reviews, weather or promises. Use simple words. '
+    'Use simple Korean words like 두 분이, 함께, 여유롭게, 카페에서, 전시를 보고, 이야기해, 쉬어, 즐겨 보세요. Only mention selected categories. '
+    'Return JSON {"index":0,"reason":"allowed_reason","commentary":"두 분이 함께 여유롭게 즐겨 보세요."} '
+    'or omit commentary when unsure. Index and reason must be valid for the selected option.'
+)
+
+
+def safe_course_commentary(text, groups):
+    if (not isinstance(text, str) or not 8 <= len(text) <= 60 or
+            not re.fullmatch(r"[가-힣]+(?: [가-힣]+)*[.?]", text) or
+            not re.search(r"(?:보세요|어때요|좋겠어요|좋을까요|괜찮겠어요)[.?]$", text)):
+        return False
+    categories = [COURSE_COMMENTARY_GROUPS[g] for g in groups if g in COURSE_COMMENTARY_GROUPS]
+    category = re.compile(r"(?:" + "|".join(categories) + r")(?:을|를|에서|도|와|과|부터|까지|이|가|에|에는)?") if categories else None
+    return all(COURSE_COMMENTARY_WORD.fullmatch(word) or category and category.fullmatch(word)
+               for word in text[:-1].split(" "))
+
+
+def validate_worker_course_narrative(answer, context):
+    if not isinstance(answer, str) or len(answer) > 400:
+        raise ValueError("invalid_response")
+    result = json.loads(answer, object_pairs_hook=unique)
+    if not isinstance(result, dict) or set(result) not in ({"index", "reason"}, {"index", "reason", "commentary"}):
+        raise ValueError("invalid_response")
+    chosen = validate_course(json.dumps({"index": result["index"], "reason": result["reason"]}), context)
+    commentary = result.get("commentary")
+    if safe_course_commentary(commentary, context["options"][chosen["index"]]["groups"]):
+        chosen["commentary"] = commentary
+    return chosen
+
+
 def config():
     if os.getenv("DANDURI_WORKERS_CHAT") != "1" or os.getenv("DANDURI_WORKERS_AI_FREE_CONFIRMED") != "1":
         return None
@@ -265,7 +316,7 @@ def limit_error(category, seconds):
                                   "X-Danduri-AI-Status": category})
 
 
-def parse_provider_reply(response):
+def parse_provider_reply(response, narrative_course=False):
     if len(response.content) > 65536:
         raise ProviderResponseError("oversized")
     try:
@@ -297,6 +348,12 @@ def parse_provider_reply(response):
         raise ProviderResponseError("empty")
     if not isinstance(reply, str):
         raise ProviderResponseError("shape")
+    if narrative_course:
+        # The bounded structured validator independently discards unsafe optional prose.
+        # Do not normalize, log or expose raw JSON. Ordinary chat keeps its existing filter.
+        if len(reply) > 400:
+            raise ProviderResponseError("oversized")
+        return reply
     # Keep the original narrow whitespace normalization and privacy screen.
     # Never use reasoning, refusal, tools or other fields as the answer.
     reply = re.sub(r"[\r\n\t]+", " ", reply).strip()
@@ -305,7 +362,7 @@ def parse_provider_reply(response):
     return reply
 
 
-async def complete(settings, messages):
+async def complete(settings, messages, narrative_course=False):
     account, token = settings
     # Fixed host/model; no Gateway, tools, user identifiers, storage, retries.
     async with httpx.AsyncClient(timeout=9, follow_redirects=False, trust_env=False) as client:
@@ -317,7 +374,7 @@ async def complete(settings, messages):
                   "chat_template_kwargs": {"enable_thinking": False},
                   "options": {"rejectIfBusy": True}})
         response.raise_for_status()
-        return parse_provider_reply(response)
+        return parse_provider_reply(response, narrative_course)
 
 
 async def handle(request, main):
@@ -352,11 +409,12 @@ async def handle(request, main):
         if payload == {"capability": True} and payload["capability"] is True:
             return {"ticket": sign(int(time.time()), "workers-chat")}
         course = isinstance(payload, dict) and payload.get("kind") == "choose_course"
+        narrative = course and "narrativeVersion" in payload
         expanded = isinstance(payload, dict) and "historyVersion" in payload
         proposing = not course and isinstance(payload, dict) and "proposalVersion" in payload
         if not expanded and len(body) > 4096:
             raise HTTPException(413, "input_too_large")
-        turn = WorkerCourseTurn.model_validate(payload) if course else ProposalTurn.model_validate(payload) if proposing else HistoryTurn.model_validate(payload) if expanded else ChatTurn.model_validate(payload)
+        turn = WorkerNarrativeCourseTurn.model_validate(payload) if narrative else WorkerCourseTurn.model_validate(payload) if course else ProposalTurn.model_validate(payload) if proposing else HistoryTurn.model_validate(payload) if expanded else ChatTurn.model_validate(payload)
         if not valid(turn.ticket, "workers-chat", 300):
             raise HTTPException(403, "expired")
         if course:
@@ -368,7 +426,7 @@ async def handle(request, main):
             for option, ids in zip(context["options"], turn.courses, strict=True):
                 rows = [public(main.CATALOG, identifier) for identifier in ids]
                 option["leg_buckets"] = [distance(a, b) // 500 for a, b in zip(rows, rows[1:])]
-            messages = [{"role": "system", "content": COURSE_PROMPT + " Return plain JSON with no markdown."},
+            messages = [{"role": "system", "content": (COURSE_COMMENTARY_PROMPT if narrative else COURSE_PROMPT) + " Return plain JSON with no markdown."},
                         {"role": "user", "content": json.dumps(context, separators=(",", ":"))}]
         else:
             if not turn.consent or not public_chat_input(turn.message):
@@ -406,10 +464,10 @@ async def handle(request, main):
         if not reserved:
             raise limit_error(reserved.category, reserved.seconds)
         try:
-            reply = await asyncio.wait_for(complete(settings, messages), timeout=10)
+            reply = await asyncio.wait_for(complete(settings, messages, narrative_course=True) if narrative else complete(settings, messages), timeout=10)
             if not isinstance(reply, str):
                 raise ProviderResponseError("shape")
-            if not public_text(reply, limit=400):
+            if not narrative and not public_text(reply, limit=400):
                 raise ProviderResponseError("unsafe")
             if proposing:
                 reply, proposal = parse_proposal(reply)
@@ -419,7 +477,7 @@ async def handle(request, main):
         if await main.analysis_account(request) != account or not valid(turn.ticket, "workers-chat", 300):
             raise HTTPException(403, "expired")
         if course:
-            return validate_course(reply, context)
+            return validate_worker_course_narrative(reply, context) if narrative else validate_course(reply, context)
         if expanded:
             recent = (history + [{"user": turn.message, "reply": reply}])[-2:]
             return {"reply": reply, "historyProof": sign(int(time.time()), "workers-history-v2",

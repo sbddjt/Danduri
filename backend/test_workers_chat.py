@@ -197,6 +197,41 @@ class WorkersChatTest(TestCase):
             self.assertEqual(self.post(self.turn()).status_code,429)
             self.assertEqual(self.provider.await_count,2)
 
+    def test_worker_course_narrative_optional_and_legacy(self):
+        index = self.path.parent / "narrative-index.json"
+        index.write_text(json.dumps([
+            [key, "PUBLIC_FIXTURE_" + key, "mapo", group, lat, 126.92, "", "", "", "", []]
+            for key, group, lat in (("osm-n1", "food", 37.55), ("osm-n2", "cafe", 37.551), ("osm-n3", "culture", 37.56))
+        ]), encoding="utf-8")
+        catalog=PlaceCatalog(index)
+        payload={"ticket":self.ticket(),"kind":"choose_course","intent":"none","consent":True,"consentVersion":3,
+                 "courses":[["osm-n1","osm-n2"],["osm-n1","osm-n3"]]}
+        accepted={"index":1,"reason":"varied_stops"}
+        safe="전시를 보고 두 분이 함께 여유롭게 즐겨 보세요."
+        invalid=[None, 12, {"private":"x"}, "카페에서 커피를 마셔 보세요.", "홍대에서 여유롭게 즐겨 보세요.","리뷰가 좋은 곳을 가 보세요.","가격은 3만원이에요.","https://fixture.invalid", "두 분이\n함께 즐겨 보세요.","함께 즐겨 보세요. 또 봐요.","가"*61, "전화번호 010-1234-1234", "<script>비밀</script>"]
+        # Exercise the real serialization and response parser, no network.
+        transport=AsyncMock();transport.__aenter__.return_value=transport
+        self.provider.side_effect=self.provider_original
+        def reply(result):
+            transport.post.return_value=httpx.Response(200,request=httpx.Request("POST",ORIGIN),json={"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":json.dumps(result,ensure_ascii=False)}}]})
+        with patch.object(main,"CATALOG",catalog),patch("backend.workers_chat.httpx.AsyncClient",return_value=transport),patch.object(workers_chat,"reserve",return_value=True):
+            for change in ({"narrativeVersion":2},{"narrativeVersion":None},{"narrativeVersion":"1"},{"narrativeVersion":True},{"narrativeVersion":1,"message":"private"}):
+                self.assertEqual(self.post({**payload,**change}).status_code,422)
+            self.provider.assert_not_awaited()
+            reply(accepted);legacy=self.post(payload);self.assertEqual(legacy.json(),accepted)
+            legacy_context=transport.post.await_args.kwargs["json"]["messages"][1]["content"]
+            reply({**accepted,"commentary":safe});legacy_extra=self.post(payload);self.assertEqual(legacy_extra.status_code,503)
+            self.assertEqual(self.post({**payload,"narrativeVersion":1}).json(),{**accepted,"commentary":safe})
+            sent=transport.post.await_args.kwargs["json"]
+            self.assertEqual(sent["max_completion_tokens"],160);self.assertEqual(sent["messages"][1]["content"],legacy_context)
+            self.assertNotIn("private-space",legacy_context);self.assertNotIn("osm-n",legacy_context)
+            for commentary in invalid:
+                reply({**accepted,"commentary":commentary})
+                self.assertEqual(self.post({**payload,"narrativeVersion":1}).json(),accepted,repr(commentary))
+            reply({"index":99,"reason":"varied_stops","commentary":safe});self.assertEqual(self.post({**payload,"narrativeVersion":1}).status_code,503)
+            reply({**accepted,"commentary":safe,"action":"delete"});self.assertEqual(self.post({**payload,"narrativeVersion":1}).status_code,503)
+            self.assertEqual(transport.post.await_count,5+len(invalid))
+
     def test_model_navigation_is_static_ephemeral_and_quota_limited(self):
         payload=self.turn(message="오늘은 어떤 활동이 좋을까요?",historyVersion=2,
                           conversation="a"*32, proposalVersion=1, consentVersion=4)

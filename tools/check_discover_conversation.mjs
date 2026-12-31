@@ -728,15 +728,15 @@ c.fetch=async(path,request)=>{
   assert.equal(path,"/v1/workers-chat");
   const body=JSON.parse(request.body);routeBodies.push(body);
   return {ok:true,json:async()=>body.capability?{ticket:proof()}:
-    body.kind==="choose_course"?{index:1,reason:"varied_stops"}:{reply:"좋아요",historyProof:proof(),proposal:"none"}};
+    body.kind==="choose_course"?{index:1,reason:"varied_stops",commentary:"두 분이 함께 여유롭게 즐겨 보세요."}:{reply:"좋아요",historyProof:proof(),proposal:"none"}};
 };
 scope++;c.discoveryPage();await flushWorkers();
 await node("#workers-chat-allow").onclick();
 await send("홍대 데이트 코스 2곳 추천");
 const choices=routeBodies.filter(body=>body.kind==="choose_course");
 assert.equal(choices.length,1);
-assert.deepEqual(Object.keys(choices[0]).sort(),["consent","consentVersion","courses","intent","kind","ticket"]);
-assert.equal(choices[0].consentVersion,3);
+assert.deepEqual(Object.keys(choices[0]).sort(),["consent","consentVersion","courses","intent","kind","narrativeVersion","ticket"]);
+assert.equal(choices[0].consentVersion,3);assert.equal(choices[0].narrativeVersion,1);assert.match(node("#discover-conversation").innerHTML,/AI 한마디: 두 분이 함께 여유롭게 즐겨 보세요/);
 assert.deepEqual(ids(),choices[0].courses[1],"selected real course comes from validated index");
 assert.match(node("#discover-conversation").innerHTML,/AI가 확인된 공개 후보/);
 assert.doesNotMatch(latestCourse(),/AI 아이디어 · 사실 확인 필요|workers-reply-label/);
@@ -880,3 +880,20 @@ c.H("discover");c.n.tab="assistant";c.discoveryPage();await flushWorkers();asser
 recoveryClock+=2000;capacityMode="ok";await send("너 이름이 뭐야");assert.equal(recoveryBodies.length,4);assert.deepEqual(recoveryBodies.at(-1).history.turns.map(turn=>turn.user),["안녕"]);assert.equal(recoveryBodies.at(-1).message,"너 이름이 뭐야");assert.equal(node("#workers-chat-status").textContent,"");
 capacityMode="rate_limit";await send("심심해");const oldPermission=vm.runInContext("discoverSession.workerPermission",c);assert(oldPermission.cooldown);c.clearDiscoverSession();assert(!oldPermission.cooldown);assert.equal(oldPermission.consent,false);assert.equal(drafts.length,beforeRecoveryDrafts);c.Date=Date;
 console.log("PASS transient conversation recovery without reconnect, scoped navigation and invalidation");
+
+// Optional Worker prose never changes the selected canonical option or Gemini schema.
+for(const commentary of ["https://fixture.invalid","홍대에서 쉬어 보세요.","가격은 3만원이에요.","두 분이\n함께 즐겨 보세요.","카페에서 즐겨 보세요."]){
+ if(commentary==="카페에서 즐겨 보세요.")assert(!c.discoverSafeCourseCommentary(commentary,[{group:"food"}]));
+ else assert(!c.discoverSafeCourseCommentary(commentary,[{group:"cafe"}]));
+}
+const validCommentary="두 분이 함께 여유롭게 즐겨 보세요.";
+const narrativeCourses=vm.runInContext('(()=>{const options=discoverCourseOptions("홍대 데이트 코스 2곳 추천"), candidates=discoverPublicCandidates("hongdae");return discoverCourseAlternatives(options,discoverRankedCourse(options,candidates).list,candidates);})()',c);
+assert(narrativeCourses.length>=2);
+const narrativeSelect=async(commentary,narrative)=>c.discoverProviderChoose(narrativeCourses,"none",{signal:new AbortController().signal,current:()=>true,quotaScope:"narrative-fixture",narrative,post:async body=>body.capability?{ticket:testTicket}:({index:0,reason:"short_route",commentary})});
+const reasonRows=narrativeCourses.map(rows=>c.discoverProviderMetres(rows));
+const safeSelection=await c.discoverProviderChoose(narrativeCourses,"none",{signal:new AbortController().signal,current:()=>true,quotaScope:"safe-narrative",narrative:true,post:async body=>body.capability?{ticket:testTicket}:({index:reasonRows.indexOf(Math.min(...reasonRows)),reason:"short_route",commentary:validCommentary})});
+assert.equal(safeSelection.commentary,validCommentary);
+const unsafeSelection=await c.discoverProviderChoose(narrativeCourses,"none",{signal:new AbortController().signal,current:()=>true,quotaScope:"unsafe-narrative",narrative:true,post:async body=>body.capability?{ticket:testTicket}:({index:reasonRows.indexOf(Math.min(...reasonRows)),reason:"short_route",commentary:"가게 가격은 3만원이에요."})});
+assert(unsafeSelection.rows.length>=2);assert(!( "commentary" in unsafeSelection));
+assert.equal(await narrativeSelect(validCommentary,false),null,"Gemini rejects unexpected narration field");
+console.log("PASS optional Worker commentary guarded independently, Gemini schema unchanged");
