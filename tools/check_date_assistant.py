@@ -305,7 +305,18 @@ def check(browser, server, width, height, preview=False):
     expect(chip).to_be_visible()
     expect(chip).to_contain_text("작성 중인 일정")
     assert "합성 비공개 메모" not in chip.inner_text()
+    # Leaving the AI tab unmounts its view (as in the film/Back cases).
+    # A freshly mounted view gets one new mascot, not a retained detached DOM
+    # reference. Within this mount the actual chat repaint must keep that node.
+    assert page.evaluate("() => !window.qaHeart.isConnected && document.querySelector('#discover-companion') !== window.qaHeart")
+    expect(page.locator("#discover-companion")).to_have_count(1)
+    page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")
     assert_layout("local_draft_context")
+    ask("고마워")
+    expect(page.locator(".assistant-message.user").last).to_have_text("고마워")
+    expect(page.locator(".assistant-message.reply").last).to_contain_text("언제든지")
+    expect(chip).to_contain_text("작성 중인 일정")
+    assert_layout("local_draft_context_repaint")
     for button in chip.locator("button").all():
         rect=button.bounding_box()
         assert rect and rect["width"]>=44 and rect["height"]>=44
