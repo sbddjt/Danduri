@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import time
@@ -17,6 +18,25 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import couple
 from .date_assistant import unique
 from .state import transaction
+
+# Never include exception text, request URLs, account IDs or message data.
+log = logging.getLogger(__name__)
+
+
+def report_failure(error):
+    if isinstance(error, httpx.HTTPStatusError):
+        code = error.response.status_code
+        category = f"http_{code}" if 400 <= code <= 599 else "unexpected_status"
+    elif isinstance(error, (TimeoutError, httpx.TimeoutException)):
+        category = "timeout"
+    elif isinstance(error, httpx.RequestError):
+        category = "transport"
+    elif isinstance(error, (ValueError, KeyError, TypeError, IndexError, AttributeError)):
+        category = "invalid_response"
+    else:
+        category = "internal"
+    log.warning("workers_chat failure=%s", category)
+
 
 MODEL = "@cf/google/gemma-4-26b-a4b-it"
 SYSTEM = (
@@ -173,13 +193,23 @@ async def handle(request, main):
     path = main.DATABASE or main.CACHE
     try:
         if not main.DATABASE and Path(os.getenv("DANDURI_AI_QUOTA_PATH", str(main.CACHE))) != main.CACHE:
+            log.warning("workers_chat failure=quota_storage")
             raise HTTPException(503, "unavailable")
         seat_hash = hashlib.sha256(account.encode()).hexdigest()
-        if not await asyncio.to_thread(reserve, path, seat_hash):
+        try:
+            reserved = await asyncio.to_thread(reserve, path, seat_hash)
+        except Exception:
+            log.warning("workers_chat failure=quota_storage")
+            raise
+        if not reserved:
             raise HTTPException(429, "quota")
-        reply = await asyncio.wait_for(complete(settings, messages), timeout=10)
-        if not isinstance(reply, str) or not public_text(reply, limit=400):
-            raise ValueError()
+        try:
+            reply = await asyncio.wait_for(complete(settings, messages), timeout=10)
+            if not isinstance(reply, str) or not public_text(reply, limit=400):
+                raise ValueError()
+        except Exception as error:
+            report_failure(error)
+            raise
         if await main.analysis_account(request) != account or not valid(turn.ticket, "workers-chat", 300):
             raise HTTPException(403, "expired")
         return {"reply": reply, "proof": sign(int(time.time()), "workers-prior", (turn.message, reply))}

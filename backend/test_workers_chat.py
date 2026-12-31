@@ -116,6 +116,26 @@ class WorkersChatTest(TestCase):
         with patch.object(main,"CACHE",extra):
             self.assertEqual(self.post(p).status_code,503)
 
+    def test_failure_categories_never_include_request_or_text(self):
+        with patch.object(workers_chat, "reserve", side_effect=RuntimeError("private")):
+            with self.assertLogs(workers_chat.log, level="WARNING") as captured:
+                self.assertEqual(self.post(self.turn()).status_code, 503)
+            self.assertEqual([r.getMessage() for r in captured.records],
+                             ["workers_chat failure=quota_storage"])
+        with patch.object(workers_chat, "reserve", return_value=True):
+            for failure, category in [
+                (httpx.HTTPStatusError("private", request=httpx.Request("POST", ORIGIN),
+                                      response=httpx.Response(403)), "http_403"),
+                (httpx.ReadTimeout("private"), "timeout"),
+                (httpx.ConnectError("private"), "transport"),
+                (KeyError("private"), "invalid_response"),
+            ]:
+                self.provider.side_effect = failure
+                with self.assertLogs(workers_chat.log, level="WARNING") as captured:
+                    self.assertEqual(self.post(self.turn()).status_code, 503)
+                self.assertEqual([r.getMessage() for r in captured.records],
+                                 ["workers_chat failure=" + category])
+
     def test_http_serializer(self):
         transport=AsyncMock()
         transport.__aenter__.return_value=transport

@@ -530,7 +530,18 @@ function discoveryPage() {
   // Rehydrate only canonical bundled public rows, never a temporary/provider
   // object or a previously cached copy of a place. Invalid accepted plans are
   // discarded explicitly instead of being applied to a new catalogue.
-  const push=(role,text,source="")=>{messages=[...messages,{role,text,source}].slice(-20);};
+  const push=(role,text,source="",course=null)=>{
+    messages=[...messages,{role,text,source,course}].slice(-20);
+    if(places.length&&!messages.some(m=>m.course)){places=[];options=null;}
+  };
+  function recommend(text){
+    const saved=discoverAcceptedOptions(options);
+    for(const field of ["groups","excluded","explicitExcluded","groupCounts"])Object.freeze(saved[field]);
+    push("assistant",text,"",Object.freeze({
+      ids:Object.freeze(places.map(p=>p.id)),options:Object.freeze(saved),
+      estimate:Object.freeze(discoverCourseEstimates(saved,places))
+    }));
+  }
   if(session.ids.length&&(!options||options.date<seoulDay()||!places.every(p=>p&&be(p.id)&&!p.custom&&!transientDatePlace(p)&&hasPoint(p))||!discoverCourseAllowed(options,places))){
     options=null;places=[];waiting=null;ambiguousQuery="";
     push("assistant","장소 정보가 달라져 이전 코스는 다시 확인해야 해요. 원하는 조건을 알려 주세요.");
@@ -696,24 +707,33 @@ function discoveryPage() {
     k(".discover-chat").dataset.active=String(messages.length>0);
     k(".discover-chat-hero").hidden=messages.length>0;
     newChat.hidden=messages.length===0;updateTools();
-    const estimate=places.length?discoverCourseEstimates(options,places):null;
-    const existing=pairReady()&&Boolean(storedDateDraft());
-    const lastReply=messages.findLastIndex(m=>m.role==="assistant");
-    log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>':
-      '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
-      '<p class="assistant-message reply">'+h(m.text)+(m.source==="workers"?'<small class="workers-reply-label">AI 아이디어 · 사실 확인 필요</small>':'')+'</p></div>').join("")+
-      (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
-      (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
-      (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"")+
-      (!pending&&places.length?'<section class="discover-course-preview"><div class="discover-course-title"><span>우리의 데이트 코스</span><small>'+places.length+'곳</small></div>'+(waiting?'<p class="meta">아래는 이전 추천이에요.</p>':'')+'<p class="meta">영업시간·가격은 방문 전에 확인해 주세요. 가격·이동 시간은 계획용 추정치예요.</p>'+
+    const cards=[];
+    const latestCourse=messages.findLastIndex(m=>m.course);
+    function renderCourse(course,i){
+      if(!course)return "";
+      const {options,estimate,ids}=course,places=ids.map(id=>ga(id));
+      if(options.date<seoulDay()||!places.every(p=>p&&be(p.id)&&!p.custom&&!transientDatePlace(p)&&hasPoint(p))||
+         !discoverCourseAllowed(options,places))return '<p class="meta">날짜나 장소 정보가 바뀌었어요. 다시 추천받아 주세요.</p>';
+      const suffix=i===latestCourse?"":"-"+i;
+      cards.push({suffix,places,options});
+      return '<section class="discover-course-preview" data-course-turn="'+i+'"><div class="discover-course-title"><span>우리의 데이트 코스</span><small>'+places.length+'곳</small></div>'+'<p class="meta">영업시간·가격은 방문 전에 확인해 주세요. 가격·이동 시간은 계획용 추정치예요.</p>'+
        '<p class="meta discover-course-conditions">'+h([_(options.area),options.date,options.start,places.length+"곳",options.indoors?"실내 우선":"",
        ...(options.groups||[]).map(g=>discoverGroupWords[g]+(options.groupCounts?.[g]?" "+options.groupCounts[g]+"곳":"")),...(options.excluded||[]).map(g=>discoverGroupWords[g]+" 제외"),
        options.time!=null?"전체 "+options.time+"분 이내":"",
        options.cost!=null?"두 사람 "+options.cost.toLocaleString("ko-KR")+"원 이내(추정)":""
-       ].filter(Boolean).join(" · "))+'</p><p class="meta">'+h("예상 "+estimate.minutes+"분 · 두 사람 "+(estimate.cost==null?"비용 미정":estimate.cost.toLocaleString("ko-KR")+"원"))+'</p>'+courseRecommendationCards(places,options)+'<p class="meta">‘2번만 바꿔줘’처럼 요청하면 나머지 장소는 유지해요.</p>'+
-       '<button type="button" id="discover-course-map" class="secondary wide">코스 지도 보기</button>'+
-       (pairReady()?(existing?'<p class="meta">작성 중인 일정의 날짜·시간은 그대로 유지돼요.</p>':"")+'<button type="button" id="discover-course-apply" class="primary wide">'+(existing?"작성 중인 일정에 장소 추가":"데이트에 담고 확인하기")+'</button>':
-        '<button type="button" id="discover-course-apply" class="primary wide">코스 확인하기</button>')+'</section>':"");
+       ].filter(Boolean).join(" · "))+'</p><p class="meta">'+h("예상 "+estimate.minutes+"분 · 두 사람 "+(estimate.cost==null?"비용 미정":estimate.cost.toLocaleString("ko-KR")+"원"))+'</p>'+courseRecommendationCards(places,options)+(suffix?"":'<p class="meta">‘2번만 바꿔줘’처럼 요청하면 나머지 장소는 유지해요.</p>')+
+       '<button type="button" id="discover-course-map'+suffix+'" class="secondary wide">코스 지도 보기</button>'+
+       (pairReady()?(existing?'<p class="meta">작성 중인 일정의 날짜·시간은 그대로 유지돼요.</p>':"")+'<button type="button" id="discover-course-apply'+suffix+'" class="primary wide">'+(existing?"작성 중인 일정에 장소 추가":"데이트에 담고 확인하기")+'</button>':
+        '<button type="button" id="discover-course-apply'+suffix+'" class="primary wide">코스 확인하기</button>')+'</section>';
+    }
+    const existing=pairReady()&&Boolean(storedDateDraft());
+    const lastReply=messages.findLastIndex(m=>m.role==="assistant");
+    log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>':
+      '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
+      '<p class="assistant-message reply">'+h(m.text)+(m.source==="workers"?'<small class="workers-reply-label">AI 아이디어 · 사실 확인 필요</small>':'')+'</p></div>'+renderCourse(m.course,i)).join("")+
+      (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
+      (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
+      (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
     const mode=pending?"thinking":messages.length?"answer":"idle";
     companion.dataset.state=mode;
     if(heart)heart.className="discover-heart "+mode;
@@ -740,52 +760,55 @@ function discoveryPage() {
     };
     const search=log.querySelector("#discover-confirm-search");
     if(search)search.onclick=()=>{const query=ambiguousQuery;if(current()&&query&&discoverSafeQuery(query)){ambiguousQuery="";gt("",query);}};
-    const apply=log.querySelector("#discover-course-apply");
-    if(apply)apply.onclick=()=>{
-      if(!current()||pending||!places.every(p=>ga(p.id)===p))return;
-      if(pairReady())appendToDate(places,p=>Et(p,options.date).minutes,true,false,{date:options.date,start:options.start});
-      else {if(new Set([...courseBasket.keys(),...places.map(p=>p.id)]).size>10)return N("한 코스에는 10곳까지 담을 수 있어요.");places.forEach(p=>{ta(p);if(!courseBasket.has(p.id))toggleCoursePlace(p);});createSearchCourse();}
-    };
-    const map=log.querySelector("#discover-course-map");
-    if(map)map.onclick=()=>{
-      if(!current()||pending||dateReturn||!places.every(p=>ga(p.id)===p))return;
-      const rows=[...places];
-      E("코스 지도",'<div id="discover-route-map"><div class="mapbox route-map" id="discover-route-fallback" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div><a class="j-source" data-ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></div></div><p id="discover-route-status" role="status"></p>'+ '<p class="meta">가까운 장소의 번호는 한 핀에 표시돼요. 핀 또는 아래 장소를 선택해 확인하세요.</p><ol class="discover-map-stops">'+rows.map((p,i)=>'<li><button type="button" class="secondary wide" aria-pressed="'+(i===0)+'" data-map-stop="'+i+'"><strong>'+(i+1)+'. '+h(he(p))+'</strong></button></li>').join('')+'</ol><p id="discover-map-selected" role="status"></p>',"discoverCourseMap");
-      const target=k("#discover-route-map"),status=k("#discover-route-status"),fallback=k("#discover-route-fallback");
-      const valid=()=>current()&&F.open&&n.dialogKey==="discoverCourseMap"&&target.isConnected;
-      const center={lat:(Math.min(...rows.map(p=>p.lat))+Math.max(...rows.map(p=>p.lat)))/2,lng:(Math.min(...rows.map(p=>p.lng))+Math.max(...rows.map(p=>p.lng)))/2,level:Math.min(9,Math.max(5,Math.ceil(Math.log2(Math.max(1,Ke(rows)/400)))+5)),active:0};
-      const close=(restoreHistory=true)=>{
-        if(n.closeDiscoverCourseMap!==close)return;
-        delete n.closeDiscoverCourseMap;
-        stop();
-        if(n.dialogKey==="discoverCourseMap"){
-          n.routeMap?.destroy();n.routeMap=null;
-          if(F.open)F.close();
-        }
-        if(restoreHistory)finishDateHistory("discoverMap");
+    for(const card of cards)bindCourse(card);
+    function bindCourse({suffix,places,options}){
+      const apply=log.querySelector("#discover-course-apply"+suffix);
+      if(apply)apply.onclick=()=>{
+        if(!current()||pending||apply.isConnected===false||options.date<seoulDay()||!places.every(p=>ga(p.id)===p))return;
+        if(pairReady())appendToDate(places,p=>Et(p,options.date).minutes,true,false,{date:options.date,start:options.start});
+        else {if(new Set([...courseBasket.keys(),...places.map(p=>p.id)]).size>10)return N("한 코스에는 10곳까지 담을 수 있어요.");places.forEach(p=>{ta(p);if(!courseBasket.has(p.id))toggleCoursePlace(p);});createSearchCourse();}
       };
-      let stop=()=>{},selected=0;
-      const select=index=>{
-        if(!valid()||!Number.isInteger(index)||!rows[index])return;
-        const changed=selected!==index;
-        selected=index;
+      const map=log.querySelector("#discover-course-map"+suffix);
+      if(map)map.onclick=()=>{
+        if(!current()||pending||map.isConnected===false||dateReturn||!places.every(p=>ga(p.id)===p))return;
+        const rows=[...places];
+        E("코스 지도",'<div id="discover-route-map"><div class="mapbox route-map" id="discover-route-fallback" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div><a class="j-source" data-ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></div></div><p id="discover-route-status" role="status"></p>'+ '<p class="meta">가까운 장소의 번호는 한 핀에 표시돼요. 핀 또는 아래 장소를 선택해 확인하세요.</p><ol class="discover-map-stops">'+rows.map((p,i)=>'<li><button type="button" class="secondary wide" aria-pressed="'+(i===0)+'" data-map-stop="'+i+'"><strong>'+(i+1)+'. '+h(he(p))+'</strong></button></li>').join('')+'</ol><p id="discover-map-selected" role="status"></p>',"discoverCourseMap");
+        const target=k("#discover-route-map"),status=k("#discover-route-status"),fallback=k("#discover-route-fallback");
+        const valid=()=>current()&&F.open&&n.dialogKey==="discoverCourseMap"&&target.isConnected;
+        const center={lat:(Math.min(...rows.map(p=>p.lat))+Math.max(...rows.map(p=>p.lat)))/2,lng:(Math.min(...rows.map(p=>p.lng))+Math.max(...rows.map(p=>p.lng)))/2,level:Math.min(9,Math.max(5,Math.ceil(Math.log2(Math.max(1,Ke(rows)/400)))+5)),active:0};
+        const close=(restoreHistory=true)=>{
+          if(n.closeDiscoverCourseMap!==close)return;
+          delete n.closeDiscoverCourseMap;
+          stop();
+          if(n.dialogKey==="discoverCourseMap"){
+            n.routeMap?.destroy();n.routeMap=null;
+            if(F.open)F.close();
+          }
+          if(restoreHistory)finishDateHistory("discoverMap");
+        };
+        let stop=()=>{},selected=0;
+        const select=index=>{
+          if(!valid()||!Number.isInteger(index)||!rows[index])return;
+          const changed=selected!==index;
+          selected=index;
+          for(const button of target.parentElement?.querySelectorAll("[data-map-stop]")||[])
+            button.setAttribute("aria-pressed",String(Number(button.dataset.mapStop)===index));
+          const place=rows[index];
+          k("#discover-map-selected").textContent=he(place)+" · "+dateAddressLabel(place);
+          if(changed)stop.select?.(index);
+          if(!fallback.hidden&&n.routeMap){n.routeMap.active=place.id;n.routeMap.paint();}
+        };
         for(const button of target.parentElement?.querySelectorAll("[data-map-stop]")||[])
-          button.setAttribute("aria-pressed",String(Number(button.dataset.mapStop)===index));
-        const place=rows[index];
-        k("#discover-map-selected").textContent=he(place)+" · "+dateAddressLabel(place);
-        if(changed)stop.select?.(index);
-        if(!fallback.hidden&&n.routeMap){n.routeMap.active=place.id;n.routeMap.paint();}
+          button.onclick=()=>select(Number(button.dataset.mapStop));
+        n.closeDiscoverCourseMap=close;
+        beginDateHistory("discoverMap");
+        stop=publicResultMap(target,status,rows,center,valid,()=>{
+          if(!valid())return;
+          drawPlacesMap(fallback,status,rows,id=>select(rows.findIndex(p=>p.id===id)),valid,{course:true,active:()=>rows[selected].id});
+        },{title:"데이트 코스 지도",course:true,onPick:select});
+        select(0);
       };
-      for(const button of target.parentElement?.querySelectorAll("[data-map-stop]")||[])
-        button.onclick=()=>select(Number(button.dataset.mapStop));
-      n.closeDiscoverCourseMap=close;
-      beginDateHistory("discoverMap");
-      stop=publicResultMap(target,status,rows,center,valid,()=>{
-        if(!valid())return;
-        drawPlacesMap(fallback,status,rows,id=>select(rows.findIndex(p=>p.id===id)),valid,{course:true,active:()=>rows[selected].id});
-      },{title:"데이트 코스 지도",course:true,onPick:select});
-      select(0);
-    };
+    }
     if(!messages.length)scroll.scrollTop=0;
     else if(nearBottom){
       const latest=log.querySelector(".discover-reply-row.latest");
@@ -893,7 +916,7 @@ function discoveryPage() {
       const candidates=discoverPublicCandidates(options.area).filter(p=>p.group===group&&!places.some(old=>old.id===p.id));
       const choice=candidates.find(p=>discoverCourseAllowed(options,places.map((old,i)=>i===slot?p:old)));
       if(!choice)push("assistant","같은 조건에서 바꿀 수 있는 장소가 없어요. 기존 코스는 그대로예요.");
-      else {places=places.map((old,i)=>i===slot?choice:old);waiting=null;push("assistant",(slot+1)+"번째만 "+he(choice)+"으로 바꿨어요. 다른 장소는 유지했어요.");}
+      else {places=places.map((old,i)=>i===slot?choice:old);waiting=null;recommend((slot+1)+"번째만 "+he(choice)+"으로 바꿨어요. 다른 장소는 유지했어요.");}
       paint();return;
     }
     const generalQuestion=!structured&&!explicitPlan&&!genericRefine&&!slotEdit&&!followArea
@@ -909,12 +932,11 @@ function discoveryPage() {
       else push("assistant","장소 이름으로 검색하거나 ‘홍대에서 데이트 코스 추천’처럼 말해 주세요.");
       paint();return;
     }
-    // A new explicit area+recommendation begins from the accepted plan rather
-    // than an unfinished clarification. Otherwise the next direct answer
-    // completes the pending structured request without overwriting the old plan.
-    const followWaiting=Boolean(waiting&&!(explicitPlan&&followArea));
     const alternate=Boolean(/다른\s*코스/.test(query)&&explicitPlan);
-    const fresh=Boolean(/새로|새 코스|처음부터/.test(query)&&explicitPlan);
+    const editingPrior=alternate||genericRefine||/기존|그대로|이전|아까|같은\s*조건|추가|빼고|대신|줄여|늘려/.test(query);
+    const fresh=explicitPlan&&(/새로|새\s*코스|처음부터/.test(query)||
+      !editingPrior&&Boolean(discoverCourseArea(query))&&/추천|데이트|코스/.test(query));
+    const followWaiting=Boolean(waiting&&!fresh&&!(explicitPlan&&followArea));
     const base=fresh?null:followWaiting?waiting.options:options;
     const next=discoverCourseOptions(query,base);
     if(followWaiting&&!explicitPlan){
@@ -953,7 +975,7 @@ function discoveryPage() {
     // Keep the already chosen places when they satisfy the new condition.
     if(editing&&next.area===options.area&&(!next.explicitCount||places.length===next.count)&&discoverCourseAllowed(next,places)){
       options=discoverAcceptedOptions(next);waiting=null;
-      push("assistant",(discoverWalkingPermission.test(query)&&!/(?:산책|야외)/.test(query)?"장소 사이에 걸어도 괜찮다는 뜻으로 이해했어요. "+(next.indoors?"실내 장소 조건은 유지하고, ":"")+"기존 장소와 순서는 그대로 둘게요.":"요청한 조건만 바꿨어요. 기존 장소와 순서는 그대로 유지했어요.")+(crowdPreference?" 실제 혼잡도는 확인할 수 없어요.":""));paint();return;
+      recommend((discoverWalkingPermission.test(query)&&!/(?:산책|야외)/.test(query)?"장소 사이에 걸어도 괜찮다는 뜻으로 이해했어요. "+(next.indoors?"실내 장소 조건은 유지하고, ":"")+"기존 장소와 순서는 그대로 둘게요.":"요청한 조건만 바꿨어요. 기존 장소와 순서는 그대로 유지했어요.")+(crowdPreference?" 실제 혼잡도는 확인할 수 없어요.":""));paint();return;
     }
     pending=true;const ticket=++turn;paint();
     let timeout;
@@ -975,7 +997,7 @@ function discoveryPage() {
         if(!distinct(result.list)){push("assistant","같은 조건을 지키면서 다른 장소를 충분히 찾지 못했어요. 기존 코스는 그대로예요.");return;}
       }
       if(!discoverCourseAllowed(next,result.list)||result.unmatched?.length||(editing&&next.explicitCount&&result.list.length!==next.count)){
-        push("assistant","조건에 맞는 코스를 충분히 찾지 못했어요. 시간·예산이나 장소 종류를 조정해 주세요."+(places.length?" 아래 코스는 이전 추천이에요.":""));return;
+        push("assistant","조건에 맞는 코스를 충분히 찾지 못했어요. 시간·예산이나 장소 종류를 조정해 주세요."+(places.length?" 이전 추천은 위에서 확인할 수 있어요.":""));return;
       }
       let selected=null;
       // Only an explicit, sufficiently understood recommendation on secure
@@ -993,7 +1015,7 @@ function discoveryPage() {
         }
       }
       places=selected?.rows||result.list;options=discoverAcceptedOptions(next);waiting=null;
-      push("assistant",_(next.area)+"에서 "+places.length+"곳을 골랐어요. "+
+      recommend(_(next.area)+"에서 "+places.length+"곳을 골랐어요. "+
         (selected?"Gemini가 검증된 공개 후보 중 "+selected.reason+"를 골랐어요.":"기기에서 "+result.reason+"을 기준으로 추천했어요.")+
         (places.length<next.count?" 요청한 수보다 적지만 조건에 맞는 장소만 보여드려요.":"")+(crowdPreference?" 실제 혼잡도나 리뷰는 확인할 수 없어요. 요청하신 장소 종류와 동선으로 골랐어요.":""));
     }catch{if(current()&&ticket===turn)push("assistant","장소 목록을 불러오지 못했어요. 다시 시도해 주세요.");}

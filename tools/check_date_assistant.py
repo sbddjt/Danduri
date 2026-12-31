@@ -182,6 +182,44 @@ def check(browser, server, width, height, preview=False):
     ctx.set_offline(False)
     expect(page.locator("#offline-banner")).to_have_count(0)
     assert_layout("reconnect")
+    def ask(text):
+        page.locator("#discover-query").fill(text)
+        page.locator("#discover-search-form button[type=submit]").click()
+
+    # The reply owns its stops, conditions and actions across follow-ups.
+    ask("홍대 실내 데이트 코스 3곳 추천")
+    courses = page.locator(".discover-reply-row + [data-course-turn]")
+    first, second = courses.nth(0), courses.nth(1)
+    expect(first.locator("li")).to_have_count(3, timeout=15000)
+    previous = first.locator("li").all_text_contents()
+    previous_terms = first.locator(".discover-course-conditions").inner_text()
+    ask("2곳만 추천해줌")
+    expect(second.locator("li")).to_have_count(2, timeout=10000)
+    expect(second.locator(".discover-course-conditions")).to_contain_text("실내 우선")
+    ask("영화 보여줘")
+    expect(page.locator("#discover-query")).to_have_count(0)
+    page.go_back()
+    expect(courses).to_have_count(2)
+    page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")
+    assert_layout("two_courses")
+    assert first.locator("li").all_text_contents() == previous
+    assert first.locator(".discover-course-conditions").inner_text() == previous_terms
+    for card, size in [(first,3),(second,2)]:
+        names = card.locator("li strong").all_text_contents()
+        assert len(names) == size
+        card.get_by_role("button",name="코스 지도 보기").click()
+        stops = page.locator(".discover-map-stops button")
+        expect(stops).to_have_count(size)
+        assert stops.all_text_contents() == [f"{i}. {name}" for i,name in enumerate(names,1)]
+        stops.last.click()
+        expect(stops.last).to_have_attribute("aria-pressed","true")
+        expect(page.locator("#discover-map-selected")).to_contain_text(names[-1])
+        page.go_back()
+        expect(page.get_by_role("dialog",name="코스 지도")).to_be_hidden()
+    assert not server.saves and draft(page) is None
+    page.locator("#discover-new-chat").click()
+    expect(courses).to_have_count(0)
+    print("PASS separate courses, maps, selection, tab return and reset", width, flush=True)
     page.locator("#discover-query").fill("홍대 데이트 코스 2곳 추천")
     page.locator("#discover-search-form button[type=submit]").click()
     expect(page.locator(".discover-course-preview li")).to_have_count(2,timeout=15000)
@@ -229,7 +267,11 @@ def check(browser, server, width, height, preview=False):
     page.evaluate("() => { window.qaHeart = document.querySelector('#discover-companion'); }")
     assert_layout("same_seat_return")
     if width == 320:
-        page.locator("#discover-course-apply").click()
+        ask("홍대 데이트 코스 3곳 추천")
+        expect(second.locator("li")).to_have_count(3)
+        first.get_by_role("button",name="데이트에 담고 확인하기").click()
+        expect(page.locator("#couple-stops .date-stop-copy strong")).to_have_count(2)
+        assert order(page) == names_before and not server.saves
         expect(page.locator("#tabs [data-act=plans]")).to_have_attribute("aria-current","page")
         page.locator('#couple-form [name=title]').fill("합성 데이트")
     else:

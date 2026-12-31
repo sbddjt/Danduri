@@ -77,7 +77,8 @@ await send("영화를 포함해서 연남동 데이트 코스 추천");assert.ma
 await send("주말에 성수 데이트 코스 추천");assert.match(node("#discover-conversation").innerHTML,/2027-01-02/);
 await send("5만원으로 데이트 코스 추천");assert.match(node("#discover-conversation").innerHTML,/2027-01-02/);
 await send("홍대 데이트 코스 2곳 추천");
-const ids=()=>[...node("#discover-conversation").innerHTML.matchAll(/<li>(osm-[nwr]\d+)<\/li>/g)].map(m=>m[1]);
+const latestCourse=()=>node("#discover-conversation").innerHTML.split('data-course-turn=').at(-1);
+const ids=()=>[...latestCourse().matchAll(/<li>(osm-[nwr]\d+)<\/li>/g)].map(m=>m[1]);
 const initial=ids();assert.equal(initial.length,2,node("#discover-conversation").innerHTML);assert.equal(drafts.length,0);
 await send("2번만 바꿔줘");const swapped=ids();assert.equal(initial[0],swapped[0]);assert.notEqual(initial[1],swapped[1]);
 await send("9번만 바꿔줘");assert.deepEqual(ids(),swapped);
@@ -163,7 +164,7 @@ assert.equal(invalidResult,null);assert.equal(blockedCalls,0);
 // Each accepted follow-up edits just the requested structured fields.
 c.window.DanduriWeb=false;c.n.tab="assistant";scope++;c.discoveryPage();
 const draftCount=drafts.length;
-const conditions=()=>node("#discover-conversation").innerHTML.match(/<p class="meta discover-course-conditions">([^<]+)<\/p>/)?.[1]||"";
+const conditions=()=>latestCourse().match(/<p class="meta discover-course-conditions">([^<]+)<\/p>/)?.[1]||"";
 const accepted=()=>({conditions:conditions(),ids:ids()});
 const assertLimits=(minutes=120)=>{
   assert(conditions().includes("전체 "+minutes+"분 이내"));
@@ -589,3 +590,21 @@ await send("고마워");assert.equal(freshSends.length,2);assert(!("prior" in fr
 node("#workers-chat-toggle").onclick();node("#workers-chat-revoke").onclick();
 node("#discover-new-chat").onclick();await flushWorkers();assert.equal(freshProbes.length,2,"declined AI is not checked again");
 console.log("New chat during initial capability: superseded probe cannot authorize, one replacement check, no replay, retained consent and no recheck after revoke.");
+
+scope++;c.n.tab="assistant";c.window.DanduriWeb=false;c.discoveryPage();
+await send("홍대 실내 데이트 코스 3곳 추천");
+const oldStops=ids();
+assert.equal(oldStops.length,3);
+await send("2곳만 추천해줌");
+assert.equal(ids().length,2);
+assert.match(conditions(),/실내 우선/);
+assert.equal(node("#discover-conversation").innerHTML.split("data-course-turn=").length,3);
+node("#discover-course-apply-1").onclick();
+assert.deepEqual([...drafts.at(-1).ids],oldStops);
+await send("성수 데이트 코스 추천");
+assert.match(conditions(),/seongsu/);
+assert.doesNotMatch(conditions(),/실내 우선/);
+assert.equal(ids().length,3);
+for(let i=0;i<10;i++)await send("고마워");
+assert.doesNotMatch(node("#discover-conversation").innerHTML,/data-course-turn=/);
+console.log("PASS independent plans, earlier draft selection and bounded cards");
