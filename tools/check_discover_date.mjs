@@ -98,6 +98,7 @@ for(const [message,dest] of [["공연·행사 보여줘","events"],["영화 보�
 await chat("지도 보여줘");assert.equal(n.tab,"explore");assert.equal(x.group,"");c.H("assistant");
 let submitted="";
 c.gt=(_mode,query)=>{submitted=query;};
+c.$=()=>[]; // no exact canonical venue in this isolated route fixture
 await chat("합성 카페");assert.equal(submitted,"","unknown bare text does not trigger a search");
 await chat("장소 검색 합성 카페");assert.equal(submitted,"합성 카페");
 assert.equal(n.tab,"assistant");

@@ -36,7 +36,7 @@ function discoverExplicitCourseRequest(query){
   if(discoverNeutralTalk(query)||discoverTemporalConversation(query))return false;
   return /코스/.test(query)&&/추천|짜\s*(?:줘|주세요|고\s*싶)|만들\s*(?:어\s*줘|고\s*싶)|찾아|골라/.test(query)||
     /데이트(?:를|가|\s*장소)?\s*(?:추천|하고\s*싶)/.test(query)||
-    Boolean(discoverCourseArea(query)&&/(?:맛집|카페|식당|전시|체험|산책)/.test(query)&&/추천|찾아\s*줘/.test(query))||
+    Boolean(/(?:맛집|카페|식당|전시|체험|산책)/.test(query)&&/추천|찾아\s*줘/.test(query)&&discoverCourseArea(query))||
     /취향\s*(?:없이|대로|참고|반영).*추천/.test(query);
 }
 function discoverAreaResponse(query){
