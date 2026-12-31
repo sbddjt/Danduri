@@ -59,8 +59,8 @@ for(const file of ["planning-drafts.js","calendar.js","date-editor.js","journey.
 context.setupDatePlaceSearch=()=>()=>{};
 context.drawVisitDetails=()=>{};
 const seSource=readFileSync(new URL("../frontend/pocket/legacy-maps-ui.js",import.meta.url),"utf8")
-  .split("var Se = () => {")[1].split("  He = [];")[0].trimEnd().replace(/,$/,";");
-vm.runInContext("var Se = () => {" + seSource,context);
+  .split("var Se = (skipDraftCapture = false) => {")[1].split("  He = [];")[0].trimEnd().replace(/,$/,";");
+vm.runInContext("var Se = (skipDraftCapture = false) => {" + seSource,context);
 const backSource=readFileSync(new URL("../frontend/pocket/app-entry.js",import.meta.url),"utf8")
   .split("window.danduriBack =")[1].split('X("visit");')[0];
 vm.runInContext("window.danduriBack =" + backSource, context);

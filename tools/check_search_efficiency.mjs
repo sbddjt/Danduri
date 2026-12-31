@@ -49,8 +49,8 @@ function setup(native) {
   vm.runInContext(legacy.slice(start,legacy.indexOf('we.addEventListener("change",',start)),c);
   const app=read("app-entry"), change=app.indexOf('we.addEventListener("change",');
   vm.runInContext(app.slice(change,app.indexOf("window.danduriNavigate",change)),c);
-  const close=read("legacy-maps-ui").split("var Se = () => {")[1].split("  He = [];")[0].trimEnd().replace(/,$/,";");
-  vm.runInContext("var Se = () => {"+close,c);
+  const close=read("legacy-maps-ui").split("var Se = (skipDraftCapture = false) => {")[1].split("  He = [];")[0].trimEnd().replace(/,$/,";");
+  vm.runInContext("var Se = (skipDraftCapture = false) => {"+close,c);
   const x=vm.runInContext("explorer",c);
   async function advance(ms) {
     const end=now+ms;

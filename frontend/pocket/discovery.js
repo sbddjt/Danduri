@@ -530,7 +530,7 @@ function discoveryPage() {
   n.stopDiscoverView?.();
   n.stopDiscoverMotion?.();
   personalPage("하트 AI",
-    '<div class="discover-chat" data-active="false"><div class="discover-chat-tools" id="discover-chat-tools" hidden><button type="button" id="workers-chat-toggle" class="secondary" aria-label="AI 대화 설정" hidden>AI 설정</button><button type="button" id="discover-taste-settings" class="secondary" hidden>내 취향</button><button type="button" id="discover-new-chat" class="secondary" hidden><span aria-hidden="true">＋</span> 새 대화</button></div><div class="discover-scroll"><div class="discover-chat-hero"><span id="discover-hero-slot"><span id="discover-companion" data-state="idle">'+discoverHeart("idle",true,true)+'</span></span>'+
+    '<div class="discover-chat" data-active="false"><div class="discover-chat-tools" id="discover-chat-tools" hidden><button type="button" id="workers-chat-toggle" class="secondary" aria-label="AI 대화 설정" hidden>AI 설정</button><button type="button" id="discover-taste-settings" class="secondary" hidden>내 취향</button><button type="button" id="discover-new-chat" class="secondary" hidden><span aria-hidden="true">＋</span> 새 대화</button></div><div class="discover-scroll"><div id="discover-local-context" class="discover-local-context" hidden></div><div class="discover-chat-hero"><span id="discover-hero-slot"><span id="discover-companion" data-state="idle">'+discoverHeart("idle",true,true)+'</span></span>'+
     '<div class="discover-greeting-bubble"><p class="discover-welcome">우리, 이번엔 어디 갈까?</p><p class="discover-chat-sub">원하는 데이트를 말해 주세요. 함께 코스를 만들어 볼게요.</p></div></div>'+
     '<div id="workers-chat-unavailable" class="workers-chat-unavailable" hidden><p id="workers-chat-unavailable-reason" role="status"></p><button type="button" id="workers-chat-unavailable-action" class="secondary" hidden></button></div>'+
     '<div id="workers-chat-connect" class="workers-chat-connect" hidden>'+
@@ -594,6 +594,37 @@ function discoveryPage() {
     const currentScope=venueSearchContext();
     return active&&discoverSession===session&&n.tab==="assistant"&&k("#discover-search-form")===form&&currentScope===scope&&dateDraftKey()===draftScope;
   };
+  const contextChip=k("#discover-local-context");
+  function paintContextChip(){
+    if(!contextChip||!current())return;
+    const context=discoverAssistantContext;
+    const valid=validDiscoverAssistantContext(context);
+    const place=valid&&context.id?ga(context.id):null;
+    const publicPlace=Boolean(place&&be(place.id)&&!place.custom&&!transientDatePlace(place)&&hasPoint(place)&&
+      typeof explorer!=="undefined"&&explorer.stage==="detail"&&explorer.id===place.id&&!explorer.busy&&
+      explorer.rows.some(row=>row.id===place.id&&row.lat===place.lat&&row.lng===place.lng&&he(row)===he(place)));
+    const draft=valid&&context.hasDraft?storedDateDraft():null;
+    if(!publicPlace&&!draft){contextChip.hidden=true;contextChip.innerHTML="";return;}
+    contextChip.hidden=false;
+    contextChip.innerHTML='<span><small>'+(publicPlace?"선택한 장소":"작성 중인 일정")+'</small><strong>'+h(publicPlace?he(place):draft.body.stops.length+"곳")+'</strong></span>'+
+      '<button type="button" class="secondary" id="discover-local-open">'+(publicPlace?"지도 보기":"일정 보기")+'</button>'+
+      '<button type="button" id="discover-local-dismiss" class="secondary" aria-label="앱 맥락 해제">×</button>';
+    contextChip.querySelector("#discover-local-dismiss").onclick=()=>{
+      if(!current()||discoverAssistantContext!==context)return;
+      discoverAssistantContext=null;
+      if(contextPreview?.context===context)contextPreview=null;
+      paint();
+    };
+    contextChip.querySelector("#discover-local-open").onclick=()=>{
+      if(!current()||pending||pendingConsent||!validDiscoverAssistantContext(context)){paintContextChip();return;}
+      if(publicPlace){
+        const row=ga(context.id);
+        if(!row||row!==place||explorer.stage!=="detail"||explorer.id!==row.id||explorer.busy||
+            !explorer.rows.some(p=>p.id===row.id&&p.lat===row.lat&&p.lng===row.lng&&he(p)===he(row))){paintContextChip();return;}
+        H("explore");
+      }else if(context.hasDraft)openExplorerDraft();
+    };
+  }
   const readiness=discoverWorkersReadiness({web:Boolean(window.DanduriWeb),native:Boolean(window.DanduriNative),secure:window.location?.protocol==="https:",paired:pairReady(),signed:typeof coupleState!=="undefined"&&Boolean(coupleState?.signed),transport:typeof createWorkersChat==="function"});
   const workersAvailable=readiness.available;
   const unavailable=k("#workers-chat-unavailable"),unavailableAction=k("#workers-chat-unavailable-action");
@@ -745,6 +776,7 @@ function discoveryPage() {
   const stopView=(discard=false)=>{
     if(!active)return;
     cancelTurn();contextPreview=null;workers?.dispose(!discard,!discard);
+    if(contextChip){contextChip.hidden=true;contextChip.innerHTML="";}
     if(discard){
       pendingConsent=null;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
       session.options=null;session.ids=[];session.messages=[];session.waiting=null;session.ambiguousQuery="";session.scrollTop=0;
@@ -766,6 +798,7 @@ function discoveryPage() {
   n.stopDiscoverView=stopView;
   function paint() {
     if(!current())return;
+    paintContextChip();
     const before=companion.getBoundingClientRect?.();
     companion.getAnimations?.().forEach(animation=>animation.cancel());
     const oldTop=scroll.scrollTop||0;
@@ -1144,6 +1177,7 @@ function discoveryPage() {
     finally{clearTimeout(timeout);if(ticket===turn){cancelCatalog=null;pending=false;paint();}}
   };
   const savedScroll=session.scrollTop;
+  paintContextChip();
   if(messages.length){paint();scroll.scrollTop=savedScroll;}
   if(workers&&!permission.declined)checkWorkers();
 }

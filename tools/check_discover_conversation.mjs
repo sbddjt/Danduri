@@ -310,12 +310,43 @@ let observed,observerCallback,refreshes=0;
 c.IntersectionObserver=class{constructor(cb){observerCallback=cb;}observe(el){observed=el;refreshes++;}unobserve(){}takeRecords(){return [];}disconnect(){}};
 c.discoveryPage();observerCallback([{target:observed,isIntersecting:false},{target:observed,isIntersecting:true}]);assert.equal(avatar.dataset.visible,"true");
 await send("안녕");assert(refreshes>=2);observerCallback([{target:observed,isIntersecting:false}]);assert.equal(avatar.dataset.visible,"false");
+// Execute the real navigation/capture/context functions against a synthetic
+// open editor, including a last-moment edit and a failed local draft write.
+{
+  const old={item:"",revision:0,body:{date:"2027-01-02",start:"14:00",stops:[{id:"osm-n1",minutes:45,cost:-1}]}};
+  const latest={...old,body:{...old.body,start:"15:00"}};
+  let stored=old,writes=0,fail=false,closed=0;
+  const x=vm.createContext({n:{tab:"plans",dialogKey:"couplePlan",captureDateDraft:()=>latest},F:{open:true,close(){this.open=false;closed++;}},venueSearchContext:()=>1,dateDraftKey:()=>"fixture",pairReady:()=>true,
+    storedDateDraft:()=>stored,writeDateDraft:value=>{if(fail)throw Error("synthetic storage");stored=value;writes++;},
+    k:()=>({classList:{remove(){}}}),window:{scrollTo(){}},Ze:[],q(){},coupleState:{signed:true},
+    N(){},cancelDateStopDrag(){},cancelVenueSearchTimer(){},finishDateHistory(){}});
+  const source=read("discovery"),nav=read("legacy-maps-ui"),draftSource=read("planning-drafts");
+  vm.runInContext(source.slice(source.indexOf("let discoverAssistantContext"),source.indexOf("function discoverContextIntent"))+
+    "\n"+draftSource.slice(draftSource.indexOf("function captureDateDraft()"),draftSource.indexOf("function clearDateDraft()"))+
+    "\n"+nav.slice(nav.indexOf("var Se ="),nav.indexOf("function Ee(")),x);
+  fail=true;x.H("assistant",false,false);
+  assert.equal(x.n.tab,"plans");assert.equal(x.F.open,true);assert.equal(stored,old);assert.equal(closed,0);assert.equal(writes,0);
+  fail=false;x.H("assistant",false,false);
+  assert.equal(x.n.tab,"assistant");assert.equal(x.F.open,false);assert.equal(writes,1);assert.equal(stored,latest);
+  assert.equal(vm.runInContext("validDiscoverAssistantContext(discoverAssistantContext)",x),true);
+  assert.match(vm.runInContext("discoverAssistantContext.draftStamp",x),/15:00/);
+}
+console.log("PASS final editor capture before context stamp; storage failure leaves editor and old draft intact");
 // Current app context: canonical public pin, exact epoch/key/draft stamp,
 // explicit local preview, no writes on cancel or stale state.
 scope++;c.n.tab="assistant";c.window.DanduriWeb=false;c.discoveryPage();
 const selected=c.discoverPublicCandidates("hongdae")[0];
 c.explorer={stage:"detail",id:selected.id,busy:false,rows:[selected]};
 storedDraft=null;c.captureDiscoverAssistantContext("explore");
+c.discoveryPage();
+assert.equal(node("#discover-local-context").hidden,false);assert.match(node("#discover-local-context").innerHTML,/선택한 장소/);
+const directWrites=drafts.length;
+node("#discover-local-open").onclick();assert.equal(route,"explore");assert.equal(drafts.length,directWrites);
+c.n.tab="assistant";c.captureDiscoverAssistantContext("explore");c.discoveryPage();
+const oldContextAction=node("#discover-local-open").onclick;
+node("#discover-local-dismiss").onclick();assert.equal(node("#discover-local-context").hidden,true);
+route="assistant";oldContextAction();assert.equal(route,"assistant");assert.equal(drafts.length,directWrites);
+c.captureDiscoverAssistantContext("explore");c.discoveryPage();
 const writesBeforeContext=drafts.length;
 await send("여기 일정에 넣어줘");assert.match(node("#discover-conversation").innerHTML,/선택한 장소를 확인/);assert.equal(drafts.length,writesBeforeContext);
 node("#discover-context-cancel").onclick();assert.equal(drafts.length,writesBeforeContext);
@@ -326,6 +357,13 @@ storedDraft=null;c.captureDiscoverAssistantContext("explore");await send("여기
 c.explorer={stage:"detail",id:"kakao-123",busy:false,rows:[{...selected,id:"kakao-123",source:"KAKAO"}]};c.captureDiscoverAssistantContext("explore");await send("여기 일정에 넣어줘");assert.match(node("#discover-conversation").innerHTML,/연결된 장소나 일정이 없거나/);assert.equal(drafts.length,writesBeforeContext+1);
 // Draft handoff is a review route; never silently replace a selected slot.
 storedDraft={item:"test",revision:1,body:{date:"2027-01-02",start:"",stops:[selected,c.discoverPublicCandidates("hongdae")[1]]}};
+c.captureDiscoverAssistantContext("plans");c.discoveryPage();
+assert.equal(node("#discover-local-context").hidden,false);assert.match(node("#discover-local-context").innerHTML,/작성 중인 일정/);
+const staleChipAction=node("#discover-local-open").onclick;
+scope++;route="assistant";staleChipAction();assert.equal(route,"assistant");assert.equal(drafts.length,writesBeforeContext+1);
+c.captureDiscoverAssistantContext("plans");c.discoveryPage();
+node("#discover-local-open").onclick();assert.equal(route,"plans");assert.equal(drafts.length,writesBeforeContext+1);
+c.n.tab="assistant";c.captureDiscoverAssistantContext("plans");c.discoveryPage();
 c.captureDiscoverAssistantContext("plans");await send("두 번째 장소만 바꿔줘");assert.match(node("#discover-conversation").innerHTML,/일정 편집 열기/);node("#discover-context-apply").onclick();assert.equal(route,"plans");assert.equal(drafts.length,writesBeforeContext+1);
 c.n.tab="assistant";c.discoveryPage();await send("데이트 신청하는 법");assert.match(node("#discover-conversation").innerHTML,/데이트 화면 열기/);node("#discover-context-apply").onclick();assert.equal(route,"plans");
 c.n.tab="assistant";c.discoveryPage();await send("장소 어떻게 추가");assert.match(node("#discover-conversation").innerHTML,/장소 찾기 열기/);node("#discover-context-apply").onclick();assert.equal(route,"explore");

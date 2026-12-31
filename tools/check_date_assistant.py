@@ -127,6 +127,7 @@ def check(browser, server, width, height, preview=False):
     expect(page.locator("#page .personal-page-head")).to_have_count(0)
     assert page.locator("#page h1").bounding_box()["height"] <= 1
     expect(page.locator(".discover-chat-hero")).to_be_visible()
+    expect(page.locator("#discover-local-context")).to_be_hidden()
     expect(page.locator("#discover-companion .discover-heart")).to_have_count(1)
     expect(page.locator("#workers-chat-unavailable")).to_be_visible()
     expect(page.locator("#workers-chat-unavailable-reason")).to_contain_text("AI 대화")
@@ -294,6 +295,23 @@ def check(browser, server, width, height, preview=False):
         page.locator("#page [data-act=sharedPlans]").click()
         page.locator('#sheet [data-act="coupleEditPlan"][data-id="native-plan-2"]').click()
     page.locator('#couple-form [name=note]').fill("합성 비공개 메모")
+    # Explicit normal editor close and AI tab entry: the private draft remains
+    # local, the chip only shows number of stops, and its tap reopens review.
+    before_context = draft(page)
+    page.keyboard.press("Escape")
+    expect(page.locator("#couple-form")).to_be_hidden()
+    page.locator("#tabs [data-act=assistant]").click()
+    chip = page.locator("#discover-local-context")
+    expect(chip).to_be_visible()
+    expect(chip).to_contain_text("작성 중인 일정")
+    assert "합성 비공개 메모" not in chip.inner_text()
+    assert_layout("local_draft_context")
+    for button in chip.locator("button").all():
+        rect=button.bounding_box()
+        assert rect and rect["width"]>=44 and rect["height"]>=44
+    chip.get_by_role("button",name="일정 보기").click()
+    expect(page.locator("#couple-form")).to_be_visible()
+    assert draft(page)==before_context and not server.saves
     # A browser Back from a nested date detail returns only to the live editor,
     # keeping edited costs and leaving the shared schedule untouched.
     budget = page.locator("#date-budget-open")

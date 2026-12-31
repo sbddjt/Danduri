@@ -201,11 +201,11 @@ function E(e, t, a = "", calendarOrigin = null) {
       document.activeElement instanceof HTMLTextAreaElement) &&
       document.activeElement.blur());
 }
-var Se = () => {
+var Se = (skipDraftCapture = false) => {
   n.closeDiscoverCourseMap?.();
     cancelDateStopDrag();
     if (n.dialogKey === "search") cancelVenueSearchTimer();
-    captureDateDraft();
+    if(skipDraftCapture!==true)captureDateDraft();
     if (n.dateDetailsBack) finishDateHistory("details");
     n.dateDetailsBack = null;
     if (F.dataset) delete F.dataset.dateDetails;
@@ -214,7 +214,12 @@ var Se = () => {
   },
   He = [];
 function H(e, t = !0, refresh = true) {
-  if(e!==n.tab&&e==="assistant")captureDiscoverAssistantContext(n.tab);
+  const assistantOrigin=e!==n.tab&&e==="assistant"?n.tab:null;
+  // Final editor capture must happen before taking the context stamp. If
+  // local storage fails, keep the editor open and do not switch tabs.
+  const enteringFromEditor=Boolean(assistantOrigin&&F.open&&n.dialogKey==="couplePlan");
+  if(enteringFromEditor&&captureDateDraft()===false)return;
+  if(assistantOrigin){Se(enteringFromEditor);captureDiscoverAssistantContext(assistantOrigin);}
   else if(e!==n.tab&&n.tab==="assistant")discoverAssistantContext=null;
   if(e!==n.tab){n.stopDiscoverView?.();n.cancelDiscoverProvider?.();n.stopDiscoverMotion?.();}
   if (e !== n.tab) k("#toast").classList.remove("show");
@@ -232,7 +237,7 @@ function H(e, t = !0, refresh = true) {
       history[o](null, "", location.pathname + "#" + e);
     } catch (i) {}
   }
-  (Se(),
+  (assistantOrigin||Se(),
     (n.tab = e),
     (n.pin = null),
     q(),

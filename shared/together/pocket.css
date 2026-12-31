@@ -3216,3 +3216,12 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-taste-form legend{font-weight:700;padding:0 0 8px}
 .discover-taste-choice{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border:1px solid #ded3d6;border-radius:12px;background:#fff}
 .discover-taste-choice input{width:20px;height:20px;accent-color:#a13662;flex:none}
+
+/* Local, dismissible app context. Never included in the model request. */
+.discover-local-context{display:flex;align-items:center;gap:6px;padding:6px 8px;margin:0 0 8px;min-width:0;border:1px solid #efdee4;border-radius:16px;background:#fff}
+.discover-local-context[hidden]{display:none}
+.discover-local-context>span{flex:1;min-width:0;overflow:hidden}
+.discover-local-context small,.discover-local-context strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.discover-local-context small{color:var(--muted);font-size:.72rem}
+.discover-local-context strong{font-size:.83rem}
+.discover-local-context button{flex:none;min-height:44px;min-width:44px;padding:6px 10px;white-space:nowrap;font-size:.82rem}

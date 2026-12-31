@@ -13,7 +13,7 @@ const els=new Map(), k=sel=>{
 };
 let title="", sections="", headingAction=null, hiddenHeading=false, plan=null;
 const location={hash:"#explore",pathname:"/together/"};
-const c=vm.createContext({n,Ue,k,location,He:[],history:{replaceState(_a,_b,path){location.hash=path.includes("#")?"#"+path.split("#")[1]:"";}},
+const c=vm.createContext({n,Ue,k,location,F:{open:false},He:[],history:{replaceState(_a,_b,path){location.hash=path.includes("#")?"#"+path.split("#")[1]:"";}},
   window:{DanduriNative:{},scrollTo(){}},Ze:["home","discover","assistant","explore","plans","saved","us","memories"],
   Hs:[["home","홈","home"],["discover","둘러보기","search"],["assistant","AI","danduriAI"],["plans","데이트","calendar"],["memories","추억","image"]],
   pairReady:()=>paired,dateDraftKey:()=>scope,storedDateDraft:()=>draft,

@@ -32,11 +32,12 @@ function storedDateDraft() {
   return null;
 }
 function captureDateDraft() {
-  if (!F.open || n.dialogKey !== 'couplePlan' || !n.captureDateDraft || !k('#couple-form')) return;
+  if (!F.open || n.dialogKey !== 'couplePlan' || !n.captureDateDraft || !k('#couple-form')) return true;
   try {
     const value = n.captureDateDraft();
     if (value) writeDateDraft(value);
-  } catch { N("임시 저장에 실패했어요. 저장 공간을 확인해 주세요."); }
+    return true;
+  } catch { N("임시 저장에 실패했어요. 저장 공간을 확인해 주세요."); return false; }
 }
 function clearDateDraft() {
   n.captureDateDraft = null;
