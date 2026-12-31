@@ -70,8 +70,8 @@ await send("탕화쿵푸 구산역점");assert.deepEqual(submitted,["탕화쿵�
 for(const privateQuery of ["우리 집 주소는 123456789","홍길동 생년월일 950101","홍길동 주민등록번호 앞자리 950101","홍길동 950101","김철수 회사 주소"])
   await send(privateQuery);
 assert.equal(submitted.length,1);
-await send("오롯");assert.equal(submitted.length,1);assert.match(node("#discover-conversation").innerHTML,/장소 이름으로 검색하기/);
-node("#discover-confirm-search").onclick();assert.equal(submitted.at(-1),"오롯");
+await send("오롯");assert.equal(submitted.length,1);assert.match(node("#discover-conversation").innerHTML,/기기 안내/);
+await send("장소 검색 오롯");assert.equal(submitted.at(-1),"오롯");
 await send("토요일에 연남동에서 5만원으로 실내 데이트하고 싶어");
 assert.match(node("#discover-conversation").innerHTML,/2027-01-02/);assert.match(node("#discover-conversation").innerHTML,/50,000원/);
 assert.match(node("#discover-conversation").innerHTML,/코스 지도 보기/);assert.equal(avatar.dataset.state,"answer");assert.equal((node("#discover-conversation").innerHTML.match(/id="discover-reply-slot"/g)||[]).length,1);assert.equal(node(".discover-chat").dataset.active,"true");assert.doesNotMatch(node("#discover-conversation").innerHTML,/discover-heart thinking/);assert.equal(drafts.length,0);
@@ -432,7 +432,7 @@ assert.deepEqual(Object.keys(workerBodies[7]).sort(),["consent","consentVersion"
 const beforeShort=workerBodies.length;
 for(const query of ["배고파","심심해","고민돼","뭐가 좋을까?","응","그래","아니","음","오케이"]){await send(query);assert.equal(workerBodies.at(-1).message,query);}
 assert.equal(workerBodies.length,beforeShort+9);
-await send("오롯");assert.equal(workerBodies.length,beforeShort+9,"unknown proper name stays local");
+await send("오롯");assert.equal(workerBodies.length,beforeShort+10,"unknown bare word defaults to genuine AI");assert.equal(workerBodies.at(-1).message,"오롯");
 await send("눈 오니까 실내 데이트 추천해줘");
 const pendingGeneral=workerBodies.length;await send("뭐가 좋을까?");
 assert.equal(workerBodies.length,pendingGeneral+1,"pending area question does not swallow general question");
@@ -600,8 +600,8 @@ scope++;c.n.tab="assistant";c.window.DanduriWeb=false;c.discoveryPage();
 const followupDrafts=drafts.length,followupWorkers=workerBodies.length,followupSearches=submitted.length;
 const log=()=>node("#discover-conversation").innerHTML;
 await send("너누구야?");assert.match(log(),/데이트 도우미/);assert.equal(submitted.length,followupSearches);
-await send("뭐하지");assert.match(log(),/어느 동네/);
-await send("비와");assert.match(log(),/비가 온다고 하셨으니 실내/);
+await send("뭐하지");assert.match(log(),/기기 안내/);assert.equal(vm.runInContext("discoverSession.waiting",c),null);
+await send("비가 와서 실내 데이트 코스 추천");assert.match(log(),/어느 동네/);
 await send("홍댜");assert.match(log(),/혹시 ‘홍대’/);assert.equal(ids().length,0);assert.equal(submitted.length,followupSearches);
 await send("홍대");assert(ids().length>=2);assert.match(conditions(),/hongdae/);assert.match(conditions(),/실내 우선/);
 await send("성수로가자");assert.match(conditions(),/seongsu/);assert.match(conditions(),/실내 우선/);
@@ -615,7 +615,7 @@ assert.equal(c.discoverCourseArea("강남"),"gangnam");
 assert.equal(c.discoverCourseArea("강남 가고 싶어"),"gangnam");
 assert.equal(c.discoverCourseArea("강남에 가고 싶어요"),"gangnam");
 const gangnamOptions=c.discoverCourseOptions("강남 실내 데이트 코스 추천"),gangnamCourse=c.discoverRankedCourse(gangnamOptions,c.discoverPublicCandidates("gangnam"));assert(c.discoverCourseAllowed(gangnamOptions,gangnamCourse.list));assert(gangnamCourse.list.every(p=>c.Dt(p,"gangnam")));
-scope++;c.n.tab="assistant";c.discoveryPage();await send("뭐하지");await send("강남");assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);await send("알아서 추천");assert(ids().length>=2);assert.match(conditions(),/gangnam/);await send("비와");assert.match(conditions(),/강남|gangnam/);assert.match(conditions(),/실내 우선/);
+scope++;c.n.tab="assistant";c.discoveryPage();await send("데이트 코스 추천");await send("강남");assert.match(node("#discover-conversation").innerHTML,/알아서 추천/);await send("알아서 추천");assert(ids().length>=2);assert.match(conditions(),/gangnam/);await send("비와");assert.match(conditions(),/강남|gangnam/);assert.doesNotMatch(conditions(),/실내 우선/);await send("실내 위주로 바꿔줘");assert.match(conditions(),/실내 우선/);
 scope++;c.n.tab="assistant";c.discoveryPage();await send("그래 오늘 좀 추워서 실내 데이트를 하고싶어");assert.match(log(),/어느 동네/);await send("강남 가고 싶어");assert(ids().length>=2);assert.match(conditions(),/gangnam/);assert.match(conditions(),/실내 우선/);assert.equal(vm.runInContext("discoverSession.waiting",c),null);
 assert.equal(drafts.length,followupDrafts);assert.equal(workerBodies.length,followupWorkers);
 assert.equal(c.discoverAreaSuggestion("홍댜"),"홍대");assert.equal(c.discoverAreaSuggestion("012345"),"");
@@ -730,7 +730,7 @@ tasteForm.querySelectorAll=()=>[{value:"cafe"}];tasteForm.elements={indoors:{che
 tasteForm.onsubmit({preventDefault(){}});
 assert.equal(tasteStorage.size,1);
 node("#discover-new-chat").onclick();
-await send("데이트 코스 추천");
+await send("저장한 취향대로 추천");
 assert.match(node("#discover-conversation").innerHTML,/저장한 취향/);assert.match(conditions(),/mapo.*실내 우선/);
 assert.match(conditions(),/카페/);
 await send("취향 없이 새 코스 추천");
@@ -756,16 +756,27 @@ c.datePost=async body=>{integratedChooserBodies.push(body);return {ticket:proof(
 scope++;c.discoveryPage();await c.verifyDiscoverPreferenceAccess(c.coupleState);await flushWorkers();
 node("#discover-taste-settings").onclick();tasteForm.onsubmit({preventDefault(){}});
 assert.equal(tasteStorage.size,1);
-await send("데이트 코스 추천");
-assert.match(conditions(),/mapo.*실내 우선/);
-assert.match(node("#discover-conversation").innerHTML,/저장한 취향/);
-assert.deepEqual(integratedChooserBodies,[],"preference-derived course never calls the chooser");
-assert.deepEqual(integratedChatBodies,[{capability:true}],"no inference from local taste or course");
-await node("#workers-chat-allow").onclick();await send("배고파");
-assert.equal(integratedChatBodies.length,2);
-assert.equal(integratedChatBodies[1].message,"배고파");
-assert.deepEqual(Object.keys(integratedChatBodies[1]).sort(),["consent","consentVersion","conversation","historyVersion","message","proposalVersion","ticket"]);
-assert.doesNotMatch(JSON.stringify(integratedChatBodies[1]),/mapo|내 취향|실내 우선|카페|데이트 코스 추천/);
+// Exact deployed complaint: unknown fused Korean and a fresh course ask
+// are genuine chat turns even when a private device preference is present.
+await node("#workers-chat-allow").onclick();
+await send("안녕");await send("기분좋지");await send("오늘 뭐하지");
+assert.deepEqual(integratedChatBodies.filter(b=>b.message).map(b=>b.message),["안녕","기분좋지","오늘 뭐하지"]);
+assert.equal(vm.runInContext("discoverSession.messages.at(-1).source",c),"workers");
+assert.equal(ids().length,0);assert.equal(vm.runInContext("discoverSession.waiting",c),null);
+await send("데이트 코스 짜고싶어");assert.equal(integratedChatBodies.at(-1).message,"데이트 코스 짜고싶어");
+assert.equal(vm.runInContext("discoverSession.waiting.field",c),"area");
+assert.equal(ids().length,0);assert.doesNotMatch(log(),/장소 이름을 찾으려는 건가요|저장한 취향으로는 조건에 맞는 코스/);
+assert.deepEqual(integratedChooserBodies,[]);
+assert(integratedChatBodies.filter(b=>b.message).every(b=>!/mapo|내 취향|실내 우선|카페/.test(JSON.stringify(b))));
+await send("홍대 최고야");assert.equal(integratedChatBodies.at(-1).message,"홍대 최고야");assert.equal(vm.runInContext("discoverSession.waiting.field",c),"area");assert.equal(ids().length,0);
+await send("홍대");assert(ids().length>=2);
+assert.match(log(),/저장한 취향/);
+assert.deepEqual(integratedChooserBodies,[],"preference-derived course never calls either chooser");
+const tastePlan=ids();
+for(const query of ["기분좋지","오늘 기분 좀 바꿔줘","오늘 뭐하지","낯선단어"]){
+  await send(query);assert.equal(integratedChatBodies.at(-1).message,query);assert.deepEqual(ids(),tastePlan);
+}
+assert.doesNotMatch(JSON.stringify(integratedChatBodies.at(-1)),/mapo|내 취향|실내 우선|카페|osm-/);
 node("#discover-taste-settings").onclick();node("#discover-taste-clear").onclick();
 assert.equal(tasteStorage.size,0);
 console.log("Combined privacy: saved taste affects local course only, explicit consent sends no profile/local transcript to either AI.");
