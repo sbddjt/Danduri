@@ -802,6 +802,10 @@ function discoveryPage() {
     if(workers&&permission.status==="ok"&&!permission.consent&&!permission.declined){consent.hidden=false;workerUi();}
     contextPreview=null;pending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
     paint();k("#discover-query").focus();
+    // Reset can abort the initial check before it produced a status. A new
+    // chat is an explicit action; restart that one unfinished check only.
+    // Never replay the old message or retry terminal failures/declined AI.
+    if(workers&&permission.status==="idle"&&!permission.declined)checkWorkers();
   };
   form.onsubmit=async event=>{
     event.preventDefault();

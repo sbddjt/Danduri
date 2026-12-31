@@ -564,3 +564,28 @@ c.invalidateVenueSearch();assert(warmSignal.aborted);
 warmResolve({ok:true,json:async()=>({ticket:proof()})});await flushWorkers();await oldAllow();
 assert.equal(warmBodies.length,beforeInvalidation,"old scope cannot authorize a staged message");
 console.log("Warm capability staged first message and scoped cancellation: only exact informed send, no stale transmission.");
+
+// New chat during the initial pending readiness preserves automatic setup
+// while cancelling the exact old staged message. Late old proof is ignored.
+const freshProbes=[],freshSends=[];
+c.fetch=(_path,request)=>{
+  const body=JSON.parse(request.body);
+  if(body.capability)return new Promise(resolve=>freshProbes.push({signal:request.signal,resolve}));
+  freshSends.push(body);return Promise.resolve({ok:true,json:async()=>({reply:"새 AI 답변",proof:proof()})});
+};
+scope++;c.discoveryPage();await flushWorkers();await send("배고파");
+assert.equal(freshProbes.length,1);assert.equal(node("#workers-chat-allow").textContent,"동의하고 보내기");
+node("#discover-new-chat").onclick();await flushWorkers();
+assert(freshProbes[0].signal.aborted);assert.equal(freshProbes.length,2);assert.equal(freshSends.length,0);
+assert.equal(node("#discover-conversation").innerHTML,"");
+freshProbes[0].resolve({ok:true,json:async()=>({ticket:proof()})});await flushWorkers();
+assert(node("#workers-chat-allow").disabled);assert.match(node("#workers-chat-status").textContent,/확인 중/);
+freshProbes[1].resolve({ok:true,json:async()=>({ticket:proof()})});await flushWorkers();
+assert(!node("#workers-chat-allow").disabled);assert.equal(node("#workers-chat-allow").textContent,"동의하고 사용");
+await node("#workers-chat-allow").onclick();assert.equal(freshSends.length,0,"new chat never replays old message");
+await send("심심해");assert.equal(freshSends.length,1);assert.equal(freshSends[0].message,"심심해");
+node("#discover-new-chat").onclick();await flushWorkers();assert.equal(freshProbes.length,2,"authorized new chat reuses existing capability");
+await send("고마워");assert.equal(freshSends.length,2);assert(!("prior" in freshSends[1]));
+node("#workers-chat-toggle").onclick();node("#workers-chat-revoke").onclick();
+node("#discover-new-chat").onclick();await flushWorkers();assert.equal(freshProbes.length,2,"declined AI is not checked again");
+console.log("New chat during initial capability: superseded probe cannot authorize, one replacement check, no replay, retained consent and no recheck after revoke.");
