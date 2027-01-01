@@ -1,0 +1,163 @@
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import AsyncMock, patch
+
+import httpx
+from fastapi.testclient import TestClient
+
+from . import couple, main, tavily_route, tavily_search
+from .state import transaction
+from .test_tavily_search import ENV, SAMPLE
+
+URL = "/v1/tavily-search"
+ORIGIN = "https://fixture.invalid"
+FIELDS = {"consent": True, "consentVersion": 1, "district": "마포구", "category": "cafe"}
+
+
+class TavilyRouteTest(TestCase):
+    def setUp(self):
+        self.path = Path(self.enterContext(TemporaryDirectory())) / "quota.db"
+        self.enterContext(patch.dict(os.environ, {**ENV, "DANDURI_COUPLE_SPACE": "fixture-space",
+                                                 "DANDURI_AI_QUOTA_PATH": str(self.path)}))
+        self.enterContext(patch.multiple(main, CACHE=self.path, DATABASE="", HOSTED=False))
+        self.state = {"signed": True, "space": {"id": "fixture-space", "seat": 1, "people": [1, 2]}}
+        self.enterContext(patch.object(couple, "upstream", new=AsyncMock(
+            side_effect=lambda token: httpx.Response(200, json=self.state))))
+        self.client = TestClient(main.APP, base_url=ORIGIN)
+        self.addCleanup(self.client.close)
+        self.client.cookies.set(couple.COOKIE, "a"*48)
+        self.calls = []
+        self.reply = {"results": [SAMPLE], "usage": {"credits": 1}}
+
+        async def mock(request):
+            self.calls.append(request)
+            return httpx.Response(200, json=self.reply)
+        original = tavily_search.search
+
+        async def search(intent, *, reserve):
+            return await original(intent, reserve=reserve, transport=httpx.MockTransport(mock))
+        self.enterContext(patch.object(tavily_search, "search", side_effect=search))
+
+    def post(self, payload, **extra):
+        return self.client.post(URL, json=payload, headers={"Origin": ORIGIN, **extra})
+
+    def preview(self):
+        result = self.post({"mode": "preview", **FIELDS})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertIn("no-store", result.headers["cache-control"])
+        self.assertEqual(result.json()["query"], "서울 마포구 카페")
+        return {"mode": "search", **FIELDS, "ticket": result.json()["ticket"]}
+
+    def test_preview_explicit_and_once(self):
+        turn = self.preview()
+        self.assertEqual(self.calls, [])
+        response = self.post(turn)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["sources"][0]["url"], SAMPLE["url"])
+        self.assertEqual(len(self.calls), 1)
+        sent = json.loads(self.calls[0].content)
+        self.assertEqual(sent["query"], "서울 마포구 카페")
+        for marker in ("fixture-space", "seat", "ticket", "consent", "history"):
+            self.assertNotIn(marker, self.calls[0].content.decode())
+        replay = self.post(turn)
+        self.assertEqual(replay.status_code, 429)
+        self.assertEqual(replay.json()["detail"], "already_used")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_default_off_scope_and_privacy(self):
+        with patch.dict(os.environ, {"DANDURI_TAVILY_SEARCH": "0"}):
+            self.assertEqual(self.post({"mode": "preview", **FIELDS}).status_code, 404)
+        self.assertEqual(self.client.post(URL, json={"mode": "preview", **FIELDS}).status_code, 403)
+        self.assertEqual(self.post({"mode": "preview", **FIELDS}, Authorization="Bearer synthetic").status_code, 401)
+        for change in ({"consent": False}, {"consentVersion": True}, {"district": "내 집"},
+                       {"history": []}, {"message": "private"}, {"category": "010-0000-0000"}):
+            self.assertEqual(self.post({"mode": "preview", **FIELDS, **change}).status_code, 422)
+        turn = self.preview()
+        self.assertEqual(self.post({**turn, "district": "은평구"}).status_code, 403)
+        self.state["space"]["seat"] = 2
+        self.assertEqual(self.post(turn).status_code, 403)
+        self.assertEqual(self.calls, [])
+
+    def test_fail_closed_hosted(self):
+        with patch.object(main, "HOSTED", True):
+            self.assertEqual(self.post({"mode": "preview", **FIELDS}).status_code, 503)
+        self.assertEqual(self.calls, [])
+
+    def test_stale_response(self):
+        search_original = tavily_search.search.side_effect
+        # Use the existing mock transport hook to alter the seat while the
+        # actual provider call completes, rather than bypassing reservation.
+        async def stale(intent, *, reserve):
+            self.state["space"]["seat"] = 1
+            result = await search_original(intent, reserve=reserve)
+            self.state["space"]["seat"] = 2
+            return result
+        turn = self.preview()
+        with patch.object(tavily_search.search, "side_effect", stale):
+            self.assertEqual(self.post(turn).status_code, 403)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_usage_ambiguity_halts(self):
+        self.reply = {"results": [SAMPLE], "usage": {"credits": 2}}
+        self.assertEqual(self.post(self.preview()).status_code, 503)
+        self.reply = {"results": [SAMPLE], "usage": {"credits": 1}}
+        second = self.post(self.preview())
+        self.assertEqual(second.status_code, 503)
+        self.assertEqual(second.json()["detail"], "credit_unavailable")
+        self.assertEqual(len(self.calls), 1)
+
+
+class TavilyQuotaTest(TestCase):
+    def setUp(self):
+        self.path = Path(self.enterContext(TemporaryDirectory())) / "quota.db"
+        self.now = 1798761600  # fixed UTC midnight
+        self.enterContext(patch.object(tavily_route.time, "time", return_value=self.now))
+
+    def test_atomic_global_one_flight_and_rolling_minute(self):
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(lambda x: tavily_route.reserve(self.path, "seat", str(x)), range(6)))
+        self.assertEqual(results.count("ok"), 1)
+        self.assertEqual(results.count("busy"), 5)
+        ticket = str(results.index("ok"))
+        tavily_route.finish(self.path, ticket, "ok")
+        self.assertEqual(tavily_route.reserve(self.path, "seat", ticket), "already_used")
+        self.assertEqual(tavily_route.reserve(self.path, "other", "second"), "ok")
+        tavily_route.finish(self.path, "second", "ok")
+        self.assertEqual(tavily_route.reserve(self.path, "third", "third"), "quota")
+        with patch.object(tavily_route.time, "time", return_value=self.now+60):
+            self.assertEqual(tavily_route.reserve(self.path, "third", "third"), "ok")
+            tavily_route.finish(self.path, "third", "ok")
+
+    def test_daily_seat_and_global(self):
+        self.assertEqual(tavily_route.reserve(self.path, "init", "init"), "ok")
+        tavily_route.finish(self.path, "init", "ok")
+        with transaction(self.path, quota=True) as db:
+            db.execute("DELETE FROM tavily_attempts")
+            for i in range(10):
+                db.execute("INSERT INTO tavily_attempts VALUES(?,?,?)", (self.now+60,"seat",f"seat{i}"))
+        with patch.object(tavily_route.time, "time", return_value=self.now+120):
+            self.assertEqual(tavily_route.reserve(self.path,"seat","blocked"), "quota")
+            self.assertEqual(tavily_route.reserve(self.path,"other","allowed"), "ok")
+            tavily_route.finish(self.path,"allowed","ok")
+        with transaction(self.path, quota=True) as db:
+            for i in range(9):
+                db.execute("INSERT INTO tavily_attempts VALUES(?,?,?)", (self.now+60,"other",f"other{i}"))
+        with patch.object(tavily_route.time, "time", return_value=self.now+240):
+            self.assertEqual(tavily_route.reserve(self.path,"third","global"), "quota")
+
+    def test_month_and_persistent_halt(self):
+        self.assertEqual(tavily_route.reserve(self.path, "init", "init"), "ok")
+        tavily_route.finish(self.path, "init", "ok")
+        with transaction(self.path, quota=True) as db:
+            db.execute("DELETE FROM tavily_attempts")
+            for i in range(800):
+                db.execute("INSERT INTO tavily_attempts VALUES(?,?,?)", (self.now-2*tavily_route.DAY,"seat",f"old{i}"))
+        self.assertEqual(tavily_route.reserve(self.path,"other","monthly"), "quota")
+        with patch.object(tavily_route.time, "time", return_value=self.now+31*tavily_route.DAY):
+            self.assertEqual(tavily_route.reserve(self.path,"other","new"), "ok")
+            tavily_route.finish(self.path,"new","credit_unavailable")
+            self.assertEqual(tavily_route.reserve(self.path,"other","halt"), "credit_unavailable")
