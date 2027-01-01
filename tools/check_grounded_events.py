@@ -219,6 +219,16 @@ def check(browser, engine, width):
         cards = app.card().locator(".web-official")
         expect(cards).to_have_count(3)
         expect(cards.nth(0)).to_contain_text("AI 추천 1순위")
+        expect(cards.nth(0).locator(".grounded-rank")).to_have_text("AI 추천 1순위")
+        expect(cards.nth(0).locator(".grounded-date")).to_be_visible()
+        expect(cards.nth(0).locator(".grounded-place")).to_be_visible()
+        expect(cards.nth(2).locator(".grounded-rank")).to_have_count(0)
+        for item in (cards.nth(0), cards.nth(2)):
+            assert item.evaluate("""n=>{const box=n.getBoundingClientRect();
+                return box.width>0 && box.left>=0 && box.right<=innerWidth+1 &&
+                    n.scrollWidth<=n.clientWidth+1;}"""), "grounded card overflow"
+            reachable(item.locator(".web-event-footer a"))
+
         expect(cards.nth(2)).to_contain_text("웹 일치·AI 추천 아님")
         expect(app.card()).to_contain_text("서울시 자료에서 따로 찾은 행사")
         expect(app.card()).to_contain_text("미확인 웹 단서 1개")
