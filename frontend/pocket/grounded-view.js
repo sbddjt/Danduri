@@ -33,6 +33,7 @@ function renderGroundedTurn(container,entry,{closed,expired=false,live,actions})
     section.setAttribute("data-grounded-offer","");
     add("p","보낼 검색어",section,"meta");
     add("strong",entry.query,section,"web-query");
+    add("p","선택한 구 전체에서 검색해요. 정확한 동네 반경 검색은 아니에요.",section,"meta");
     add("p",entry.semantic?"승인하면 웹 검색을 한 번 하고, 서울시 자료와 일치한 후보가 있으면 AI가 한 번 더 비교해요. ‘응’이나 ‘찾아줘’라고 답해도 돼요.":
       "웹 검색 후 서울시 자료와 일치한 행사만 AI로 비교할까요? ‘응 찾아줘’라고 답해도 돼요.");
     button("응, 찾아줘","primary wide",actions.confirm);

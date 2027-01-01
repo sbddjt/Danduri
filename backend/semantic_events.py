@@ -10,13 +10,34 @@ from fastapi import HTTPException
 
 from . import grounded_events as events, grounded_route as route, tavily_route, tavily_search, workers_chat
 
+# Public neighborhood aliases already supported by assistant-results.js.
+# This is static reference material for model reasoning, not input-derived
+# intent or permission to execute. The approved search is always district-wide.
+PUBLIC_AREA_GROUPS = {
+    "성동구": "성수·서울숲·뚝섬·왕십리",
+    "마포구": "홍대·홍대입구·연남·합정·망원·서교·상수",
+    "종로구": "안국·북촌·삼청·인사동·익선",
+    "은평구": "구산·연신내·역촌·불광",
+    "광진구": "건대·건대입구", "송파구": "잠실", "영등포구": "여의도",
+    "용산구": "이태원·한남", "강남구": "압구정·신사역·가로수길",
+}
+PUBLIC_AREA_HINT = "공개 지명 참고(동·역 이름 포함): " + ", ".join(
+    aliases + "=" + district for district, aliases in PUBLIC_AREA_GROUPS.items()) + ". "
+PUBLIC_AREAS = {alias: district for district, aliases in PUBLIC_AREA_GROUPS.items()
+                for alias in aliases.split("·")}
+PUBLIC_AREAS.update((district, district) for district in tavily_search.DISTRICTS)
+PUBLIC_AREAS.update((district[:-1], district) for district in tavily_search.DISTRICTS if len(district) >= 3)
+
 PROMPT = (
     "너는 단둘이 앱의 한국어 AI 비서 단둘이야. 최근 대화와 지금 질문을 함께 이해하고 자연스럽게 답해. "
     "인사, 잡담, 이름이나 정체성 질문, 일반 아이디어에는 검색 없이 한두 문장으로 답해. "
     "이름을 물으면 ‘나는 단둘이야’처럼 답해. "
     "지금 요청이 서울의 실제 행사, 전시, 공연을 찾아보는 것이고 종류와 구가 분명할 때만 "
-    "offer_web_search를 한 번 제안할 수 있어. 전시 exhibition, 공연 performance, 일반 행사 event야. "
-    "이미 나온 조건은 이어 쓰고, 구나 종류가 모호하다면 추측하지 말고 빠진 조건 하나만 짧게 물어봐. "
+    "offer_web_search를 한 번 제안해. 앱에서 직접 검색하라고 돌려보내지 마. 전시 exhibition, 공연 performance, 일반 행사 event야. "
+    + PUBLIC_AREA_HINT +
+    "이미 나온 조건은 이어 써. 동네가 위의 공개 지명과 명확히 일치하면 정식 구 이름을 도구에 써. "
+    "검색은 해당 구 전체가 대상이고 정확한 동네 반경을 보장하지 않아. 구나 종류가 정말 모호하거나 여러 구가 "
+    "상충하면 추측하지 말고 빠진 조건 하나만 짧게 물어봐. unknown은 구를 확정할 수 없을 때만 사용해. "
     "서울 밖, 카페, 식당, 영화, 후기나 인기순 검색은 제공하지 않아. 해당 검색을 약속하거나 행사로 바꾸지 마. "
     "도구 제안은 검색 전이며 별도 승인이 필요해. 도구를 쓰면 본문 없이 호출만, 아니면 한국어 문장만 답해. "
     "검색·예약·저장이나 계정 조회를 했다고 말하지 마. 실제 장소, 운영 상태, 평점, 가격을 꾸미지 마. "
@@ -57,6 +78,65 @@ PROMISE = re.compile(
 )
 
 
+# Tool-choice reliability gate only, never an execution or reply generator.
+# Require a complete explicit public request, not a keyword found in general
+# conversation, temporal/private instructions, injection, or multi-area text.
+EVENT_WORDS = {"전시": "exhibition", "전시회": "exhibition", "공연": "performance", "행사": "event"}
+EXPLICIT_REQUEST = re.compile(
+    r"^(?:서울\s+)?(?P<area>[가-힣]{2,8}?)(?:\s*(?:에서|의|쪽|근처|부근))?\s*"
+    r"(?:볼\s*만한\s*|공개\s*)?(?P<kind>전시회|전시|공연|행사)"
+    r"(?:\s*(?:정보|목록))?(?:을|를)?\s*(?:좀\s*|한\s*번\s*)?"
+    r"(?:검색해|찾아|추천해|알려|보여)\s*(?:줘|줘요|주세요|줄래|봐|봐\s*줘|부탁해요?)[.!?]*$")
+EXPLICIT_CONFIRM = re.compile(
+    r"^(?:(?:응+|네|예|좋아(?:요)?|그래)[,.!~\s]*)?(?:그럼\s*|한\s*번\s*)?"
+    r"(?:검색해|찾아|추천해|알려|보여)\s*(?:줘|줘요|주세요|줄래|봐|봐\s*줘)[.!?]*$")
+
+
+BARE_CONFIRM = re.compile(r"^(?:응+|네|예|좋아(?:요)?|그래|오케이)[.!?~]*$")
+SEARCH_QUESTION = re.compile(
+    r"^(?:웹에서\s*)?(?:(?:공개\s*)?(?P<kind>전시회|전시|공연|행사)(?:을|를)?\s*)?"
+    r"(?:웹에서\s*)?(?:검색할까요|검색해\s*볼까요|찾아볼까요|찾아드릴까요|추천해\s*드릴까요)[?!.]*$")
+
+
+def explicit_intent(text):
+    if not isinstance(text, str) or not workers_chat.public_chat_input(text):
+        return None
+    found = EXPLICIT_REQUEST.fullmatch(" ".join(text.split()))
+    if not found:
+        return None
+    area = found["area"]
+    district = PUBLIC_AREAS.get(area)
+    if district is None and area.endswith(("동", "역")):
+        district = PUBLIC_AREAS.get(area[:-1])
+    return tavily_search.PublicIntent(district, EVENT_WORDS[found["kind"]]) if district else None
+
+
+def required_intent(turn):
+    direct = explicit_intent(turn.message)
+    if direct:
+        return direct
+    # Only the latest already validated signed user pair can bind a new
+    # search confirmation. Bare yes is a request for a new *proposal* only
+    # after an exact single search question, never after another chat topic.
+    # A previous tool receipt must use its own confirmation endpoint instead.
+    if not turn.history or not workers_chat.public_chat_input(turn.message):
+        return None
+    prior = turn.history.turns[-1]
+    if prior.reply == workers_chat.native_receipt(route.WEB_OFFER):
+        return None
+    expected = explicit_intent(prior.user)
+    if expected is None:
+        return None
+    text = " ".join(turn.message.split())
+    if EXPLICIT_CONFIRM.fullmatch(text):
+        return expected
+    asked = SEARCH_QUESTION.fullmatch(" ".join(prior.reply.split()))
+    if (BARE_CONFIRM.fullmatch(text) and asked and
+            (not asked["kind"] or EVENT_WORDS[asked["kind"]] == expected.category)):
+        return expected
+    return None
+
+
 def enabled():
     return os.getenv("DANDURI_SEMANTIC_EVENTS") == "1" and route.tool_enabled()
 
@@ -90,10 +170,13 @@ def parse_response(response):
     if choice.get("finish_reason") == "stop" and (calls is None or calls == []):
         reply = workers_chat.native_reply(content)
         if PROMISE.search(re.sub(r"\s+", "", reply)):
-            raise invalid
+            raise workers_chat.ProviderResponseError("semantic_promise")
         return Decision(reply)
-    if (choice.get("finish_reason") != "tool_calls" or content not in (None, "") or
-            not isinstance(calls, list) or len(calls) != 1):
+    if choice.get("finish_reason") != "tool_calls":
+        raise workers_chat.ProviderResponseError("semantic_finish")
+    if content not in (None, ""):
+        raise workers_chat.ProviderResponseError("semantic_mixed")
+    if not isinstance(calls, list) or len(calls) != 1:
         raise invalid
     call = calls[0]
     if (not isinstance(call, dict) or set(call) - {"id", "type", "function", "index"} or
@@ -115,10 +198,14 @@ def parse_response(response):
             raise ValueError()
         if args["district"] == UNKNOWN:
             return Decision("서울 어느 구에서 찾아볼까요?", call["id"])
+        if args["district"] not in tavily_search.DISTRICTS:
+            raise workers_chat.ProviderResponseError("semantic_district")
         intent = tavily_search.PublicIntent(args["district"], args["category"])
         intent.query()
+    except workers_chat.ProviderResponseError:
+        raise
     except (ValueError, TypeError, RecursionError):
-        raise invalid from None
+        raise workers_chat.ProviderResponseError("semantic_args") from None
     return Decision(workers_chat.native_receipt(route.WEB_OFFER), call["id"], intent)
 
 
@@ -152,7 +239,7 @@ async def chat(request, main, path, settings, account, token, turn, messages):
     issued = await asyncio.to_thread(route.transition, path, key, initial, "offer")
     session = route.Turn(request, main, path, token, account, settings, tavily_search.enabled_key(),
                          key, initial, issued, tool=True, semantic=True, chat_deadline=deadline)
-    decision = await route.infer(session, chat_messages=messages)
+    decision = await route.infer(session, chat_messages=messages, required_intent=required_intent(turn))
     await session.check("proposing")
     result = {"reply": decision.reply, "proposal": "none", "toolOnly": decision.call_id is not None}
     if decision.intent is None:
