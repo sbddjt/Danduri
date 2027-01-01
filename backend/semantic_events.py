@@ -158,7 +158,7 @@ class Decision:
     intent: tavily_search.PublicIntent | None = None
 
 
-def parse_response(response):
+def parse_response(response, *, required=False):
     data, choice, message = workers_chat.native_message(response)
     invalid = workers_chat.ProviderResponseError("tool_calls")
     if (data.get("error") or data.get("success") is False or message.get("reasoning") or
@@ -172,8 +172,24 @@ def parse_response(response):
         if PROMISE.search(re.sub(r"\s+", "", reply)):
             raise workers_chat.ProviderResponseError("semantic_promise")
         return Decision(reply)
-    if choice.get("finish_reason") != "tool_calls":
-        raise workers_chat.ProviderResponseError("semantic_finish")
+    finish = choice.get("finish_reason")
+    # Some OpenAI-compatible Workers tool completions historically used stop
+    # instead of tool_calls. Only a complete, tool-only response to a request
+    # whose public scope was already required can use this compatibility path.
+    # https://developers.cloudflare.com/workers-ai/changelog/
+    if finish == "stop" and required and content in (None, ""):
+        if (set(message) - {"role", "content", "tool_calls", "refusal", "reasoning", "reasoning_content",
+                           "function_call", "tool_call_id"} or
+                set(choice) - {"index", "message", "finish_reason", "logprobs"} or
+                "content" not in message or message.get("refusal") is not None or
+                message.get("reasoning") is not None or message.get("reasoning_content") is not None):
+            raise invalid
+        # The normal native-call ID, exact args, and required intent checks
+        # below and in route.infer still run; no permission to execute.
+    elif finish != "tool_calls":
+        reason = {"length": "finish_length", "content_filter": "refusal", "stop": "semantic_finish_stop"}
+        raise workers_chat.ProviderResponseError(reason.get(finish, "semantic_finish") if isinstance(finish, str)
+                                                 else "semantic_finish")
     if not isinstance(calls, list) or len(calls) != 1:
         raise invalid
     call = calls[0]

@@ -256,6 +256,51 @@ class SemanticChat(GroundedFixture):
         self.assertEqual(self.counts(), [0, len(bad)])
         self.catalog.assert_not_awaited()
 
+    def test_required_tool_complete_stop_compatibility_and_confirmation(self):
+        self.decision = output([tool_call()])
+        self.decision["choices"][0]["finish_reason"] = "stop"
+        offered = self.chat()
+        self.assertEqual(offered.status_code, 200, offered.text)
+        self.assertEqual(self.counts(), [0, 1])
+        self.catalog.assert_not_awaited()
+        approval = self.approve(offered.json())
+        self.assertEqual(self.post(approval).status_code, 200)
+        self.assertEqual(self.counts(), [1, 2])
+        self.assertEqual(len(self.calls), 3)
+        assistant, tool = json.loads(self.calls[-1].content)["messages"][-2:]
+        self.assertEqual(assistant["tool_calls"][0]["id"], CALL_ID)
+        self.assertEqual(tool["tool_call_id"], CALL_ID)
+        self.assertEqual(json.loads(assistant["tool_calls"][0]["function"]["arguments"]), ARGS)
+
+    def test_stop_compatibility_is_not_a_general_tool_or_finish_bypass(self):
+        for finish in ("stop", "length", "content_filter", "function_call", "unexpected", None):
+            response = output([tool_call()])
+            response["choices"][0]["finish_reason"] = finish
+            with self.assertRaises(workers_chat.ProviderResponseError):
+                semantic_events.parse_response(httpx.Response(200,json=response))
+            if finish != "stop":
+                with self.assertRaises(workers_chat.ProviderResponseError):
+                    semantic_events.parse_response(httpx.Response(200,json=response), required=True)
+        malformed = [
+            output([tool_call(), tool_call()]), output([tool_call(id="")]),
+            output([tool_call('{"district":"마포구"')]), output([tool_call({**ARGS,"extra":True})]),
+            output([tool_call()], text="검색을 제안해요."), output([tool_call(extra=True)]),
+        ]
+        for field, value in (("refusal","no"), ("reasoning_content","private"), ("extra",True)):
+            response = output([tool_call()])
+            response["choices"][0]["message"][field] = value
+            malformed.append(response)
+        for response in malformed:
+            response["choices"][0]["finish_reason"] = "stop"
+            with self.assertRaises(workers_chat.ProviderResponseError):
+                semantic_events.parse_response(httpx.Response(200,json=response), required=True)
+        self.decision = output([tool_call({"district":"종로구","category":"event"})])
+        self.decision["choices"][0]["finish_reason"] = "stop"
+        result = self.chat()
+        self.assertEqual(result.status_code, 503, result.text)
+        self.assertEqual(self.counts(), [0, 1])
+        self.catalog.assert_not_awaited()
+
     def test_invalid_call_envelopes(self):
         call = tool_call()
         cases = [output([call, call]), output([call], text="내 일정"), output([]),

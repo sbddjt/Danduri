@@ -31,7 +31,7 @@ class ProviderResponseError(ValueError):
     reasons = frozenset({"oversized", "json", "envelope_json", "proposal_json", "shape", "finish_length", "finish_other",
                          "tool_calls", "refusal", "reasoning_only", "empty", "unsafe",
                          "unsafe_length", "unsafe_normalization", "unsafe_control", "unsafe_marker", "unsafe_empty",
-                         "semantic_promise", "semantic_finish", "semantic_mixed", "semantic_district", "semantic_args",
+                         "semantic_promise", "semantic_finish", "semantic_finish_stop", "semantic_mixed", "semantic_district", "semantic_args",
                           "semantic_required_missing", "semantic_required_mismatch"})
 
     def __init__(self, reason):
@@ -823,7 +823,7 @@ async def complete(settings, messages, narrative_course=False, structured_propos
                   "options": {"rejectIfBusy": True}})
         response.raise_for_status()
         if semantic:
-            return semantic_events.parse_response(response)
+            return semantic_events.parse_response(response, required=semantic_required)
         if event_offer:
             return native_offer(response, True, event_offer=True)
         if native_web is not None:
