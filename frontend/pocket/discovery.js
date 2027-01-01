@@ -1397,6 +1397,12 @@ function discoveryPage() {
       const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
     };
     const live=()=>current()&&webSearch===state&&state.turn===turn&&section.isConnected;
+    const retainedFresh=()=>!state.kept||Number.isFinite(state.keepUntil)&&Date.now()<state.keepUntil;
+    const expireRetained=()=>{
+      if(retainedFresh())return false;
+      if(live()){followNext=true;paint();}
+      return true;
+    };
     const button=(text,cls,action)=>{
       const node=add("button",text);node.type="button";node.className=cls+" wide";
       node.onclick=event=>{if(live())return action(event);};return node;
@@ -1415,7 +1421,7 @@ function discoveryPage() {
     const offerExternal=()=>{
       if(!permission.webSearch||!query||Date.now()>=state.expires)return;
       button("웹에서도 찾아보기","secondary",()=>{
-        if(!workers?.enabled()||!permission.webSearch||!pairReady())return;
+        if(expireRetained()||!workers?.enabled()||!permission.webSearch||!pairReady())return;
         if(Date.now()>=state.expires){
           if(!section.querySelector?.(".web-expired")){
             const note=add("p","시간이 지나 여기서는 웹 검색을 열 수 없어요. 질문을 다시 보내 주세요.");
@@ -1441,10 +1447,13 @@ function discoveryPage() {
     if(intent)badge.textContent=state.stage==="loading"?"확인 중":state.stage==="ask"?"동네 확인":state.stage==="date"?"날짜 확인":"앱 정보";
     // Not tied to this DOM node: a repaint behind an open sheet must not
     // silently disable its explicit "일정에 추가". Clicks also check live().
-    const answerValid=()=>current()&&webSearch===state&&state.turn===turn&&workers?.enabled()&&pairReady()&&
+    const answerValid=()=>current()&&webSearch===state&&state.turn===turn&&workers?.enabled()&&pairReady()&&retainedFresh()&&
       (answerIntent===intent||state.kept===true&&permission.consent)&&
       state.eventDay===seoulDay()&&state.stage==="results"&&!pending;
-    if(intent&&state.stage==="date"){
+    if(!retainedFresh()){
+      badge.textContent="확인 만료";
+      add("p","시간이 지나 앞에서 본 확인 정보를 닫았어요. 질문을 다시 보내 주세요.").setAttribute("role","status");
+    }else if(intent&&state.stage==="date"){
       add("p","그 날짜 표현으로는 아직 행사를 거를 수 없어요. ‘오늘’, ‘내일’, ‘이번 주말’, ‘토요일’처럼 말해 주세요.");
       add("p","이 메시지는 외부 AI로 보내지 않았고, 행사 자료도 조회하지 않았어요.").className="meta";
     }else if(intent&&state.stage==="ask"){
@@ -1474,11 +1483,12 @@ function discoveryPage() {
             const map=add("a","지도 보기",actions);
             map.className="secondary";map.target="_blank";map.rel="noopener noreferrer";map.referrerPolicy="no-referrer";
             map.href="https://map.kakao.com/link/map/"+encodeURIComponent(title)+","+place.lat+","+place.lng;
+            map.onclick=event=>{if(!live()||expireRetained())event.preventDefault();};
           }
           const draft=add("button",movies?"영화 데이트 초안 만들기":"일정에 담기",actions);
           draft.type="button";draft.className="primary";
           draft.onclick=()=>{
-            if(!live()||!answerValid()||!state.rows.includes(row))return;
+            if(!live()||expireRetained()||!answerValid()||!state.rows.includes(row))return;
             if(movies)editCouplePlan(null,{title:(title+" 영화 데이트").slice(0,72),placeHint:"관람할 영화관을 검색해 골라 주세요."});
             else if(ga(row.id)===place&&be(place.id)&&!place.custom&&!transientDatePlace(place))
               appendToDate([place],()=>45,true);
@@ -1593,10 +1603,10 @@ function discoveryPage() {
             const draft=add("button","일정에 담기",actions);
             pick.type=draft.type="button";pick.className="secondary";draft.className="primary";
             const choose=plan=>{
-              const eligible=()=>current()&&webSearch===state&&state.turn===turn&&state.stage==="results"&&
+              const eligible=()=>current()&&webSearch===state&&state.turn===turn&&state.stage==="results"&&retainedFresh()&&
                 state.eventDay===seoulDay()&&state.official===official&&(intent?answerValid():permission.webSearch&&workers?.enabled())&&
                 (official.matched.includes(selected)||official.candidates.includes(selected));
-              if(!live()||!eligible())return;
+              if(!live()||expireRetained()||!eligible())return;
               state.eventChoice=selected;
               const valid=()=>eligible()&&state.eventChoice===selected;
               if(plan){

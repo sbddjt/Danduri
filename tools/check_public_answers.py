@@ -557,6 +557,23 @@ def check(browser, engine, width):
         assert not writes
         page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('danduri:date-draft:')).forEach(k=>localStorage.removeItem(k))")
 
+        # A retained card may not open a detail or draft after ten minutes.
+        # Test the live expired button and a reference to its replaced DOM.
+        for action in ("일정에 담기", "상세·지도 보기"):
+            fixture_turns("왕십리 전시?", "좋다")
+            expect(titles).to_have_count(2)
+            old = card.get_by_role("button", name=action, exact=True).first.element_handle()
+            page.evaluate("window.__now=Date.now;Date.now=()=>window.__now()+600001")
+            card.get_by_role("button", name=action, exact=True).first.click()
+            expect(card).to_contain_text("시간이 지나 앞에서 본 확인 정보를 닫았어요")
+            expect(titles).to_have_count(0)
+            expect(loc("#sheet")).to_be_hidden()
+            old.evaluate("button=>button.click()")
+            expect(loc("#sheet")).to_be_hidden()
+            expect(loc("#couple-form")).to_have_count(0)
+            assert len(feeds) == 1 and not writes and not web
+            page.evaluate("Date.now=window.__now")
+
         # Stale cards do not come back: expiry, region change, new chat, revoke.
         fixture_turns("왕십리 전시?")
         expect(titles).to_have_count(2)
