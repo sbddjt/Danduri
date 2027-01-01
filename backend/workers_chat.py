@@ -87,6 +87,7 @@ def public_text(value: str, *, limit: int) -> bool:
 # punctuation, never fullwidth letters/digits, hidden characters or markup.
 _REPLY_PUNCTUATION = str.maketrans({"！":"!", "？":"?", "，":",", "．":".", "～":"~", "…":"..."})
 _REPLY_BREAKS = re.compile(r"[\r\n\t]+")
+_REPLY_COMPACT_BREAKS = re.compile(r"[ \r\n\t]*[\r\n\t][ \r\n\t]*")
 
 
 def reply_failure(value, limit):
@@ -113,13 +114,12 @@ def validated_reply(value, *, limit, repair=False):
         # cannot disguise a protected token (전화\n번호, ht\ntps:// etc.).
         if any(unicodedata.category(c).startswith("C") and c not in "\r\n\t" for c in value):
             raise ProviderResponseError("unsafe_control")
-        compact = re.sub(r"[ \r\n\t]*[\r\n\t][ \r\n\t]*", "", value).translate(_REPLY_PUNCTUATION)
+        compact = _REPLY_COMPACT_BREAKS.sub("", value).translate(_REPLY_PUNCTUATION)
         if SECRET_OR_PRIVATE.search(compact):
             raise ProviderResponseError("unsafe_marker")
         value = _REPLY_BREAKS.sub(" ", value).translate(_REPLY_PUNCTUATION).strip()
-    reason = reply_failure(value, limit)
-    if reason:
-        raise ProviderResponseError(reason)
+    if not public_text(value, limit=limit):
+        raise ProviderResponseError(reply_failure(value, limit) or "unsafe")
     return value
 
 
@@ -254,15 +254,17 @@ PLAIN_REJECT = re.compile(
 
 
 def plain_proposal(reply):
-    # No escaping, stripping markdown, substring extraction, or repair.
+    # No escaping, markdown stripping, substring extraction or structural
+    # repair. Only the bounded response-format canonicalization above.
     try:
+        compact = _REPLY_COMPACT_BREAKS.sub("", reply).translate(_REPLY_PUNCTUATION)
         reply = validated_reply(reply, limit=300, repair=True)
-    except ProviderResponseError:
+    except (ProviderResponseError, TypeError):
         return None
     if not PLAIN_PROPOSAL.fullmatch(reply) or not re.search(r"[가-힣]", reply):
         return None
-    if (PERSONAL_CONTEXT.search(reply)
-            or EXACT_PRIVATE.search(reply) or PLAIN_REJECT.search(reply)):
+    if any(PERSONAL_CONTEXT.search(text) or EXACT_PRIVATE.search(text) or PLAIN_REJECT.search(text)
+           for text in (reply, compact)):
         return None
     return reply, "none"
 
@@ -299,7 +301,7 @@ def parse_proposal(reply, version=1, web_search=False):
         # Keep a separately validated natural reply on v3, but never repair
         # the action. Malformed objects/arguments still fail closed.
         if (version == 3 and re.fullmatch(r"[a-z_]{1,40}", result["proposal"])
-                and plain_proposal(reply_text)):
+                and plain_proposal(result["reply"])):
             log.info("workers_chat reply_mode=invalid_action_none")
             return reply_text, "none"
         raise ProviderResponseError("shape")

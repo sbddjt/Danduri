@@ -660,8 +660,11 @@ class WorkersChatTest(TestCase):
             # Safe plain fallback: accepted only after exact existing Korean
             # prose screen, no action recovered from text.
             self.assertEqual(workers_chat.parse_proposal("안녕！\n반가워요？",3),("안녕! 반가워요?","none"))
-            with self.assertRaises(workers_chat.ProviderResponseError):
-                workers_chat.parse_proposal("생각 과정\n답변 작성해야 해",3)
+            for unsafe_plain in ("생각 과정\n답변 작성해야 해","생\n각 과정","내 메\n모를 알려줘"):
+                with self.assertRaises(workers_chat.ProviderResponseError):
+                    workers_chat.parse_proposal(unsafe_plain,3)
+            transport.post.return_value=response("생\n각 과정","unknown_action")
+            self.assertEqual(self.post(data).status_code,503)
             self.assertFalse(workers_chat.public_text("안녕\n반가워",limit=160))
 
     def test_provider_429_and_stale(self):
