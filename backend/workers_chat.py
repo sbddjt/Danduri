@@ -673,8 +673,19 @@ NATIVE_PROMPT = (
     "사용자가 선택하기 전에는 검색도 저장도 하지 않아. 이미 확인했거나 나중에 알려준다고 말하지 마. "
     "구체적인 가게나 필수 활동은 장소 찾기부터, 지역과 조건이 갖춰진 코스는 코스 미리보기를 제안해. "
     "지역이 빠진 코스는 동네만 물어봐. 최근 대답을 이어가고 같은 질문을 반복하지 마. "
-    "평점, 영업시간, 혼잡도나 행사 정보를 지어내지 마. 일반 답변은 JSON이나 도구 이름 없이 한두 문장으로 해."
+    "평점, 영업시간, 혼잡도나 행사 정보를 지어내지 마. 일반 답변은 JSON 없이 한두 문장으로 해."
 )
+
+# Tells the model about the display limits that the unchanged reply checks below
+# already enforce. This is guidance only: never a reason to relax a check. It
+# names plain writing rules, not the claims or private data that are screened.
+REPLY_STYLE = (
+    " 사용자가 읽을 답변 문장은 한글과 마침표, 쉼표, 느낌표, 물음표로만 써. "
+    "숫자, 영어, 이모지, 따옴표, 괄호, 콜론, 별표와 목록은 쓰지 말고 메뉴 이름도 기호 없이 적어. "
+    "걸리는 시간, 날짜와 금액은 말하지 마. 함께 가는 사람은 두 사람이라고 불러. "
+    "방탈출 이야기는 문제와 단서라는 말로 하고, 문의가 필요하면 매장에 직접 물어보라고만 해."
+)
+REPLY_STYLE_JSON = REPLY_STYLE + " JSON 틀은 그대로 두고 이 규칙은 reply 값에만 적용해."
 
 
 def native_available():
@@ -1044,7 +1055,7 @@ async def handle(request, main):
                         "웹으로 직접 찾아보라거나 버튼을 누르라는 말 대신 데이트에 도움이 되는 짧은 제안을 해. "
                         "아직 결과를 본 것이 아니니 이름, 순위, 가격, 운영 여부를 추측하거나 확인했다고 하지 마. "
                         "조건이 모호하면 빠진 것 하나만 자연스럽게 물어봐."
-                    )
+                    ) + (REPLY_STYLE if native else REPLY_STYLE_JSON)
             messages = [{"role": "system", "content": semantic_events.PROMPT if semantic else SYSTEM + instructions}]
             history = []
             if expanded and turn.history is not None:
