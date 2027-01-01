@@ -512,7 +512,11 @@ async def handle(request, main):
     try:
         payload = json.loads(body, object_pairs_hook=unique)
         if payload == {"capability": True} and payload["capability"] is True:
-            return {"ticket": sign(int(time.time()), "workers-chat"), "proposalVersion": 3}
+            # No inference or external search on readiness; only a nonsecret
+            # configured availability bit, and no new field when disabled.
+            from . import tavily_route
+            return {"ticket": sign(int(time.time()), "workers-chat"), "proposalVersion": 3,
+                    **({"webSearch": True} if tavily_route.available(main) else {})}
         course = isinstance(payload, dict) and payload.get("kind") == "choose_course"
         narrative = course and "narrativeVersion" in payload
         expanded = isinstance(payload, dict) and "historyVersion" in payload

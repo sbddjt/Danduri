@@ -650,8 +650,10 @@ function discoveryPage() {
   // Rehydrate only canonical bundled public rows, never a temporary/provider
   // object or a previously cached copy of a place. Invalid accepted plans are
   // discarded explicitly instead of being applied to a new catalogue.
+  let webSearch=null;
+  const clearWebSearch=()=>{webSearch?.controller?.abort();webSearch=null;};
   const push=(role,text,source="",course=null,notice="")=>{
-    if(role==="user")retryTurn=null;
+    if(role==="user"){retryTurn=null;clearWebSearch();}
     messages=[...messages,{role,text,source,course,notice:Object.hasOwn(discoverAnswerNotice,notice)?notice:""}].slice(-20);
     if(places.length&&!messages.some(m=>m.course)){places=[];options=null;}
   };
@@ -775,7 +777,7 @@ function discoveryPage() {
     connect.hidden=!workersAvailable||(consent.hidden&&workerOptions.hidden);
   };
   const resetWorkers=(keepPermission=false)=>{
-    retryTurn=null;workers?.dispose(keepPermission);workers=makeWorkers();
+    retryTurn=null;clearWebSearch();workers?.dispose(keepPermission);workers=makeWorkers();
     workersConnecting=false;workersPending=false;consent.hidden=true;workerOptions.hidden=true;workerUi();
   };
   async function checkWorkers(retry=false){
@@ -1052,6 +1054,10 @@ function discoveryPage() {
       if(row?.role==="user")delete row.failed;
       workerUi();
       push("assistant",result.reply,"workers",null,followup);
+      // No provider search on a chat turn: the model may offer a separate,
+      // user-confirmed regional/category lookup, never generate its query.
+      if(permission.dialogueFirst&&permission.webSearch===true&&tavilyPropose(result.proposal,query))
+        webSearch={stage:"offer",district:"",category:"",consent:false,turn:ticket,expires:Date.now()+120000};
       let nearby=null;
       if(permission.dialogueFirst){
         pending=true;workersPending=true;
@@ -1213,7 +1219,7 @@ function discoveryPage() {
     session.ambiguousQuery=ambiguousQuery&&discoverSafeQuery(ambiguousQuery)&&!discoverChoicePrivate(ambiguousQuery)?ambiguousQuery:"";
     session.scrollTop=scroll.scrollTop||0;
   };
-  const cancelTurn=()=>{loadingPublicPlaces=false;turn++;cancelCatalog?.();cancelCatalog=null;n.cancelDiscoverProvider?.();};
+  const cancelTurn=()=>{clearWebSearch();loadingPublicPlaces=false;turn++;cancelCatalog?.();cancelCatalog=null;n.cancelDiscoverProvider?.();};
   const stopView=(discard=false)=>{
     if(!active)return;
     clearTimeout(cooldownTimer);retryTurn=null;draftInput.oninput=null;
@@ -1238,6 +1244,101 @@ function discoveryPage() {
     if(n.stopDiscoverView===stopView)delete n.stopDiscoverView;
   };
   n.stopDiscoverView=stopView;
+  function renderWebSearch(){
+    const state=webSearch;
+    if(!state||pending||state.turn!==turn||typeof document==="undefined"||!document.createElement)return;
+    const section=document.createElement("section");
+    section.className="discover-course-preview discover-web-search";
+    section.setAttribute("aria-label","웹 출처 검색");
+    const add=(tag,text,parent=section)=>{
+      const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
+    };
+    const live=()=>current()&&webSearch===state&&state.turn===turn&&section.isConnected;
+    const button=(text,cls,action)=>{
+      const node=add("button",text);node.type="button";node.className=cls+" wide";
+      node.onclick=()=>{if(live())return action();};return node;
+    };
+    const changeStage=stage=>{state.stage=stage;followNext=true;paint();};
+    const mapFallback=()=>{clearWebSearch();resetExplorer();H("explore");};
+    add("strong","웹 출처 검색");
+    if(state.stage==="offer"){
+      add("p","앱의 장소 목록과 별도로 지역과 종류를 선택해 실제 웹 출처를 찾을 수 있어요.");
+      button("웹 출처도 찾아보기","secondary",()=>{
+        if(Date.now()>=state.expires){clearWebSearch();paint();return;}
+        changeStage("choose");
+      });
+    }else if(state.stage==="choose"){
+      add("p",tavilyDisclosure).className="meta";
+      const select=(name,label,values,selected)=>{
+        const wrapper=add("label",label);
+        const input=document.createElement("select");input.name=name;input.setAttribute("aria-label",label);wrapper.append(input);
+        const blank=add("option","선택해 주세요",input);blank.value="";
+        for(const [value,text] of values){const o=add("option",text,input);o.value=value;}
+        input.value=selected;input.onchange=()=>{if(live())state[name]=input.value;};
+      };
+      select("district","서울 지역",tavilyDistricts.map(value=>[value,value]),state.district);
+      select("category","장소 종류",Object.entries(tavilyCategories),state.category);
+      const check=add("label","");check.className="discover-web-consent";
+      const input=document.createElement("input");input.type="checkbox";input.checked=state.consent;
+      input.onchange=()=>{if(live())state.consent=input.checked;};
+      check.append(input,document.createTextNode("위 내용을 확인하고 공개 검색어 전송에 동의해요."));
+      const hint=add("p","");hint.setAttribute("role","status");
+      button("보낼 검색어 확인","primary",()=>{
+        if(!state.consent||!tavilyPublicQuery(state.district,state.category)){
+          hint.textContent="지역과 종류를 선택하고 위 내용에 동의해 주세요.";return;
+        }
+        return requestWebSearch(state,"preview");
+      });
+    }else if(state.stage==="preview"){
+      add("p","Tavily에 보낼 검색어");
+      add("strong",tavilyPublicQuery(state.district,state.category));
+      add("p","아직 검색 사이트에 보내지 않았어요. 아래 버튼을 눌러야 검색해요.").className="meta";
+      button("이 검색어로 웹 검색","primary",()=>requestWebSearch(state,"search"));
+    }else if(state.stage==="loading"){
+      add("p","웹 검색을 확인하고 있어요…").setAttribute("role","status");
+    }else if(state.stage==="results"){
+      add("p",tavilyPublicQuery(state.district,state.category));
+      add("p","웹 검색 결과 · 출처의 내용이나 영업 여부는 방문 전 직접 확인해 주세요. 앱 일정에 자동 저장되지 않아요.").className="meta";
+      if(!state.sources.length)add("p","이 조건에서 표시할 수 있는 출처를 찾지 못했어요.");
+      for(const source of state.sources){
+        const card=add("article","");card.className="discover-web-source";
+        add("strong",source.title,card);
+        if(source.snippet)add("p",source.snippet,card);
+        const a=add("a","원문 보기 ↗",card);
+        a.href=source.url;a.target="_blank";a.rel="noopener noreferrer";a.referrerPolicy="no-referrer";
+        a.className="secondary wide";
+      }
+      button("앱에서 장소 찾기","secondary",mapFallback);
+    }else{
+      const text={disabled:"웹 검색이 아직 연결되지 않았어요.",quota:"무료 웹 검색 한도 또는 이용 중인 요청으로 잠시 사용할 수 없어요.",scope:"로그인이나 커플 연결을 다시 확인해 주세요.",cancelled:"웹 검색이 중단됐어요.",unavailable:"웹 검색에 연결하지 못했어요."};
+      add("p",text[state.status]||text.unavailable).setAttribute("role","status");
+      button("앱에서 장소 찾기","secondary",mapFallback);
+    }
+    button(state.stage==="results"||state.stage==="error"?"닫기":"취소","secondary",()=>{clearWebSearch();paint();});
+    log.append(section);
+  }
+  async function requestWebSearch(state,mode){
+    if(!current()||webSearch!==state||state.turn!==turn||state.controller||
+       (mode==="preview"&&state.stage!=="choose")||(mode==="search"&&state.stage!=="preview")||!state.consent)return;
+    if(mode==="search"&&Date.now()>=state.expires){state.stage="error";state.status="scope";paint();return;}
+    const controller=new AbortController(),started=Date.now();
+    const valid=()=>current()&&webSearch===state&&state.turn===turn&&state.controller===controller;
+    state.controller=controller;state.stage="loading";followNext=true;paint();
+    let timeoutId;
+    try{
+      const result=await Promise.race([tavilyWebRequest({mode,district:state.district,category:state.category,
+        consent:state.consent,ticket:state.ticket,signal:controller.signal}),
+        new Promise(resolve=>{timeoutId=setTimeout(()=>{controller.abort();resolve({status:"unavailable"});},27000);})]);
+      if(!valid())return;
+      if(result.status!=="ok"){state.stage="error";state.status=result.status;}
+      else if(mode==="preview"){
+        state.ticket=result.ticket;state.stage="preview";state.expires=started+170000;
+      }else{state.sources=result.sources;state.stage="results";delete state.ticket;}
+    }finally{
+      clearTimeout(timeoutId);
+      if(valid()){state.controller=null;followNext=true;paint();}
+    }
+  }
   function paint() {
     if(!current())return;
     syncComposer();
@@ -1297,6 +1398,7 @@ function discoveryPage() {
       (waiting?.appPrompt&&!pending?'<p class="meta discover-app-criteria" role="status">코스 추천에 필요한 정보: '+(waiting.field==="area"?"동네":"장소 종류 또는 알아서 추천")+'</p>':"")+
       (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p>'+(contextPreview.type==="aiPlaces"||contextPreview.search?"":'<p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p>')+'<button type="button" class="primary wide" id="discover-context-apply">'+(["aiNavigation","aiCourse","aiPlaces"].includes(contextPreview.type)?h(contextPreview.button):contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
+    renderWebSearch();
     const retryButton=log.querySelector("#discover-retry-turn");
     if(retryButton&&retry){
       retryButton.onclick=()=>{

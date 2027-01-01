@@ -25,7 +25,7 @@ const core=read("legacy-core");
 vm.runInContext(core.slice(0,core.indexOf("var Ua =")),c);
 vm.runInContext("ot=ROWS.map(Ss)",c);
 vm.runInContext(read("discover-preferences"),c);
-vm.runInContext(read("discovery"),c);
+vm.runInContext(read("tavily-web")+read("discovery"),c);
 const candidates=c.discoverPublicCandidates("hongdae");
 assert(candidates.length>10&&candidates.every(p=>/^osm-[nwr]\d+$/.test(p.id)));
 assert(c.discoverOrdinaryPlace("탕화쿵푸 구산역점"));
@@ -1156,7 +1156,7 @@ const v3Chooser=c.fetch;
 c.fetch=async(path,req)=>{
   assert.equal(path,"/v1/workers-chat");
   const body=JSON.parse(req.body);
-  if(body.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3})};
+  if(body.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3,webSearch:true})};
   v3Requests.push(body);
   if(body.kind==="choose_course")return v3Chooser(path,req);
   assert.equal(body.proposalVersion,3);
@@ -1219,8 +1219,55 @@ assert(ids().every((id,i)=>i===slotStage2?id!==v3Old[i]:id===v3Old[i]));
 await v3Turn("다른 코스 추천해줘","none");
 await v3Turn("영화 보여줘","open_movies",true);
 assert.equal(c.n.tab,"assistant");
+// Actual discoveryPage web offer, with a minimal DOM fixture and mock
+// transport; no live queries, private context, or source navigation.
+let webSection=null;
+const createElement=tag=>({tag,children:[],textContent:"",isConnected:true,
+  append(...children){this.children.push(...children);},setAttribute(key,value){this[key]=value;}});
+c.document={hidden:false,createElement,createTextNode:value=>value};
+c.URL=URL;
+const webLog=node("#discover-conversation");
+let previousHtml=webLog.innerHTML;
+Object.defineProperty(webLog,"innerHTML",{get:()=>previousHtml,set:value=>{
+  previousHtml=value;if(webSection)webSection.isConnected=false;webSection=null;
+},configurable:true});
+webLog.append=child=>{webSection=child;};
+const children=value=>[value,...(value?.children||[]).flatMap(children)];
+const element=(tag,text)=>children(webSection).find(x=>x?.tag===tag&&(text===undefined||x.textContent===text));
+const webCalls=[],priorFetch=c.fetch;
+const webProof=Math.floor(Date.now()/1000)+"."+"b".repeat(32)+"."+"a".repeat(64);
+c.fetch=async(path,req)=>{
+  if(path!=="/v1/tavily-search")return priorFetch(path,req);
+  const data=JSON.parse(req.body);webCalls.push(data);
+  assert.equal(req.mode,"same-origin");assert.equal(req.redirect,"error");
+  return {ok:true,json:async()=>data.mode==="preview"?{query:"서울 마포구 카페",ticket:webProof}:
+    {query:"서울 마포구 카페",status:"ok",sources:[{title:"합성 공개 출처",url:"https://tour.seoul.go.kr/fake",snippet:"공개 안내"}]}};
+};
+// Even when capability is enabled, a plain-reply hotfix result carries
+// proposal none. A search-shaped user input alone must not show the web CTA.
+await v3Turn("합성 카페 검색해줘","none",false);
+assert.equal(webCalls.length,0);assert.equal(webSection,null);
 await v3Turn("합성 카페 검색해줘","open_explore",true);
+assert.equal(webCalls.length,0);assert(webSection);assert.equal(drafts.length,v3Writes);
+element("button","웹 출처도 찾아보기").onclick();
+await element("button","보낼 검색어 확인").onclick();assert.equal(webCalls.length,0);
+const selects=children(webSection).filter(x=>x?.tag==="select");
+selects[0].value="마포구";selects[0].onchange();selects[1].value="cafe";selects[1].onchange();
+element("input").checked=true;element("input").onchange();
+await element("button","보낼 검색어 확인").onclick();
+assert.deepEqual(webCalls,[{mode:"preview",district:"마포구",category:"cafe",consent:true,consentVersion:1}]);
+assert(element("strong","서울 마포구 카페"));assert(!element("a","원문 보기 ↗"));
+const confirmWeb=element("button","이 검색어로 웹 검색");
+await confirmWeb.onclick();
+assert.deepEqual(webCalls[1],{mode:"search",district:"마포구",category:"cafe",consent:true,consentVersion:1,ticket:webProof});
+assert.equal(element("a","원문 보기 ↗").href,"https://tour.seoul.go.kr/fake");
+assert.equal(element("a","원문 보기 ↗").rel,"noopener noreferrer");
+assert.equal(drafts.length,v3Writes);
+await confirmWeb.onclick();assert.equal(webCalls.length,2,"stale confirmation cannot re-send");
+element("button","닫기").onclick();assert.equal(webSection,null);
 assert.equal(submitted.length,v3Search);await tapOffer();assert.equal(submitted.at(-1),"합성 카페");
+c.fetch=priorFetch;
+console.log("PASS model-offered public web source search: separate consent, local preview, single confirmed dispatch, safe link and no save");
 await v3Turn("홍대 코스 추천","preview_course",true);
 const beforeExpiry=v3Requests.length;
 c.Date=class extends Date{static now(){return Date.now()+120001;}};
@@ -1488,3 +1535,38 @@ await v3Turn("카페 보여줘","open_explore",true);await tapOffer();
 const idx=vm.runInContext("discoverSession.messages.length-1",c);
 node("#near-add-"+idx+"-1").onclick();assert.deepEqual(Array.from(drafts.at(-1).ids),[nearbyIds[1]]);
 console.log("PASS model-selected local places, names, map IDs, scoped draft and cancellation");
+
+// A pending web lookup may finish after abort, scope change or navigation;
+// it must never render in the new view, and user actions cannot resend.
+for(const event of ["new","seat","logout","revoke","tab"]){
+  const workersFetch=c.fetch;let releaseWeb,webCount=0;
+  c.fetch=async(path,req)=>{
+    if(path!=="/v1/tavily-search")return workersFetch(path,req);
+    webCount++;const data=JSON.parse(req.body);
+    if(data.mode==="preview")return {ok:true,json:async()=>({query:"서울 마포구 카페",ticket:webProof})};
+    await new Promise(resolve=>{releaseWeb=resolve;});
+    return {ok:true,json:async()=>({query:"서울 마포구 카페",status:"ok",
+      sources:[{title:"이전 화면 출처",url:"https://tour.seoul.go.kr/stale",snippet:"늦은 응답"}]})};
+  };
+  const writesBeforeWeb=drafts.length;
+  await v3Start();v3Proposal="open_explore";await send("합성 카페 검색해줘");
+  assert(offerShown());assert.equal(drafts.length,writesBeforeWeb);
+  element("button","웹 출처도 찾아보기").onclick();
+  const inputs=children(webSection).filter(x=>x?.tag==="select");
+  inputs[0].value="마포구";inputs[0].onchange();inputs[1].value="cafe";inputs[1].onchange();
+  element("input").checked=true;element("input").onchange();
+  await element("button","보낼 검색어 확인").onclick();
+  const staleButton=element("button","이 검색어로 웹 검색");
+  const inFlight=staleButton.onclick();
+  for(let i=0;i<10&&!releaseWeb;i++)await flushWorkers();
+  assert(releaseWeb);assert.equal(webCount,2);
+  if(event==="new")node("#discover-new-chat").onclick();
+  if(event==="seat"){scope++;c.discoveryPage();}
+  if(event==="logout")c.clearDiscoverSession();
+  if(event==="revoke")node("#workers-chat-revoke").onclick();
+  if(event==="tab")c.H("plans");
+  releaseWeb();await inFlight;await staleButton.onclick();
+  assert.equal(webCount,2,event);assert(!element("strong","이전 화면 출처"),event);
+  c.fetch=workersFetch;
+}
+console.log("PASS web search pending response cancellation on new chat, seat change, logout, consent revoke, and tab navigation");

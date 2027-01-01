@@ -36,7 +36,7 @@ const q=read("legacy-import-view");
 vm.runInContext(q.slice(q.indexOf("function q()"),q.indexOf("var Fe =")),c);
 const saved=read("saved-page");
 vm.runInContext(saved.slice(saved.indexOf("function Qs()"),saved.indexOf("function openDeviceRecords()")),c);
-vm.runInContext(read("discovery")+read("discover-root"),c);
+vm.runInContext(read("tavily-web")+read("discovery")+read("discover-root"),c);
 c.planPage=p=>{title=p.body.title;sections=p.body.stops.map(s=>s.name).join(",");};
 c.explorePage=()=>{};
 c.eventsPage=()=>{};

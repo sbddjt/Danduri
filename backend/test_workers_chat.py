@@ -455,6 +455,14 @@ class WorkersChatTest(TestCase):
                 self.assertEqual(self.post(data).status_code, 503)
             transport.post.return_value = response(plain)
             self.assertEqual(self.post({**data,"proposalVersion":2}).status_code,503)
+            # Plain Korean fallback for a search-shaped request is still a
+            # conversational reply; it cannot emit the Tavily open_explore offer.
+            transport.post.return_value = response("카페를 같이 찾아볼까요?")
+            before = transport.post.await_count
+            fallback = self.post({**data, "message": "합성 카페 검색해줘"})
+            self.assertEqual(fallback.status_code, 200)
+            self.assertEqual(fallback.json()["proposal"], "none")
+            self.assertEqual(transport.post.await_count, before+1)
 
     def test_provider_429_and_stale(self):
         p=self.turn()

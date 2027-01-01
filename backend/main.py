@@ -465,6 +465,18 @@ async def workers_chat_turn(request: Request):
                     headers={"Cache-Control": "private, no-store"})
 
 
+@APP.post("/v1/tavily-search")
+async def tavily_search_turn(request: Request):
+    from . import tavily_route, main
+    try:
+        async with asyncio.timeout(25):
+            result = await tavily_route.handle(request, main)
+    except TimeoutError:
+        raise HTTPException(503, "timeout") from None
+    return Response(json.dumps(result, ensure_ascii=False), media_type="application/json",
+                    headers={"Cache-Control": "private, no-store"})
+
+
 @APP.post("/v1/courses/recommend")
 async def recommend_course(request: Request):
     account = await analysis_account(request)

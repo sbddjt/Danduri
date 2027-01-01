@@ -135,7 +135,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       const result=await boundedPost({capability:true},controller,8000);
       if(!good(controller))return "cancelled";
       if(!validProof(result?.ticket))return fail("protocol");
-      permission.dialogueFirst=result.proposalVersion===3;
+      permission.dialogueFirst=result.proposalVersion===3;permission.webSearch=result.webSearch===true;
       permission.ticket=result.ticket;permission.status="ok";delete permission.quotaReason;
       return "ok";
     }catch(error){
@@ -166,7 +166,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
         if(!good(controller))return {status:"stale"};
         if(!validProof(capability?.ticket))throw new WorkersChatFailure("protocol");
         if(permission.dialogueFirst&&capability.proposalVersion!==3)throw new WorkersChatFailure("protocol");
-        permission.ticket=capability.ticket;
+        permission.ticket=capability.ticket;permission.webSearch=capability.webSearch===true;
       }
       // Only the last two complete server-signed Cloudflare pairs, never local
       // chat history. A proof authenticates their exact order and nonce.
