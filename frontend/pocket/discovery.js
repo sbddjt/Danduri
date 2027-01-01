@@ -1320,8 +1320,10 @@ function discoveryPage() {
               const pick=add("button","확인된 행사 상세·지도 보기",card);
               pick.type="button";pick.className="primary wide";
               pick.onclick=()=>{
-                const valid=()=>current()&&webSearch===state&&state.turn===turn&&state.eventDay===seoulDay();
-                if(live()&&valid())openEvent(state.eventMatch.id,{verified:state.eventMatch,valid});
+                const selected=state.eventMatch;
+                const valid=()=>current()&&webSearch===state&&state.turn===turn&&state.eventSource===source&&
+                  state.eventMatch===selected&&state.eventDay===seoulDay()&&!state.controller;
+                if(live()&&valid())openEvent(selected.id,{verified:selected,valid});
               };
             }else add("p","일치하는 공식 행사 정보를 확인하지 못했어요. 원문에서 직접 확인해 주세요.",card).className="meta";
           }
@@ -2151,6 +2153,7 @@ async function openEvent(id, options = {}) {
       "</dd><dt>요금</dt><dd>" +
       h(event.price) +
       "</dd></dl>" +
+      (verified?'<p class="meta">행사 기간에 맞는 날짜로 일정을 제안해요. 편집하면서 날짜를 바꾸면 행사 기간을 다시 확인해 주세요.</p>':"") +
       '<div id="event-place" class="event-actions"><button type="button" id="event-plan" class="primary wide">일정에 추가</button>' +
       (verified?"":'<button type="button" id="event-save" class="secondary wide">관심 행사 저장</button>') + '<div id="event-nearby"></div></div>' +
       (event.summary ? "<p>" + h(event.summary) + "</p>" : "") +

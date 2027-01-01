@@ -76,7 +76,7 @@ function tavilyEventSpecificUrl(value){
     // Generic organizer pages and ambiguous slugs aren't proof of identity.
     // An event/detail route with a nonempty ID parameter or numeric path is.
     return /(?:event|detail|exhibit|performance|program|show|culture|contents|view)/i.test(url.pathname) &&
-      ([...url.searchParams].some(([k,v])=>/^(?:id|seq|no|eventId|event_id|eventSeq|code|idx|sn|num|cultcode)$/i.test(k)&&/^[a-z0-9_-]{3,80}$/i.test(v))||
+      ([...url.searchParams].some(([k,v])=>/^(?:id|seq|no|eventId|event_id|eventSeq|code|idx|sn|num|cultcode)$/i.test(k)&&/^(?:\d{3,20}|[0-9a-f]{12,80}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(v))||
        /\/(?:\d{3,}|[0-9a-f]{12,})(?:\/|$)/i.test(url.pathname));
   }catch{return false;}
 }
@@ -85,12 +85,13 @@ function tavilyMatchOfficialEvent(source,feed,district,category,today){
      !["exhibition","performance","event"].includes(category)||feed?.status!=="ok"||(feed.stale!==undefined&&feed.stale!==false)||
      feed.as_of!==today||feed.source!==tavilyEventFeedSource||!Array.isArray(feed.events)||feed.events.length>500)return null;
   const title=tavilyEventTitle(source.title),url=tavilyEventUrl(source.url);
-  if(!title||!url)return null;
-  const matches=feed.events.filter(row=>row&&row.district===district&&tavilyEventCategory(category,row.kind)&&
-    (tavilyEventTitle(row.title)===title||(url===tavilyEventUrl(row.detail_url)&&tavilyEventSpecificUrl(url))));
+  // A name/title, even an exact one, cannot prove that a different URL is
+  // the same event. Only a unique event-specific exact official detail link.
+  if(!title||!url||!tavilyEventSpecificUrl(url))return null;
+  const matches=feed.events.filter(row=>row&&url===tavilyEventUrl(row.detail_url));
   if(matches.length!==1)return null;
   const row=matches[0];
-  if(typeof row.id!=="string"||!/^[a-f0-9]{20}$/.test(row.id)||
+  if(row.district!==district||!tavilyEventCategory(category,row.kind)||typeof row.id!=="string"||!/^[a-f0-9]{20}$/.test(row.id)||
     typeof row.title!=="string"||!row.title.trim()||row.title.length>240||
     typeof row.venue!=="string"||!row.venue.trim()||row.venue.length>240||
     !tavilyEventDay(row.start)||!tavilyEventDay(row.end)||row.end<today||row.end<row.start||

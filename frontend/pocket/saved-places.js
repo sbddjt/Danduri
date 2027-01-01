@@ -267,10 +267,11 @@ function pickPlanForPlace(place, event, current=()=>true) {
     (button) =>
       (button.onclick = () => {
         const item = choices.find((row) => row.id === button.dataset.addPlan);
-        if (item&&current()) editCouplePlan(item, { add: placeStop });
+        if (item&&current()&&n.dialogKey==="pickPlan"&&button.isConnected) editCouplePlan(item, { add: placeStop });
       }),
   );
-  k("#add-new-plan").onclick = create;
+  const addNew=k("#add-new-plan");
+  addNew.onclick=()=>{if(n.dialogKey==="pickPlan"&&addNew.isConnected&&k("#add-new-plan")===addNew)create();};
 }
 Ue.addEventListener("change", (event) => {
   if (event.target.id !== "shared-category") return;

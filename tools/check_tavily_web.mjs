@@ -47,6 +47,11 @@ assert.equal(match().id,event.id);assert.equal(match().lat,event.lat);assert.equ
 assert.equal(match({...source,title:"different but same exact official event URL"}).id,event.id);
 assert.equal(match({...source,title:"합성 전시 추천",url:"https://culture.seoul.go.kr"}),null);
 assert.equal(match({...source,title:"합성",url:"https://culture.seoul.go.kr/event/detail?id=124"}),null);
+assert.equal(match({...source,title:event.title,url:"https://culture.seoul.go.kr/event/detail?id=124"}),null,"same exact title with contradictory event ID never verifies");
+assert.equal(match({...source,title:event.title,url:"https://culture.seoul.go.kr"}),null,"generic page never verifies");
+assert.equal(match({...source,title:event.title,url:"https://culture.seoul.go.kr/event/detail?id=main"},{...feed,events:[{...event,detail_url:"https://culture.seoul.go.kr/event/detail?id=main"}]}),null);
+assert.equal(match({...source,title:"전시회",url:"https://culture.seoul.go.kr/event/detail?id=124"},{...feed,events:[{...event,title:"전시회"}]}),null);
+assert.equal(match(source,{...feed,events:[event,{...event,district:"종로구",id:"c".repeat(20)}]}),null,"shared URL is ambiguous across districts");
 assert.equal(match(source,{...feed,events:[event,{...event,id:"b".repeat(20),lat:null}]}),null,"ambiguity must not be resolved by valid coordinates");
 for(const f of [{...feed,stale:true},{...feed,as_of:"2026-12-31"},{...feed,status:"loading"},{...feed,source:"other"},
   ...[{lat:null},{lat:0},{end:"2026-12-31"},{start:"2027-02-30"},{district:"종로구"},{kind:"팝업"}].map(p=>({...feed,events:[{...event,...p}]}))])
@@ -58,7 +63,7 @@ assert.equal((await ctx.tavilyLookupOfficialEvent(args)).id,event.id);
 assert.equal(requests[0].path,"/v1/events?seoul_only=true");assert.equal(requests[0].init.method,"GET");assert.equal(requests[0].init.body,undefined);
 const stale=new AbortController();stale.abort();
 assert.equal(await ctx.tavilyLookupOfficialEvent({...args,signal:stale.signal}),null);assert.equal(requests.length,1);
-console.log("PASS explicit canonical event lookup, exact full title/URL, coordinate/date/category and ambiguity guards, link-only fallback, no snippet or query sent.");
+console.log("PASS explicit canonical event lookup, unique exact event-specific URL, coordinate/date/category and ambiguity guards, link-only fallback, no snippet or query sent.");
 // Actual official-only detail path must keep the canonical feed coordinates, skip
 // catalog/OSM substitution, and require a current explicit date action.
 const discovery=readFileSync(new URL("../frontend/pocket/discovery.js",import.meta.url),"utf8");
@@ -81,3 +86,22 @@ assert.match(detailNode("#event-nearby").innerHTML,/37\.55,126\.92/);
 detailNode("#event-plan").onclick();assert.equal(picked.p.id,"pin-event-"+event.id);assert.equal(picked.e.start,day);assert(picked.guard());
 valid=false;picked=null;detailNode("#event-plan").onclick();assert.equal(picked,null);
 console.log("PASS actual official detail, canonical coordinates, no silent OSM substitution and explicit scoped date handoff.");
+// Deferred picker actions must be connected/current and never invent dates.
+const saved=readFileSync(new URL("../frontend/pocket/saved-places.js",import.meta.url),"utf8");
+const picker=saved.slice(saved.indexOf("function pickPlanForPlace("),saved.indexOf("\n}",saved.indexOf("function pickPlanForPlace("))+2);
+let edits=[],pickerCurrent=true,planChoices=[{id:"a",body:{title:"기간 안",date:day,stops:[]}},{id:"b",body:{title:"기간 밖",date:"2027-01-04",stops:[]}}];
+const chooseButton={dataset:{addPlan:"a"},isConnected:true},newButton={isConnected:true};
+const pickerCtx=vm.createContext({n:{dialogKey:"event"},coupleState:{signed:true},pairReady:()=>true,seoulDay:()=>day,
+ plansByDate:()=>planChoices,dateStopPayload:p=>p,he:p=>p.name,h:String,O:String,
+ E:(_title,html,key)=>{pickerCtx.n.dialogKey=key;assert.match(html,/기간 안/);assert.doesNotMatch(html,/기간 밖/);},
+ we:{querySelectorAll:()=>[chooseButton]},k:()=>newButton,editCouplePlan:(item,opts)=>edits.push({item,opts})});
+vm.runInContext(picker,pickerCtx);
+pickerCtx.pickPlanForPlace(transient,canonical,()=>pickerCurrent);
+assert.equal(edits.length,0);
+chooseButton.onclick();assert.equal(edits.length,1);assert.equal(edits[0].item.id,"a");
+chooseButton.isConnected=false;chooseButton.onclick();assert.equal(edits.length,1);
+pickerCurrent=false;newButton.onclick();assert.equal(edits.length,1);
+pickerCurrent=true;pickerCtx.n.dialogKey="different";newButton.onclick();assert.equal(edits.length,1);
+planChoices=[];pickerCtx.pickPlanForPlace(transient,{...canonical,start:"2027-01-02"},()=>pickerCurrent);
+assert.equal(edits.at(-1).opts.date,"2027-01-02");
+console.log("PASS deferred connected picker, scoped cancellation and date-limited candidate choices.");
