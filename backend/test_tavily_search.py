@@ -41,6 +41,25 @@ class Tests(unittest.TestCase):
         self.assertEqual(result.sources[0].snippet, "공개 안내 문구")
         self.assertFalse(hasattr(result.sources[0], "raw_content"))
 
+    def test_reviews_fixed_query_one_basic_credit(self):
+        intent = PublicIntent("마포구", "cafe", "reviews")
+        result, calls = self.call(intent=intent)
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(len(calls), 1)
+        data = json.loads(calls[0].content)
+        self.assertEqual(data["query"], "서울 마포구 카페 방문자 후기 추천")
+        self.assertEqual(data["search_depth"], "basic")
+        self.assertIs(data["auto_parameters"], False)
+        self.assertNotIn("preference", data)
+        self.assertEqual(set(data), {"query","topic","search_depth","country","max_results","chunks_per_source","auto_parameters","include_answer","include_raw_content","include_images","include_usage","safe_search","exclude_domains"})
+        self.assertEqual(PublicIntent("마포구", "cafe", "none").query(), INTENT.query())
+        for preference in ("reviews and private input", "", None, True, ["reviews"], {"reviews": True}):
+            result, calls = self.call(intent=PublicIntent("마포구", "cafe", preference),
+                                      reserve=lambda: self.fail("invalid preference reserved"))
+            self.assertEqual((result.status, calls), ("invalid_intent", []))
+        blocked, calls = self.call(intent=intent, reserve=lambda: False)
+        self.assertEqual((blocked.status, calls), ("quota", []))
+
     def test_disabled(self):
         for k in ENV:
             with self.subTest(key=k):

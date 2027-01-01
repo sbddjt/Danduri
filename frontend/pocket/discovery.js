@@ -1044,7 +1044,7 @@ function discoveryPage() {
   }
   function offerPublicWebFallback(ticket){
     if(!contextPreview&&permission.webSearch===true&&publicWebContext?.expires>Date.now()&&current()&&turn===ticket){
-      webSearch={stage:"offer",district:publicWebContext.district,category:publicWebContext.category,
+      webSearch={stage:"offer",district:publicWebContext.district,category:publicWebContext.category,preference:"none",
         consent:false,turn:ticket,expires:publicWebContext.expires,appFallback:true};
     }
   }
@@ -1065,7 +1065,7 @@ function discoveryPage() {
       // user-confirmed regional/category lookup, never generate its query.
       if(permission.dialogueFirst&&permission.webSearch===true&&tavilyPropose(result.proposal)){
         const criteria=publicWebContext&&publicWebContext.expires>Date.now()?publicWebContext:null;
-        webSearch={stage:"offer",district:criteria?.district||"",category:criteria?.category||"",consent:false,turn:ticket,expires:criteria?.expires||Date.now()+120000};
+        webSearch={stage:"offer",district:criteria?.district||"",category:criteria?.category||"",preference:"none",consent:false,turn:ticket,expires:criteria?.expires||Date.now()+120000};
         // Typed model offer is not a map search or permission to send data.
         // Keep existing course intact and wait for explicit public selection.
         followNext=true;paint();return;
@@ -1289,36 +1289,40 @@ function discoveryPage() {
       });
     }else if(state.stage==="choose"){
       add("p",tavilyDisclosure).className="meta";
-      const select=(name,label,values,selected)=>{
+      const select=(name,label,values,selected,required=true)=>{
         const wrapper=add("label",label);
         const input=document.createElement("select");input.name=name;input.setAttribute("aria-label",label);wrapper.append(input);
-        const blank=add("option","선택해 주세요",input);blank.value="";
+        if(required){const blank=add("option","선택해 주세요",input);blank.value="";}
         for(const [value,text] of values){const o=add("option",text,input);o.value=value;}
         input.value=selected;input.onchange=()=>{if(live())state[name]=input.value;};
       };
       select("district","서울 지역",tavilyDistricts.map(value=>[value,value]),state.district);
       select("category","장소 종류",Object.entries(tavilyCategories),state.category);
+      select("preference","검색 방식",Object.entries(tavilyPreferences),state.preference,false);
+      add("p","후기 관련 출처는 실제 후기 수·평점·인기순을 확인한 결과가 아니에요.").className="meta";
       const check=add("label","");check.className="discover-web-consent";
       const input=document.createElement("input");input.type="checkbox";input.checked=state.consent;
       input.onchange=()=>{if(live())state.consent=input.checked;};
       check.append(input,document.createTextNode("위 내용을 확인하고 공개 검색어 전송에 동의해요."));
       const hint=add("p","");hint.setAttribute("role","status");
       button("보낼 검색어 확인","primary",()=>{
-        if(!state.consent||!tavilyPublicQuery(state.district,state.category)){
+        if(!state.consent||!tavilyPublicQuery(state.district,state.category,state.preference)){
           hint.textContent="지역과 종류를 선택하고 위 내용에 동의해 주세요.";return;
         }
         return requestWebSearch(state,"preview");
       });
     }else if(state.stage==="preview"){
       add("p","Tavily에 보낼 검색어");
-      add("strong",tavilyPublicQuery(state.district,state.category));
+      add("strong",tavilyPublicQuery(state.district,state.category,state.preference));
       add("p","아직 검색 사이트에 보내지 않았어요. 아래 버튼을 눌러야 검색해요.").className="meta";
       button("이 검색어로 웹 검색","primary",()=>requestWebSearch(state,"search"));
     }else if(state.stage==="loading"){
       add("p","웹 검색을 확인하고 있어요…").setAttribute("role","status");
     }else if(state.stage==="results"){
-      add("p",tavilyPublicQuery(state.district,state.category));
-      add("p","웹 검색 결과 · 출처의 내용이나 영업 여부는 방문 전 직접 확인해 주세요. 앱 일정에 자동 저장되지 않아요.").className="meta";
+      add("p",tavilyPublicQuery(state.district,state.category,state.preference));
+      add("p",state.preference==="reviews"?
+        "방문자 후기 관련 웹 출처 · 후기 수, 평점, 인기도를 검증하거나 순위를 매긴 결과는 아니에요. 원문과 영업 여부를 직접 확인해 주세요. 앱 일정에 자동 저장되지 않아요.":
+        "웹 검색 결과 · 출처의 내용이나 영업 여부는 방문 전 직접 확인해 주세요. 앱 일정에 자동 저장되지 않아요.").className="meta";
       if(!state.sources.length)add("p","이 조건에서 표시할 수 있는 출처를 찾지 못했어요.");
       for(const source of state.sources){
         const card=add("article","");card.className="discover-web-source";
@@ -1404,7 +1408,7 @@ function discoveryPage() {
     state.controller=controller;state.stage="loading";followNext=true;paint();
     let timeoutId;
     try{
-      const result=await Promise.race([tavilyWebRequest({mode,district:state.district,category:state.category,
+      const result=await Promise.race([tavilyWebRequest({mode,district:state.district,category:state.category,preference:state.preference,
         consent:state.consent,ticket:state.ticket,signal:controller.signal}),
         new Promise(resolve=>{timeoutId=setTimeout(()=>{controller.abort();resolve({status:"unavailable"});},27000);})]);
       if(!valid())return;

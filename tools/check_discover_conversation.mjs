@@ -1677,7 +1677,7 @@ await detached();assert.equal(fallbackCalls.length,0);
 assert(element("button","웹 출처도 찾아보기"));
 element("button","웹 출처도 찾아보기").onclick();
 const fallbackSelects=children(webSection).filter(x=>x?.tag==="select");
-assert.equal(fallbackSelects[0].value,"성동구");assert.equal(fallbackSelects[1].value,"exhibition");
+assert.equal(fallbackSelects[0].value,"성동구");assert.equal(fallbackSelects[1].value,"exhibition");assert.equal(fallbackSelects[2].value,"none");
 assert.equal(element("input").checked,false);
 await element("button","보낼 검색어 확인").onclick();assert.equal(fallbackCalls.length,0);
 element("input").checked=true;element("input").onchange();
@@ -1713,3 +1713,85 @@ const staleFallback=element("button","웹 출처도 찾아보기").onclick;scope
 await staleFallback();assert.equal(fallbackCalls.length,2);
 c.fetch=fallbackFetch;
 console.log("PASS actionless model screenshot dialogue, explicit public criteria CTA, consent, no inferred query and scope cleanup");
+
+
+// Review-oriented public search: choose the bounded preference explicitly;
+// never manufacture review count, rating or a popularity ranking.
+await v3Start();
+const reviewWrites=drafts.length,reviewReads=[];
+const reviewQuery="서울 마포구 카페 방문자 후기 추천";
+const reviewFetchBefore=c.fetch;
+c.fetch=async(path,req)=>{
+  if(path!=="/v1/tavily-search")return reviewFetchBefore(path,req);
+  const data=JSON.parse(req.body);reviewReads.push(data);
+  return {ok:true,json:async()=>data.mode==="preview"?{query:reviewQuery,ticket:webProof}:
+    {query:reviewQuery,status:"ok",sources:[{title:"합성 후기 출처",url:"https://tour.seoul.go.kr/fixture",snippet:"공개 방문자 언급"}]}};
+};
+v3Proposal="offer_web_search";await send("후기가 많은 카페를 찾아볼까요?");
+assert(webSection);assert(!offerShown());assert.equal(reviewReads.length,0);
+element("button","웹 출처도 찾아보기").onclick();
+const reviewSelects=children(webSection).filter(x=>x?.tag==="select");
+assert.equal(reviewSelects.length,3);assert.equal(reviewSelects[2].value,"none");
+reviewSelects[0].value="마포구";reviewSelects[0].onchange();
+reviewSelects[1].value="cafe";reviewSelects[1].onchange();
+reviewSelects[2].value="reviews";reviewSelects[2].onchange();
+await element("button","보낼 검색어 확인").onclick();assert.equal(reviewReads.length,0);
+element("input").checked=true;element("input").onchange();
+await element("button","보낼 검색어 확인").onclick();
+assert(element("strong",reviewQuery));assert.equal(reviewReads.length,1);
+assert.deepEqual(reviewReads[0],{mode:"preview",district:"마포구",category:"cafe",consent:true,consentVersion:1,preference:"reviews"});
+await element("button","이 검색어로 웹 검색").onclick();
+assert.deepEqual(reviewReads[1],{...reviewReads[0],mode:"search",ticket:webProof});
+assert.equal(reviewReads.length,2);assert.equal(drafts.length,reviewWrites);
+assert(children(webSection).some(x=>x?.tag==="p"&&x.textContent.includes("후기 수, 평점, 인기도를 검증하거나 순위를 매긴 결과는 아니에요")));
+assert.equal(element("a","원문 보기 ↗").href,"https://tour.seoul.go.kr/fixture");
+assert.equal(c.n.tab,"assistant");
+element("button","앱에서 장소 찾기").onclick();
+assert.equal(route,"explore");assert.equal(drafts.length,reviewWrites);
+c.fetch=reviewFetchBefore;
+console.log("PASS review-oriented public source intent, explicit preview/consent, honest source label, independent app map, no save");
+
+
+// Cross-feature: strict app-owned fallback, explicit review preference,
+// preview/confirmation, and independently verified official event selection.
+await v3Start();v3Proposal="none";
+const crossFetch=c.fetch,crossWrites=drafts.length,crossCalls=[];
+let crossEventReads=0,crossSelected=null;
+const crossQuery="서울 마포구 전시 방문자 후기 추천";
+c.openEvent=(id,options)=>{crossSelected={id,options};};
+c.fetch=async(path,req)=>{
+  if(path==="/v1/events?seoul_only=true"){
+    crossEventReads++;assert.equal(req.method,"GET");assert.equal(req.body,undefined);
+    return {ok:true,json:async()=>({status:"ok",source:"https://data.seoul.go.kr/dataList/OA-15486/A/1/datasetView.do",as_of:officialDay,events:[officialEvent]})};
+  }
+  if(path!=="/v1/tavily-search")return crossFetch(path,req);
+  const data=JSON.parse(req.body);crossCalls.push(data);
+  return {ok:true,json:async()=>data.mode==="preview"?{query:crossQuery,ticket:webProof}:
+    {query:crossQuery,status:"ok",sources:[{title:officialEvent.title,url:officialEvent.detail_url,snippet:"합성 공개 방문자 언급"}]}};
+};
+await send("마포구 카페가 예뻐");assert.equal(webSection,null);assert.equal(crossCalls.length,0);
+await send("마포구 전시 검색해줘");
+assert(webSection);assert(children(webSection).some(x=>x?.tag==="p"&&x.textContent.includes("아직 검색하지 않았어요")));
+assert.equal(crossCalls.length,0);assert.equal(crossEventReads,0);
+element("button","웹 출처도 찾아보기").onclick();
+const crossSelects=children(webSection).filter(x=>x?.tag==="select");
+assert.equal(crossSelects[0].value,"마포구");assert.equal(crossSelects[1].value,"exhibition");
+assert.equal(crossSelects[2].value,"none");crossSelects[2].value="reviews";crossSelects[2].onchange();
+assert.equal(element("input").checked,false);
+await element("button","보낼 검색어 확인").onclick();assert.equal(crossCalls.length,0);
+element("input").checked=true;element("input").onchange();
+await element("button","보낼 검색어 확인").onclick();assert(element("strong",crossQuery));
+assert.deepEqual(crossCalls,[{mode:"preview",district:"마포구",category:"exhibition",consent:true,consentVersion:1,preference:"reviews"}]);
+await element("button","이 검색어로 웹 검색").onclick();
+assert.deepEqual(crossCalls[1],{...crossCalls[0],mode:"search",ticket:webProof});
+assert.equal(crossCalls.length,2);assert.equal(crossEventReads,0);assert.equal(crossSelected,null);
+assert(children(webSection).some(x=>x?.tag==="p"&&x.textContent.includes("후기 수, 평점, 인기도를 검증하거나 순위를 매긴 결과는 아니에요")));
+await element("button","공식 행사 확인하고 일정에 담기").onclick();
+assert.equal(crossEventReads,1);assert.equal(crossSelected,null);
+element("button","확인된 행사 상세·지도 보기").onclick();
+assert.equal(crossSelected.id,officialEvent.id);assert(crossSelected.options.valid());
+assert.equal(drafts.length,crossWrites);
+element("button","닫기").onclick();assert(!crossSelected.options.valid());
+assert.equal(crossCalls.length,2);assert.equal(crossEventReads,1);assert.equal(drafts.length,crossWrites);
+c.openEvent=previousOpenEvent;c.fetch=crossFetch;
+console.log("PASS strict app fallback plus explicit review search and independently verified event selection, no automatic provider/read/save");

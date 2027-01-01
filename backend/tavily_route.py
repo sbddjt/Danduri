@@ -80,8 +80,12 @@ def finish(path, ticket_hash, status):
 
 
 def ticket_mac(token, account, at, nonce, intent):
-    data = json.dumps(["tavily-preview-v1", account, at, nonce, intent.district, intent.category],
-                      ensure_ascii=False, separators=(",", ":")).encode()
+    # The default retains the exact old preview MAC; the new non-default
+    # intent has a distinct version/binding so no ticket can be repurposed.
+    values = (["tavily-preview-v1", account, at, nonce, intent.district, intent.category]
+              if intent.preference == "none" else
+              ["tavily-preview-v2", account, at, nonce, intent.district, intent.category, intent.preference])
+    data = json.dumps(values, ensure_ascii=False, separators=(",", ":")).encode()
     return hmac.digest(token.encode(), data, "sha256").hex()
 
 
@@ -107,9 +111,12 @@ async def handle(request, main):
             raise ValueError()
         mode = payload.get("mode")
         fields = {"mode", "district", "category", "consent", "consentVersion"}
-        if mode not in ("preview", "search") or set(payload) != (fields if mode == "preview" else fields | {"ticket"}):
+        if mode not in ("preview", "search"):
             raise ValueError()
-        intent = tavily_search.PublicIntent(payload["district"], payload["category"])
+        expected = fields if mode == "preview" else fields | {"ticket"}
+        if set(payload) not in (expected, expected | {"preference"}):
+            raise ValueError()
+        intent = tavily_search.PublicIntent(payload["district"], payload["category"], payload.get("preference", "none"))
         query = intent.query()
     except (ValueError, TypeError, KeyError, RecursionError):
         raise HTTPException(422, "invalid_request") from None

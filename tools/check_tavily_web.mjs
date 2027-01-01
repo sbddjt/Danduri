@@ -137,3 +137,27 @@ console.log("PASS independent canonical candidates: 0/1/3 caps, corrupt/duplicat
 const ambiguous=await ctx.tavilyLookupOfficialEvent({...args,includeCandidates:true,post:async()=>({ok:true,json:async()=>({...feed,events:[event,{...alternative,detail_url:event.detail_url}]})})});
 assert.equal(ambiguous.match,null);
 assert.equal(ambiguous.candidates.length,2,"shared URL remains two independent canonical candidates, not one asserted match");
+
+
+// Review preference is bounded and cannot claim verified counts or rankings.
+assert.equal(ctx.tavilyPublicQuery("마포구","cafe","reviews"),"서울 마포구 카페 방문자 후기 추천");
+assert.equal(ctx.tavilyPublicQuery("마포구","cafe","none"),"서울 마포구 카페");
+for(const preference of ["reviews private","",null,true,["reviews"]])
+  assert.equal(ctx.tavilyPublicQuery("마포구","cafe",preference),"");
+const reviewCalls=[],reviewQuery="서울 마포구 카페 방문자 후기 추천";
+const reviewPost=async(path,init)=>{
+  reviewCalls.push({path,body:JSON.parse(init.body)});
+  return {ok:true,json:async()=>reviewCalls.at(-1).body.mode==="preview"?{query:reviewQuery,ticket:proof()}:
+    {query:reviewQuery,status:"ok",sources:[{title:"합성 후기 출처",url:"https://tour.seoul.go.kr/fixture",snippet:"웹 언급"}]}};
+};
+assert.equal((await ctx.tavilyWebRequest({...inputs,mode:"preview",preference:"reviews private",post:reviewPost})).status,"invalid");
+assert.equal(reviewCalls.length,0);
+const reviewPreview=await ctx.tavilyWebRequest({...inputs,mode:"preview",preference:"reviews",post:reviewPost});
+assert.equal(reviewPreview.status,"ok");
+assert.deepEqual(reviewCalls[0].body,{mode:"preview",district:"마포구",category:"cafe",consent:true,consentVersion:1,preference:"reviews"});
+const reviewSearch=await ctx.tavilyWebRequest({...inputs,mode:"search",preference:"reviews",ticket:reviewPreview.ticket,post:reviewPost});
+assert.equal(reviewSearch.status,"ok");assert.equal(reviewCalls.length,2);
+assert.deepEqual(reviewCalls[1].body,{...reviewCalls[0].body,mode:"search",ticket:reviewPreview.ticket});
+assert.equal((await ctx.tavilyWebRequest({...inputs,mode:"preview",preference:"reviews",post})).status,"unavailable",
+  "default query response cannot be accepted for review preview");
+console.log("PASS bounded review preference, exact preview binding, default compatibility and no arbitrary query.");
