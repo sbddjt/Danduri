@@ -1042,6 +1042,12 @@ function discoveryPage() {
     contextPreview={type:"aiCourse",button:label+" 미리보기",label:"공개 장소를 비교해 볼까요?",
       ticket,expires,plan:next,slot,alternate,query,base:options,owner:workers};
   }
+  function offerPublicWebFallback(ticket){
+    if(!contextPreview&&permission.webSearch===true&&publicWebContext?.expires>Date.now()&&current()&&turn===ticket){
+      webSearch={stage:"offer",district:publicWebContext.district,category:publicWebContext.category,
+        consent:false,turn:ticket,expires:publicWebContext.expires,appFallback:true};
+    }
+  }
   async function workerTurn(query,followup=""){
     const target=workers;
     const row=messages.at(-1);
@@ -1075,10 +1081,7 @@ function discoveryPage() {
         else offerAction(result.proposal,query,ticket);
         // An independently grounded public request should not become an
         // empty promise when the model produces prose without an action.
-        if(!contextPreview&&permission.webSearch===true&&publicWebContext?.expires>Date.now()){
-          webSearch={stage:"offer",district:publicWebContext.district,category:publicWebContext.category,
-            consent:false,turn:ticket,expires:publicWebContext.expires,appFallback:true};
-        }
+        offerPublicWebFallback(ticket);
         followNext=true;paint();return;
       }
       const navigation={open_explore:["explore","장소 찾기"],open_date:["plans","데이트"],open_movies:["movies","영화"],open_events:["events","공연·행사"],open_saved:["saved","저장한 장소"]};
@@ -1099,6 +1102,10 @@ function discoveryPage() {
       }
       if(result?.recoverable===true&&workers?.enabled()){
         workerUi("이번 AI 답변을 받지 못했어요. 대화 연결은 유지했어요. 새 메시지를 보내거나 다시 보내기를 눌러 주세요.");
+        // A failed model turn is still not permission to search; the app
+        // can offer the independently validated public lookup without
+        // inventing an assistant message or retrying the provider.
+        if(permission.dialogueFirst)offerPublicWebFallback(ticket);
       }else if(workersChatTransient(result?.status)&&workers?.enabled()){workerUi(workersChatConnectionMessage(result.status));}
       else if(result?.status==="quota"){resetWorkers(true);workerUi(workersChatConnectionMessage("quota",result.quotaReason));}
       else if(result?.status==="private")workerUi("개인정보가 포함된 메시지는 외부 AI로 보내지 않아요.");

@@ -12,14 +12,18 @@ function tavilyPropose(proposal){
 // affordance, never an automatic search or a model argument. Raw text is
 // discarded; ambiguous, negative, private and unrelated utterances clear it.
 function tavilyPublicContext(text,prior=null,now=Date.now()){
-  const affirmative=/^(?:(?:응응?|네|그래|좋아|알겠어)[,.!]?\s*)?(?:보여\s*줘|찾아\s*줘|찾으면\s*보여\s*줘|검색해\s*줘|어디(?:야|인지)?(?:\s*보여\s*줘)?)?[.!?？]?$/;
+  const affirmative=/^(?:(?:응응?|네|그래|좋아|알겠어)(?:[,.!]?\s*(?:보여\s*줘|찾아\s*줘|찾으면\s*보여\s*줘|검색해\s*줘))?|보여\s*줘|찾아\s*줘|찾으면\s*보여\s*줘|검색해\s*줘|어디(?:야|인지)?(?:\s*보여\s*줘)?)[.!?？]?$/;
   if(!text||typeof workersChatSafeInput!=="function"||!workersChatSafeInput(text)||discoverChoicePrivate(text)||discoverSensitiveConstraint(text)||
      /아니|싫|취소|그만|말고|제외|빼줘|다른|우리|내\s|회사|학교|친구|가족|주소|전화|일정|코스|기록|메모|비밀|예약|봤어|갔어|다녀왔|했었/.test(text))return null;
-  if(prior&&prior.expires>now&&affirmative.test(text))return prior;
+  if(prior&&Number.isFinite(prior.expires)&&prior.expires>now&&prior.expires<=now+120000&&affirmative.test(text)){
+    const district=tavilyDistricts.includes(prior.district)?prior.district:"";
+    const category=Object.hasOwn(tavilyCategories,prior.category)?prior.category:"";
+    return {district,category,expires:prior.expires};
+  }
   const districts=tavilyDistricts.filter(d=>new RegExp("(?:^|\\s)"+d+"(?=$|\\s|에서|근처|쪽|으로|에[\\s.!?])").test(text));
   const aliases={"성수":"성동구","서울숲":"성동구","뚝섬":"성동구","홍대":"마포구","연남":"마포구","안국":"종로구","북촌":"종로구","인사동":"종로구","연신내":"은평구","구산":"은평구"};
   for(const [alias,district] of Object.entries(aliases))
-    if(new RegExp("(?:^|\\s)"+alias+"(?=$|\\s|동|역|에서|근처|쪽|으로|에[\\s.!?])").test(text))districts.push(district);
+    if(new RegExp("(?:^|\\s)"+alias+"(?:동|역)?(?=$|\\s|에서|근처|쪽|으로|에[\\s.!?])").test(text))districts.push(district);
   const unique=[...new Set(districts)];
   const categories=Object.entries({restaurant:/맛집|식당|음식점/,cafe:/카페|커피/,activity:/놀거리|체험|공방/,exhibition:/전시|미술관/,performance:/공연|연극|뮤지컬/,event:/행사|축제|팝업/}).filter(([,pattern])=>pattern.test(text)).map(([category])=>category);
   if(unique.length!==1||categories.length!==1)return null;
