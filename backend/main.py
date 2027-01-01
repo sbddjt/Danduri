@@ -467,6 +467,23 @@ async def workers_chat_turn(request: Request):
                     headers={"Cache-Control": "private, no-store"})
 
 
+@APP.post("/v1/grounded-events")
+async def grounded_events_turn(request: Request):
+    from . import grounded_route, main
+    headers = {"Cache-Control": "private, no-store"}
+    try:
+        async with asyncio.timeout(65):
+            result = await grounded_route.handle(request, main)
+    except HTTPException as error:
+        error.headers = {**(error.headers or {}), **headers}
+        raise
+    except TimeoutError:
+        raise HTTPException(503, "timeout", headers=headers) from None
+    except Exception:
+        raise HTTPException(503, "unavailable", headers=headers) from None
+    return Response(json.dumps(result, ensure_ascii=False), media_type="application/json", headers=headers)
+
+
 @APP.post("/v1/tavily-search")
 async def tavily_search_turn(request: Request):
     from . import tavily_route, main

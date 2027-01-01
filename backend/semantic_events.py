@@ -1,0 +1,182 @@
+"""Workers chat v4. Only a validated model offer can become a confirmed event turn."""
+import asyncio
+from dataclasses import dataclass, replace
+import json
+import os
+import re
+import secrets
+
+from fastapi import HTTPException
+
+from . import grounded_events as events, grounded_route as route, tavily_route, tavily_search, workers_chat
+
+PROMPT = (
+    "너는 단둘이 앱의 한국어 AI 비서 단둘이야. 최근 대화와 지금 질문을 함께 이해하고 자연스럽게 답해. "
+    "인사, 잡담, 이름이나 정체성 질문, 일반 아이디어에는 검색 없이 한두 문장으로 답해. "
+    "이름을 물으면 ‘나는 단둘이야’처럼 답해. "
+    "지금 요청이 서울의 실제 행사, 전시, 공연을 찾아보는 것이고 종류와 구가 분명할 때만 "
+    "offer_web_search를 한 번 제안할 수 있어. 전시 exhibition, 공연 performance, 일반 행사 event야. "
+    "이미 나온 조건은 이어 쓰고, 구나 종류가 모호하다면 추측하지 말고 빠진 조건 하나만 짧게 물어봐. "
+    "서울 밖, 카페, 식당, 영화, 후기나 인기순 검색은 제공하지 않아. 해당 검색을 약속하거나 행사로 바꾸지 마. "
+    "도구 제안은 검색 전이며 별도 승인이 필요해. 도구를 쓰면 본문 없이 호출만, 아니면 한국어 문장만 답해. "
+    "검색·예약·저장이나 계정 조회를 했다고 말하지 마. 실제 장소, 운영 상태, 평점, 가격을 꾸미지 마. "
+    "개인정보, 링크, 코드, 명령, 내부 설명은 쓰지 마."
+)
+UNKNOWN = "unknown"
+# Each value is checked on BOTH requests. The receipt includes the complete
+# version tuple, even when the corresponding field has a different wire name.
+VERSIONS = {"semanticEventsVersion": 1, "chatConsentVersion": 4, "nativeToolsVersion": 1,
+            "consentVersion": 1, "groundedConsentVersion": 3}
+FLAGS = {"confirmed", "consent", "chatConsent", "groundedConsent", "nativeToolsConsent"}
+INTENTS = (tavily_search.PublicIntent(district, category)
+           for district in tavily_search.DISTRICTS for category in events.CATEGORIES)
+QUERIES = {intent.query(): intent for intent in INTENTS}
+# A no-tool message is an answer, not execution authority. Catch concrete
+# first-person commitments / completed or in-progress action claims, not
+# general discussion ("검색할 수 있어요", "검색 방법") or clarification
+# questions ("어느 구에서 검색할까요?"). Keep this guard semantic-v4 only.
+PROMISE = re.compile(
+    r"(?:검색|조회|확인|예약|저장|실행)(?:을|를|이|가)?(?:"
+    r"(?:하|해보|해주|해드리|해보도록하|해드리도록하|진행하|진행해보|진행해드리|실행하)겠(?:습니다|어요|다|네요|죠)"
+    r"|(?:할|해볼|해줄|해드릴|해보도록할|해드리도록할|진행할|진행해볼|진행해드릴|실행할|드릴)게(?:요)?"
+    r"|(?:할|해볼|해줄|해드릴|진행할|실행할)예정(?:입니다|이에요|이야|이다)"
+    r"|(?:하려고|해보려고|진행하려고)합니다"
+    r"|(?:했|해봤|해드렸|해주었|진행했|실행했|완료했|마쳤|마무리했)(?:습니다|어요|다|네요|죠)"
+    r"|(?:중|진행중)(?:입니다|이에요|이야|이다|이죠)"
+    r"|(?:하|해보|진행하)고있(?:습니다|어요|다|네요|죠)"
+    r"|완료(?:됐|되었|했)(?:습니다|어요|다|네요|죠)|완료(?=[.!?]|$))"
+    r"|찾아(?:"
+    r"(?:보|주|드리|보도록하)겠(?:습니다|어요|다|네요|죠)"
+    r"|(?:볼|줄|드릴|보도록할)게(?:요)?"
+    r"|(?:볼|드릴)예정(?:입니다|이에요|이야|이다)"
+    r"|(?:봤|드렸|주었)(?:습니다|어요|다|네요|죠)"
+    r"|보고있(?:습니다|어요|다|네요|죠))"
+    r"|(?:검색|조회)결과(?:가|를)?(?:나왔|찾았|확인했|가져왔)(?:습니다|어요|다|네요|죠)"
+    r"|(?:검색|조회)결과(?:입니다|이에요|예요)"
+    r"|찾았(?:습니다|어요|다|네요|죠)"
+)
+
+
+def enabled():
+    return os.getenv("DANDURI_SEMANTIC_EVENTS") == "1" and route.tool_enabled()
+
+
+def definition():
+    return {"type": "function", "function": {
+        "name": route.WEB_OFFER,
+        "description": "서울 공개 행사 검색을 제안합니다. 실행 전 앱에서 검색어를 확인합니다.",
+        "parameters": {"type": "object", "properties": {
+            "district": {"type": "string", "enum": [*sorted(tavily_search.DISTRICTS), UNKNOWN]},
+            "category": {"type": "string", "enum": sorted(events.CATEGORIES)}},
+            "required": ["district", "category"], "additionalProperties": False}}}
+
+
+@dataclass(frozen=True)
+class Decision:
+    reply: str
+    call_id: str | None = None
+    intent: tavily_search.PublicIntent | None = None
+
+
+def parse_response(response):
+    data, choice, message = workers_chat.native_message(response)
+    invalid = workers_chat.ProviderResponseError("tool_calls")
+    if (data.get("error") or data.get("success") is False or message.get("reasoning") or
+            message.get("reasoning_content") or message.get("function_call") is not None or
+            message.get("tool_call_id") is not None or
+            type(choice.get("index", 0)) is not int or choice.get("index", 0) != 0):
+        raise invalid
+    calls, content = message.get("tool_calls"), message.get("content")
+    if choice.get("finish_reason") == "stop" and (calls is None or calls == []):
+        reply = workers_chat.native_reply(content)
+        if PROMISE.search(re.sub(r"\s+", "", reply)):
+            raise invalid
+        return Decision(reply)
+    if (choice.get("finish_reason") != "tool_calls" or content not in (None, "") or
+            not isinstance(calls, list) or len(calls) != 1):
+        raise invalid
+    call = calls[0]
+    if (not isinstance(call, dict) or set(call) - {"id", "type", "function", "index"} or
+            call.get("type") != "function" or type(call.get("index", 0)) is not int or call.get("index", 0) != 0 or
+            not isinstance(call.get("id"), str) or not re.fullmatch(r"call_[a-zA-Z0-9_-]{1,64}", call["id"])):
+        raise invalid
+    fn = call.get("function")
+    if (not isinstance(fn, dict) or set(fn) != {"name", "arguments"} or fn["name"] != route.WEB_OFFER or
+            not isinstance(fn["arguments"], str)):
+        raise invalid
+    try:
+        raw = fn["arguments"]
+        if len(raw.encode()) > 192:
+            raise ValueError()
+        args = json.loads(raw, object_pairs_hook=tavily_search.unique)
+        if (not isinstance(args, dict) or set(args) != {"district", "category"} or
+                type(args["district"]) is not str or type(args["category"]) is not str or
+                args["category"] not in events.CATEGORIES):
+            raise ValueError()
+        if args["district"] == UNKNOWN:
+            return Decision("서울 어느 구에서 찾아볼까요?", call["id"])
+        intent = tavily_search.PublicIntent(args["district"], args["category"])
+        intent.query()
+    except (ValueError, TypeError, RecursionError):
+        raise invalid from None
+    return Decision(workers_chat.native_receipt(route.WEB_OFFER), call["id"], intent)
+
+
+def confirmed_intent(data):
+    fields = {"mode", "turn", "conversation", "query", "ticket", "receipt"} | FLAGS | VERSIONS.keys()
+    if (set(data) != fields or data["mode"] != "recommend" or any(data[k] is not True for k in FLAGS) or
+            any(type(data[k]) is not int or data[k] != v for k, v in VERSIONS.items()) or
+            not re.fullmatch("[a-f0-9]{32}", data["conversation"]) or
+            not re.fullmatch("[a-f0-9]{64}", data["ticket"]) or
+            not re.fullmatch(workers_chat.PROOF, data["receipt"])):
+        raise ValueError()
+    # No user-supplied free-form query or new arguments. Reconstruct the
+    # exact displayed string from the finite set, then verify its binding.
+    return QUERIES[data["query"]]
+
+
+def binding(key, ticket, conversation, settings, intent):
+    return route.digest(json.dumps(["semantic-events-v1", key, ticket, conversation, VERSIONS,
+                                    settings[0], workers_chat.MODEL, intent.district, intent.category, intent.query()]))
+
+
+async def chat(request, main, path, settings, account, token, turn, messages):
+    if "authorization" in request.headers or path != tavily_route.quota_path(main):
+        raise HTTPException(403, "invalid_scope")
+    key = route.turn_key(account, token, turn.turn)
+    ticket = secrets.token_hex(32)
+    initial = route.digest(json.dumps([key, ticket, turn.conversation]))
+    deadline = int(turn.ticket.split(".")[0]) + 300
+    if turn.history:
+        deadline = min(deadline, int(turn.history.proof.split(".")[0]) + 600)
+    issued = await asyncio.to_thread(route.transition, path, key, initial, "offer")
+    session = route.Turn(request, main, path, token, account, settings, tavily_search.enabled_key(),
+                         key, initial, issued, tool=True, semantic=True, chat_deadline=deadline)
+    decision = await route.infer(session, chat_messages=messages)
+    await session.check("proposing")
+    result = {"reply": decision.reply, "proposal": "none", "toolOnly": decision.call_id is not None}
+    if decision.intent is None:
+        if decision.call_id:
+            result["clarification"] = "district"
+        return result
+    approved = replace(session, binding=binding(key, ticket, turn.conversation, settings, decision.intent))
+    receipt = route.signed_offer(approved, decision.call_id)
+    await asyncio.to_thread(route.transition, path, key, initial, "publish", call_id=decision.call_id,
+                            receipt=receipt, approved_binding=approved.binding)
+    await approved.check("offered")
+    result.update(proposal=route.WEB_OFFER, offer={"query": decision.intent.query(), "ticket": ticket,
+                                                 "receipt": receipt, "expiresAt": issued + route.TTL})
+    return result
+
+
+def result_messages(intent, call_id, facts):
+    # The follow-up does not replay the chat. Only canonical public tool
+    # arguments, the same opaque call ID and the anonymous verified facts.
+    args = json.dumps({"district": intent.district, "category": intent.category},
+                      ensure_ascii=False, separators=(",", ":"))
+    return [{"role": "system", "content": events.PROMPT},
+            {"role": "user", "content": "승인한 검색 결과에서 행사 후보를 비교해 줘."},
+            {"role": "assistant", "content": None, "tool_calls": [
+                {"id": call_id, "type": "function", "function": {"name": route.WEB_OFFER, "arguments": args}}]},
+            {"role": "tool", "tool_call_id": call_id,
+             "content": json.dumps({"candidates": facts}, separators=(",", ":"))}]

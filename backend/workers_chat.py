@@ -210,6 +210,20 @@ class ProposalTurn(HistoryTurn):
     nativeToolsConsent: bool | None = Field(default=None, strict=True)
 
 
+class SemanticTurn(HistoryTurn):
+    """Explicit negotiation. Neither search arguments nor a prior offer are input."""
+    proposalVersion: int = Field(ge=4, le=4)
+    semanticEventsVersion: int = Field(ge=1, le=1)
+    turn: str = Field(pattern=r"^[a-f0-9]{32}$")
+    consentVersion: int = Field(ge=4, le=4)
+    nativeToolsVersion: int = Field(ge=1, le=1)
+    nativeToolsConsent: bool
+    webSearchVersion: int = Field(ge=1, le=1)
+    webSearchConsent: bool
+    groundedConsentVersion: int = Field(ge=3, le=3)
+    groundedConsent: bool
+
+
 COURSE_PROPOSAL = (
     " 코스를 요청했을 때 사용자가 추천 결과 미리보기를 원하면 preview_course도 제안할 수 있다. "
     "지역이나 취향이 부족하면 먼저 자연스럽게 물어보고, 이미 알고 있는 말을 반복하지 마라. "
@@ -521,7 +535,7 @@ def limit_error(category, seconds, reason=""):
                          "unavailable" if category == "busy" else "quota", headers=headers)
 
 
-def parse_provider_reply(response, narrative_course=False, structured_proposal=False):
+def parse_provider_reply(response, narrative_course=False, structured_proposal=False, *, ranking=False):
     if len(response.content) > 65536:
         raise ProviderResponseError("oversized")
     try:
@@ -536,6 +550,10 @@ def parse_provider_reply(response, narrative_course=False, structured_proposal=F
     choice = choices[0]
     message = choice.get("message")
     if not isinstance(message, dict) or message.get("role", "assistant") != "assistant":
+        raise ProviderResponseError("shape")
+    if ranking and (len(choices) != 1 or message.get("role") != "assistant" or
+                    message.get("reasoning") or message.get("reasoning_content") or
+                    result.get("error") or result.get("success") is False):
         raise ProviderResponseError("shape")
     finish = choice.get("finish_reason")
     if finish in ("tool_calls", "function_call") or message.get("tool_calls") or message.get("function_call"):
@@ -553,7 +571,7 @@ def parse_provider_reply(response, narrative_course=False, structured_proposal=F
         raise ProviderResponseError("empty")
     if not isinstance(reply, str):
         raise ProviderResponseError("shape")
-    if narrative_course or structured_proposal:
+    if narrative_course or structured_proposal or ranking:
         # The bounded structured validator independently discards unsafe optional prose.
         # Do not normalize, log or expose raw JSON. Ordinary chat keeps its existing filter.
         if len(reply) > 400:
@@ -565,8 +583,8 @@ def parse_provider_reply(response, narrative_course=False, structured_proposal=F
     return validated_reply(reply, limit=400)
 
 
-# Optional traditional tool calling: the provider selects one suggestion.
-# No tool execution, model-generated payload, provider callback or second round.
+# Ordinary chat only signs a suggestion. The separate grounded event
+# protocol can request a single empty web offer, subject to confirmation.
 NATIVE_OFFERS = {
     "offer_web_search": "웹 출처 검색",
     "open_explore": "장소 찾기",
@@ -616,7 +634,11 @@ def native_reply(value):
     return text
 
 
-def native_offer(response, web):
+def native_receipt(name):
+    return "앱 제안 · " + NATIVE_OFFERS[name] + " · 실행 전"
+
+
+def native_message(response):
     if len(response.content) > 65536:
         raise ProviderResponseError("oversized")
     try:
@@ -630,8 +652,15 @@ def native_offer(response, web):
     msg = choice.get("message")
     if not isinstance(msg, dict) or msg.get("role") != "assistant" or msg.get("refusal") or msg.get("function_call"):
         raise ProviderResponseError("shape")
+    return data, choice, msg
+
+
+def native_offer(response, web, *, event_offer=False):
+    data, choice, msg = native_message(response)
     calls = msg.get("tool_calls")
     content = msg.get("content")
+    if event_offer and (content not in (None, "") or data.get("error") or data.get("success") is False):
+        raise ProviderResponseError("tool_calls")
     if content is not None and content != "":
         content = native_reply(content)
     elif msg.get("reasoning") or msg.get("reasoning_content"):
@@ -652,16 +681,31 @@ def native_offer(response, web):
             (name == "offer_web_search" and not web) or
             not isinstance(args, str) or not re.fullmatch(r"\{[ \t\r\n]*\}", args)):
         raise ProviderResponseError("tool_calls")
+    if event_offer:
+        call_id = call.get("id")
+        if (name != "offer_web_search" or not isinstance(call_id, str) or
+                not re.fullmatch(r"call_[a-zA-Z0-9_-]{1,64}", call_id) or
+                type(call.get("index", 0)) is not int or call.get("index", 0) != 0):
+            raise ProviderResponseError("tool_calls")
+        return call_id
     # Sign the fixed non-execution receipt, never an empty or fabricated AI
     # utterance. On replay it is context only, never dispatched as a call.
-    return content or ("앱 제안 · " + NATIVE_OFFERS[name] + " · 실행 전"), name, not content
+    return content or native_receipt(name), name, not content
 
 
-async def complete(settings, messages, narrative_course=False, structured_proposal=False, native_web=None):
+async def complete(settings, messages, narrative_course=False, structured_proposal=False, native_web=None, *,
+                   ranking=False, event_offer=False, semantic=False):
     account, token = settings
     # Fixed model; this is one completion even on malformed/unsupported calls.
     options = {"tool_choice": "none"} if native_web is None else {
         "tools": native_definitions(native_web), "parallel_tool_calls": False, "tool_choice": "auto"}
+    if semantic:
+        from . import semantic_events
+        options = {"tools": [semantic_events.definition()], "parallel_tool_calls": False, "tool_choice": "auto"}
+    elif event_offer:
+        options = {"tools": [tool for tool in native_definitions(True)
+                             if tool["function"]["name"] == "offer_web_search"],
+                   "parallel_tool_calls": False, "tool_choice": "auto"}
     async with httpx.AsyncClient(timeout=9, follow_redirects=False, trust_env=False) as client:
         response = await client.post(
             f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions",
@@ -671,9 +715,32 @@ async def complete(settings, messages, narrative_course=False, structured_propos
                   "chat_template_kwargs": {"enable_thinking": False},
                   "options": {"rejectIfBusy": True}})
         response.raise_for_status()
+        if semantic:
+            return semantic_events.parse_response(response)
+        if event_offer:
+            return native_offer(response, True, event_offer=True)
         if native_web is not None:
             return native_offer(response, native_web)
-        return parse_provider_reply(response, narrative_course, structured_proposal)
+        return parse_provider_reply(response, narrative_course, structured_proposal, ranking=ranking)
+
+
+async def provider_error(path, error):
+    category = provider_limit(error.response)
+    if category or error.response.status_code == 429:
+        # Undiagnosable 429 remains conservatively blocked for the day.
+        reason = "provider_day" if category == "daily" else ""
+        category = category or "daily"
+        try:
+            seconds = await asyncio.to_thread(cooldown, path, category)
+        except Exception:
+            return HTTPException(503, "unavailable")
+        return limit_error(category, seconds, reason)
+    return HTTPException(503, "unavailable")
+
+
+def sign_receipt(token, account, at, purpose, values=()):
+    encoded = json.dumps([purpose, account, at, *values], ensure_ascii=False, separators=(",", ":")).encode()
+    return f"{at}." + hmac.digest(token.encode(), encoded, "sha256").hex()
 
 
 async def handle(request, main):
@@ -695,10 +762,7 @@ async def handle(request, main):
         body.extend(chunk)
 
     def sign(at, purpose, values=()):
-        encoded = json.dumps([purpose, account, at, *values], ensure_ascii=False,
-                             separators=(",", ":")).encode()
-        mac = hmac.digest(token.encode(), encoded, "sha256").hex()
-        return f"{at}.{mac}"
+        return sign_receipt(token, account, at, purpose, values)
 
     def valid(proof, purpose, seconds, values=()):
         at = int(proof.split(".")[0])
@@ -709,18 +773,30 @@ async def handle(request, main):
         if payload == {"capability": True} and payload["capability"] is True:
             # No inference or external search on readiness; only a nonsecret
             # configured availability bit, and no new field when disabled.
-            from . import tavily_route
+            from . import grounded_route, semantic_events, tavily_route
             return {"ticket": sign(int(time.time()), "workers-chat"), "proposalVersion": 3,
+                    **({"semanticEventsVersion": 1} if semantic_events.enabled() else {}),
+                    **({"groundedEventsVersion": 1} if grounded_route.enabled() else {}),
+                    **({"groundedToolVersion": 1} if grounded_route.tool_enabled() else {}),
                     **({"nativeToolsVersion": 1} if native_available() else {}),
                     **({"webSearch": True, "webSearchVersion": 1} if tavily_route.available(main) else {})}
         course = isinstance(payload, dict) and payload.get("kind") == "choose_course"
         narrative = course and "narrativeVersion" in payload
         expanded = isinstance(payload, dict) and "historyVersion" in payload
         proposing = not course and isinstance(payload, dict) and "proposalVersion" in payload
+        semantic = proposing and payload["proposalVersion"] == 4 and "semanticEventsVersion" in payload
         if not expanded and len(body) > 4096:
             raise HTTPException(413, "input_too_large")
-        turn = WorkerNarrativeCourseTurn.model_validate(payload) if narrative else WorkerCourseTurn.model_validate(payload) if course else ProposalTurn.model_validate(payload) if proposing else HistoryTurn.model_validate(payload) if expanded else ChatTurn.model_validate(payload)
-        native = proposing and bool({"nativeToolsVersion", "nativeToolsConsent"} & turn.model_fields_set)
+        if semantic:
+            from . import semantic_events
+            if not semantic_events.enabled():
+                raise HTTPException(404, "disabled")
+            turn = SemanticTurn.model_validate(payload)
+            if not (turn.nativeToolsConsent and turn.webSearchConsent and turn.groundedConsent):
+                raise ValueError()
+        else:
+            turn = WorkerNarrativeCourseTurn.model_validate(payload) if narrative else WorkerCourseTurn.model_validate(payload) if course else ProposalTurn.model_validate(payload) if proposing else HistoryTurn.model_validate(payload) if expanded else ChatTurn.model_validate(payload)
+        native = proposing and not semantic and bool({"nativeToolsVersion", "nativeToolsConsent"} & turn.model_fields_set)
         if native and (not native_available() or turn.proposalVersion != 3 or
                        turn.nativeToolsVersion != 1 or turn.nativeToolsConsent is not True):
             raise ValueError()
@@ -742,7 +818,7 @@ async def handle(request, main):
                 raise ValueError()
             instructions = ""
             web_search_enabled = False
-            if proposing:
+            if proposing and not semantic:
                 instructions = {1: PROPOSAL_PROMPT, 2: PROPOSAL_PROMPT + COURSE_PROPOSAL,
                                 3: DIALOGUE_PROPOSAL}[turn.proposalVersion]
                 # Old cached clients do not negotiate this new enum; never
@@ -763,7 +839,7 @@ async def handle(request, main):
                         "아직 결과를 본 것이 아니니 이름, 순위, 가격, 운영 여부를 추측하거나 확인했다고 하지 마. "
                         "조건이 모호하면 빠진 것 하나만 자연스럽게 물어봐."
                     )
-            messages = [{"role": "system", "content": SYSTEM + instructions}]
+            messages = [{"role": "system", "content": semantic_events.PROMPT if semantic else SYSTEM + instructions}]
             history = []
             if expanded and turn.history is not None:
                 history = [pair.model_dump() for pair in turn.history.turns]
@@ -783,6 +859,11 @@ async def handle(request, main):
     except (ValueError, TypeError, KeyError, RecursionError):
         raise HTTPException(422, "invalid_request") from None
     try:
+        if semantic:
+            result = await semantic_events.chat(request, main, path, settings, account, token, turn, messages)
+            recent = (history + [{"user": turn.message, "reply": result["reply"]}])[-2:]
+            return {**result, "historyProof": sign(int(time.time()), "workers-history-v2",
+                                                   (turn.conversation, recent))}
         seat_hash = hashlib.sha256(account.encode()).hexdigest()
         try:
             reserved = await asyncio.to_thread(reserve, path, seat_hash)
@@ -843,16 +924,6 @@ async def handle(request, main):
         # Only a fixed status escapes; no raw model output and no retry.
         raise HTTPException(503, "unavailable", headers={"X-Danduri-AI-Status": "answer_invalid"}) from None
     except httpx.HTTPStatusError as error:
-        category = provider_limit(error.response)
-        if category or error.response.status_code == 429:
-            # Undiagnosable 429 remains conservatively blocked for the day.
-            reason = "provider_day" if category == "daily" else ""
-            category = category or "daily"
-            try:
-                seconds = await asyncio.to_thread(cooldown, path, category)
-            except Exception:
-                raise HTTPException(503, "unavailable") from None
-            raise limit_error(category, seconds, reason) from None
-        raise HTTPException(503, "unavailable") from None
+        raise await provider_error(path, error) from None
     except Exception:
         raise HTTPException(503, "unavailable") from None

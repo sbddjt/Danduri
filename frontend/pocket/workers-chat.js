@@ -74,16 +74,38 @@ async function workersChatPost(body,signal){
   try{return await response.json();}
   catch{throw new WorkersChatFailure(signal.aborted?"cancelled":"protocol");}
 }
+// Mirrors the server: prose that promises an action it did not take is invalid.
+const workersChatPromise=/(?:검색|조회|확인|예약|저장|찾아)(?:해|하|해드리|해드릴|드릴|해볼|볼|할)?(?:게|겠|드릴게)/;
+const workersChatOfferQuery=/^서울 [가-힣]{1,4}구 (?:전시|공연|행사)$/;
+// A v4 reply is one of three exact shapes; anything else is rejected whole.
+function workersChatSemanticResult(result){
+  const keys=value=>value&&typeof value==="object"?Object.keys(value).sort().join(","):"";
+  const shape=keys(result),offer=result?.offer;
+  if(shape==="historyProof,proposal,reply,toolOnly")
+    return result.proposal==="none"&&result.toolOnly===false&&!workersChatPromise.test(String(result.reply).replace(/ /g,""));
+  if(shape==="clarification,historyProof,proposal,reply,toolOnly")
+    return result.proposal==="none"&&result.toolOnly===true&&result.clarification==="district";
+  return shape==="historyProof,offer,proposal,reply,toolOnly"&&result.proposal==="offer_web_search"&&result.toolOnly===true&&
+    keys(offer)==="expiresAt,query,receipt,ticket"&&workersChatOfferQuery.test(offer.query)&&/^[a-f0-9]{64}$/.test(offer.ticket)&&
+    /^[0-9]{10}\.[a-f0-9]{64}$/.test(offer.receipt)&&Number.isInteger(offer.expiresAt);
+}
 // Readiness checks never invoke a provider. Only explicit authorize(true)
 // after displaying the disclosure permits deliberately submitted safe text.
 // The caller may keep this ticket/permission in its scoped memory session,
 // and the bounded signed history may survive navigation in that same scope only.
-function createWorkersChat({current,post=workersChatPost,allowed=()=>window.location?.protocol==="https:"&&!window.DanduriNative,permission={consent:false,ticket:"",status:"idle",declined:false},history={}}){
+function createWorkersChat({current,post=workersChatPost,allowed=()=>window.location?.protocol==="https:"&&!window.DanduriNative,permission={consent:false,ticket:"",status:"idle",declined:false},history={},
+    release=turn=>groundedPost({mode:"cancel",turn})}){
   let active=null,sealed=false;
   const clearHistory=()=>{delete history.conversation;delete history.turns;delete history.proof;};
   const negotiateTools=capability=>{
     permission.nativeAvailable=capability.proposalVersion===3&&capability.nativeToolsVersion===1;
     if(!permission.nativeAvailable)permission.nativeConsent=false;
+    // Grounded events stay hidden unless the server advertises all four.
+    permission.groundedAvailable=permission.nativeAvailable&&capability.webSearch===true&&capability.webSearchVersion===1&&
+      capability.groundedEventsVersion===1&&capability.groundedToolVersion===1;
+    // Model-chosen offers (v4) need one more field. Its consent is separate
+    // and is never inherited from the v1/v2 event consents.
+    permission.semanticAvailable=permission.groundedAvailable&&capability.semanticEventsVersion===1;
   };
   // A prior disclosure authorized one pair, not the expanded memory.
   if(permission.historyVersion!==2||permission.consentVersion!==4){permission.consent=false;clearHistory();delete permission.cooldown;}
@@ -92,7 +114,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
   function dispose(keepPermission=false,keepHistory=false){
     active?.abort();active=null;sealed=true;
     if(!keepPermission||!keepHistory){clearHistory();permission.nativeConsent=false;}
-    if(!keepPermission){delete permission.cooldown;delete permission.quotaReason;Object.assign(permission,{consent:false,ticket:"",status:"idle",declined:false,historyVersion:0});}
+    if(!keepPermission){delete permission.groundedConsent;delete permission.groundedDeclined;delete permission.groundedAvailable;delete permission.semanticConsent;delete permission.semanticAvailable;delete permission.cooldown;delete permission.quotaReason;Object.assign(permission,{consent:false,ticket:"",status:"idle",declined:false,historyVersion:0});}
   }
   const ready=()=>!sealed&&allowed()&&current()&&permission.status==="ok";
   const fresh=()=>validProof(permission.ticket)&&Date.now()/1000-Number(permission.ticket.split(".")[0])>=0&&Date.now()/1000-Number(permission.ticket.split(".")[0])<240;
@@ -104,7 +126,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
   const fail=(status,reason="")=>{
     permission.nativeConsent=false;delete permission.cooldown;delete permission.quotaReason;clearHistory();permission.ticket="";permission.status=status;
     if(status==="quota")permission.quotaReason=workersChatQuotaReason(reason);
-    if(["login","scope"].includes(status))permission.consent=false;
+    if(["login","scope"].includes(status)){permission.consent=false;delete permission.groundedConsent;delete permission.semanticConsent;}
     return status;
   };
   const good=controller=>!sealed&&current()&&active===controller&&!controller.signal.aborted;
@@ -162,7 +184,13 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     const cooling=cooldownStatus();if(cooling)return {status:cooling};
     const controller=new AbortController();
     active=controller;
-    let inference=false,native=false;
+    let inference=false,native=false,semantic=false,turn="",released=false;
+    // A dropped, timed-out or unreadable v4 turn may still hold an offer.
+    const drop=()=>{
+      if(!semantic||!inference||released)return;
+      released=true;Promise.resolve().then(()=>release(turn)).catch(()=>{});
+    };
+    controller.signal.addEventListener("abort",drop,{once:true});
     try{
       // Reuse the still-fresh short ticket, avoiding an extra round trip on
       // every chat turn. The server rechecks the authenticated scope anyway.
@@ -183,16 +211,26 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       const conversation=history.conversation||nonce();
       const turns=history.turns||[];
       const recent=turns.length?{turns,proof:history.proof}:null;
-      native=permission.dialogueFirst&&permission.nativeAvailable===true&&permission.nativeConsent===true;
+      semantic=permission.dialogueFirst&&permission.semanticAvailable===true&&permission.semanticConsent===true;
+      native=!semantic&&permission.dialogueFirst&&permission.nativeAvailable===true&&permission.nativeConsent===true;
+      turn=semantic?nonce():"";
       inference=true;
-      const result=await boundedPost({ticket:permission.ticket,consent:true,message,historyVersion:2,proposalVersion:permission.dialogueFirst?3:2,consentVersion:4,conversation,
-        ...(permission.dialogueFirst&&permission.webSearch===true?{webSearchVersion:1}:{}),
-        ...(native?{nativeToolsVersion:1,nativeToolsConsent:true}:{}),
-        ...(recent?{history:recent}:{})},controller,12000);
-      if(!good(controller))return {status:"stale"};
+      const result=await boundedPost({ticket:permission.ticket,consent:true,message,historyVersion:2,proposalVersion:semantic?4:permission.dialogueFirst?3:2,consentVersion:4,conversation,
+        ...(semantic?{turn,semanticEventsVersion:1,nativeToolsVersion:1,nativeToolsConsent:true,webSearchVersion:1,webSearchConsent:true,groundedConsent:true,groundedConsentVersion:3}:
+          {...(permission.dialogueFirst&&permission.webSearch===true?{webSearchVersion:1}:{}),
+           ...(native?{nativeToolsVersion:1,nativeToolsConsent:true}:{})}),
+        ...(recent?{history:recent}:{})},controller,semantic?20000:12000);
+      if(!good(controller)){drop();return {status:"stale",...(semantic?{semantic}:{})};}
       const allowed=["none","open_explore","open_date","open_movies","open_events","preview_course",
         permission.dialogueFirst?"ask_course":"open_saved"];
       if(permission.dialogueFirst&&permission.webSearch===true)allowed.push("offer_web_search");
+      if(semantic){
+        if(!workersChatSafeText(result?.reply,400)||!validProof(result?.historyProof)||!workersChatSemanticResult(result))
+          throw new WorkersChatFailure("protocol");
+        delete permission.cooldown;Object.assign(history,{conversation,turns:[...turns,{user:message,reply:result.reply}].slice(-2),proof:result.historyProof});
+        return {status:"ok",semantic,reply:result.reply,proposal:result.proposal,toolOnly:result.toolOnly,conversation,turn,
+          ...(result.offer?{offer:result.offer}:{})};
+      }
       const toolOnly=native&&result?.toolOnly===true;
       if(toolOnly&&["none","ask_course"].includes(result.proposal))throw new WorkersChatFailure("protocol");
       if(!workersChatSafeText(result?.reply,400)||!validProof(result?.historyProof)||
@@ -202,6 +240,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       return {status:"ok",reply:result.reply,proposal:result.proposal,...(toolOnly?{toolOnly:true}:{})};
     }catch(error){
       const status=sealed||!current()||active!==controller?"stale":workersChatFailureStatus(error);
+      if(status==="protocol")drop();
       if(status!=="stale"){
         // Only a future explicit message can use the old contract. No replay.
         if(native&&["protocol","answer_invalid","unavailable"].includes(status)){
@@ -220,11 +259,11 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
           // history on invalid protocol; never reuse an invalid capability.
           if(status==="protocol")clearHistory();
           if(!inference)permission.ticket="";
-          return {status,recoverable:true};
+          return {status,recoverable:true,...(semantic?{semantic}:{})};
         }else{fail(status,error?.quotaReason);dispose(true);}
-      }return {status,...(status==="quota"?{quotaReason:workersChatQuotaReason(error?.quotaReason)}:{})};
+      }return {status,...(semantic?{semantic}:{}),...(status==="quota"?{quotaReason:workersChatQuotaReason(error?.quotaReason)}:{})};
     }
-    finally{if(active===controller)active=null;}
+    finally{controller.signal.removeEventListener("abort",drop);if(active===controller)active=null;}
   }
   return {check,authorize,enable,send,dispose,cooldownStatus,enabled:()=>permission.consent&&ready()};
 }

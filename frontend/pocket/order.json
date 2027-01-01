@@ -28,6 +28,8 @@
   "workers-chat.js",
   "tavily-web.js",
   "assistant-results.js",
+  "grounded-turn.js",
+  "grounded-view.js",
   "discover-preferences.js",
   "discovery.js",
   "discover-root.js",
