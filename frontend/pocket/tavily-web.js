@@ -1,9 +1,12 @@
 // Only explicit model navigation proposals can expose the separate public search.
 const tavilyDistricts=Object.freeze("강남구 강동구 강북구 강서구 관악구 광진구 구로구 금천구 노원구 도봉구 동대문구 동작구 마포구 서대문구 서초구 성동구 성북구 송파구 양천구 영등포구 용산구 은평구 종로구 중구 중랑구".split(" "));
 const tavilyCategories=Object.freeze({restaurant:"맛집",cafe:"카페",activity:"데이트 놀거리",exhibition:"전시",performance:"공연",event:"행사"});
-const tavilyDisclosure="선택한 서울 지역과 장소 종류만 Tavily에 보내요. Tavily는 검색어를 보관하거나 서비스 개선에 이용할 수 있으며, 다른 검색 서비스에 전달할 수도 있어요. 해외에서 처리될 수 있어요. 채팅, 우리 기록, 기기의 현재 위치·일정·개인정보는 보내지 않아요.";
-function tavilyPublicQuery(district,category){
-  return tavilyDistricts.includes(district)&&Object.hasOwn(tavilyCategories,category)?"서울 "+district+" "+tavilyCategories[category]:"";
+const tavilyDisclosure="선택한 서울 지역, 장소 종류와 후기 관련 검색 방식만 Tavily에 보내요. Tavily는 검색어를 보관하거나 서비스 개선에 이용할 수 있으며, 다른 검색 서비스에 전달할 수도 있어요. 해외에서 처리될 수 있어요. 채팅, 우리 기록, 기기의 현재 위치·일정·개인정보는 보내지 않아요.";
+const tavilyPreferences=Object.freeze({none:"일반 웹 출처",reviews:"방문자 후기 관련 출처"});
+function tavilyPublicQuery(district,category,preference="none"){
+  return tavilyDistricts.includes(district)&&Object.hasOwn(tavilyCategories,category)&&
+    (preference==="none"||preference==="reviews")?
+    "서울 "+district+" "+tavilyCategories[category]+(preference==="reviews"?" 방문자 후기 추천":""):"";
 }
 function tavilyPropose(proposal){
   return proposal==="offer_web_search";
@@ -32,11 +35,12 @@ function tavilyValidateResult(body,mode,query){
   if((body.status==="ok")!==Boolean(sources.length))return null;
   return {sources};
 }
-async function tavilyWebRequest({mode,district,category,ticket,consent,signal,post=fetch}){
-  const query=tavilyPublicQuery(district,category);
+async function tavilyWebRequest({mode,district,category,preference="none",ticket,consent,signal,post=fetch}){
+  const query=tavilyPublicQuery(district,category,preference);
   if(!query||consent!==true||!["preview","search"].includes(mode)||signal.aborted||
     mode==="search"&&!(typeof ticket==="string"&&/^\d{10}\.[a-f0-9]{32}\.[a-f0-9]{64}$/.test(ticket)))return {status:"invalid"};
   const payload={mode,district,category,consent:true,consentVersion:1};
+  if(preference==="reviews")payload.preference=preference;
   if(mode==="search")payload.ticket=ticket;
   try{
     const response=await post("/v1/tavily-search",{method:"POST",mode:"same-origin",credentials:"same-origin",redirect:"error",

@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import hmac
 import json
 import os
 from pathlib import Path
@@ -67,6 +68,46 @@ class TavilyRouteTest(TestCase):
         self.assertEqual(replay.status_code, 429)
         self.assertEqual(replay.json()["detail"], "already_used")
         self.assertEqual(len(self.calls), 1)
+
+    def test_reviews_preview_binding_scope_and_legacy_token(self):
+        legacy = self.preview()
+        at, nonce, old_mac = legacy["ticket"].split(".")
+        original_values = ["tavily-preview-v1", "couple:fixture-space:1", at, nonce, "마포구", "cafe"]
+        expected = hmac.digest(("a"*48).encode(), json.dumps(original_values, ensure_ascii=False,
+                               separators=(",", ":")).encode(), "sha256").hex()
+        self.assertTrue(hmac.compare_digest(old_mac, expected), "default uses unchanged v1 preview MAC")
+        self.assertEqual(self.post({**legacy, "preference":"reviews"}).status_code, 403)
+        review = self.post({"mode":"preview", **FIELDS, "preference":"reviews"})
+        self.assertEqual(review.status_code, 200, review.text)
+        self.assertEqual(review.json()["query"], "서울 마포구 카페 방문자 후기 추천")
+        self.assertEqual(self.calls, [])
+        turn = {"mode":"search", **FIELDS, "preference":"reviews", "ticket":review.json()["ticket"]}
+        for bad in ("none", "reviews extra private input", "", None, True, ["reviews"]):
+            response = self.post({**turn,"preference":bad})
+            self.assertEqual(response.status_code, 403 if bad == "none" else 422)
+        without = {k:v for k,v in turn.items() if k != "preference"}
+        self.assertEqual(self.post(without).status_code, 403)
+        self.assertEqual(self.post({**turn, "category":"restaurant"}).status_code, 403)
+        self.state["space"]["seat"] = 2
+        self.assertEqual(self.post(turn).status_code, 403)
+        self.state["space"]["seat"] = 1
+        self.assertEqual(self.calls, [])
+        response = self.post(turn)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["query"], "서울 마포구 카페 방문자 후기 추천")
+        self.assertEqual(len(self.calls), 1)
+        sent = json.loads(self.calls[0].content)
+        self.assertEqual(sent["query"], response.json()["query"])
+        self.assertEqual(sent["search_depth"], "basic")
+        for marker in ("fixture-space","seat","ticket","consent","history","preference"):
+            self.assertNotIn(marker, self.calls[0].content.decode())
+        self.assertEqual(self.post(turn).json()["detail"], "already_used")
+        # Explicit default and absent default use the same old signed intent.
+        self.assertEqual(self.post({**legacy,"preference":"none"}).status_code, 200)
+        self.assertEqual(len(self.calls), 2)
+        another = self.post({"mode":"preview",**FIELDS,"preference":"reviews"}).json()
+        self.assertEqual(self.post({**turn,"ticket":another["ticket"]}).status_code,429)
+        self.assertEqual(len(self.calls), 2, "review preference shares the existing global rolling quota")
 
     def test_default_off_scope_and_privacy(self):
         with patch.dict(os.environ, {"DANDURI_TAVILY_SEARCH": "0"}):

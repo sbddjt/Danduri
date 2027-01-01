@@ -27,11 +27,17 @@ KEY = re.compile(r"tvly-[A-Za-z0-9_-]{12,200}\Z", re.ASCII)
 class PublicIntent:
     district: str
     category: str
+    preference: str = "none"
 
     def query(self):
-        if type(self.district) is not str or self.district not in DISTRICTS or type(self.category) is not str or self.category not in CATEGORIES:
+        if (type(self.district) is not str or self.district not in DISTRICTS or
+                type(self.category) is not str or self.category not in CATEGORIES or
+                type(self.preference) is not str or self.preference not in ("none", "reviews")):
             raise ValueError("invalid_intent")
-        return f"서울 {self.district} {CATEGORIES[self.category]}"
+        # A review-oriented search is still one bounded public query, not a
+        # verified popularity ranking or an invitation to send conversation.
+        suffix = " 방문자 후기 추천" if self.preference == "reviews" else ""
+        return f"서울 {self.district} {CATEGORIES[self.category]}{suffix}"
 
 
 @dataclass(frozen=True)

@@ -1654,3 +1654,40 @@ element("button","닫기").onclick();assert(!eventPreview.options.valid());
 c.openEvent=previousOpenEvent;
 c.fetch=priorFetch;
 console.log("PASS negotiated official event source and independent candidates, explicit selection/date guard, no extra reads or saves");
+
+
+// Review-oriented public search: choose the bounded preference explicitly;
+// never manufacture review count, rating or a popularity ranking.
+await v3Start();
+const reviewWrites=drafts.length,reviewReads=[];
+const reviewQuery="서울 마포구 카페 방문자 후기 추천";
+const reviewFetchBefore=c.fetch;
+c.fetch=async(path,req)=>{
+  if(path!=="/v1/tavily-search")return reviewFetchBefore(path,req);
+  const data=JSON.parse(req.body);reviewReads.push(data);
+  return {ok:true,json:async()=>data.mode==="preview"?{query:reviewQuery,ticket:webProof}:
+    {query:reviewQuery,status:"ok",sources:[{title:"합성 후기 출처",url:"https://tour.seoul.go.kr/fixture",snippet:"공개 방문자 언급"}]}};
+};
+v3Proposal="offer_web_search";await send("후기가 많은 카페를 찾아볼까요?");
+assert(webSection);assert(!offerShown());assert.equal(reviewReads.length,0);
+element("button","웹 출처도 찾아보기").onclick();
+const reviewSelects=children(webSection).filter(x=>x?.tag==="select");
+assert.equal(reviewSelects.length,3);assert.equal(reviewSelects[2].value,"none");
+reviewSelects[0].value="마포구";reviewSelects[0].onchange();
+reviewSelects[1].value="cafe";reviewSelects[1].onchange();
+reviewSelects[2].value="reviews";reviewSelects[2].onchange();
+await element("button","보낼 검색어 확인").onclick();assert.equal(reviewReads.length,0);
+element("input").checked=true;element("input").onchange();
+await element("button","보낼 검색어 확인").onclick();
+assert(element("strong",reviewQuery));assert.equal(reviewReads.length,1);
+assert.deepEqual(reviewReads[0],{mode:"preview",district:"마포구",category:"cafe",consent:true,consentVersion:1,preference:"reviews"});
+await element("button","이 검색어로 웹 검색").onclick();
+assert.deepEqual(reviewReads[1],{...reviewReads[0],mode:"search",ticket:webProof});
+assert.equal(reviewReads.length,2);assert.equal(drafts.length,reviewWrites);
+assert(children(webSection).some(x=>x?.tag==="p"&&x.textContent.includes("후기 수, 평점, 인기도를 검증하거나 순위를 매긴 결과는 아니에요")));
+assert.equal(element("a","원문 보기 ↗").href,"https://tour.seoul.go.kr/fixture");
+assert.equal(c.n.tab,"assistant");
+element("button","앱에서 장소 찾기").onclick();
+assert.equal(route,"explore");assert.equal(drafts.length,reviewWrites);
+c.fetch=reviewFetchBefore;
+console.log("PASS review-oriented public source intent, explicit preview/consent, honest source label, independent app map, no save");
