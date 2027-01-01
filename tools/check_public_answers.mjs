@@ -132,4 +132,56 @@ assert.equal(await answer("성수 전시?"),null);
 const aborted=new AbortController();aborted.abort();
 c.fetch=async()=>{throw Error("must not read after abort");};
 assert.equal(await c.readPublicAnswer(ask("성수 영화?"),day,aborted.signal),null);
+// Relative dates are resolved on the device from the Seoul calendar day.
+const range=(text,today="2027-01-01")=>{const d=c.answerDateRange(text,today);
+  return d&&(d.unsupported?"unsupported":d.range.from.slice(5)+"~"+d.range.to.slice(5));};
+for(const [text,today,expected] of [
+  ["오늘 왕십리 전시","2027-01-01","01-01~01-01"],["내일 왕십리 전시","2027-01-01","01-02~01-02"],
+  ["모레 왕십리 전시","2027-01-01","01-03~01-03"],["이번 주말 왕십리 전시","2027-01-01","01-02~01-03"],
+  ["주말에 왕십리 전시","2027-01-02","01-02~01-03"],["이번 주말 왕십리 전시","2027-01-03","01-03~01-03"],
+  ["다음 주말 왕십리 전시","2027-01-01","01-09~01-10"],["이번 주 왕십리 전시","2027-01-01","01-01~01-03"],
+  ["다음 주 왕십리 전시","2027-01-01","01-04~01-10"],["토요일 왕십리 전시","2027-01-01","01-02~01-02"],
+  ["금요일 왕십리 전시","2027-01-01","01-01~01-01"],["다음 주 화요일 왕십리 전시","2027-01-01","01-05~01-05"],
+  ["이번 주 월요일 왕십리 전시","2027-01-01","unsupported"],["다음 달 왕십리 전시","2027-01-01","unsupported"],
+  ["1월 3일 왕십리 전시","2027-01-01","unsupported"],["내일이나 모레 왕십리 전시","2027-01-01","unsupported"],
+  ["왕십리 전시","2027-01-01",null],
+])assert.equal(range(text,today),expected,today+" "+text);
+const dated=(text,previous=null,memory=null)=>c.answerDatedIntent(text,previous,now,"2027-01-01",memory);
+for(const text of ["내일 왕십리 전시 뭐 있어?","이번 주말 왕십리 전시회 추천해줘","주말에 왕십리에서 전시회를 보고 싶어요"]){
+  const intent=dated(text);
+  assert.equal(brief(intent),"성동구|events|exhibition|",text);
+  assert(intent.local&&intent.range&&!intent.today,text);
+}
+assert.equal(dated("내일은?",dated("왕십리 전시?")||ask("왕십리 전시?")).range.from,"2027-01-02");
+assert.equal(dated("토요일",ask("왕십리 전시?")).range.from,"2027-01-02");
+assert.equal(dated("토요일"),null,"a bare day without a live event question is not a lookup");
+assert.equal(ask("홍대는?",dated("내일 왕십리 전시")).range.from,"2027-01-02","an area follow-up keeps the asked day");
+for(const text of ["모레 눈 온대요","휴일은 잘 지냈어요?","여자친구랑 모레 왕십리 전시","내일 우리 일정 왕십리 전시",
+  "내일 왕십리 전시 3만원","내일 왕십리 전시 말고","내일 왕십리 카페 추천","어제 왕십리 전시 갔어?"])
+  assert.equal(dated(text),null,text);
+for(const text of ["좋다","오 좋다!","좋아요","괜찮네","응","ㅇㅇ","재밌겠다 ㅎㅎ"])assert.equal(c.answerReaction(text),"ack",text);
+for(const text of ["이거 담아줘","이거 좋다 일정에 담아줘","두 번째 넣어줘","저장해줘","일정에 추가해 주세요"])
+  assert.equal(c.answerReaction(text),"pick",text);
+for(const text of ["안 좋아","좋은데 말고 다른 거","싫어","홍대는?","왕십리 전시?","카페도 넣어줘","좋은 곳 추천해줘"])
+  assert.equal(c.answerReaction(text),"",text);
+
+// The date filter also applies to a matched official link, before the cap;
+// duplicate ids and detail links are judged against the whole feed.
+const link=n=>"https://culture.seoul.go.kr/event/detail?id="+n;
+const row=(id,start,n)=>event(id,{start,end:start,detail_url:link(n)});
+const inDay={from:"2027-01-02",to:"2027-01-02"},inRange=vm.runInContext("answerInRange",c),filter=r=>inRange(r,inDay);
+const lookup=async(list,url)=>{
+  c.fetch=async()=>({ok:true,json:async()=>({status:"ok",source:"https://data.seoul.go.kr/dataList/OA-15486/A/1/datasetView.do",as_of:day,events:list})});
+  const result=await c.tavilyOfficialResults({sources:[{title:"합성",url,snippet:""}],district:"성동구",category:"exhibition",
+    today:day,signal:new AbortController().signal,filter});
+  return [result.matched,result.candidates].map(rows=>rows.map(r=>r.id[0]).join(""));
+};
+const valid=[row("b","2027-01-02",2001),row("c","2027-01-02",2002),row("d","2027-01-02",2003)];
+assert.deepEqual(await lookup([row("a","2027-01-20",1001),...valid],link(1001)),["","bcd"],"out-of-window match is dropped");
+assert.deepEqual(await lookup([row("a","2027-01-02",1001),...valid],link(1001)),["a","bc"]);
+assert.deepEqual(await lookup([row("e","2027-01-02",3001),row("e","2027-01-20",3002),valid[0]],link(3001)),["","b"],
+  "a duplicated id is never shown, even when its twin is out of window");
+assert.deepEqual(await lookup([row("e","2027-01-02",4001),row("f","2027-01-20",4001)],link(4001)),["","e"],
+  "a shared detail link proves no match");
+
 console.log("PASS direct public questions: guarded intent, follow-ups, bundled places, movies and official events");

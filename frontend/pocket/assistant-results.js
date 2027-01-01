@@ -43,6 +43,55 @@ function answerEventTalk(text){
   return /전시(?!장|관|실)|공연(?!장)|축제|행사(?!장)/.test(text)&&
     !/미술관|박물관|갤러리|전시장|전시관|공연장|소품|카페|커피|맛집|식당|음식점|밥/.test(text);
 }
+// Relative public dates, resolved on the device against today's Seoul date.
+// null: no date word. unsupported: a date the event feed cannot be filtered by.
+const answerDateWords=/(?:(?:이번|다음)\s*주\s*)?[월화수목금토일]요일|(?:(?:이번|다음)\s*)?주말|(?:이번|다음)\s*주|오늘|내일|모레/g;
+const answerOtherDates=/[0-9]{4}-[0-9]{2}-[0-9]{2}|(?:[0-9]+\s*월\s*)?[0-9]+\s*일(?:\s*(?:뒤|후))?|[0-9]+\s*월|(?:이번|다음)\s*달|연말|연휴|평일|글피|어제|지난\s*(?:주말|주|달)/g;
+function answerDateRange(text,today){
+  const other=text.match(answerOtherDates)||[],words=other.length?[]:text.match(answerDateWords)||[];
+  if(!other.length&&!words.length)return null;
+  const strip=(value,pattern)=>value.replace(new RegExp("(?:"+pattern.source+")(?:에는|에|은|는|의)?","g")," ");
+  let rest=strip(other.length?strip(text,answerOtherDates):text,answerDateWords);
+  rest=rest.replace(/(?:오전|오후|저녁|밤|낮)(?:에는|에|은|는)?/g," ").replace(/\s+/g," ").trim();
+  if(other.length||words.length>1)return {rest,unsupported:true};
+  const word=words[0].replace(/\s+/g,""),base=Date.parse(today+"T00:00:00Z");
+  const day=offset=>new Date(base+offset*86400000).toISOString().slice(0,10);
+  const weekday=(new Date(base).getUTCDay()+6)%7,monday=-weekday,next=word.startsWith("다음");
+  let from,to;
+  if(word==="오늘"||word==="내일"||word==="모레")from=to=["오늘","내일","모레"].indexOf(word);
+  else if(word.endsWith("요일")){
+    const wanted="월화수목금토일".indexOf(word.at(-3));
+    from=to=next?monday+7+wanted:word.startsWith("이번")?monday+wanted:(wanted-weekday+7)%7;
+    if(from<0)return {rest,unsupported:true};
+  }else if(word.endsWith("주말")){from=next?monday+12:Math.max(0,monday+5);to=monday+(next?13:6);}
+  else{from=next?monday+7:0;to=monday+(next?13:6);}
+  return {rest,range:{from:day(from),to:day(to),label:words[0].replace(/\s+/g," ")},
+    times:/오전|오후|저녁|밤|낮/.test(text)};
+}
+// A dated question about public events. It is answered on the device, so the
+// wording never needs to leave it. previous: a live event question that a bare
+// "내일은?" or "토요일" refines.
+function answerDatedIntent(raw,previous=null,now=Date.now(),today=seoulDay(),remembered=null){
+  if(typeof raw!=="string"||raw.length>160||typeof workersChatSafeText!=="function"||discoverChoicePrivate(raw)||
+     workersChatAppPrivate.test(raw)||discoverSensitiveConstraint(raw))return null;
+  const dated=answerDateRange(raw.trim().replace(/\s+/g," "),today);
+  if(!dated)return null;
+  const bare=/^(?:(?:그럼|그러면)\s*)?(?:은|는|이요|요|도|꺼|거)?\s*[?!.~]*$/.test(dated.rest);
+  const live=previous?.type==="events"&&previous.expires>now&&previous.expires<=now+120000?previous:null;
+  const intent=bare?live:publicAnswerIntent(dated.rest,previous,now,false,remembered);
+  if(intent?.type!=="events")return null;
+  const {range,unsupportedDate,times,local,...base}=intent;
+  return {...base,today:false,local:true,expires:now+120000,
+    ...(dated.unsupported?{unsupportedDate:true}:{range:dated.range,times:dated.times})};
+}
+const answerInRange=(row,range)=>row.start<=range.to&&row.end>=range.from;
+// A short reaction keeps the shown result; "이거 담아줘" points at it.
+function answerReaction(raw){
+  const text=typeof raw==="string"?raw.trim().replace(/\s+/g," "):"";
+  if(/말고|아니|안\s|싫|취소|빼/.test(text))return "";
+  if(/^(?:(?:오+|와+|우와|음+|아+)[,.!~]*\s*)?(?:(?:이거|그거|여기|거기|이 ?전시|그 ?전시|이 ?행사|[1-3]\s*번(?:째)?|[첫두세]\s*번째(?:\s*거)?)(?:을|를|가|도)?\s*)?(?:(?:좋다|좋아|좋은데|괜찮다|마음에 들어)[,.!~]*\s*)?(?:(?:일정|데이트)(?:에|으로)?\s*)?(?:담아|넣어|추가해|저장해)\s*(?:줘|주세요|줄래)?[.!?~ㅎㅋ\s]*$/.test(text))return "pick";
+  return /^(?:(?:오+|와+|우와|음+|아+|ㅎㅎ+|ㅋㅋ+)[,.!~]*\s*)?(?:좋(?:다|아|아요|네|네요|은데|겠다)|괜찮(?:다|네|은데|아|아요)|그래|응+|네|ㅇㅇ|오케이|ㅇㅋ|고마워|고마워요|감사해요?|예쁘다|재밌겠다|멋지다)(?:[.!~ㅎㅋ^\s])*$/.test(text)?"ack":"";
+}
 // strict: a course is being collected, so a bare "동네 종류" is a course
 // detail and only an explicit question may start a lookup.
 function publicAnswerIntent(raw,previous=null,now=Date.now(),strict=false,remembered=null){
@@ -54,8 +103,8 @@ function publicAnswerIntent(raw,previous=null,now=Date.now(),strict=false,rememb
   const areaOnly=live&&text.match(/^(?:(?:그럼|그러면) )?([가-힣]{2,7}?)(?:은|는|도|에서|쪽|쪽으로|으로|로|이요|요)?\s*[?!.]*$/);
   const moved=areaOnly&&answerRegion(areaOnly[1])||live?.need&&answerStatedRegion(text);
   if(moved){
-    const {type,kind,category,today,expires}=live;
-    return {...moved,type,kind,category,today,expires};
+    const {type,kind,category,today,expires,range,unsupportedDate,times}=live;
+    return {...moved,type,kind,category,today,expires,...(range?{range,times}:{}),...(unsupportedDate?{unsupportedDate}:{})};
   }
   // Entire sentence must be a single public question/request. In particular,
   // a bare mention, negation, past visit or two places cannot trigger a read.
@@ -168,7 +217,7 @@ async function readPublicAnswer(intent,day,signal){
     return signal.aborted?null:answerMovies(data,day);
   }
   return tavilyOfficialResults({sources:[],district:intent.district,category:intent.category,today:day,signal,
-    filter:row=>(!intent.today||row.start<=day)&&(intent.kind!=="축제"||row.kind==="축제")&&
+    filter:row=>(intent.range?answerInRange(row,intent.range):!intent.today||row.start<=day)&&(intent.kind!=="축제"||row.kind==="축제")&&
       (!intent.kind.startsWith("팝업")||row.kind==="팝업"),
     center:answerAnchor(intent)});
 }

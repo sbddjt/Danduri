@@ -33,6 +33,7 @@ def check(browser, engine, width):
     calls, web, feeds, errors, writes, plans, outside, held = [], [], [], [], [], [], [], []
     mode = {"events": "", "ai": ""}
     script, held_ai = {}, []  # message -> (reply, proposal), or None for a lost reply
+    capabilities, held_capabilities = [], []
     page.on("pageerror", lambda e: errors.append(str(e)[:160]))
 
     def route(r):
@@ -63,14 +64,18 @@ def check(browser, engine, width):
             r.fulfill(json=state)
         elif path == "/v1/workers-chat":
             if body.get("capability"):
+                capabilities.append(body)
+                if mode.get("capability") == "hold":
+                    held_capabilities.append(r)
+                    return
                 r.fulfill(json=dict(ticket=proof, proposalVersion=3, webSearch=True, webSearchVersion=1))
                 return
             calls.append(body)
             if mode["ai"] == "hold":
                 held_ai.append((r, proof))
-            elif body["message"] in script and script[body["message"]] is None:
+            elif body.get("message") in script and script[body["message"]] is None:
                 r.fulfill(status=503, headers={"X-Danduri-AI-Status": "answer_invalid"}, json={})
-            elif body["message"] in script:
+            elif body.get("message") in script:
                 reply, proposal = script[body["message"]]
                 r.fulfill(json=dict(reply=reply, historyProof=proof, proposal=proposal))
             elif mode["ai"] == "down":
@@ -79,7 +84,7 @@ def check(browser, engine, width):
                 r.fulfill(status=429, json={})
             else:
                 r.fulfill(json=dict(reply="좋아요, 둘이 보기 편한 곳부터 볼까요?", historyProof=proof,
-                                    proposal="offer_web_search" if body["message"].startswith("성수 전시") else "none"))
+                                    proposal="offer_web_search" if body.get("message","").startswith(("성수 전시", "왕십리 전시")) else "none"))
         elif path == "/v1/tavily-search":
             web.append(body)
             query = "서울 "+body["district"]+" 전시"
@@ -89,7 +94,8 @@ def check(browser, engine, width):
                 r.fulfill(json=dict(query=query, ticket="1"*10+"."+"b"*32+"."+"c"*64))
             else:
                 r.fulfill(json=dict(query=query, status="ok", sources=[dict(
-                    title="합성 후기 글", url="https://leads.synthetic-blog.com/post/1", snippet="합성 요약")]))
+                    title="합성 후기 글", url=mode.get("source") or "https://leads.synthetic-blog.com/post/1",
+                    snippet="합성 요약")]))
         elif path == "/v1/events":
             feeds.append((req.method, url.query, req.post_data))
             if mode["events"] == "hold":
@@ -460,6 +466,201 @@ def check(browser, engine, width):
         script.clear()
         feed["events"] = original_events
 
+        # A connected AI that is deliberately not sent a message says so.
+        fixture_turns()
+        notice = "외부 AI로 보내지 않았어요"
+        blocked = ("지난 주말은 잘 지냈어요?", "내일 바람이 분대요", "여자친구랑 의견이 달랐어요", "다음 달은 우리 기념일이에요")
+        for text in blocked:
+            send(text)
+            expect(loc("#discover-conversation")).not_to_contain_text("연결되지 않아요")
+            expect(loc(".assistant-message.reply").last).to_contain_text(notice)
+        assert not calls and not feeds
+        send("안녕")
+        assert [c["message"] for c in calls] == ["안녕"]
+        assert not any(text in json.dumps(calls, ensure_ascii=False) for text in blocked)
+
+        # Dated event questions: filtered on the device, never sent to the AI.
+        base = today-timedelta(days=today.weekday())
+        weekend = (max(today, base+timedelta(5)), base+timedelta(6))
+        tomorrow = (today+timedelta(1), today+timedelta(1))
+
+        def row(number, title, start, end):
+            url = "https://culture.seoul.go.kr/event/detail?id="+str(number)
+            return dict(event, id=format(number, "020x"), title=title, start=start.isoformat(),
+                        end=end.isoformat(), detail_url=url, url=url)
+
+        rows = [row(1001, "합성 먼 전시", today+timedelta(20), today+timedelta(21)),
+                row(1002, "합성 오늘 전시", today, today), row(1003, "합성 내일 전시", *tomorrow),
+                row(1004, "합성 긴 전시", today-timedelta(3), today+timedelta(15))]
+        original = feed["events"]
+        feed["events"] = rows
+        titles = card.locator(".web-official .web-event-title")
+
+        def shows(window):
+            expected = [r["title"] for r in rows
+                        if r["start"] <= window[1].isoformat() and r["end"] >= window[0].isoformat()]
+            expect(titles).to_have_count(len(expected))
+            assert sorted(titles.all_inner_texts()) == sorted(expected), (window, titles.all_inner_texts())
+
+        for text, window in (("내일 왕십리 전시 뭐 있어?", tomorrow), ("이번 주말 왕십리 전시회 추천해줘", weekend)):
+            fixture_turns(text)
+            shows(window)
+            expect(card.locator(".web-date-note")).to_contain_text(window[0].isoformat())
+            expect(card.locator(".web-date-note")).to_contain_text(notice)
+            assert not calls and not web and not writes and feeds == [("GET", "seoul_only=true", None)]
+        shot("weekend")
+        fixture_turns("왕십리 전시?")
+        send("내일은?")
+        shows(tomorrow)
+        assert len(calls) == 1 and len(feeds) == 2
+
+        for text in ("다음 달 왕십리 전시", "1월 3일 왕십리 전시 뭐 있어?"):
+            fixture_turns(text)
+            expect(card).to_contain_text("아직 행사를 거를 수 없어요")
+            assert not calls and not feeds and not web
+        for text in ("여자친구랑 내일 왕십리 전시", "내일 왕십리 전시 3만원", "내일 왕십리 전시 말고"):
+            fixture_turns(text)
+            expect(card).to_have_count(0)
+            assert not calls and not feeds and not web
+        feed["events"] = rows[:1]
+        fixture_turns("내일 왕십리 전시")
+        expect(card).to_contain_text("조건에 맞는 서울시 행사를 찾지 못했어요")
+        expect(titles).to_have_count(0)
+
+        # A web match outside the asked window cannot take a slot.
+        feed["events"] = [rows[0]]+[row(n, "합성 유효 "+str(n), *tomorrow) for n in (2001, 2002, 2003)]
+        fixture_turns("내일 왕십리 전시")
+        mode.update(web="ok", source=rows[0]["detail_url"])
+        card.get_by_role("button", name="웹에서도 찾아보기").click()
+        card.locator("input[type=checkbox]").check()
+        card.get_by_role("button", name="웹 검색과 서울시 행사 확인").click()
+        expect(card).to_contain_text("웹 링크는 날짜를 거르지 않았어요")
+        expect(titles).to_have_count(3)
+        assert sorted(titles.all_inner_texts()) == ["합성 유효 "+str(n) for n in (2001, 2002, 2003)]
+        assert "내일" not in json.dumps(web, ensure_ascii=False) and not calls and not writes
+        mode.update(web="", source="")
+
+        # A short reaction keeps the result; words alone add or save nothing.
+        feed["events"] = [row(1002, "합성 오늘 전시", today, today), row(1004, "합성 긴 전시", today, today+timedelta(15))]
+        script["좋아"] = ("그치!", "offer_web_search")
+        fixture_turns("왕십리 전시?", "오 좋다!", "좋아")
+        expect(titles).to_have_count(2)
+        expect(card.locator(".web-consent, input[type=checkbox]")).to_have_count(0)
+        assert len(calls) == 3 and len(feeds) == 1
+        send("이거 담아줘")
+        expect(loc(".assistant-message.reply").last).to_contain_text("카드가 2개예요")
+        expect(titles).to_have_count(2)
+        expect(loc("#couple-form")).to_have_count(0)
+        assert len(calls) == 3 and not writes
+        card.get_by_role("button", name="일정에 담기").nth(1).click()
+        expect(loc("#couple-form input[name=title]")).to_have_value(titles.nth(1).inner_text())
+        assert not writes
+        page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('danduri:date-draft:')).forEach(k=>localStorage.removeItem(k))")
+
+        # Stale cards do not come back: expiry, region change, new chat, revoke.
+        fixture_turns("왕십리 전시?")
+        expect(titles).to_have_count(2)
+        page.evaluate("window.__now=Date.now;Date.now=()=>window.__now()+121000")
+        card.get_by_role("button", name="웹에서도 찾아보기").click()
+        expect(card.locator(".web-expired")).to_be_visible()
+        page.evaluate("Date.now=()=>window.__now()+600001")
+        send("이거 담아줘")
+        expect(loc(".assistant-message.reply").last).to_contain_text("시간이 지나 닫았어요")
+        expect(card).to_have_count(0)
+        page.evaluate("Date.now=window.__now")
+        assert not web and not writes
+        for leave in ("region", "new", "revoke"):
+            fixture_turns("왕십리 전시?")
+            expect(titles).to_have_count(2)
+            if leave == "region":
+                send("왕십리 말고")
+            elif leave == "new":
+                loc("#discover-new-chat").click()
+            else:
+                loc("#workers-chat-toggle").click()
+                loc("#workers-chat-revoke").click()
+            expect(card).to_have_count(0)
+            send("좋다")
+            expect(card).to_have_count(0)
+            assert len(feeds) == 1 and not writes
+
+        # Late replies and late lookups attach nothing to a new chat.
+        fixture_turns("왕십리 전시?")
+        mode["ai"] = "hold"
+        loc("#discover-query").fill("좋다")
+        loc("#discover-search-form button").click()
+        page.wait_for_timeout(200)
+        loc("#discover-new-chat").click()
+        late, proof = held_ai.pop()
+        try:
+            late.fulfill(json=dict(reply="늦은 답", historyProof=proof, proposal="none"))
+        except Exception:  # the aborted request is already gone
+            pass
+        page.wait_for_timeout(200)
+        expect(card).to_have_count(0)
+        mode.update(ai="", events="hold")
+        open_chat()
+        loc("#discover-query").fill("내일 왕십리 전시")
+        loc("#discover-search-form button").click()
+        expect(card).to_contain_text("확인하고 있어요")
+        loc("#discover-new-chat").click()
+        held.pop().fulfill(json=feed)
+        page.wait_for_timeout(200)
+        expect(card).to_have_count(0)
+        mode["events"] = ""
+        feed["events"] = original
+
+        # Cancelling the course confirmation card keeps keyboard focus.
+        first, second = "홍대에서 2시간 데이트 코스 추천해줘", "다른 코스 추천해줘"
+        script.update({first: ("좋아요.", "preview_course"), second: ("그래요.", "preview_course")})
+        cancel = loc("#discover-context-cancel")
+        for key in ("Enter", "Space", None):
+            fixture_turns(first, second)
+            if key:
+                cancel.focus()
+                page.keyboard.press(key)
+            else:
+                cancel.tap()
+            expect(cancel).to_have_count(0)
+            expect(loc("#discover-query" if key else "#discover-search-form button[type=submit]")).to_be_focused()
+        script.clear()
+
+        # A previously consented conversation refreshing an expired capability
+        # must preserve an explicitly composed message on tap or Enter.
+        fixture_turns()
+        mode["capability"] = "hold"
+        page.evaluate("window.__realNow=Date.now;Date.now=()=>window.__realNow()+241000")
+        loc("#tabs [data-act=home]").click()
+        with page.expect_request(lambda req: req.url.endswith("/v1/workers-chat") and bool((req.post_data_json or {}).get("capability"))):
+            loc("#tabs [data-act=assistant]").click()
+        expect(loc("#workers-chat-status")).to_contain_text("확인 중")
+        phrase = "가벼운 이야기 하나 해 볼까요?"
+        composer = loc("#discover-query")
+        submit = loc("#discover-search-form button[type=submit]")
+        composer.fill(phrase)
+        expect(submit).to_be_disabled()
+        before_caps, before_calls = len(capabilities), len(calls)
+        composer.press("Enter")
+        page.evaluate("document.querySelector('#discover-search-form').dispatchEvent(new Event('submit',{cancelable:true}))")
+        expect(composer).to_have_value(phrase)
+        assert len(calls) == before_calls and len(capabilities) == before_caps
+        assert len(held_capabilities) == 1
+        page.evaluate("Date.now=window.__realNow")
+        held_capabilities.pop().fulfill(status=503,json={})
+        expect(loc("#workers-chat-status")).to_contain_text("응답하지 않아요")
+        expect(composer).to_have_value(phrase)
+        assert len(calls) == before_calls
+        mode["capability"] = ""
+        loc("#workers-chat-toggle").click()
+        loc("#workers-chat-retry").click()
+        expect(submit).to_be_enabled()
+        expect(composer).to_have_value(phrase)
+        assert len(capabilities) == before_caps+1 and len(calls) == before_calls
+        submit.click()
+        expect(submit).to_be_enabled()
+        expect(composer).to_have_value("")
+        assert len(calls) == before_calls+1 and calls[-1]["message"] == phrase
+
         # The AI daily limit stops the turn: no card, no retry, no other provider.
         open_chat()
         mode["ai"] = "quota"
@@ -475,7 +676,7 @@ def check(browser, engine, width):
         assert not errors, errors
         assert not outside, outside
         print("PASS", engine, width, "cards, follow-up, places, wide area, movies, empty, fail, cancel, AI failure, "
-              "privacy, new chat, scope, revoke, focus, event intent, quota, map, draft, one explicit mocked save", flush=True)
+              "privacy, new chat, scope, revoke, focus, event intent, dated events, reactions, stale, quota, map, draft, one explicit mocked save", flush=True)
     except Exception:
         page.screenshot(path=OUT/f"answer-{engine}-{width}-FAILED.png")
         print("errors", errors, "outside", outside, flush=True)

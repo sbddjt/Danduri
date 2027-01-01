@@ -187,7 +187,8 @@ async function tavilyOfficialResults({sources,district,category,today,signal,pos
     const matched=[];
     for(const source of sources){
       const event=tavilyMatchOfficialEvent(source,feed,district,category,today);
-      if(event&&!matched.some(row=>row.id===event.id)&&feed.events.filter(row=>row?.id===event.id).length===1)matched.push(event);
+      // A date or kind filter applies to matched rows too, before the cap.
+      if(event&&(!filter||filter(event))&&!matched.some(row=>row.id===event.id)&&feed.events.filter(row=>row?.id===event.id).length===1)matched.push(event);
     }
     const candidates=tavilyIndependentOfficialEvents(feed,district,category,today,filter,center)
       .filter(row=>!matched.some(event=>event.id===row.id));

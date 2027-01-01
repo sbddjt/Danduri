@@ -661,6 +661,9 @@ function discoveryPage() {
         {district:webSearch.district,category:webSearch.category,expires:webSearch.expires}:null);
       answerIntent=publicAnswerIntent(text,answerIntent,Date.now(),Boolean(collecting||waiting),answerPlace);
       answerPlace=answerArea(text,answerIntent,answerPlace);
+      if(answerReaction(text)&&keepableResult()){
+        webSearch.kept=true;publicWebContext=null;answerIntent=null;
+      }else{
       publicWebContext=typeof tavilyPublicContext==="function"?tavilyPublicContext(text,prior):null;
       if(answerIntent&&!answerIntent.need&&tavilyPublicQuery(answerIntent.district,answerIntent.category)){
         const {district,category,expires}=answerIntent;
@@ -672,9 +675,21 @@ function discoveryPage() {
          ["exhibition","performance","event"].includes(publicWebContext.category))
         publicWebContext={...publicWebContext,district:answerPlace.district};
       clearWebSearch(false);
+      }
     }
     messages=[...messages,{role,text,source,course,notice:Object.hasOwn(discoverAnswerNotice,notice)?notice:""}].slice(-20);
     if(places.length&&!messages.some(m=>m.course)){places=[];options=null;}
+  };
+  // The same chat, day, pairing and consent; ten minutes after it was shown.
+  function keepableResult(){
+    return Boolean(webSearch?.stage==="results"&&(webSearch.intent||webSearch.official)&&Date.now()<webSearch.keepUntil&&
+      webSearch.eventDay===seoulDay()&&permission.consent&&pairReady()&&workers?.enabled());
+  }
+  const restoreComposerFocus=event=>{
+    // The pressed button is gone with its card. Keyboard activation (detail 0)
+    // returns to the composer; a tap goes to send so no soft keyboard opens.
+    const target=event?.detail?form.querySelector("button[type=submit]"):k("#discover-query");
+    target?.focus?.({preventScroll:true});
   };
   function recommend(text,source=""){
     const saved=discoverAcceptedOptions(options);
@@ -777,6 +792,8 @@ function discoveryPage() {
             !discoverSensitiveConstraint(query)&&!/저장|취향|연락처/.test(query)&&
             !permission.declined&&(workersConnecting||permission.status==="ok"||permission.consent);
   }
+  // A consented message must stay in the composer while capability refresh is pending.
+  const connectingDraft=query=>workersConnecting&&permission.consent&&aiBound(query);
   const nativeToggle=k("#native-accept");
   nativeToggle.onchange=()=>{
     if(!current()||!permission.consent||!permission.nativeAvailable||pending||workerOptions.hidden)return;
@@ -789,9 +806,10 @@ function discoveryPage() {
     nativeToggle.disabled=Boolean(pending||pendingConsent);
     const cooling=active&&permission.dialogueFirst&&workers?.cooldownStatus?.();
     const retry=log.querySelector("#discover-retry-turn");
-    if(retry)retry.disabled=Boolean(cooling||pending||pendingConsent);
+    if(retry)retry.disabled=Boolean(cooling||pending||pendingConsent||workersConnecting);
 
-    form.querySelector("button[type=submit]").disabled=Boolean(pending||pendingConsent||cooling&&aiBound(draftInput.value.trim()));
+    const draftQuery=draftInput.value?.trim()||"";
+    form.querySelector("button[type=submit]").disabled=Boolean(pending||pendingConsent||connectingDraft(draftQuery)||cooling&&aiBound(draftQuery));
   };
   draftInput.oninput=()=>{if(current())syncComposer();};
   const workerUi=(status="")=>{
@@ -817,6 +835,7 @@ function discoveryPage() {
     syncComposer();
     statusRow.hidden=!workersAvailable||(!status&&!workersConnecting);
     workerRetry.hidden=permission.status==="ok";
+    workerRetry.disabled=workersConnecting;
     connect.hidden=!workersAvailable||(consent.hidden&&workerOptions.hidden);
   };
   const resetWorkers=(keepPermission=false)=>{
@@ -1103,6 +1122,8 @@ function discoveryPage() {
       if(row?.role==="user")delete row.failed;
       workerUi();
       push("assistant",result.reply,result.toolOnly?"tool_receipt":"workers",null,followup);
+      // A reaction to a shown result adds no lookup, offer or planner step.
+      if(webSearch?.kept){followNext=true;paint();return;}
       // A literal public question can attach app evidence, never a provider
       // lookup or an inferred execution argument from the assistant reply.
       if(answerable(row,query,target)){
@@ -1336,6 +1357,8 @@ function discoveryPage() {
     const state={intent,stage:"loading",turn:ticket,district:intent.district,category:intent.category,
       eventDay:day,preference:"none",consent:false,sources:[],controller,expires:intent.expires};
     webSearch=state;
+    // A date the feed cannot be filtered by is said plainly; nothing is read.
+    if(intent.unsupportedDate){state.stage="date";state.controller=null;followNext=true;paint();return;}
     // Missing area: ask for it in the chat. Nothing is read or sent.
     if(intent.need){state.stage="ask";state.controller=null;followNext=true;paint();return;}
     const currentAnswer=()=>current()&&webSearch===state&&ticket===turn&&workers===target&&target.enabled()&&
@@ -1358,12 +1381,13 @@ function discoveryPage() {
     }finally{
       clearTimeout(timer);
       if(currentAnswer()){
-        state.stage="results";state.controller=null;followNext=true;paint();
+        state.stage="results";state.controller=null;state.keepUntil=Date.now()+600000;followNext=true;paint();
       }
     }
   }
   function renderWebSearch(){
     const state=webSearch;
+    if(state?.kept&&!pending)state.turn=turn;
     if(!state||pending||state.turn!==turn||typeof document==="undefined"||!document.createElement)return;
     const section=document.createElement("section");
     section.className="discover-course-preview discover-web-search";
@@ -1391,9 +1415,16 @@ function discoveryPage() {
     const offerExternal=()=>{
       if(!permission.webSearch||!query||Date.now()>=state.expires)return;
       button("웹에서도 찾아보기","secondary",()=>{
-        if(!workers?.enabled()||!permission.webSearch||!pairReady()||Date.now()>=state.expires)return;
+        if(!workers?.enabled()||!permission.webSearch||!pairReady())return;
+        if(Date.now()>=state.expires){
+          if(!section.querySelector?.(".web-expired")){
+            const note=add("p","시간이 지나 여기서는 웹 검색을 열 수 없어요. 질문을 다시 보내 주세요.");
+            note.className="meta web-expired";note.setAttribute("role","status");
+          }
+          return;
+        }
         webSearch={stage:"offer",turn:state.turn,district:state.district,category:state.category,
-          expires:state.expires,preference:"none",consent:false};
+          expires:state.expires,preference:"none",consent:false,range:state.intent?.range};
         followNext=true;paint();
       });
     };
@@ -1407,12 +1438,16 @@ function discoveryPage() {
     const heading=add("strong",label);heading.className="web-tool-heading";
     const badge=add("span",phase[state.stage],heading);badge.setAttribute("role","status");
     badge.className="web-tool-badge";
-    if(intent)badge.textContent=state.stage==="loading"?"확인 중":state.stage==="ask"?"동네 확인":"앱 정보";
+    if(intent)badge.textContent=state.stage==="loading"?"확인 중":state.stage==="ask"?"동네 확인":state.stage==="date"?"날짜 확인":"앱 정보";
     // Not tied to this DOM node: a repaint behind an open sheet must not
     // silently disable its explicit "일정에 추가". Clicks also check live().
-    const answerValid=()=>current()&&webSearch===state&&state.turn===turn&&workers?.enabled()&&pairReady()&&answerIntent===intent&&
+    const answerValid=()=>current()&&webSearch===state&&state.turn===turn&&workers?.enabled()&&pairReady()&&
+      (answerIntent===intent||state.kept===true&&permission.consent)&&
       state.eventDay===seoulDay()&&state.stage==="results"&&!pending;
-    if(intent&&state.stage==="ask"){
+    if(intent&&state.stage==="date"){
+      add("p","그 날짜 표현으로는 아직 행사를 거를 수 없어요. ‘오늘’, ‘내일’, ‘이번 주말’, ‘토요일’처럼 말해 주세요.");
+      add("p","이 메시지는 외부 AI로 보내지 않았고, 행사 자료도 조회하지 않았어요.").className="meta";
+    }else if(intent&&state.stage==="ask"){
       add("p","어느 동네에서 볼까요? ‘성수’처럼 동네 이름만 보내 주세요.");
     }else if(intent&&state.stage==="loading"){
       add("p",intent.type==="events"?"서울시 행사 정보를 확인하고 있어요…":intent.type==="places"?
@@ -1532,7 +1567,12 @@ function discoveryPage() {
     }else if(state.stage==="results"){
       if(!eventSearch)add("p",query);
       if(eventSearch){
-        const official=state.official;
+        const official=state.official,range=intent?.range||state.range;
+        if(range){
+          add("p","‘"+range.label+"’ "+range.from+(range.to===range.from?"":" ~ "+range.to)+" 기간과 겹치는 서울시 행사만 골랐어요. 운영 요일·시간은 원문에서 확인해 주세요."+
+            (intent?.times?" 시간대는 거르지 못했어요.":"")+(intent?.local?" 이 메시지는 외부 AI로 보내지 않았어요.":"")+
+            (state.sources.length?" 웹 링크는 날짜를 거르지 않았어요.":"")).className="meta web-date-note";
+        }
         const count=official?official.matched.length+official.candidates.length:0;
         if(!count)add("p",!official?"서울시 행사 정보를 확인하지 못했어요.":"이 조건에 맞는 서울시 행사를 찾지 못했어요.").setAttribute("role","status");
         if(intent&&count&&count<3)add("p","서울시 자료에서 이 조건으로 확인한 행사는 "+count+"건뿐이에요.").className="meta";
@@ -1603,12 +1643,8 @@ function discoveryPage() {
       add("p",text[state.status]||text.unavailable).setAttribute("role","status");
       button("앱에서 장소 찾기","secondary",mapFallback);
     }
-    button(["results","error","ask"].includes(state.stage)?"닫기":"취소","secondary",event=>{
-      clearWebSearch();paint();
-      // The pressed button is gone with the card. Keyboard activation (detail 0)
-      // returns to the composer; a tap goes to send so no soft keyboard opens.
-      const target=event?.detail?form.querySelector("button[type=submit]"):k("#discover-query");
-      target?.focus?.({preventScroll:true});
+    button(["results","error","ask","date"].includes(state.stage)?"닫기":"취소","secondary",event=>{
+      clearWebSearch();paint();restoreComposerFocus(event);
     });
     log.append(section);
   }
@@ -1655,7 +1691,8 @@ function discoveryPage() {
       if(event){
         const day=seoulDay();
         const official=await stepRequest("official",()=>tavilyOfficialResults({
-          sources:state.sources,district,category,today:day,signal:controller.signal
+          sources:state.sources,district,category,today:day,signal:controller.signal,
+          filter:state.range?row=>answerInRange(row,state.range):null
         }));
         if(!valid())return;
         state.official=day===seoulDay()?official:null;state.eventDay=day;
@@ -1664,7 +1701,7 @@ function discoveryPage() {
     }finally{
       clearTimeout(timeoutId);
       if(current()&&webSearch===state&&state.turn===turn&&state.controller===controller){
-        state.controller=null;
+        state.controller=null;state.keepUntil=Date.now()+600000;
         if(state.stage==="loading"){
           if(state.sources&&scoped()){state.official=null;state.stage="results";}
           else{state.stage="error";state.status=scoped()?"unavailable":"scope";}
@@ -1750,7 +1787,7 @@ function discoveryPage() {
     const retryButton=log.querySelector("#discover-retry-turn");
     if(retryButton&&retry){
       retryButton.onclick=()=>{
-        if(!current()||pending||pendingConsent||retryTurn!==retry||retry.row!==messages.at(-1)||
+        if(!current()||pending||pendingConsent||workersConnecting||retryTurn!==retry||retry.row!==messages.at(-1)||
            retry.ticket!==turn||retry.target!==workers||!workers.enabled()||permission.consentVersion!==4||
            !permission.dialogueFirst||workers.cooldownStatus()||!aiBound(retry.row.text))return;
         return workerTurn(retry.row.text,retry.followup);
@@ -1773,12 +1810,12 @@ function discoveryPage() {
       companion.animate([{transform:`translate(${before.x-after.x}px,${before.y-after.y}px) scale(${before.width/after.width})`},{transform:"none"}],{duration:320,easing:"cubic-bezier(.2,.7,.3,1)"});
     }
     const previewApply=log.querySelector("#discover-context-apply"),previewCancel=log.querySelector("#discover-context-cancel"),boundPreview=contextPreview;
-    if(previewCancel)previewCancel.onclick=()=>{
+    if(previewCancel)previewCancel.onclick=event=>{
       if(!current()||!contextPreview||contextPreview!==boundPreview||previewCancel.isConnected===false)return;
       if(contextPreview.type==="aiPlaces"||locality?.required)locality=null;
       else if(permission.dialogueFirst&&contextPreview.type==="aiCourse")collecting=null;
       else push("assistant","취소했어요. 기존 일정은 그대로예요.");
-      contextPreview=null;paint();
+      contextPreview=null;paint();restoreComposerFocus(event);
     };
     if(previewApply)previewApply.onclick=()=>{
       if(!current()||!contextPreview||contextPreview!==boundPreview||previewApply.isConnected===false)return;
@@ -1901,6 +1938,40 @@ function discoveryPage() {
     if(!current()||pending||pendingConsent)return;
     const input=k("#discover-query"),query=input.value.trim();
     if(!query)return;
+    if(connectingDraft(query)){workerUi("AI 연결 확인 중…");return;}
+    const ready=permission.dialogueFirst&&permission.consent&&pairReady()&&Boolean(workers?.enabled());
+    // "이거 담아줘" under a result card: point at its own buttons. Nothing is
+    // added or saved from words alone.
+    if(ready&&webSearch?.stage==="results"&&(webSearch.intent||webSearch.official)&&answerReaction(query)==="pick"){
+      const shown=webSearch,fresh=keepableResult();
+      const count=shown.official?shown.official.matched.length+shown.official.candidates.length:shown.rows?.length||0;
+      if(count||!fresh){
+        input.value="";contextPreview=null;followNext=true;push("user",query);
+        if(!fresh)clearWebSearch();
+        push("assistant",!fresh?"앞에서 본 정보는 시간이 지나 닫았어요. 다시 물어봐 주세요.":
+          (count>1?"카드가 "+count+"개예요. 담고 싶은 카드의 버튼을 눌러 골라 주세요.":"아래 카드의 버튼을 누르면 초안에 담을 수 있어요.")+
+          " 말만으로는 담거나 저장하지 않아요.","local_tool");
+        paint();return;
+      }
+    }
+    // A dated public event question is answered from the device and the
+    // public feed, without handing the sentence to the AI.
+    const shownIntent=webSearch?.stage==="results"&&webSearch.intent&&Date.now()<webSearch.keepUntil?
+      {...webSearch.intent,expires:Date.now()+60000}:null;
+    const dated=ready?answerDatedIntent(query,waiting||collecting?null:answerIntent||shownIntent,Date.now(),seoulDay(),answerPlace):null;
+    // "오늘" alone is safe to discuss, so it keeps the model-first path.
+    if(dated&&!(dated.range?.label==="오늘"&&safeWorkersTalk(query))){
+      input.value="";contextPreview=null;ambiguousQuery="";followNext=true;
+      push("user",query);
+      collecting=null;locality=null;waiting=null;answerIntent=dated;
+      if(dated.area)answerPlace={area:dated.area,district:dated.district,expires:Date.now()+120000};
+      publicWebContext=dated.district?{district:dated.district,category:dated.category,expires:dated.expires}:null;
+      return showPublicAnswer(dated,workers,++turn);
+    }
+    // Truthful fallback: a connected AI that was deliberately not sent this
+    // message is not "disconnected".
+    const unsent=fallback=>workers?.enabled()&&permission.consent&&!safeWorkersTalk(query)?
+      "날짜·일정이나 개인적인 내용이 담긴 말로 보여 외부 AI로 보내지 않았어요. AI 연결은 그대로예요. 그런 내용을 빼고 말해 주면 이어서 이야기할게요.":fallback;
     // On capable servers, ordinary input is never an implicit local command.
     // Keep draft/record references and private constraints entirely on device.
     const intent=discoverContextIntent(query);
@@ -1991,7 +2062,7 @@ function discoveryPage() {
     if(smallTalk){
       input.value="";followNext=true;push("user",query);
       if(smallTalk!=="cancel"&&smallTalk!=="help"&&await generalWorkersTurn(query))return;
-      const replies={acknowledge:"기기 안내: 지금은 일반 AI 대화에 연결되지 않아요.",identity:"기기 안내: 제 이름은 단둘이예요. 단둘이 앱의 AI 비서이며 외부 AI 연결 없이도 장소와 일정 기능을 안내해 드릴 수 있어요.",greeting:"기기 안내: 안녕하세요. 지금은 일반 AI 대화에 연결되지 않아요. 장소와 일정 기능은 사용할 수 있어요.",capability:workers?.enabled()?"저는 단둘이의 데이트 도우미예요. 지금은 일반 대화 AI가 연결돼 있고, 앱 기능과 일정은 기기에서 직접 확인해요. AI 답변이 실제 장소나 예약 사실을 보장하지는 않아요.":"저는 단둘이의 데이트 도우미예요. 장소와 조건을 기기에서 비교하고, AI 연결이 가능할 때는 공개 장소 후보 비교에도 AI를 활용해요. 모든 대답이 AI로 생성되는 것은 아니에요.",thanks:"기기 안내: 언제든지 장소나 일정 기능을 이용해 주세요. 일반 AI는 현재 연결되지 않아요.",help:"지역, 날짜, 예산을 알려 주시면 코스를 찾아요. ‘2번만 바꿔줘’, ‘지도 보여줘’도 가능해요.",cancel:"알겠어요. 기존 코스는 건드리지 않을게요."};
+      const replies={acknowledge:unsent("기기 안내: 지금은 일반 AI 대화에 연결되지 않아요."),identity:"기기 안내: 제 이름은 단둘이예요. 단둘이 앱의 AI 비서이며 외부 AI 연결 없이도 장소와 일정 기능을 안내해 드릴 수 있어요.",greeting:"기기 안내: 안녕하세요. 지금은 일반 AI 대화에 연결되지 않아요. 장소와 일정 기능은 사용할 수 있어요.",capability:workers?.enabled()?"저는 단둘이의 데이트 도우미예요. 지금은 일반 대화 AI가 연결돼 있고, 앱 기능과 일정은 기기에서 직접 확인해요. AI 답변이 실제 장소나 예약 사실을 보장하지는 않아요.":"저는 단둘이의 데이트 도우미예요. 장소와 조건을 기기에서 비교하고, AI 연결이 가능할 때는 공개 장소 후보 비교에도 AI를 활용해요. 모든 대답이 AI로 생성되는 것은 아니에요.",thanks:"기기 안내: 언제든지 장소나 일정 기능을 이용해 주세요. 일반 AI는 현재 연결되지 않아요.",help:"지역, 날짜, 예산을 알려 주시면 코스를 찾아요. ‘2번만 바꿔줘’, ‘지도 보여줘’도 가능해요.",cancel:"알겠어요. 기존 코스는 건드리지 않을게요."};
       if(smallTalk==="cancel"){waiting=null;ambiguousQuery="";}
       push("assistant",replies[smallTalk]);
       paint();return;
@@ -2001,13 +2072,13 @@ function discoveryPage() {
       input.value="";followNext=true;
       push("user",discoverChoicePrivate(query)?"개인정보가 포함된 메시지":query);
       if(await generalWorkersTurn(query,notice))return;
-      push("assistant",notice?"지금은 실시간 날씨를 확인할 수 없어요.":"기기 안내: 지금은 일반 AI 대화에 연결되지 않아요.","",null,notice);
+      push("assistant",notice?"지금은 실시간 날씨를 확인할 수 없어요.":unsent("기기 안내: 지금은 일반 AI 대화에 연결되지 않아요."),"",null,notice);
       paint();return;
     }
     if((discoverNeutralTalk(query)||discoverAbstractRecommendation(query))&&safeWorkersTalk(query)){
       input.value="";followNext=true;push("user",query);
       if(await generalWorkersTurn(query))return;
-      push("assistant","기기 안내: 지금은 일반 AI 대화에 연결되지 않아요. 장소 찾기와 일정은 계속 도와드릴 수 있어요.");paint();return;
+      push("assistant",unsent("기기 안내: 지금은 일반 AI 대화에 연결되지 않아요. 장소 찾기와 일정은 계속 도와드릴 수 있어요."));paint();return;
     }
     const hasPlan=Boolean(options&&places.length),explicitPlan=discoverExplicitCourseRequest(query);
     const skipPreference=waiting?.field==="preference"&&/^(?:알아서|바로|아무거나|상관없어(?:요)?)(?:\s*추천(?:해\s*줘|해주세요)?)?[.!?]?$/.test(query);
@@ -2025,7 +2096,7 @@ function discoveryPage() {
     if(!slotEdit&&!explicitPlan&&!structured&&!genericRefine&&!followArea&&!areaCorrection&&!crowdPreference&&!discoverReviewQuiet(query)&&!discoverChoicePrivate(query)){
       input.value="";ambiguousQuery="";followNext=true;push("user",query);
       if(await generalWorkersTurn(query))return;
-      push("assistant","기기 안내: 지금은 일반 AI 대화에 연결되지 않아요. 장소 찾기와 일정 기능은 계속 사용할 수 있어요.");paint();return;
+      push("assistant",unsent("기기 안내: 지금은 일반 AI 대화에 연결되지 않아요. 장소 찾기와 일정 기능은 계속 사용할 수 있어요."));paint();return;
     }
     input.value="";ambiguousQuery="";followNext=true;
     const privateQuery=discoverChoicePrivate(query);
@@ -2062,7 +2133,7 @@ function discoveryPage() {
     }
     if(!explicitPlan&&!structured&&!waiting){
       if(await generalWorkersTurn(query))return;
-      push("assistant","기기 안내: 지금은 일반 AI 대화에 연결되지 않아요. 장소 찾기와 일정 기능은 계속 사용할 수 있어요.");paint();return;
+      push("assistant",unsent("기기 안내: 지금은 일반 AI 대화에 연결되지 않아요. 장소 찾기와 일정 기능은 계속 사용할 수 있어요."));paint();return;
     }
     const alternate=Boolean(/다른\s*코스/.test(query)&&explicitPlan);
     const editingPrior=alternate||genericRefine||/기존|그대로|이전|아까|같은\s*조건|추가|빼고|대신|줄여|늘려/.test(query);
