@@ -3334,3 +3334,6 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-grounded .grounded-note:empty{margin:0;padding:0}
 .discover-grounded button:focus-visible,.discover-grounded a:focus-visible,.discover-grounded summary:focus-visible{outline:2px solid #754359;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.discover-grounded.grounded-results .web-official{animation:none!important}}
+
+/* App status, not a model-authored conversation reply. */
+.discover-turn-notice{min-width:0;margin:0;padding:12px 14px;border:1px solid #eee5e9;border-radius:5px 19px 19px 19px;background:#fff;color:#68535e;line-height:1.5;font-size:.88rem;overflow-wrap:anywhere}

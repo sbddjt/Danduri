@@ -190,11 +190,11 @@ def check(browser, engine, width):
         # A promise without a tool call shows nothing as done.
         app.start()
         app.send("약속만 해 줘")
-        expect(loc("#workers-chat-status")).to_contain_text("AI 답변을 받지 못했어요")
+        expect(loc(".discover-turn-notice")).to_contain_text("AI 답변을 확인하지 못했어요")
         app.settle()
         expect(loc(".discover-grounded")).to_have_count(0)
         expect(loc("#discover-conversation")).not_to_contain_text("검색해 보겠습니다")
-        expect(loc("#workers-chat-status")).to_contain_text("검색은 실행하지 않았어요")
+        expect(loc(".discover-turn-notice")).to_contain_text("검색은 실행하지 않았어요")
         assert app.modes() == ["cancel"] and len(app.calls) == 1
         quiet()
 
@@ -331,12 +331,19 @@ def check(browser, engine, width):
             app.fault = ("chat", status, ai)
             app.send(ASK)
             app.settle()
-            expect(loc("#workers-chat-status")).not_to_have_text("")
+            if status == 429:
+                expect(loc("#workers-chat-status")).to_contain_text("초 뒤에 보낼 수 있어요")
+            else:
+                message = ("AI 답변은 도착했지만 확인하지 못해" if ai == "answer_invalid"
+                           else "AI 답변을 확인하지 못했어요")
+                expect(loc(".discover-turn-notice")).to_be_visible()
+                expect(loc(".discover-turn-notice")).to_contain_text(message)
+                expect(loc("#workers-chat-status")).not_to_contain_text(message)
             app.page.wait_for_timeout(300)
             assert len(app.calls) == 1 and app.calls[0]["proposalVersion"] == 4 and not app.turns, (status, ai)
             expect(loc(".discover-web-search")).to_have_count(0)
             quiet()
-        for status, ai, message in ((429, "daily", "한도에 도달"), (503, "answer_invalid", "마치지 못했어요"),
+        for status, ai, message in ((429, "daily", "한도에 도달"), (503, "answer_invalid", "확인하지 못해"),
                                     (403, "", "확인 시간이 지났"), (409, "", "이미 처리한")):
             app.start()
             app.offer()
@@ -379,6 +386,9 @@ def main():
             browser = getattr(play, engine).launch()
             for width in (320, 390):
                 check(browser, engine, width)
+                # Imported here: the recovery checks build on this module's harness.
+                from check_chat_recovery import recovery
+                recovery(browser, engine, width)
             browser.close()
 
 

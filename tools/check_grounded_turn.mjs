@@ -6,8 +6,8 @@ import vm from "node:vm";
 const read=name=>readFileSync(new URL("../frontend/pocket/"+name+".js",import.meta.url),"utf8");
 const c=vm.createContext({window:{},n:{},URL,setTimeout,clearTimeout,AbortController,globalThis:{crypto:globalThis.crypto}});
 vm.runInContext(["tavily-web","workers-chat","grounded-turn"].map(read).join("")+
-  ";globalThis_={createGroundedTurn,groundedReply,groundedQuery,groundedOfferFromIntent,groundedValidResult,groundedActionFresh,createWorkersChat}",c);
-const {createGroundedTurn,groundedReply,groundedQuery,groundedOfferFromIntent,groundedValidResult,groundedActionFresh,createWorkersChat}=c.globalThis_;
+  ";globalThis_={createGroundedTurn,groundedReply,groundedQuery,groundedOfferFromIntent,groundedValidResult,groundedActionFresh,createWorkersChat,groundedFailure,groundedErrors,groundedPost}",c);
+const {createGroundedTurn,groundedReply,groundedQuery,groundedOfferFromIntent,groundedValidResult,groundedActionFresh,createWorkersChat,groundedFailure,groundedErrors,groundedPost}=c.globalThis_;
 const plain=value=>JSON.parse(JSON.stringify(value));
 const day="2027-01-01",start=1798772400000;
 
@@ -54,6 +54,27 @@ function harness({expires=180}={}){
   return h;
 }
 const tick=()=>new Promise(resolve=>setTimeout(resolve,5));
+for(const [status,search,expected] of [[429,"quota","search_quota"],[429,"busy","search_busy"],
+  [429,"rate_limited","search_rate"],[503,"credit_unavailable","search_credit"],
+  [503,"quota","unavailable"],[429,"credit_unavailable","unavailable"],[429,"unknown","unavailable"],[429,"","unavailable"]]){
+  assert.equal(groundedFailure({status,search}),expected);
+  assert(groundedErrors[expected]);
+}
+assert.equal(groundedFailure({status:429,ai:"daily"}),"quota");
+assert.equal(groundedFailure({status:429,ai:"minute"}),"busy");
+assert(!groundedErrors.search_quota.includes("오늘"));
+assert.equal(groundedFailure({status:429,ai:"daily",search:"busy"}),"unavailable");
+let bodyReads=0;
+for(const [status,search,expected] of [[429,"quota","search_quota"],[429,"busy","search_busy"],
+  [429,"rate_limited","search_rate"],[503,"credit_unavailable","search_credit"],[429,"","unavailable"]]){
+  c.fetch=async()=>({ok:false,status,headers:{get:k=>k==="X-Danduri-Search-Status"?search:null},
+    json(){bodyReads++;throw Error("not read");}});
+  try{await groundedPost({mode:"recommend"});assert.fail("expected failure");}
+  catch(err){assert.equal(groundedFailure(err),expected);}
+}
+assert.equal(bodyReads,0);
+
+
 
 // The request bodies are exactly those of GROUNDED_TOOL.md.
 let h=harness();

@@ -264,7 +264,9 @@ def check(browser, engine, width):
         calls.clear()
         send("홍대 카페 추천")
         expect(card.locator(".web-official")).to_have_count(3)
-        expect(loc(".workers-chat-status-row")).to_contain_text("앱에서 확인한 정보만")
+        expect(loc(".discover-turn-notice")).to_be_visible()
+        expect(loc(".discover-turn-notice")).to_contain_text("앱에서 확인한 정보만")
+        expect(loc("#workers-chat-status")).not_to_contain_text("앱에서 확인한 정보만")
         assert len(calls) == 1 and not web
         shot("ai-failed")
         mode["ai"] = ""
