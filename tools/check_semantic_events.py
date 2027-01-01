@@ -3,8 +3,6 @@ intercepted and every sentence is invented; no provider is contacted. The mock a
 shapes of the v4 integration contract. Screenshots go to .handoff/ux (never committed)."""
 import json
 
-from time import time
-
 from playwright.sync_api import expect, sync_playwright
 
 from check_grounded_events import App, OUT, tavily_search
@@ -30,7 +28,7 @@ class Semantic(App):
         if req.url.endswith("/v1/workers-chat"):
             body = json.loads(req.post_data)
             if body.get("capability"):
-                return r.fulfill(json=dict(ticket=f"{int(time())}.{'a'*64}", proposalVersion=3, webSearch=True,
+                return r.fulfill(json=dict(ticket=f"{self.now()}.{'a'*64}", proposalVersion=3, webSearch=True,
                                            webSearchVersion=1, nativeToolsVersion=1, groundedEventsVersion=1,
                                            groundedToolVersion=1, semanticEventsVersion=1))
             self.calls.append(body)
@@ -44,7 +42,7 @@ class Semantic(App):
         return super().route(r)
 
     def model(self, body):
-        proof = f"{int(time())}.{'c'*64}"
+        proof = f"{self.now()}.{'c'*64}"
         if body["proposalVersion"] != 4:
             return dict(reply="좋아요.", historyProof=proof, proposal="none")
         assert set(body)-{"history"} == CHAT and body["groundedConsentVersion"] == 3, sorted(body)
@@ -60,7 +58,7 @@ class Semantic(App):
             return dict(base, reply="서울 어느 구에서 찾아볼까요?", toolOnly=True, clarification="district")
         return dict(base, reply="앱 제안 · 웹 출처 검색 · 실행 전", proposal="offer_web_search", toolOnly=True,
                     offer=dict(query="서울 성동구 전시", ticket="d"*64, receipt=PROOF+"e"*64,
-                               expiresAt=int(time())+self.ttl))
+                               expiresAt=self.now()+self.ttl))
 
     def grounded_route(self, r):
         data = json.loads(r.request.post_data)

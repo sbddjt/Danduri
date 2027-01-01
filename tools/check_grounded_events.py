@@ -6,7 +6,7 @@ import mimetypes
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from time import time
+from time import monotonic
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
@@ -23,7 +23,11 @@ ORIGIN = "https://synthetic-danduri.onrender.com"
 
 class App:
     def __init__(self, browser, width, grounded=True):
-        self.today = datetime.now(timezone(timedelta(hours=9))).date()
+        # A fixed Seoul noon with a running clock keeps fixture dates and
+        # signed mock timestamps aligned even if a test crosses real midnight.
+        self.anchor = datetime(2027, 2, 3, 12, tzinfo=timezone(timedelta(hours=9)))
+        self.clock_started = monotonic()
+        self.today = self.anchor.date()
         self.grounded = grounded
         self.calls, self.turns, self.feeds, self.web, self.writes, self.errors, self.outside = [], [], [], [], [], [], []
         self.held, self.mode, self.fault, self.ttl = [], "", None, 180
@@ -35,9 +39,13 @@ class App:
         self.ctx = browser.new_context(viewport={"width": width, "height": 568 if width == 320 else 844},
                                        is_mobile=True, has_touch=True, service_workers="block", timezone_id="Asia/Seoul")
         self.page = self.ctx.new_page()
+        self.page.clock.install(time=self.anchor + timedelta(seconds=monotonic()-self.clock_started))
         self.page.set_default_timeout(8000)
         self.page.on("pageerror", lambda e: self.errors.append(str(e)[:200]))
         self.ctx.route("**/*", self.route)
+
+    def now(self):
+        return int(self.anchor.timestamp()+monotonic()-self.clock_started)
 
     def row(self, number, title, start, length, free):
         url = f"https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode={number}&menuNo=200008"
@@ -69,9 +77,9 @@ class App:
             _, status, ai = self.fault
             return r.fulfill(status=status, headers={"X-Danduri-AI-Status": ai} if ai else {}, json={})
         if data["mode"] == "offer":
-            reply = dict(query=intent.query(), ticket="a"*64, expiresAt=int(time())+self.ttl,
+            reply = dict(query=intent.query(), ticket="a"*64, expiresAt=self.now()+self.ttl,
                          proposal="offer_web_search", reply=workers_chat.native_receipt("offer_web_search"),
-                         receipt=f"{int(time())}."+"b"*64)
+                         receipt=f"{self.now()}."+"b"*64)
         else:
             reply = self.result(intent)
             if self.fault == "malformed":
@@ -96,7 +104,7 @@ class App:
         if url.path == "/v1/grounded-events":
             return self.grounded_route(r)
         body = json.loads(req.post_data or "{}")
-        proof = str(int(time()))+"."+"a"*64
+        proof = str(self.now())+"."+"a"*64
         if url.path == "/v1/couple":
             if req.method == "POST" and body.get("action") not in ("personal", "searchCatalog", "venueSearch",
                                                                   "courseOptions"):
