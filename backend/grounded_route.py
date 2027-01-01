@@ -249,7 +249,7 @@ def signed_offer(turn, call_id):
                                      (turn.binding, WEB_OFFER, workers_chat.native_receipt(WEB_OFFER), call_id))
 
 
-async def infer(turn, *, facts=None, cards=None, call_id=None, chat_messages=None, intent=None):
+async def infer(turn, *, facts=None, cards=None, call_id=None, chat_messages=None, intent=None, required_intent=None):
     offering = facts is None
     await turn.check("proposing" if offering else "running")
     require_capacity(await asyncio.to_thread(workers_chat.reserve, turn.path, digest(turn.account)))
@@ -257,7 +257,13 @@ async def infer(turn, *, facts=None, cards=None, call_id=None, chat_messages=Non
     try:
         async with asyncio.timeout(10):
             if chat_messages is not None:
-                return await workers_chat.complete(turn.settings, chat_messages, semantic=True)
+                decision = await workers_chat.complete(turn.settings, chat_messages, semantic=True,
+                                                       semantic_required=required_intent is not None)
+                if required_intent is not None and decision.call_id is None:
+                    raise workers_chat.ProviderResponseError("semantic_required_missing")
+                if required_intent is not None and decision.intent != required_intent:
+                    raise workers_chat.ProviderResponseError("semantic_required_mismatch")
+                return decision
             if offering:
                 return await workers_chat.complete(turn.settings, tool_messages(), event_offer=True)
             if turn.semantic:

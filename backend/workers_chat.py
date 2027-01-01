@@ -30,7 +30,8 @@ class ProviderResponseError(ValueError):
     reasons = frozenset({"oversized", "json", "envelope_json", "proposal_json", "shape", "finish_length", "finish_other",
                          "tool_calls", "refusal", "reasoning_only", "empty", "unsafe",
                          "unsafe_length", "unsafe_normalization", "unsafe_control", "unsafe_marker", "unsafe_empty",
-                         "semantic_promise", "semantic_finish", "semantic_mixed", "semantic_district", "semantic_args"})
+                         "semantic_promise", "semantic_finish", "semantic_mixed", "semantic_district", "semantic_args",
+                          "semantic_required_missing", "semantic_required_mismatch"})
 
     def __init__(self, reason):
         self.reason = reason if reason in self.reasons else "shape"
@@ -698,14 +699,15 @@ def native_offer(response, web, *, event_offer=False):
 
 
 async def complete(settings, messages, narrative_course=False, structured_proposal=False, native_web=None, *,
-                   ranking=False, event_offer=False, semantic=False):
+                   ranking=False, event_offer=False, semantic=False, semantic_required=False):
     account, token = settings
     # Fixed model; this is one completion even on malformed/unsupported calls.
     options = {"tool_choice": "none"} if native_web is None else {
         "tools": native_definitions(native_web), "parallel_tool_calls": False, "tool_choice": "auto"}
     if semantic:
         from . import semantic_events
-        options = {"tools": [semantic_events.definition()], "parallel_tool_calls": False, "tool_choice": "auto"}
+        options = {"tools": [semantic_events.definition()], "parallel_tool_calls": False,
+                   "tool_choice": "required" if semantic_required else "auto"}
     elif event_offer:
         options = {"tools": [tool for tool in native_definitions(True)
                              if tool["function"]["name"] == "offer_web_search"],

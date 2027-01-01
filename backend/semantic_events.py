@@ -13,13 +13,20 @@ from . import grounded_events as events, grounded_route as route, tavily_route, 
 # Public neighborhood aliases already supported by assistant-results.js.
 # This is static reference material for model reasoning, not input-derived
 # intent or permission to execute. The approved search is always district-wide.
-PUBLIC_AREA_HINT = (
-    "공개 지명 참고(동·역 이름 포함): 성수·서울숲·뚝섬·왕십리=성동구, "
-    "홍대·홍대입구·연남·합정·망원·서교·상수=마포구, "
-    "안국·북촌·삼청·인사동·익선=종로구, 구산·연신내·역촌·불광=은평구, "
-    "건대·건대입구=광진구, 잠실=송파구, 여의도=영등포구, "
-    "이태원·한남=용산구, 압구정·신사역·가로수길=강남구. "
-)
+PUBLIC_AREA_GROUPS = {
+    "성동구": "성수·서울숲·뚝섬·왕십리",
+    "마포구": "홍대·홍대입구·연남·합정·망원·서교·상수",
+    "종로구": "안국·북촌·삼청·인사동·익선",
+    "은평구": "구산·연신내·역촌·불광",
+    "광진구": "건대·건대입구", "송파구": "잠실", "영등포구": "여의도",
+    "용산구": "이태원·한남", "강남구": "압구정·신사역·가로수길",
+}
+PUBLIC_AREA_HINT = "공개 지명 참고(동·역 이름 포함): " + ", ".join(
+    aliases + "=" + district for district, aliases in PUBLIC_AREA_GROUPS.items()) + ". "
+PUBLIC_AREAS = {alias: district for district, aliases in PUBLIC_AREA_GROUPS.items()
+                for alias in aliases.split("·")}
+PUBLIC_AREAS.update((district, district) for district in tavily_search.DISTRICTS)
+PUBLIC_AREAS.update((district[:-1], district) for district in tavily_search.DISTRICTS if len(district) >= 3)
 
 PROMPT = (
     "너는 단둘이 앱의 한국어 AI 비서 단둘이야. 최근 대화와 지금 질문을 함께 이해하고 자연스럽게 답해. "
@@ -69,6 +76,65 @@ PROMISE = re.compile(
     r"|(?:검색|조회)결과(?:입니다|이에요|예요)"
     r"|찾았(?:습니다|어요|다|네요|죠)"
 )
+
+
+# Tool-choice reliability gate only, never an execution or reply generator.
+# Require a complete explicit public request, not a keyword found in general
+# conversation, temporal/private instructions, injection, or multi-area text.
+EVENT_WORDS = {"전시": "exhibition", "전시회": "exhibition", "공연": "performance", "행사": "event"}
+EXPLICIT_REQUEST = re.compile(
+    r"^(?:서울\s+)?(?P<area>[가-힣]{2,8}?)(?:\s*(?:에서|의|쪽|근처|부근))?\s*"
+    r"(?:볼\s*만한\s*|공개\s*)?(?P<kind>전시회|전시|공연|행사)"
+    r"(?:\s*(?:정보|목록))?(?:을|를)?\s*(?:좀\s*|한\s*번\s*)?"
+    r"(?:검색해|찾아|추천해|알려|보여)\s*(?:줘|줘요|주세요|줄래|봐|봐\s*줘|부탁해요?)[.!?]*$")
+EXPLICIT_CONFIRM = re.compile(
+    r"^(?:(?:응+|네|예|좋아(?:요)?|그래)[,.!~\s]*)?(?:그럼\s*|한\s*번\s*)?"
+    r"(?:검색해|찾아|추천해|알려|보여)\s*(?:줘|줘요|주세요|줄래|봐|봐\s*줘)[.!?]*$")
+
+
+BARE_CONFIRM = re.compile(r"^(?:응+|네|예|좋아(?:요)?|그래|오케이)[.!?~]*$")
+SEARCH_QUESTION = re.compile(
+    r"^(?:웹에서\s*)?(?:(?:공개\s*)?(?P<kind>전시회|전시|공연|행사)(?:을|를)?\s*)?"
+    r"(?:웹에서\s*)?(?:검색할까요|검색해\s*볼까요|찾아볼까요|찾아드릴까요|추천해\s*드릴까요)[?!.]*$")
+
+
+def explicit_intent(text):
+    if not isinstance(text, str) or not workers_chat.public_chat_input(text):
+        return None
+    found = EXPLICIT_REQUEST.fullmatch(" ".join(text.split()))
+    if not found:
+        return None
+    area = found["area"]
+    district = PUBLIC_AREAS.get(area)
+    if district is None and area.endswith(("동", "역")):
+        district = PUBLIC_AREAS.get(area[:-1])
+    return tavily_search.PublicIntent(district, EVENT_WORDS[found["kind"]]) if district else None
+
+
+def required_intent(turn):
+    direct = explicit_intent(turn.message)
+    if direct:
+        return direct
+    # Only the latest already validated signed user pair can bind a new
+    # search confirmation. Bare yes is a request for a new *proposal* only
+    # after an exact single search question, never after another chat topic.
+    # A previous tool receipt must use its own confirmation endpoint instead.
+    if not turn.history or not workers_chat.public_chat_input(turn.message):
+        return None
+    prior = turn.history.turns[-1]
+    if prior.reply == workers_chat.native_receipt(route.WEB_OFFER):
+        return None
+    expected = explicit_intent(prior.user)
+    if expected is None:
+        return None
+    text = " ".join(turn.message.split())
+    if EXPLICIT_CONFIRM.fullmatch(text):
+        return expected
+    asked = SEARCH_QUESTION.fullmatch(" ".join(prior.reply.split()))
+    if (BARE_CONFIRM.fullmatch(text) and asked and
+            (not asked["kind"] or EVENT_WORDS[asked["kind"]] == expected.category)):
+        return expected
+    return None
 
 
 def enabled():
@@ -173,7 +239,7 @@ async def chat(request, main, path, settings, account, token, turn, messages):
     issued = await asyncio.to_thread(route.transition, path, key, initial, "offer")
     session = route.Turn(request, main, path, token, account, settings, tavily_search.enabled_key(),
                          key, initial, issued, tool=True, semantic=True, chat_deadline=deadline)
-    decision = await route.infer(session, chat_messages=messages)
+    decision = await route.infer(session, chat_messages=messages, required_intent=required_intent(turn))
     await session.check("proposing")
     result = {"reply": decision.reply, "proposal": "none", "toolOnly": decision.call_id is not None}
     if decision.intent is None:
