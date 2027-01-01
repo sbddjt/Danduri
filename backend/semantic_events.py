@@ -160,12 +160,11 @@ class Decision:
 
 def parse_response(response, *, required=False):
     data, choice, message = workers_chat.native_message(response)
-    invalid = workers_chat.ProviderResponseError("tool_calls")
     if (data.get("error") or data.get("success") is False or message.get("reasoning") or
             message.get("reasoning_content") or message.get("function_call") is not None or
             message.get("tool_call_id") is not None or
             type(choice.get("index", 0)) is not int or choice.get("index", 0) != 0):
-        raise invalid
+        raise workers_chat.ProviderResponseError("semantic_tool_meta")
     calls, content = message.get("tool_calls"), message.get("content")
     if choice.get("finish_reason") == "stop" and (calls is None or calls == []):
         reply = workers_chat.native_reply(content)
@@ -183,7 +182,7 @@ def parse_response(response, *, required=False):
                 set(choice) - {"index", "message", "finish_reason", "logprobs"} or
                 "content" not in message or message.get("refusal") is not None or
                 message.get("reasoning") is not None or message.get("reasoning_content") is not None):
-            raise invalid
+            raise workers_chat.ProviderResponseError("semantic_stop_meta")
         # The normal native-call ID, exact args, and required intent checks
         # below and in route.infer still run; no permission to execute.
     elif finish != "tool_calls":
@@ -191,16 +190,20 @@ def parse_response(response, *, required=False):
         raise workers_chat.ProviderResponseError(reason.get(finish, "semantic_finish") if isinstance(finish, str)
                                                  else "semantic_finish")
     if not isinstance(calls, list) or len(calls) != 1:
-        raise invalid
+        raise workers_chat.ProviderResponseError("semantic_tool_count")
     call = calls[0]
     if (not isinstance(call, dict) or set(call) - {"id", "type", "function", "index"} or
-            call.get("type") != "function" or type(call.get("index", 0)) is not int or call.get("index", 0) != 0 or
-            not workers_chat.valid_native_call_id(call.get("id"))):
-        raise invalid
+            call.get("type") != "function" or type(call.get("index", 0)) is not int or call.get("index", 0) != 0):
+        raise workers_chat.ProviderResponseError("semantic_call_shape")
+    if not workers_chat.valid_native_call_id(call.get("id")):
+        raise workers_chat.ProviderResponseError("semantic_call_id")
     fn = call.get("function")
-    if (not isinstance(fn, dict) or set(fn) != {"name", "arguments"} or fn["name"] != route.WEB_OFFER or
-            not isinstance(fn["arguments"], str)):
-        raise invalid
+    if not isinstance(fn, dict) or set(fn) != {"name", "arguments"}:
+        raise workers_chat.ProviderResponseError("semantic_fn_shape")
+    if fn["name"] != route.WEB_OFFER:
+        raise workers_chat.ProviderResponseError("semantic_fn_name")
+    if not isinstance(fn["arguments"], str):
+        raise workers_chat.ProviderResponseError("semantic_args_type")
     try:
         raw = fn["arguments"]
         if len(raw.encode()) > 192:

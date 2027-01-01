@@ -32,7 +32,10 @@ class ProviderResponseError(ValueError):
                          "tool_calls", "refusal", "reasoning_only", "empty", "unsafe",
                          "unsafe_length", "unsafe_normalization", "unsafe_control", "unsafe_marker", "unsafe_empty",
                          "semantic_promise", "semantic_finish", "semantic_finish_stop", "semantic_mixed", "semantic_district", "semantic_args",
-                          "semantic_required_missing", "semantic_required_mismatch"})
+                          "semantic_required_missing", "semantic_required_mismatch",
+                         "semantic_tool_meta", "semantic_stop_meta", "semantic_tool_count",
+                         "semantic_call_shape", "semantic_call_id", "semantic_fn_shape", "semantic_fn_name",
+                         "semantic_args_type"})
 
     def __init__(self, reason):
         self.reason = reason if reason in self.reasons else "shape"
@@ -695,13 +698,90 @@ _NATIVE_META = re.compile(
 )
 
 
-def native_reply(value):
+def native_companion(value):
+    # The original strict screen. Text beside any tool call only gets this one.
     text = validated_reply(value, limit=300, repair=True)
     compact = _REPLY_COMPACT_BREAKS.sub("", value).translate(_REPLY_PUNCTUATION)
     if (not _NATIVE_PROSE.fullmatch(text) or not re.search(r"[가-힣]", text)
             or any(PERSONAL_CONTEXT.search(form) or EXACT_PRIVATE.search(form)
                    or PLAIN_REJECT.search(form) or _NATIVE_META.search(form)
                    for form in (text, compact))):
+        raise ProviderResponseError("unsafe_marker")
+    return text
+
+
+# Second chance for a displayed reply without a tool call. Only these closed
+# expressions are excused, and only inside generic advice (see _ADVICE_WORD).
+_EMPHASIS = re.compile(r"(?<!\*)(\*{1,2})(?![\s*])([^*\r\n]{1,80})(?<!\s)\1(?!\*)")
+_QUOTES = str.maketrans("", "", "\"“”‘")
+_RANGE = r"(?<![0-9A-Za-z가-힣.,:/~-])[1-9][0-9]?(?:\s?[~-]\s?[1-9][0-9]?)?"
+_COUNT = (_RANGE + r"\s?(?:가지(?!하)|군데|번째|곳|편|개(?!월|년)|잔|곡)|"
+          r"(?:(?<![가-힣])(?:한두|두세|한|두|세|네)|" + _RANGE + r")\s?시간\s?(?:정도|쯤|가량)"
+          r"(?!\s*(?:뒤|후|전|이후|이전|이내|지나))")
+# "두 분" counts people; minutes use Sino-Korean numerals. A partner noun must
+# open its sentence, which excludes "내/우리/제 여자친구".
+_EXCUSED = re.compile(
+    r"(?P<count>" + _COUNT + r")|(?P<pair>(?<![가-힣])두\s?분)|"
+    r"(?P<partner>(?:(?<![\s\S])|(?<=[.!?])|(?<=[.!?]\s))(?:여자|남자)친구(?:에게|한테|와|랑)(?:는|도|만)?(?=\s))")
+_NEUTRAL = {"count": "여럿", "pair": "둘이", "partner": "연인과"}
+_PARTICLE = (r"(?:에게|한테|께서|께|으로|로|이서|이랑|랑|이나|나|은|는|이|가|을|를|의|에|도|만|와|과|씩|정도|쯤)")
+# Deletion is deliberately broader than acceptance: no position conditions.
+_SPLITTER = (r"(?:\s*(?:[1-9][0-9]?(?:\s?[~-]\s?[1-9][0-9]?)?\s?(?:가지|군데|번째|곳|편|개|잔|곡)|"
+             r"(?:한두|두세|한|두|세|네|[1-9][0-9]?(?:\s?[~-]\s?[1-9][0-9]?)?)\s?시간\s?(?:정도|쯤|가량)|"
+             r"두\s?분|(?:여자|남자)친구(?:에게|한테|와|랑)(?:는|도|만)?|[\"“”‘*:])")
+_LABEL = re.compile(r"(?<=[가-힣])\s?:\s+(?=[가-힣A-Za-z0-9])")
+# Closed vocabulary for the second chance. Any unknown word rejects the reply,
+# so it cannot name or describe a venue, event, person, price or status.
+_IDEA = (r"(?:산책|영화|보드게임|게임|독서|요리|음악|노래|운동|휴식|대화|이야기|질문|편지|책|차|데이트|실내|"
+         r"활동|아이디어|방법|선택지|주제|취향|기분|하루|사람|연인|추천|예시)")
+_ADVICE_WORD = re.compile(
+    _IDEA + r"(?:이나|나|은|는|이|가|을|를|도|만|의|에|로|으로|와|과|끼리|이요|예요|이에요)?|"
+    r"(?:여럿|둘이|연인과)(?:은|이|을|도|만|씩|로|의)?|정도|정도만|정도면|"
+    r"두|한두|가지|서로|함께|같이|천천히|편하게|가볍게|여유롭게|잠깐|조금|먼저|하나씩|오늘|오늘은|예를|들면|들어|"
+    r"보는|걷는|하는|쓰는|나누는|듣는|읽는|건|것도|이어|맞춰|골라|골라도|걸어|걸어도|해|해도|써|나눠|읽어|쉬어|"
+    r"주고받아|산책해|산책하며|이야기해|이야기하며|이야기하기|대화해|"
+    r"좋아요|좋겠어요|어때요|보세요|볼까요|할까요|괜찮아요|충분해요|추천해요|있어요|안녕하세요|반가워요")
+_BARE_EXISTENCE = re.compile(r"(?<!아이디어가)(?<!방법이)(?<!선택지가)\s*있어요")
+
+
+def _guard_forms(text):
+    """Return guard-only forms: neutral words first, then deleted and joined.
+
+    Every excusable expression and mark is deleted with its spacing, then
+    also with one or all trailing particles, so none of them can split a guarded phrase.
+    """
+    plain = text.translate(_QUOTES)
+    neutral = _EXCUSED.sub(lambda found: _NEUTRAL[found.lastgroup], plain)
+    joined = [re.sub(_SPLITTER + tail + r")+\s*", "", text) for tail in ("", _PARTICLE + "?", _PARTICLE + "*")]
+    return _LABEL.sub(", ", neutral), neutral, *joined
+
+
+def _advice_only(neutral):
+    words = re.findall(r"[가-힣A-Za-z0-9]+", re.sub("['’]", "", neutral))
+    return (all(_ADVICE_WORD.fullmatch(word) for word in words)
+            and not _BARE_EXISTENCE.search(re.sub(r"\s+", "", neutral)))
+
+
+def native_reply(value):
+    try:
+        return native_companion(value)
+    except ProviderResponseError as error:
+        if error.reason != "unsafe_marker":
+            raise
+    from .semantic_events import PROMISE
+    # Unwrap emphasis for display, but also screen the untouched original.
+    shown = _EMPHASIS.sub(r"\2", value)
+    text = validated_reply(shown, limit=300, repair=True)
+    sources = [form.translate(_REPLY_PUNCTUATION) for source in (value, shown)
+               for form in (_REPLY_BREAKS.sub(" ", source), _REPLY_COMPACT_BREAKS.sub("", source))]
+    guarded = [form for source in (text, sources[-1]) for form in _guard_forms(source)]
+    if (not _NATIVE_PROSE.fullmatch(guarded[0]) or not re.search(r"[가-힣]", text)
+            or len(re.findall(r"[0-9]", text)) > 4
+            or any(PERSONAL_CONTEXT.search(form) or EXACT_PRIVATE.search(form) for form in guarded)
+            or any(pattern.search(form) for form in (*sources, *guarded)
+                   for pattern in (SECRET_OR_PRIVATE, PLAIN_REJECT, _NATIVE_META))
+            or any(PROMISE.search(re.sub(r"\s+", "", form)) for form in (*sources, *guarded))
+            or not _advice_only(guarded[0])):
         raise ProviderResponseError("unsafe_marker")
     return text
 
@@ -723,7 +803,7 @@ def discard_native_companion(value):
     if re.fullmatch(r"[ \t\r\n]*", value):
         return
     try:
-        neutral = native_reply(value)
+        neutral = native_companion(value)
         # Do not turn a prospective refusal into a search offer. Compact
         # whitespace catches polite/spaced negatives; truthful past tense
         # ("아직 검색하지 않았어요") is not a refusal. Exclude "제안해"
@@ -768,7 +848,7 @@ def native_offer(response, web, *, event_offer=False):
                 type(choice.get("index", 0)) is not int or choice.get("index", 0) != 0):
             raise ProviderResponseError("tool_calls")
     elif content is not None and content != "":
-        content = native_reply(content)
+        content = native_companion(content) if calls else native_reply(content)
     elif msg.get("reasoning") or msg.get("reasoning_content"):
         raise ProviderResponseError("reasoning_only")
     if not event_offer and choice.get("finish_reason") == "stop" and (calls is None or calls == []) and content:

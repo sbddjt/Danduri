@@ -151,7 +151,7 @@ class Grounded(GroundedFixture):
         raw = {"TITLE": "합성 전시", "GUNAME": "마포구", "PLACE": "합성 전시장", "CODENAME": "전시/미술",
                "STRTDATE": "2027-01-01", "END_DATE": "2027-01-02", "IS_FREE": "무료", "LAT": "37.55",
                "LOT": "126.92", "ORG_LINK": "https://culture.seoul.go.kr/", "HMPG_ADDR": detail}
-        self.web["results"] = [{**hit(1), "url": detail}]
+        self.web["results"] = [{**hit(1), "url": detail.replace("cultcode=123&menuNo=200009", "menuNo=200009&cultcode=123")}]
         self.msg["content"] = json.dumps({"ranking": [{"rank": 1, "index": 0, "reason": "free"}]})
         self.catalog.side_effect = self.seoul_events
         with patch.object(main, "EVENTS_RETRY_AT", 0), patch.object(main, "fetch_events",
@@ -459,6 +459,32 @@ class Grounded(GroundedFixture):
             self.assertIsNone(events.detail_key(url))
         self.assertTrue(events.detail_key("https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?cultcode=123&menuNo=200009"))
         self.assertFalse(events.match([row(9, detail_url=source.url+"&menuNo=123")], [source], intent, DAY)[0])
+
+    def test_only_audited_official_query_aliases_match(self):
+        intent = tavily_search.PublicIntent("마포구", "exhibition")
+        route = "https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do?"
+        official = route + "cultcode=109&menuNo=200009"
+        rows = [row(9, detail_url=official)]
+        for url in (official, route+"menuNo=200009&cultcode=109", route+"cultcode=109"):
+            source = tavily_search.Source("synthetic", url, "")
+            cards, independent, leads = events.match(rows, [source], intent, DAY)
+            self.assertEqual([c["sourceUrl"] for c in cards], [official])
+            self.assertFalse(independent or leads)
+            # A second feed row claiming the identifier still blocks matching.
+            self.assertFalse(events.match(rows+[row(10, detail_url=url)], [source], intent, DAY)[0])
+        for url in (route+"cultcode=110", route+"cultcode=109&menuNo=123",
+                    route+"cultcode=109&menuNo=200009&menuNo=200009",
+                    route+"cultcode=109&cultcode=109", route+"cultcode=109&redirect=evil",
+                    route+"cultcode=109&extra=1", route+"cultcode=%31%30%39",
+                    route+"id=109&menuNo=200009", route+"cultcode=109#tag",
+                    route.replace("view.do", "detail.do")+"cultcode=109",
+                    route.replace("culture.seoul.go.kr", "culture.seoul.go.kr:443")+"cultcode=109",
+                    route.replace("culture.seoul.go.kr", "culture.seoul.go.kr.evil.com")+"cultcode=109"):
+            source = tavily_search.Source("synthetic", url, "")
+            cards, independent, leads = events.match(rows, [source], intent, DAY)
+            self.assertFalse(cards, url)
+            self.assertEqual(len(independent), 1, url)
+            self.assertEqual(leads, [{"status":"unverified", "sourceUrl":url}], url)
 
     def test_row_filters(self):
         intent = tavily_search.PublicIntent("마포구", "exhibition")

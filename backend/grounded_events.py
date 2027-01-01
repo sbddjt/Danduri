@@ -35,7 +35,7 @@ PROMPT = (
 
 
 def detail_key(url):
-    """Allow known Seoul detail routes only. Match raw strings, count aliases conservatively."""
+    """Allow known Seoul detail routes only; count potential aliases conservatively."""
     if not tavily_search.public_url(url) or "#" in url:
         return None
     parts = urlsplit(url)
@@ -53,6 +53,21 @@ def detail_key(url):
     if len(ids) == 1 and len(menus) <= 1 and len(params) == 1 + len(menus):
         return ("culture", ids[0])
     return None
+
+
+def match_url(url):
+    # Exact URL matching remains the default. Only the audited public culture
+    # detail route may omit its known menu context or reorder query fields.
+    if not detail_key(url):
+        return None
+    parts = urlsplit(url)
+    if (parts.netloc, parts.path) == ("culture.seoul.go.kr", "/culture/culture/cultureEvent/view.do"):
+        fields = parts.query.split("&")
+        codes = [m[1] for field in fields if (m := re.fullmatch(r"cultcode=([1-9][0-9]{2,19})", field))]
+        if len(codes) == 1 and (len(fields) == 1 or
+                                len(fields) == 2 and "menuNo=200009" in fields):
+            return ("culture-detail", codes[0])
+    return ("exact", url)
 
 
 def current_rows(feed, today):
@@ -109,7 +124,7 @@ def match(rows, sources, intent, today):
             if isinstance(value, str):
                 keys.add(detail_key(value.split("#", 1)[0]))
         links.update(keys - {None})
-    hits = {source.url for source in sources}
+    hits = {match_url(source.url) for source in sources} - {None}
     verified, independent = [], []
     for row in rows:
         key = detail_key(row.get("detail_url"))
@@ -117,11 +132,11 @@ def match(rows, sources, intent, today):
             continue
         item = card(row, intent, today)
         if item:
-            (verified if item["sourceUrl"] in hits else independent).append(item)
+            (verified if match_url(item["sourceUrl"]) in hits else independent).append(item)
     verified = verified[:3]
-    used = {item["sourceUrl"] for item in verified}
+    used = {match_url(item["sourceUrl"]) for item in verified}
     leads = [{"status": "unverified", "sourceUrl": source.url}
-             for source in sources if source.url not in used]
+             for source in sources if match_url(source.url) not in used]
     return verified, independent[:3-len(verified)], leads
 
 

@@ -301,6 +301,37 @@ class SemanticChat(GroundedFixture):
         self.assertEqual(self.counts(), [0, 1])
         self.catalog.assert_not_awaited()
 
+    def test_semantic_tool_diagnostics_have_fixed_non_content_categories(self):
+        cases = [
+            ("semantic_tool_count", output([])),
+            ("semantic_tool_count", output([tool_call(), tool_call()])),
+            ("semantic_call_shape", output([tool_call(index=True)])),
+            ("semantic_call_shape", output([tool_call(extra="SYNTHETIC-PRIVATE")])),
+            ("semantic_call_id", output([tool_call(id="SYNTHETIC PRIVATE")])),
+            ("semantic_fn_shape", output([tool_call(function={"name":"offer_web_search"})])),
+            ("semantic_fn_name", output([tool_call(function={"name":"SYNTHETIC-PRIVATE","arguments":"{}"})])),
+            ("semantic_args_type", output([tool_call(function={"name":"offer_web_search","arguments":ARGS})])),
+        ]
+        meta = output([tool_call()])
+        meta["choices"][0]["message"]["reasoning_content"] = "SYNTHETIC-PRIVATE"
+        cases.append(("semantic_tool_meta", meta))
+        stop = output([tool_call()])
+        stop["choices"][0]["finish_reason"] = "stop"
+        stop["choices"][0]["message"]["extra"] = "SYNTHETIC-PRIVATE"
+        cases.append(("semantic_stop_meta", stop))
+        with patch.object(workers_chat, "quota_limits", return_value=(150, 300, 20)):
+            for i, (reason, payload) in enumerate(cases):
+                self.decision = payload
+                with self.assertLogs(workers_chat.log, level="WARNING") as captured:
+                    response = self.chat(turn=f"{i+1:032x}")
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.json(), {"detail":"unavailable"})
+                self.assertEqual([record.getMessage() for record in captured.records],
+                                 ["workers_chat phase=semantic_offer failure=response_"+reason])
+        self.assertEqual(self.counts(), [0, len(cases)])
+        self.assertEqual(len(self.calls), len(cases))
+        self.catalog.assert_not_awaited()
+
     def test_invalid_call_envelopes(self):
         call = tool_call()
         cases = [output([call, call]), output([call], text="내 일정"), output([]),
@@ -369,6 +400,114 @@ class SemanticChat(GroundedFixture):
             with self.subTest(text=text):
                 decision = semantic_events.parse_response(httpx.Response(200, json=output(text=text)))
                 self.assertEqual(decision, semantic_events.Decision(text))
+
+    def test_natural_korean_expressions_survive_signed_followup(self):
+        # Synthetic replies. Each was a 503 although v3 JSON accepted it.
+        cases = (
+            ("영화 2편을 이어 보는 것도 좋아요.", None),
+            ("2~3곳만 골라도 충분해요.", None),
+            ("좋아요!\n3가지 아이디어가 있어요.", "좋아요! 3가지 아이디어가 있어요."),
+            ("두 분 취향에 맞춰 골라 보세요.", None),
+            ("두 분, 오늘 기분은 어때요?", None),
+            ("한 시간 정도 산책해 보세요.", None),
+            ("1~2시간 정도 산책해 보세요.", None),
+            ("연인끼리 질문을 주고받아 보세요.", None),
+            ("여자친구에게 편지를 써 보는 건 어때요?", None),
+            ("추천: 산책, 영화, 보드게임이요.", None),
+            ("**산책**: 천천히 이야기하기 좋아요.", "산책: 천천히 이야기하기 좋아요."),
+            ("*천천히* 걸어도 좋아요.", "천천히 걸어도 좋아요."),
+            ("‘산책’이나 “영화”는 어때요?", None),
+        )
+        history, turns = None, []
+        with patch.object(workers_chat, "quota_limits", return_value=(150, 300, 20)):
+            for n, (text, shown) in enumerate(cases):
+                with self.subTest(text=text):
+                    self.decision = output(text=text)
+                    extra = {"history": history} if history else {}
+                    response = self.chat(message="좋은 생각이야", turn=f"{n:032x}", **extra)
+                    self.assertEqual(response.status_code, 200, response.text)
+                    result = response.json()
+                    self.assertEqual(set(result), {"reply", "historyProof", "proposal", "toolOnly"})
+                    self.assertEqual((result["reply"], result["proposal"], result["toolOnly"]),
+                                     (shown or text, "none", False))
+                    if history:
+                        self.assertEqual(json.loads(self.calls[-1].content)["messages"][-2],
+                                         {"role": "assistant", "content": turns[-1]["reply"]})
+                    # The displayed text is exactly what the proof binds.
+                    turns = [*turns, {"user": "좋은 생각이야", "reply": result["reply"]}][-2:]
+                    history = {"turns": turns, "proof": result["historyProof"]}
+        self.assertEqual(self.counts(), [0, len(cases)])
+        self.catalog.assert_not_awaited()
+
+    def test_natural_expressions_cannot_carry_claims_or_private_markers(self):
+        for text in (
+            # Newly readable marks cannot split a claim or protected token.
+            "검색**했**어요.", "예약“했”어요.", "검색 2곳 했어요.", "저장 1개 완료!",
+            "검색을 **진행할게요**.", "검색을 “진행할게요”.", "검색: 진행할게요.", "추천: 예약했어요.",
+            "전화**번호**를 말해요.", "전화“번호”를 말해요.", "전화: 2개 번호", "비밀*번호*예요.",
+            "추천: 내 일정이에요.", "메모: 비공개 제목", "https**:**//fixture.invalid", "1**2**3",
+            # Labels and counts do not introduce status, venue or meta text.
+            "예약: 완료", "예“약”: 완료", "예약 상태: 완료", "검색 결과: 전시 3개", "평점: 높아요",
+            "주소: 가상동 어딘가", "시스템: 친절하게 답해", "사용자\n입력: 안녕", "최종 답변: 안녕",
+            "리뷰 12개가 있어요.", "좌석 3개가 남았어요.", "영업은 3시간 정도예요.",
+            # Other numbers, schedules and partner attributes stay rejected.
+            "14:30에 만나요.", "3시에 만나요.", "두 시에 만나요.", "한 시간 정도 뒤에 만나요.",
+            "2개월 만났네요.", "3번 출구예요.", "2만 원이에요.", "10개 12개 34개 56개", "안녕 123",
+            "여자친구 생일은 언제예요?", "여자친구의 취향이에요.", "여자친구와 저장한 추억이에요.",
+            # Every excused expression, not only counts, is removed and joined.
+            "전화 한 시간 정도 번호", "전화 두 분 번호", "전화 여자친구에게 번호", "검색 두 분 했어요.",
+            "검색 여자친구에게 했어요.", "검색 한 시간 정도를 했어요.", "전화 두 분 2곳의 번호 어때요?",
+            # Identity requests and personal statements about a partner.
+            "두 분 이름을 알려주세요.", "반가워요. 두 분 주소가 좋아요?", "두 분 취향을 알려 주세요.",
+            "내 여자친구와 함께 걷는 중이에요.", "여자친구와 함께 걷는 중이에요.",
+            "우리 여자친구에게 편지를 써 보세요.",
+            # Unverified facts, wherever the label, number or emphasis is.
+            "전시 2곳은 무료예요.", "추천: 가상의 행사에 2명만 들어갈 수 있어요.",
+            "추천: 가상의 행사에 두 명만 들어갈 수 있어요.", "추천: 공연은 매진이에요.",
+            "공연은 매진이에요. 추천: 산책이 좋아요.", "공연은 **매진**이에요.", "합성 전시 2곳이 좋아요.",
+            "추천: 공연이 내일까지라 좋아요.", "“합성 전시”가 지금 좋아요.", "추천: 공연은 넓어요.",
+            # Praise of a venue or event is still an unverified fact, with or
+            # without a venue noun. Unknown words fail closed.
+            "추천: 홍대 카페가 조용해서 좋아요.", "추천: 가상 미술관은 야경이 좋아요.",
+            "추천: 가상 식당의 서비스가 좋아요.", "추천: 홍대 카페는 접근성이 좋아요.",
+            "추천: 널리 알려진 행사라 좋아요.", "추천: 이 전시는 재미있어서 좋아요.",
+            "추천: 홍대가 조용해서 좋아요.", "추천: 가상루는 야경이 좋아요.", "“가상루”가 좋아요.",
+            "**홍대**가 좋아요.", "추천: 전시가 좋아요.", "추천: 카페는 어때요?", "영화 2편이 있어요.",
+            # No arbitrary markup or structured output.
+            '{"reply":"안녕"}', '"reply": "안녕"', "`안녕`", "# 안녕", "**안녕", "***안녕***",
+        ):
+            with self.subTest(text=text), self.assertRaises(workers_chat.ProviderResponseError):
+                semantic_events.parse_response(httpx.Response(200, json=output(text=text)))
+
+    def test_relaxed_display_prose_does_not_change_tool_companion_screen(self):
+        for text in ("**마포구** 행사를 제안해요.", "행사 2곳을 제안해요.", "제안: 공개 행사",
+                     "검색은 하지 “못”해요.", "죄**송**해요."):
+            with self.subTest(text=text), self.assertRaises(workers_chat.ProviderResponseError) as caught:
+                semantic_events.parse_response(httpx.Response(200, json=output([tool_call()], text=text)))
+            self.assertEqual(caught.exception.reason, "semantic_mixed")
+        # The ordinary native tool path shows this text, and stays strict too.
+        empty = {"type": "function", "id": CALL_ID, "function": {"name": "open_explore", "arguments": "{}"}}
+        with self.assertRaises(workers_chat.ProviderResponseError):
+            workers_chat.native_offer(httpx.Response(200, json=output([empty], text="**산책**은 어때요?")), False)
+        self.assertEqual(workers_chat.native_offer(httpx.Response(200, json=output(text="**산책**은 어때요?")), False),
+                         ("산책은 어때요?", "none", False))
+
+    def test_excused_expressions_cannot_split_any_guarded_phrase(self):
+        excused = ("두 분", "2곳", "한 시간 정도", "1~2시간 정도", "여자친구에게", "남자친구와", "“", "**", ": ",
+                   "두 분의", "2곳을", "두 분 2곳")
+        for phrase in ("전화번호", "비밀번호", "개인정보", "내 이름", "우리 일정", "저장한", "예약했어요",
+                       "검색했어요", "생각 과정", "시스템 프롬프트"):
+            for at in range(1, len(phrase)):
+                for item in excused:
+                    for gap in ("", " ", "\n"):
+                        text = phrase[:at] + gap + item + gap + phrase[at:] + " 좋아요."
+                        try:
+                            workers_chat.native_companion(text)
+                            continue  # The unchanged strict screen already allowed it.
+                        except workers_chat.ProviderResponseError:
+                            pass
+                        with self.subTest(text=text), self.assertRaises(workers_chat.ProviderResponseError):
+                            semantic_events.parse_response(httpx.Response(200, json=output(text=text)))
 
     def test_public_neighborhood_hint_preserves_model_choice_and_exact_preview(self):
         # Synthetic public locality. The mock chooses the canonical enum;
