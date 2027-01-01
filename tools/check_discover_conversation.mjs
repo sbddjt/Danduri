@@ -1016,8 +1016,8 @@ for(const query of ["리뷰 많은 곳으로 해줘 조용한 곳이면 좋겠�
  assert.deepEqual(accepted(),boundaryPlan);assert.equal(boundaryCards(),cardsBefore);
  assert.equal(drafts.length,boundaryDrafts);assert.equal(submitted.length,boundarySearches);
 }
-assert.match(log(),/후기 수는 직접 확인할 수 없/);assert.doesNotMatch(log(),/리뷰와 혼잡도는 지도에서/);
-assert.match(log(),/실시간 날씨를 확인할 수 없/);assert.doesNotMatch(log(),/실시간 날씨는 날씨 앱에서/);
+assert.match(log(),/후기 수는 직접 확인할 수 없/);assert.match(log(),/리뷰·혼잡도는 확인하지 못했어요/);
+assert.match(log(),/실시간 날씨를 확인할 수 없/);assert.equal((log().match(/실시간 날씨는 확인하지 못했어요/g)||[]).length,3);
 assert(!boundaryBodies.some(body=>body.history?.turns.some(pair=>pair.user==="알아서 추천")));assert(boundaryBodies.some(body=>body.message==="성수?"));
 const beforeDateEdit=boundaryBodies.length;
 await send("내일로 바꿔줘");assert.equal(boundaryBodies.length,beforeDateEdit);
@@ -1395,7 +1395,8 @@ await v3Turn("너가 리뷰 보고 좋은 곳 몇 개 추천 좀 해줘","open_e
 const placeCalls=v3Requests.length;
 await tapOffer();
 assert.equal(placeCalls,v3Requests.length);
-assert.match(log(),/주변 후보/);
+assert.match(log(),/이름에 ‘한옥’/);assert.doesNotMatch(log(),/near-add-/);
+assert.match(log(),/다른 후보 보기/);await tapOffer();assert.equal(placeCalls,v3Requests.length);
 const nearIndex=vm.runInContext("discoverSession.messages.length-1",c);
 const nearbyIds=Array.from(vm.runInContext("discoverSession.messages.at(-1).nearby.ids",c));
 assert.equal(nearbyIds.length,3);
@@ -1403,6 +1404,8 @@ assert(nearbyIds.every(id=>rows.some(p=>p[0]===id&&p[3]==="cafe"&&p[2]==="eunpye
 node("#discover-course-map-near-"+nearIndex).onclick();
 assert.deepEqual(Array.from(mapPoints),nearbyIds);c.n.closeDiscoverCourseMap();
 const stalePick=node("#near-add-"+nearIndex+"-0").onclick;
+await v3Turn("카페 먼저 보여줘","open_explore",true);await tapOffer();
+assert(Array.from(vm.runInContext("discoverSession.messages.at(-1).nearby.ids",c)).every(id=>!nearbyIds.includes(id)));
 scope++;stalePick();assert.equal(drafts.length,v3Writes);
 await v3Start();
 for(const query of ["오롯 식당가보고 싶어","오롯 데이트 만들어줘","앱에 오롯 식당을 가는 데이트 만들어줘"])await v3Turn(query,"open_explore",true);
@@ -1410,7 +1413,7 @@ await tapOffer();assert.equal(submitted.at(-1),"오롯");assert.equal(drafts.len
 assert.match(log(),/같은 이름이 없어요/);
 await v3Start();await v3Turn("오롯이김밥 식당 가보고 싶어","open_explore",true);await tapOffer();
 assert.deepEqual(Array.from(vm.runInContext("discoverSession.messages.at(-1).nearby.ids",c)),["osm-n13930543847"]);
-for(const term of ["방탈출","볼링장","클라이밍"]){
+for(const term of ["방탈출","볼링장","클라이밍","유리공예","판화제작","가상서핑체험","천문관측"]){
   await v3Start();
   await v3Turn(term+" 껴있는 데이트하고싶어","ask_course");
   const count=submitted.length;
@@ -1418,6 +1421,39 @@ for(const term of ["방탈출","볼링장","클라이밍"]){
   assert.equal(submitted.length,count);assert.doesNotMatch(log(),/코스 미리보기/);
   await tapOffer();assert.equal(submitted.at(-1),"성수 "+term);
 }
+for(const phrase of ["데이트를 하고 싶어","사담을 하고 싶어","오늘은 공부를 하고 싶어"]){
+  assert.equal(c.discoverRequiredSearch(phrase),null);
+}
+await v3Start();await v3Turn("그거 포함","ask_course");
+await v3Turn("성수 유리공예 검색해줘","open_explore",true);
+await tapOffer();assert.equal(submitted.at(-1),"성수 유리공예");
+await v3Start();await v3Turn("판화제작 포함","ask_course");
+await v3Turn("은평구 구산동 쪽","open_explore",true);
+await tapOffer();assert.equal(submitted.at(-1),"구산동 판화제작");
+for(const phrase of ["그거 꼭 포함해줘","장소 포함","공방이랑 영화관 포함","친구 집 포함","개인정보 넣어줘","회사주소 포함","1234 포함","어딘가 필수"]){
+  assert.equal(c.discoverRequiredSearch(phrase)?.keyword,"",phrase);
+}
+for(const phrase of ["그거 포함","어딘가 필수","공방이랑 영화관 포함"]){
+  const before=submitted.length;await v3Start();await v3Turn(phrase,"ask_course");
+  await v3Turn("성수?","preview_course");assert.equal(submitted.length,before);
+}
+for(const event of ["new","cancel","revoke","expire","seat"]){
+  await v3Start();await v3Turn("유리공예를 포함한 코스","ask_course");
+  await v3Turn("성수?","preview_course",true);
+  const old=node("#discover-context-apply").onclick,before=submitted.length;
+  if(event==="new")node("#discover-new-chat").onclick();
+  if(event==="cancel")node("#discover-context-cancel").onclick();
+  if(event==="revoke")node("#workers-chat-revoke").onclick();
+  if(event==="seat")scope++;
+  if(event==="expire")c.Date=class extends Date{static now(){return Date.now()+120001;}};
+  await old();c.Date=Date;assert.equal(submitted.length,before);
+}
+await v3Start();await v3Turn("도자기체험 넣어줘","ask_course");
+await v3Turn("성수?","preview_course",true);
+const oldTerm=node("#discover-context-apply").onclick;
+await v3Turn("홍대?","open_explore",true);
+const beforeSwitch=submitted.length;await oldTerm();assert.equal(submitted.length,beforeSwitch);
+await tapOffer();assert.match(submitted.at(-1),/^홍대 도자기체험$/);
 await v3Start();await v3Turn("은평구 구산동 쪽");await v3Turn("팝업 보여줘","open_explore",true);
 await tapOffer();assert.match(log(),/찾지 못했어요/);assert.doesNotMatch(log(),/near-add-/);
 await v3Start();await v3Turn("은평구 구산동 쪽");

@@ -160,6 +160,53 @@ function renderRecentSearches() {
     try { localStorage.removeItem(searchHistoryKey); } catch {} renderRecentSearches();
   };
 }
+// Only pass records from this search's independent SEMAS response. Never
+// build an anchor from a merged display row, saved data or a provider link.
+function publicCourseStop(p){
+  return p?.source==="SEMAS"&&!p.custom&&/^semas-[a-zA-Z0-9]{1,30}$/.test(p.id)&&
+    ["food","cafe"].includes(p.group)&&typeof p.name==="string"&&p.name.trim().length>0&&
+    typeof p.address==="string"&&p.address.trim().length>0&&Number.isFinite(p.lat)&&
+    Number.isFinite(p.lng)&&p.lat>=33&&p.lat<=39&&p.lng>=124&&p.lng<=132;
+}
+function publicCourseChoices(anchor,candidates){
+  if(!publicCourseStop(anchor)||!Array.isArray(candidates))return [];
+  const nearby=candidates.filter(p=>publicCourseStop(p)&&p.group!==anchor.group&&
+    p.id!==anchor.id&&Q(anchor,p)<=1500).sort((a,b)=>Q(anchor,a)-Q(anchor,b));
+  return Le([anchor,...nearby]).slice(1);
+}
+async function previewPublicPair(anchor,button,current){
+  const valid=()=>current()&&button.isConnected&&pairReady();
+  if(!valid()||button.disabled||button.hidden||!publicCourseStop(anchor))return;
+  button.disabled=true;
+  const panel=button.closest("article").querySelector("[data-public-pair]");
+  panel.hidden=false;
+  panel.textContent="주변 장소를 찾고 있어요.";
+  const group=anchor.group==="food"?"cafe":"food";
+  const result=await coupleRequest({action:"nearbyCatalog",lat:anchor.lat,lng:anchor.lng,group,offset:0}).catch(()=>null);
+  if(!valid())return;
+  const rows=publicCourseChoices(anchor,result?.candidates);
+  if(!rows.length){
+    panel.textContent=Array.isArray(result?.candidates)?"1.5km 안에서 함께 갈 "+(group==="food"?"식당":"카페")+"를 찾지 못했어요.":"주변 장소를 불러오지 못했어요.";
+    button.disabled=false;return;
+  }
+  button.hidden=true;
+  function show(index){
+    const next=rows[index];
+    panel.innerHTML='<p><strong>'+h(he(anchor))+' → '+h(he(next))+'</strong></p><p class="meta">'+
+      h(next.address)+' · 직선 '+h(Vt(Q(anchor,next)))+' · 공공 상가 정보</p>'+
+      (index+1<rows.length?'<button type="button" class="secondary wide" data-next-pair>다른 후보 보기</button>':'<p class="meta">이번 검색의 마지막 후보예요.</p>')+
+      '<button type="button" class="primary wide" data-add-pair>두 곳을 일정 초안에 담기</button>';
+    const more=panel.querySelector("[data-next-pair]"),add=panel.querySelector("[data-add-pair]");
+    if(more)more.onclick=()=>{if(valid()&&more.isConnected)show(index+1);};
+    add.onclick=()=>{
+      if(!valid()||!add.isConnected||add.disabled)return;
+      add.disabled=true;
+      if(!appendToDate([anchor,next],45,true))add.disabled=false;
+    };
+  }
+  show(0);
+}
+
 function toggleCoursePlace(place) {
   if (!place) return;
   if (courseBasket.has(place.id)) courseBasket.delete(place.id);
@@ -434,6 +481,10 @@ async function aa(query, page = 1) {
     const unified = !mode && active;
     const provider = !unified && active && mode !== "saved" && state !== "loading"
       ? providerSection(params,remote,state==="offline" ? "unavailable" : response?.kakao_status,next,matches.length) : "";
+    const pairSources=new Map();
+    if(unified&&pairReady()&&state!=="loading")for(const row of venueRows){
+      if(publicCourseStop(row)&&matches.includes(row))pairSources.set(row.id,row);
+    }
     const shown = unified ? explorerResults({query,center,rows:matches,remote}) : matches.map(p=>({p,link:false}));
     const unavailable = unified && state !== "loading" && response?.kakao_status && response.kakao_status !== "ok";
     const loadMore = unified && (next || ((state==="offline" || response?.kakao_status==="unavailable") && page>1 && page<=3 && remote.length ? page : null));
@@ -449,20 +500,24 @@ async function aa(query, page = 1) {
         '<article class="venue-result"><div class="search-result venue-link-result">'+placeThumbnail(place)+'<strong>'+h(place.name)+
         '</strong><small>'+h(explorerLinkLine(place))+'</small></div><div class="venue-row-actions">'+
         '<button type="button" class="secondary" data-kakao-save="'+O(place.id)+'">지도 링크 저장</button></div>'+
-        '<p class="meta">지도 링크만 저장할 수 있어요.</p></article>' :
+        '<p class="meta">카카오맵 · 지도 링크만 저장할 수 있어요. 코스에는 공개 장소를 선택해 주세요.</p></article>' :
         '<article class="venue-result"><button type="button" class="search-result" data-act="selectResult" data-id="' + O(place.id) + '">' +
         placeThumbnail(place) + '<strong>' + h(he(place)) + '</strong><small>' + h([place.categoryLabel || le[place.group], center ? Vt(Q(center,place)) : "", place.address || _(place.area)].filter(Boolean).join(" · ")) +
         '</small></button>' + (!mode ? '<div class="venue-row-actions">' +
         (canMap && Number.isFinite(place.lat) && Number.isFinite(place.lng) ? '<button type="button" class="textlink" aria-label="' + O(he(place) + " 지도에서 보기") + '" data-venue-locate="' + O(place.id) + '">위치</button>' : "") +
         '<button type="button" class="textlink" data-venue-save="' + O(place.id) + '" aria-label="' + O(he(place) + ' 저장') + '">' +
         (personalSaved(place.id) ? '저장됨' : '저장') + '</button><button type="button" class="secondary" data-venue-add="' + O(place.id) + '" aria-label="' + O(he(place) + (courseBasket.has(place.id) ? ' 코스에서 빼기' : ' 코스에 추가')) + '">' +
-        (courseBasket.has(place.id) ? '코스에서 빼기' : '코스에 추가') + '</button>' + (pairReady() ? u("sharePersonal", "함께 갈 곳에 담기", "textlink", "heart", place.id) : '') + '</div>' : '') + '</article>').join("") :
+        (courseBasket.has(place.id) ? '코스에서 빼기' : '코스에 추가') + '</button>' + (pairReady() ? u("sharePersonal", "함께 갈 곳에 담기", "textlink", "heart", place.id) : '') + '</div>' : '') +
+        (pairSources.get(place.id)===place?'<button type="button" class="secondary wide" data-pair-anchor="'+O(place.id)+'">이곳부터 두 곳 코스 짜기</button><div data-public-pair role="status" hidden></div>':'')+'</article>').join("") :
         (remote.length ? '' : state === "offline" ? '<p class="meta">지금은 이 장소를 찾을 수 없어요.</p>' : '<div class="helperbox"><strong>찾은 장소가 없어요</strong><p>동네와 업종을 함께 써 보세요. 예: 연남동 파스타</p><button type="button" id="venue-reset" class="textlink">' + (district || group || center ? "필터만 초기화" : "검색어 수정") + '</button></div>')) +
       (loadMore?'<button type="button" class="secondary wide" data-provider-more>'+((state==="offline"||response?.kakao_status==="unavailable")?"다시 시도":"더 찾기")+'</button>':"")+
       '<p class="venue-credit meta">' + T("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors") +
       (unified && remote.length?' · 카카오맵 제공':"")+
       (response?.source_date ? ' · 공공 상가정보 ' + h(response.source_date) : '') + ' · 현재 영업 여부는 방문 전 확인해 주세요.</p>' +
       (state === "offline" && !loadMore ? '<button type="button" id="venue-retry" class="secondary wide">다시 검색하기</button>' : '');
+    output.querySelectorAll("[data-pair-anchor]").forEach(button=>{
+      button.onclick=()=>previewPublicPair(pairSources.get(button.dataset.pairAnchor),button,current);
+    });
     output.querySelectorAll("[data-venue-add]").forEach(button =>
       button.onclick = () => toggleCoursePlace(U(button.dataset.venueAdd)));
     if (canMap) {
@@ -587,9 +642,9 @@ function providerSection(params, rows, status, next, localCount, compact=false) 
   const featured = rows.length && (exact(sorted[0]) || !localCount || rows.length===1) ? cards.shift() : "";
   return '<section class="provider-results" aria-label="카카오맵 검색 결과">'+
     '<p class="provider-count" role="status">카카오맵 '+(unavailable && !rows.length ? "확인 불가" : rows.length+"곳")+
-    (compact && rows.length ? ' · 핀 없이 링크만 저장' : ' · 일정에 담을 수 있는 장소 '+localCount+'곳')+'</p>'+
+    (compact && rows.length ? ' · 핀 없이 링크만 저장 · 일정 추가 불가' : ' · 일정에 담을 수 있는 장소 '+localCount+'곳')+'</p>'+
     (unavailable ? '<p role="status">'+h(messages[status] || messages.unavailable)+'</p>' : "")+
-    (rows.length && !compact ? '<p>카카오맵 제공 · 지도 링크만 저장할 수 있어요.</p>' : "")+
+    (rows.length && !compact ? '<p>카카오맵 제공 · 지도 링크만 저장할 수 있어요. 일정에는 아래 공개 장소를 선택해 주세요.</p>' : "")+
     featured+
     (cards.length ? '<details class="personal-options"><summary>카카오맵 결과 '+cards.length+'곳 더 보기</summary>'+cards.join("")+'</details>' : "")+
     (next ? '<button type="button" class="secondary wide" data-provider-more>카카오에서 더 찾기</button>' : "")+

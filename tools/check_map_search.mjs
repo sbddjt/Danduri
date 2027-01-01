@@ -467,3 +467,40 @@ ctx.gt("","",null,"");
 assert.equal(locate.disabled,false);
 console.log("GPS scope: late success/error ignored after district/sort/account/close; fresh location still works.");
 console.log("Map search runtime: nearest 40/75, text/category/aliases, radius/dedup, scope, stale replies, partial coverage, advanced search, reset, map expansion/return, local add/review, optional recommendation passed.");
+
+// Server-only public anchors, independent of the bundled index and provider UI.
+{
+ const a={id:"semas-TEST01",name:"가상 식당",source:"SEMAS",address:"서울 가상로 1",lat:37.61,lng:126.91,group:"food"};
+ const b={...a,id:"semas-TEST02",name:"가상 카페",group:"cafe",lng:126.912,address:"서울 가상로 2"};
+ const d={...b,id:"semas-TEST03",name:"다른 카페",lng:126.914,address:"서울 가상로 3"};
+ const remote={...b,id:"kakao-101",source:"KAKAO"};
+ const blocked=[remote,{...b,source:"KAKAO"},{...b,id:"kakao-888"},{...b,custom:true},{...b,lng:129},{...b,lat:NaN},{...b,group:"food"},null];
+ assert.deepEqual(ids(ctx.publicCourseChoices(a,[...blocked,d,b,b])),[b.id,d.id]);
+ assert.deepEqual(ids(ctx.publicCourseChoices(b,[a])),[a.id]);
+ assert.deepEqual(ids(ctx.publicCourseChoices(remote,[a])),[]);
+ let current=true,lookups=0,writes=0,finish;
+ const more={isConnected:true},add={isConnected:true};
+ const panel={querySelector:s=>s==="[data-next-pair]"?more:add};
+ const button=()=>({isConnected:true,closest:()=>({querySelector:()=>panel})});
+ ctx.pairReady=()=>true;
+ ctx.coupleRequest=p=>{
+   assert.deepEqual({...p},{action:"nearbyCatalog",lat:a.lat,lng:a.lng,group:"cafe",offset:0});
+   lookups++;return new Promise(r=>{finish=r;});
+ };
+ ctx.appendToDate=(stops,minutes,review)=>{
+   assert.deepEqual(ids(stops),[a.id,d.id]);assert.equal(review,true);writes++;return true;
+ };
+ await ctx.previewPublicPair(remote,button(),()=>current);assert.equal(lookups,0);
+ const stale=ctx.previewPublicPair(a,button(),()=>current);current=false;
+ finish({candidates:[d]});await stale;assert.equal(panel.innerHTML,undefined);current=true;
+ for(const response of [null,{candidates:[]},{candidates:blocked}]){
+   const empty=ctx.previewPublicPair(a,button(),()=>current);finish(response);await empty;
+   assert.match(panel.textContent,/불러오지 못|찾지 못/);assert.equal(writes,0);
+ }
+ const trigger=button(),pending=ctx.previewPublicPair(a,trigger,()=>current);
+ await ctx.previewPublicPair(a,trigger,()=>current);finish({candidates:[remote,d,b,b]});await pending;
+ assert.match(panel.innerHTML,/가상 카페/);more.onclick();assert.match(panel.innerHTML,/다른 카페/);
+ assert.doesNotMatch(panel.innerHTML,/data-next-pair/);assert.equal(lookups,5);assert.equal(writes,0);
+ current=false;add.onclick();assert.equal(writes,0);current=true;add.onclick();add.onclick();assert.equal(writes,1);
+ console.log("PASS verified public server pair, no provider rows, scope, empty, no repeat, explicit draft");
+}
