@@ -451,7 +451,7 @@ assert(!c.discoverAbstractRecommendation("오롯 추천해줘"));assert(!c.disco
 
 assert.equal(drafts.length,writesBeforeContext+1);
 console.log("Automatic readiness, one-time consent, no hidden inference, scoped route/new-chat permission, private/local intent guard passed.");
-// Revoke during inference and cancel initial readiness before it resolves.
+// Revoke during inference and internally abort initial readiness on navigation.
 let workerLate;
 c.fetch=(_path,request)=>{
   const body=JSON.parse(request.body);workerBodies.push(body);
@@ -465,11 +465,14 @@ node("#workers-chat-revoke").onclick();await unanswered;
 assert.match(node("#discover-conversation").innerHTML,/AI 답변을 중단/);
 workerLate?.({ok:true,json:async()=>({reply:"늦게 온 답변",historyProof:proof(),proposal:"none"})});
 await flushWorkers();assert.doesNotMatch(node("#discover-conversation").innerHTML,/늦게 온 답변/);
-let cancelledSignal;c.fetch=(_path,request)=>{cancelledSignal=request.signal;return new Promise(()=>{});};
+let cancelledSignal,cancelledResolve;const handshakeBodies=[];c.fetch=(_path,request)=>{cancelledSignal=request.signal;handshakeBodies.push(JSON.parse(request.body));return new Promise(resolve=>{cancelledResolve=resolve;});};
 node("#workers-chat-toggle").onclick();await flushWorkers();
-node("#workers-chat-stop").onclick();assert(cancelledSignal.aborted);
-await flushWorkers();assert.match(node("#workers-chat-status").textContent,/취소/);
-console.log("Immediate in-flight AI revocation and initial capability cancellation passed.");
+assert.deepEqual(handshakeBodies,[{capability:true}]);assert.doesNotMatch(root,/workers-chat-stop/);assert.match(root,/id="workers-chat-status" role="status" aria-live="polite" aria-atomic="true"/);
+assert.match(node("#workers-chat-status").textContent,/AI 연결 확인 중/);assert(node("#workers-chat-toggle").disabled);
+node("#workers-chat-toggle").onclick();await flushWorkers();assert.equal(handshakeBodies.length,1);
+c.H("home");assert(cancelledSignal.aborted);cancelledResolve({ok:true,json:async()=>({ticket:proof()})});await flushWorkers();
+assert(node("#workers-chat-consent").hidden);assert.equal(handshakeBodies.length,1);
+console.log("PASS visible automatic connection status only, no cancel or duplicate probe, internal route-away abort and late proof ignored; in-flight revocation intact.");
 
 // User's actual Korean conversation, offline public catalogue only.
 scope++;c.n.tab="assistant";c.window.DanduriWeb=false;c.discoveryPage();
@@ -503,7 +506,7 @@ c.coupleState={signed:true};scope++;c.discoveryPage();assert.match(node("#worker
 c.pairReady=()=>true;scope++;c.discoveryPage();
 assert.equal(node(".workers-chat-status-row").hidden,false);
 assert.match(node("#workers-chat-status").textContent,/연결 확인/);
-assert.equal(node("#workers-chat-stop").hidden,false);
+assert.doesNotMatch(root,/workers-chat-stop/);assert.match(root,/id="workers-chat-cancel"/);
 assert.equal(node("#workers-chat-unavailable").hidden,true);
 const floatMotion=css.split("@keyframes discover-heart-float")[1]?.split("@keyframes")[0]||"";assert(floatMotion.includes("rotate(-6deg)")&&floatMotion.includes("rotate(6deg)")&&floatMotion.includes("var(--heart-lift)"));assert(css.includes(".discover-heart.thinking .discover-heart-media{animation:discover-heart-think"));assert(css.includes(".discover-heart.answer .discover-heart-media{animation:discover-heart-answer"));assert.match(css,/42%,43%,85%,86%\{transform:scaleY\(\.12\)/);
 console.log("AI readiness: guest/paired/native/security status and explicit existing auth actions; reduced-motion safe sway passed.");
@@ -660,7 +663,7 @@ c.fetch=(_path,request)=>{
   return Promise.resolve({ok:true,json:async()=>({reply:"외부 답변",historyProof:proof(),proposal:"none"})});
 };
 scope++;c.discoveryPage();await flushWorkers();await send("배고파");
-assert.deepEqual(warmBodies,[{capability:true}]);assert.equal(node("#workers-chat-allow").textContent,"동의하고 보내기");assert(node("#workers-chat-allow").disabled);
+assert.deepEqual(warmBodies,[{capability:true}]);assert.doesNotMatch(root,/workers-chat-stop/);assert.equal(node("#workers-chat-allow").textContent,"동의하고 보내기");assert(node("#workers-chat-allow").disabled);
 warmResolve({ok:true,json:async()=>({ticket:proof()})});await flushWorkers();
 assert.equal(warmBodies.length,1);assert(!node("#workers-chat-allow").disabled);
 assert.equal(node("button[type=submit]").disabled,true,"waiting for explicit consent");

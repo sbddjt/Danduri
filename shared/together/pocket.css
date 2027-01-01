@@ -3209,8 +3209,7 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .workers-chat-status-row{flex:none;display:flex;align-items:center;gap:8px;max-width:100%}
 .workers-chat-status-row[hidden]{display:none}
 .workers-chat-status-row p{margin:0;font-size:.78rem;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
-.workers-chat-status-row button{min-height:44px;min-width:44px;padding:6px 10px}
-.workers-chat-status-row button[hidden],.workers-chat-options button[hidden]{display:none}
+.workers-chat-options button[hidden]{display:none}
 .workers-chat-options{display:flex;flex-wrap:wrap;gap:6px}
 
 /* Optional, device-only taste controls; visible boxed touch targets. */

@@ -612,7 +612,7 @@ function discoveryPage() {
       '<div id="workers-chat-consent" class="workers-chat-consent" hidden><strong>AI 대화 사용하기</strong><p>'+h(typeof workersChatDisclosure==="string"?workersChatDisclosure:"")+'</p><div><button type="button" id="workers-chat-cancel" class="secondary">나중에</button><button type="button" id="workers-chat-allow" class="primary">동의하고 사용</button></div></div>'+
       '<div id="workers-chat-options" class="workers-chat-options" hidden><button type="button" id="workers-chat-retry" class="secondary" hidden>다시 확인</button><button type="button" id="workers-chat-revoke" class="secondary">외부 AI 사용 중지</button></div></div>'+
     '<div id="discover-conversation" role="log" aria-live="polite"></div></div>'+
-    '<div class="workers-chat-status-row" hidden><p id="workers-chat-status" role="status" aria-live="polite"></p><button type="button" id="workers-chat-stop" class="secondary" hidden>취소</button></div>'+
+    '<div class="workers-chat-status-row" hidden><p id="workers-chat-status" role="status" aria-live="polite" aria-atomic="true"></p></div>'+
     '<form id="discover-search-form" class="discover-search" role="search">'+
       '<label class="visually-hidden" for="discover-query">장소 검색 또는 코스 추천 요청</label>'+
       '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="예: 홍대에서 2시간 데이트 코스">'+
@@ -716,7 +716,7 @@ function discoveryPage() {
   const workerHistory=session.workerHistory||(session.workerHistory={});
   const makeWorkers=()=>workersAvailable?createWorkersChat({current,permission,history:workerHistory}):null;
   let workers=makeWorkers(),workersConnecting=false,workersPending=false,pendingConsent=null;
-  const connect=k("#workers-chat-connect"),toggle=k("#workers-chat-toggle"),consent=k("#workers-chat-consent"),workerStatus=k("#workers-chat-status"),workerAllow=k("#workers-chat-allow"),tools=k("#discover-chat-tools"),newChat=k("#discover-new-chat"),workerOptions=k("#workers-chat-options"),workerStop=k("#workers-chat-stop"),workerRetry=k("#workers-chat-retry");
+  const connect=k("#workers-chat-connect"),toggle=k("#workers-chat-toggle"),consent=k("#workers-chat-consent"),workerStatus=k("#workers-chat-status"),workerAllow=k("#workers-chat-allow"),tools=k("#discover-chat-tools"),newChat=k("#discover-new-chat"),workerOptions=k("#workers-chat-options"),workerRetry=k("#workers-chat-retry");
   consent.hidden=true;workerOptions.hidden=true;toggle.hidden=!workersAvailable;
   const tasteButton=k("#discover-taste-settings");
   const preferenceStore=typeof discoverPreferenceStore==="undefined"?null:discoverPreferenceStore;
@@ -772,7 +772,6 @@ function discoveryPage() {
     workerAllow.textContent=pendingConsent?"동의하고 보내기":"동의하고 사용";
     syncComposer();
     statusRow.hidden=!workersAvailable||(!status&&!workersConnecting);
-    workerStop.hidden=!workersConnecting;
     workerRetry.hidden=permission.status==="ok";
     connect.hidden=!workersAvailable||(consent.hidden&&workerOptions.hidden);
   };
@@ -807,10 +806,6 @@ function discoveryPage() {
   k("#workers-chat-cancel").onclick=()=>{
     if(!current())return;
     permission.declined=true;consent.hidden=true;abandonConsent();workerUi();
-  };
-  workerStop.onclick=()=>{
-    if(!current()||!workersConnecting)return;
-    resetWorkers();permission.declined=true;abandonConsent();workerUi("AI 연결 확인을 취소했어요.");
   };
   workerRetry.onclick=()=>{if(current()&&workers&&!workersConnecting)checkWorkers(true);};
   k("#workers-chat-revoke").onclick=()=>{
