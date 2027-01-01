@@ -1028,7 +1028,8 @@ def verify_shell_update(browser, origin, server, width, height, output):
         server.shell_phase = "complete"
         check.tap()
         expect(page.locator("#app-update-ready-row")).to_be_visible(timeout=15000)
-        expect(page.locator("#app-update-status")).to_contain_text("새 버전이 준비됐어요")
+        expect(page.locator("#app-update-status")).to_contain_text("적용 방법을 확인해 주세요")
+        expect(page.get_by_text("새로운 커플 소식이 없어요.",exact=True)).to_be_visible()
         assert page.evaluate("window.fixtureNoReload") is True
         assert page.evaluate("navigator.serviceWorker.ready.then(r => !!r.waiting)")
         server.update_hold.set()

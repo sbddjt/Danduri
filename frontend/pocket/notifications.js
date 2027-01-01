@@ -95,7 +95,7 @@ const updateStatusText=Object.freeze({
   idle:"새 버전이 있는지 직접 확인할 수 있어요.",
   checking:"새 버전을 확인하고 있어요.",
   installing:"새 버전을 준비하고 있어요.",
-  ready:"새 버전이 준비됐어요. 아래 안내를 확인해 주세요.",
+  ready:"아래 안내에서 적용 방법을 확인해 주세요.",
   offline:"인터넷 연결 후 다시 확인해 주세요.",
   error:"확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
   unavailable:"확인 기능에 연결하지 못했어요. 작성 중인 내용을 저장한 뒤 앱을 다시 열어 주세요.",
@@ -144,7 +144,7 @@ async function openNotifications() {
         ? visibleItems
             .map((item) => personalRow(item.act, item.title, item.detail || "", item.id===updateNoticeId?"up":"calendar", item.key))
             .join("")
-        : items.length?"":'<p class="personal-empty">새로운 소식이 없어요.</p>'),
+        : items.length?"":'<p class="personal-empty">'+(controls?"새로운 커플 소식이 없어요.":"새로운 소식이 없어요.")+'</p>'),
     "notifications",
   );
   const checkButton=k("#app-update-check");
