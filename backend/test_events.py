@@ -88,6 +88,9 @@ class EventNormalizationTest(TestCase):
             self.assertNotIn("movies", client.get("/v1/events", headers=headers).json())
             feed.assert_not_awaited()
             with patch.dict("os.environ", {"DANDURI_TMDB_READ_TOKEN": "test-only"}):
+                self.assertNotIn("movies", client.get("/v1/events?seoul_only=true", headers=headers).json())
+                feed.assert_not_awaited()
+                self.assertEqual(client.get("/v1/events?seoul_only=true").status_code, 401)
                 self.assertEqual(client.get("/v1/events", headers=headers).json()["movies"], feed.return_value)
                 self.assertEqual(client.get("/v1/events", headers=headers).json()["movies"], feed.return_value)
                 feed.assert_awaited_once()

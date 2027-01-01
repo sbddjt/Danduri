@@ -39,3 +39,89 @@ const late=ctx.tavilyWebRequest({...inputs,mode:"preview",signal:abort.signal,po
 abort.abort();resolve({ok:true,json:()=>({query:"서울 마포구 카페",ticket:proof()})});
 assert.equal((await late).status,"cancelled");
 console.log("PASS strict optional public search intent, safe source validation, explicit consent, preview and confirmed dispatch, stale cancellation.");
+const day="2027-01-01",district="마포구",category="exhibition";
+const source={title:"  합성   전시  ",url:"https://culture.seoul.go.kr/event/detail?id=123#info",snippet:"신뢰하지 않는 임의 문구"};
+const event={id:"a".repeat(20),title:"합성 전시",venue:"합성 행사장",district,kind:"전시",start:day,end:"2027-01-03",
+  lat:37.55,lng:126.92,detail_url:"https://culture.seoul.go.kr/event/detail?id=123",url:"https://culture.seoul.go.kr",price:"무료",image:"https://not-allowed.com/foo"};
+const feed={status:"ok",source:"https://data.seoul.go.kr/dataList/OA-15486/A/1/datasetView.do",as_of:day,events:[event]};
+const match=(s=source,f=feed,d=district,c=category,t=day)=>ctx.tavilyMatchOfficialEvent(s,f,d,c,t);
+assert.equal(match().id,event.id);assert.equal(match().lat,event.lat);assert.equal(match().image,undefined);
+assert.equal(match({...source,title:"different but same exact official event URL"}).id,event.id);
+assert.equal(match({...source,title:"합성 전시 추천",url:"https://culture.seoul.go.kr"}),null);
+assert.equal(match({...source,title:"합성",url:"https://culture.seoul.go.kr/event/detail?id=124"}),null);
+assert.equal(match({...source,title:event.title,url:"https://culture.seoul.go.kr/event/detail?id=124"}),null,"same exact title with contradictory event ID never verifies");
+assert.equal(match({...source,title:event.title,url:"https://culture.seoul.go.kr"}),null,"generic page never verifies");
+assert.equal(match({...source,title:event.title,url:"https://culture.seoul.go.kr/event/detail?id=main"},{...feed,events:[{...event,detail_url:"https://culture.seoul.go.kr/event/detail?id=main"}]}),null);
+assert.equal(match({...source,title:"전시회",url:"https://culture.seoul.go.kr/event/detail?id=124"},{...feed,events:[{...event,title:"전시회"}]}),null);
+assert.equal(match(source,{...feed,events:[event,{...event,district:"종로구",id:"c".repeat(20)}]}),null,"shared URL is ambiguous across districts");
+assert.equal(match(source,{...feed,events:[event,{...event,id:"b".repeat(20),lat:null}]}),null,"ambiguity must not be resolved by valid coordinates");
+for(const f of [{...feed,stale:true},{...feed,as_of:"2026-12-31"},{...feed,status:"loading"},{...feed,source:"other"},
+  ...[{lat:null},{lat:0},{end:"2026-12-31"},{start:"2027-02-30"},{district:"종로구"},{kind:"팝업"}].map(p=>({...feed,events:[{...event,...p}]}))])
+  assert.equal(match(source,f),null);
+assert.equal(match(source,feed,district,"cafe"),null);
+const requests=[];
+const args={source,district,category,today:day,signal:new AbortController().signal,post:async(path,init)=>{requests.push({path,init});return {ok:true,json:async()=>feed};}};
+assert.equal((await ctx.tavilyLookupOfficialEvent(args)).id,event.id);
+assert.equal(requests[0].path,"/v1/events?seoul_only=true");assert.equal(requests[0].init.method,"GET");assert.equal(requests[0].init.body,undefined);
+const stale=new AbortController();stale.abort();
+assert.equal(await ctx.tavilyLookupOfficialEvent({...args,signal:stale.signal}),null);assert.equal(requests.length,1);
+console.log("PASS explicit canonical event lookup, unique exact event-specific URL, coordinate/date/category and ambiguity guards, link-only fallback, no snippet or query sent.");
+// Actual official-only detail path must keep the canonical feed coordinates, skip
+// catalog/OSM substitution, and require a current explicit date action.
+const discovery=readFileSync(new URL("../frontend/pocket/discovery.js",import.meta.url),"utf8");
+const detail=discovery.slice(discovery.indexOf("async function openEvent("),discovery.indexOf("\n}",discovery.indexOf("async function openEvent("))+2);
+let valid=true,picked=null,transient=null,detailHtml="",searched=0,sheet="";
+const detailNodes=new Map(),detailNode=id=>{
+ if(!detailNodes.has(id))detailNodes.set(id,{isConnected:true,innerHTML:""});
+ return detailNodes.get(id);
+};
+const detailCtx=vm.createContext({n:{},f:{pins:[]},F:{},B:{mapo:{name:district}},fe:()=>day,eventsSource:feed.source,
+ coupleState:{signed:true,space:{people:[{},{}]}},eventsData:null,E:(_title,html,key)=>{sheet=key;detailHtml=html;detailCtx.n.dialogKey=key;},
+ h:String,O:String,T:(url,label)=>label+" "+url,k:detailNode,wireEventImages(){},ta:p=>{transient=p;},
+ ke:()=>{searched++;throw Error("forbidden catalog lookup");},pickPlanForPlace:(p,e,guard)=>{picked={p,e,guard};}});
+vm.runInContext(detail,detailCtx);
+const canonical=match();
+await detailCtx.openEvent(canonical.id,{verified:canonical,valid:()=>valid});
+assert.equal(searched,0);assert.equal(picked,null);assert.equal(transient.lat,canonical.lat);assert.equal(transient.lng,canonical.lng);
+assert.match(detailHtml,/합성 행사장/);assert.doesNotMatch(detailHtml,/event-poster|관심 행사 저장/);
+assert.match(detailNode("#event-nearby").innerHTML,/37\.55,126\.92/);
+detailNode("#event-plan").onclick();assert.equal(picked.p.id,"pin-event-"+event.id);assert.equal(picked.e.start,day);assert(picked.guard());
+valid=false;picked=null;detailNode("#event-plan").onclick();assert.equal(picked,null);
+console.log("PASS actual official detail, canonical coordinates, no silent OSM substitution and explicit scoped date handoff.");
+// Deferred picker actions must be connected/current and never invent dates.
+const saved=readFileSync(new URL("../frontend/pocket/saved-places.js",import.meta.url),"utf8");
+const picker=saved.slice(saved.indexOf("function pickPlanForPlace("),saved.indexOf("\n}",saved.indexOf("function pickPlanForPlace("))+2);
+let edits=[],pickerCurrent=true,planChoices=[{id:"a",body:{title:"기간 안",date:day,stops:[]}},{id:"b",body:{title:"기간 밖",date:"2027-01-04",stops:[]}}];
+const chooseButton={dataset:{addPlan:"a"},isConnected:true},newButton={isConnected:true};
+const pickerCtx=vm.createContext({n:{dialogKey:"event"},coupleState:{signed:true},pairReady:()=>true,seoulDay:()=>day,
+ plansByDate:()=>planChoices,dateStopPayload:p=>p,he:p=>p.name,h:String,O:String,
+ E:(_title,html,key)=>{pickerCtx.n.dialogKey=key;assert.match(html,/기간 안/);assert.doesNotMatch(html,/기간 밖/);},
+ we:{querySelectorAll:()=>[chooseButton]},k:()=>newButton,editCouplePlan:(item,opts)=>edits.push({item,opts})});
+vm.runInContext(picker,pickerCtx);
+pickerCtx.pickPlanForPlace(transient,canonical,()=>pickerCurrent);
+assert.equal(edits.length,0);
+chooseButton.onclick();assert.equal(edits.length,1);assert.equal(edits[0].item.id,"a");
+chooseButton.isConnected=false;chooseButton.onclick();assert.equal(edits.length,1);
+pickerCurrent=false;newButton.onclick();assert.equal(edits.length,1);
+pickerCurrent=true;pickerCtx.n.dialogKey="different";newButton.onclick();assert.equal(edits.length,1);
+planChoices=[];pickerCtx.pickPlanForPlace(transient,{...canonical,start:"2027-01-02"},()=>pickerCurrent);
+assert.equal(edits.at(-1).opts.date,"2027-01-02");
+console.log("PASS deferred connected picker, scoped cancellation and date-limited candidate choices.");
+const alternative={...event,id:"b".repeat(20),title:"독립 공식 전시",detail_url:"https://culture.seoul.go.kr/event/detail?id=456"};
+const candidates=(rows)=>ctx.tavilyIndependentOfficialEvents({...feed,events:rows},district,category,day);
+assert.equal(candidates([]).length,0);
+assert.equal(candidates([alternative]).length,1);
+assert.equal(candidates([event,alternative,{...event,id:"c".repeat(20),lat:0}]).length,2);
+assert.equal(candidates([event,event]).length,0,"duplicate canonical ID is ambiguous");
+assert.equal(candidates([event,alternative,{...event,id:"c".repeat(20)},{...event,id:"d".repeat(20)}]).length,3);
+assert.equal(ctx.tavilyIndependentOfficialEvents({...feed,stale:true},district,category,day).length,0);
+const generic={...source,url:"https://culture.seoul.go.kr/"};
+const priorReads=requests.length;
+const result=await ctx.tavilyLookupOfficialEvent({...args,source:generic,includeCandidates:true});
+assert.equal(result.match,null);assert.equal(result.candidates.length,1);assert.equal(requests.length,priorReads+1);
+const exact=await ctx.tavilyLookupOfficialEvent({...args,includeCandidates:true});
+assert.equal(exact.match.id,event.id);assert.equal(exact.candidates.length,0);assert.equal(requests.length,priorReads+2);
+console.log("PASS independent canonical candidates: 0/1/3 caps, corrupt/duplicate/stale rejection, one lookup, exact path unchanged.");
+const ambiguous=await ctx.tavilyLookupOfficialEvent({...args,includeCandidates:true,post:async()=>({ok:true,json:async()=>({...feed,events:[event,{...alternative,detail_url:event.detail_url}]})})});
+assert.equal(ambiguous.match,null);
+assert.equal(ambiguous.candidates.length,2,"shared URL remains two independent canonical candidates, not one asserted match");

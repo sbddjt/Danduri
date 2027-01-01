@@ -224,8 +224,8 @@ async function drawPlacesMap(target, status, places, select, current = () => tru
     if (current()) target.removeAttribute("aria-busy");
   }
 }
-function pickPlanForPlace(place, event) {
-  if (!place) return;
+function pickPlanForPlace(place, event, current=()=>true) {
+  if (!place||!current()) return;
   if (!coupleState?.signed) return openCoupleLogin();
   if (!pairReady()) return openCouplePartner();
   const today = seoulDay();
@@ -239,7 +239,7 @@ function pickPlanForPlace(place, event) {
   );
   const placeStop = { ...dateStopPayload(place), minutes: event ? 60 : 45, cost: -1 };
   const create = () =>
-    editCouplePlan(null, {
+    current()&&editCouplePlan(null, {
       title: event?.title || he(place).slice(0, 68) + " 데이트",
       date: event && event.start > today ? event.start : today,
       add: placeStop,
@@ -267,10 +267,11 @@ function pickPlanForPlace(place, event) {
     (button) =>
       (button.onclick = () => {
         const item = choices.find((row) => row.id === button.dataset.addPlan);
-        if (item) editCouplePlan(item, { add: placeStop });
+        if (item&&current()&&n.dialogKey==="pickPlan"&&button.isConnected) editCouplePlan(item, { add: placeStop });
       }),
   );
-  k("#add-new-plan").onclick = create;
+  const addNew=k("#add-new-plan");
+  addNew.onclick=()=>{if(n.dialogKey==="pickPlan"&&addNew.isConnected&&k("#add-new-plan")===addNew)create();};
 }
 Ue.addEventListener("change", (event) => {
   if (event.target.id !== "shared-category") return;
