@@ -1,3 +1,9 @@
+// Format already validated official calendar days without timezone conversion.
+function groundedDisplayDay(value,includeYear=false){
+  if(!tavilyEventDay(value))return value;
+  const [year,month,day]=value.split("-");
+  return (includeYear?year+"년 ":"")+Number(month)+"월 "+Number(day)+"일";
+}
 // Draws one grounded turn under its chat message. All server text is plain text.
 // actions: consent, decline, confirm, cancel, open(card, plan) — every button
 // is an explicit user step; nothing here sends or saves on its own.
@@ -55,8 +61,21 @@ function renderGroundedTurn(container,entry,{closed,expired=false,live,actions})
       const facts=add("div","",item,"grounded-facts");
       if(ranked)add("small",result.verified.length>1?"AI 추천 "+row.rank+"순위":"AI 추천",facts,"grounded-rank");
       add("strong",row.title,facts,"web-event-title");
-      add("p",row.start+(row.start===row.end?"":" ~ "+row.end)+" · "+row.price,facts,"grounded-date");
-      add("p",row.venue+" · "+row.district+" "+row.kind,facts,"grounded-place");
+      const dates=add("div","",facts,"grounded-period");
+      const period=add("p","",dates,"grounded-date");
+      const includeYear=row.start.slice(0,4)!==result.asOf.slice(0,4)||
+        row.end.slice(0,4)!==row.start.slice(0,4);
+      const day=value=>{
+        const text=add("time",groundedDisplayDay(value,includeYear),period);
+        text.setAttribute("datetime",value);
+        text.setAttribute("aria-label",groundedDisplayDay(value,true));
+      };
+      day(row.start);
+      if(row.start!==row.end){add("span"," – ",period);day(row.end);}
+      add("small",row.price,dates,"grounded-price");
+      const place=add("div","",facts,"grounded-place");
+      add("p",row.venue,place,"grounded-venue");
+      add("p",row.district+" · "+row.kind,place,"grounded-location");
       if(ranked)add("p",row.reasonText,item,"web-reason");
       const buttons=add("div","",item,"web-event-actions");
       if(!expired){

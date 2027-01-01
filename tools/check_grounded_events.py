@@ -230,6 +230,20 @@ def check(browser, engine, width):
         expect(cards.nth(0).locator(".grounded-rank")).to_have_text("AI 추천 1순위")
         expect(cards.nth(0).locator(".grounded-date")).to_be_visible()
         expect(cards.nth(0).locator(".grounded-place")).to_be_visible()
+        # Display readable calendar days but retain exact, accessible official ISO dates.
+        for example in app.rows:
+            event = app.card().locator(f'.web-official[data-event="{example["id"]}"]')
+            times = event.locator(".grounded-date time")
+            days = [example["start"]] if example["start"] == example["end"] else [example["start"], example["end"]]
+            expect(times).to_have_count(len(days))
+            for time_index, iso_day in enumerate(days):
+                year, month, day = (int(part) for part in iso_day.split("-"))
+                expect(times.nth(time_index)).to_have_attribute("datetime", iso_day)
+                expect(times.nth(time_index)).to_have_attribute("aria-label", f"{year}년 {month}월 {day}일")
+                expect(times.nth(time_index)).to_have_text(f"{month}월 {day}일")
+            expect(event.locator(".grounded-price")).to_have_text(example["price"])
+            expect(event.locator(".grounded-venue")).to_have_text(example["venue"])
+            expect(event.locator(".grounded-location")).to_have_text(example["district"]+" · "+example["kind"])
         expect(cards.nth(2).locator(".grounded-rank")).to_have_count(0)
         for item in (cards.nth(0), cards.nth(2)):
             assert item.evaluate("""n=>{const box=n.getBoundingClientRect();
@@ -245,6 +259,20 @@ def check(browser, engine, width):
         for name in ("상세·지도 보기", "일정에 담기"):
             reachable(app.btn(name, cards.nth(0)))
         shot("results")
+        # Text enlargement: keep card content and the explicit 44px actions reachable
+        # without horizontally scrolling, then restore the original browser font size.
+        old_size = page.evaluate("document.documentElement.style.fontSize")
+        page.evaluate("document.documentElement.style.fontSize='200%'")
+        try:
+            for item in (cards.nth(0), cards.nth(2)):
+                assert item.evaluate("""n=>{const box=n.getBoundingClientRect();
+                    return box.left>=0 && box.right<=innerWidth+1 && n.scrollWidth<=n.clientWidth+1;}""")
+                for name in ("상세·지도 보기", "일정에 담기"):
+                    reachable(app.btn(name, item))
+                reachable(item.locator(".web-event-footer a"))
+        finally:
+            page.evaluate("size=>document.documentElement.style.fontSize=size", old_size)
+
 
         # Explicit draft and map only; the card re-reads the public feed for coordinates.
         app.btn("일정에 담기", cards.nth(1)).click()

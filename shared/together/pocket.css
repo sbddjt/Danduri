@@ -3317,19 +3317,23 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .web-event-footer a:only-child{margin-inline-start:auto}
 
 /* Grounded results only: a conversation-native list, not nested panels. */
-.discover-grounded.grounded-results{background:transparent;border:0;box-shadow:none;padding:2px 0;gap:10px;animation:none}
-.discover-grounded.grounded-results .web-official{min-width:0;border-radius:18px;background:#fff;border:1px solid #ebdfe4;padding:14px 12px 6px;gap:10px;box-shadow:0 4px 14px #63384e0c;animation:discover-card-enter .22s ease-out both}
-.discover-grounded .grounded-facts{display:grid;gap:6px;min-width:0}
-.discover-grounded .grounded-rank{justify-self:start;padding:4px 9px;border-radius:10px;background:#f8e9ee;color:#843852;font-size:12px;font-weight:700;line-height:1.3}
-.discover-grounded .web-event-title{font-size:1.13rem;line-height:1.4;font-weight:750;overflow-wrap:anywhere}
-.discover-grounded .grounded-date{font-weight:650;color:#4f3441;font-size:14px;line-height:1.45}
-.discover-grounded .grounded-place{color:#6e5a64;line-height:1.45}
-.discover-grounded .web-official .web-reason{background:#fcf3f6;padding:9px 10px;border-radius:11px;font-size:13px;line-height:1.5;color:#713c54;margin:0;overflow-wrap:anywhere}
+.discover-grounded.grounded-results{background:transparent;border:0;box-shadow:none;padding:2px 0;gap:12px;animation:none}
+.discover-grounded.grounded-results .web-official{min-width:0;border-radius:18px;background:#fff;border:1px solid #ebdfe4;padding:13px 14px 5px;gap:9px;box-shadow:0 3px 12px #63384e0c;animation:discover-card-enter .22s ease-out both}
+.discover-grounded .grounded-facts{display:grid;gap:7px;min-width:0}
+.discover-grounded .grounded-rank{justify-self:start;padding:3px 8px;border-radius:8px;background:#f8e9ee;color:#843852;font-size:.75rem;font-weight:700;line-height:1.35}
+.discover-grounded .web-event-title{font-size:1.15rem;line-height:1.4;font-weight:750;overflow-wrap:anywhere}
+.discover-grounded .grounded-period{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
+.discover-grounded .web-official .grounded-date{font-weight:650;color:#4f3441;font-size:.9rem;line-height:1.45}
+.discover-grounded .grounded-price{flex:0 1 auto;min-width:0;max-width:100%;background:#f5eff2;color:#664455;border-radius:6px;padding:3px 6px;font-size:.78rem;line-height:1.4;overflow-wrap:anywhere}
+.discover-grounded .grounded-place{display:grid;gap:2px;min-width:0;color:#6e5a64}
+.discover-grounded .web-official .grounded-venue{font-size:.9rem;color:#4f3441;font-weight:600;line-height:1.45}
+.discover-grounded .web-official .grounded-location{font-size:.78rem;line-height:1.4}
+.discover-grounded .web-official .web-reason{border-inline-start:2px solid #e6c7d4;padding:3px 0 3px 9px;font-size:.84rem;line-height:1.55;color:#713c54;margin:0;overflow-wrap:anywhere}
 .discover-grounded .web-event-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0}
-.discover-grounded .web-event-actions button{min-width:0;min-height:44px;font-size:14px;line-height:1.35;padding:8px 5px}
+.discover-grounded .web-event-actions button{min-width:0;min-height:44px;font-size:.875rem;line-height:1.35;padding:8px 5px;white-space:normal;overflow-wrap:anywhere}
 .discover-grounded .web-event-footer{flex-wrap:wrap;gap:2px 8px;padding-top:1px;border-top:1px solid #f0e8ec}
-.discover-grounded .web-event-footer small{flex:1 1 100px;min-width:0;color:#6e5a64}
-.discover-grounded .web-event-footer a{min-height:44px;padding:0 4px;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.discover-grounded .web-event-footer small{flex:1 1 100px;min-width:0;color:#6e5a64;font-size:.75rem;line-height:1.4}
+.discover-grounded .web-event-footer a{min-height:44px;padding:0 4px;text-decoration:underline;text-underline-offset:3px;white-space:normal;font-size:.75rem;max-width:100%;overflow-wrap:anywhere}
 .discover-grounded.grounded-results .meta{padding-inline:3px;line-height:1.55}
 .discover-grounded .grounded-note:empty{margin:0;padding:0}
 .discover-grounded button:focus-visible,.discover-grounded a:focus-visible,.discover-grounded summary:focus-visible{outline:2px solid #754359;outline-offset:2px}
