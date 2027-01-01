@@ -56,6 +56,70 @@ class WorkersChatTest(TestCase):
         self.assertEqual(self.post({**payload,"consent":False}).status_code,422)
         self.assertEqual(self.client.post(URL,json=payload,headers={"Origin":ORIGIN,"Authorization":"Bearer fixture"}).status_code,401)
         self.provider.assert_not_awaited()
+    def test_hosted_quota_requires_postgresql_before_capability_or_reserve(self):
+        payload = self.turn()
+        for database in ("", str(self.path), "sqlite:///fixture"):
+            with self.subTest(database=database), patch.multiple(main, HOSTED=True, DATABASE=database), \
+                    patch.object(main, "analysis_account", new=AsyncMock()) as auth, \
+                    patch.object(workers_chat, "reserve") as reserve:
+                self.assertEqual(self.post({"capability": True}).status_code, 503)
+                self.assertEqual(self.post(payload).status_code, 503)
+                auth.assert_not_awaited()
+                reserve.assert_not_called()
+        self.provider.assert_not_awaited()
+        with patch.multiple(main, HOSTED=True, DATABASE="postgresql://fixture.invalid/synthetic"), \
+                patch.object(workers_chat, "reserve", return_value=True) as reserve, \
+                patch.object(workers_chat, "recheck_cooldown", return_value=workers_chat.Reservation(True)):
+            self.assertEqual(self.post(payload).status_code, 200)
+            reserve.assert_called_once()
+            self.assertEqual(reserve.call_args.args[0], main.DATABASE)
+        self.provider.assert_awaited_once()
+
+    def test_reserved_turn_rechecks_scope_and_retains_attempt(self):
+        real_reserve = workers_chat.reserve
+        for change in ("seat", "logout", "space", "expiry"):
+            with self.subTest(change=change), patch.object(main, "CACHE", Path(self.enterContext(TemporaryDirectory()))/"quota.db"):
+                self.state = {"signed": True, "space": {"id": "private-space", "seat": 1, "people": [1, 2]}}
+                now = [2000000000]
+                def reserve_then_change(path, seat):
+                    result = real_reserve(path, seat)
+                    if change == "seat":
+                        self.state["space"]["seat"] = 2
+                    elif change == "logout":
+                        self.state["signed"] = False
+                    elif change == "space":
+                        self.state["space"]["id"] = "different-space"
+                    else:
+                        now[0] += 300
+                    return result
+                with patch("backend.workers_chat.time.time", side_effect=lambda: now[0]):
+                    payload = self.turn()
+                    with patch.object(workers_chat, "reserve", side_effect=reserve_then_change) as reserve:
+                        response = self.post(payload)
+                    self.assertIn(response.status_code, (401, 403))
+                    reserve.assert_called_once()
+                self.provider.assert_not_awaited()
+                from .state import transaction
+                with transaction(main.CACHE) as db:
+                    self.assertEqual(db.execute("SELECT count(*) FROM workers_chat_attempts").fetchone()[0], 1)
+
+    def test_reserved_turn_blocks_new_cooldown_before_provider(self):
+        real_reserve = workers_chat.reserve
+        payload = self.turn()
+        def reserve_then_cooldown(path, seat):
+            result = real_reserve(path, seat)
+            workers_chat.cooldown(path, "daily")
+            return result
+        with patch.object(workers_chat, "reserve", side_effect=reserve_then_cooldown) as reserve:
+            response = self.post(payload)
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.headers["x-danduri-ai-status"], "daily")
+        reserve.assert_called_once()
+        self.provider.assert_not_awaited()
+        from .state import transaction
+        with transaction(self.path) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM workers_chat_attempts").fetchone()[0], 1)
+
     def test_no_hidden_state_or_private_input(self):
         payload=self.turn()
         for bad in ({"history":[]},{"draft":"private"},{"message":"010-1234-1234"},{"message":"내 이름은 김민수"},{"message":"우리 집은 서울"},{"message":"상대 이름은 박지영"},
