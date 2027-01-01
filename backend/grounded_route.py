@@ -188,6 +188,14 @@ def require_capacity(reservation):
         raise workers_chat.limit_error(reservation.category, reservation.seconds, reservation.reason)
 
 
+def search_error(code, status):
+    # Expose only known search-specific causes, not a guessed reset period
+    # or an indication that an outbound search actually ran.
+    headers = ({"X-Danduri-Search-Status": status}
+               if status in ("quota", "busy", "rate_limited", "credit_unavailable") else None)
+    return HTTPException(code, status, headers=headers)
+
+
 async def search(turn, intent):
     # search() maps callback errors to quota_storage. Retain a fixed cause
     # locally, and release only our lease even when post-reserve auth fails.
@@ -200,7 +208,7 @@ async def search(turn, intent):
         seat = digest("tavily:" + turn.account)
         result = await asyncio.to_thread(tavily_route.reserve, turn.path, seat, turn.binding)
         if result != "ok":
-            failure = HTTPException(503 if result == "credit_unavailable" else 429, result)
+            failure = search_error(503 if result == "credit_unavailable" else 429, result)
             return False
         reserved = True
         try:
@@ -219,7 +227,10 @@ async def search(turn, intent):
     if failure:
         raise failure
     if not reserved or status not in ("ok", "empty"):
-        raise HTTPException(429 if status == "rate_limited" else 503, status)
+        code = 429 if status == "rate_limited" else 503
+        if reserved:
+            raise search_error(code, status)
+        raise HTTPException(code, status)
     await turn.check()
     return result.sources
 
