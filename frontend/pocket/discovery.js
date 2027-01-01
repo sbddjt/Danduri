@@ -601,6 +601,13 @@ function discoverWorkersReadiness({web,native,secure,paired,signed,transport}){
   if(!paired)return signed?{available:false,reason:"일반 AI 대화를 사용하려면 커플 연결이 필요해요. 연결하지 않아도 기기 추천은 가능해요.",action:"partner"}:{available:false,reason:"일반 AI 대화는 로그인하고 커플을 연결한 뒤 동의하면 사용할 수 있어요. 지금은 기기 추천이에요.",action:"login"};
   return {available:true,reason:"",action:""};
 }
+// What the app itself observed about a failed chat turn. An unnamed 503 stays
+// "could not confirm": the server did not say whether a model answered.
+const chatFailureLines=Object.freeze({answer_invalid:"AI 답변은 도착했지만 확인하지 못해 보여드리지 않았어요.",
+  network:"연결에 실패해 AI 답변을 받지 못했어요.",timeout:"기다리는 시간이 지나 AI 답변을 받지 못했어요."});
+const chatFailureLabels=Object.freeze({answer_invalid:"답변 확인 실패",unavailable:"답변 확인 안 됨",protocol:"답변 확인 안 됨",
+  network:"답변 미수신 · 연결 실패",timeout:"답변 미수신 · 시간 초과",cancelled:"대기 중단함"});
+const chatCancelWord=value=>/^(?:대기\s*)?(?:취소|그만)(?:해|해\s*줘|해\s*주세요)?[.!~\s]*$/.test(value);
 function discoveryPage() {
   n.stopDiscoverView?.();
   n.stopDiscoverMotion?.();
@@ -751,6 +758,9 @@ function discoveryPage() {
   const workerHistory=session.workerHistory||(session.workerHistory={});
   const makeWorkers=()=>workersAvailable?createWorkersChat({current,permission,history:workerHistory}):null;
   let workers=makeWorkers(),workersConnecting=false,workersPending=false,pendingConsent=null;
+  // The one model request the user can stop waiting for.
+  let chatWait=null;
+  const chatWaiting=()=>Boolean(chatWait&&pending&&chatWait.ticket===turn&&chatWait.target===workers);
   // Results live in view-session memory only, keyed by their chat message.
   let groundedCards=session.grounded||(session.grounded=new WeakMap()),groundedMessage=null;
   const groundedLines={consent:"행사를 찾기 전에 한 번만 확인할게요.",offering:"검색어를 준비하고 있어요.",
@@ -913,7 +923,8 @@ function discoveryPage() {
     if(retry)retry.disabled=Boolean(cooling||pending||pendingConsent||workersConnecting);
 
     const draftQuery=draftInput.value?.trim()||"";
-    form.querySelector("button[type=submit]").disabled=Boolean(pending||pendingConsent||connectingDraft(draftQuery)||cooling&&aiBound(draftQuery));
+    form.querySelector("button[type=submit]").disabled=!(chatWaiting()&&chatCancelWord(draftQuery))&&
+      Boolean(pending||pendingConsent||connectingDraft(draftQuery)||cooling&&aiBound(draftQuery));
   };
   draftInput.oninput=()=>{if(current())syncComposer();};
   const workerUi=(status="")=>{
@@ -1218,16 +1229,18 @@ function discoveryPage() {
   async function workerTurn(query,followup=""){
     const target=workers;
     const row=messages.at(-1);
+    if(row?.role==="user")delete row.failureText;
     retryTurn=null;
-    pending=true;workersPending=true;const ticket=++turn;workerUi();paint();
+    pending=true;workersPending=true;const ticket=++turn;chatWait={row,target,ticket};workerUi();paint();
     let result;
     try{result=await target.send(query);}catch{result={status:"unavailable"};}
     if(!current()||ticket!==turn||target!==workers)return;
+    chatWait=null;
     pending=false;workersPending=false;
     if(result?.status==="ok"&&result.semantic){
       // The only follow-up is a signed offer: no local lookup, no planner
       // step and no second provider request on a v4 turn.
-      if(row?.role==="user")delete row.failed;
+      if(row?.role==="user"){delete row.failed;delete row.failureText;}
       collecting=null;locality=null;publicWebContext=null;clearWebSearch(false);workerUi();
       push("assistant",result.reply,result.offer?"grounded":result.toolOnly?"tool_receipt":"workers",null,followup);
       if(result.offer){
@@ -1237,7 +1250,7 @@ function discoveryPage() {
       followNext=true;paint();return;
     }
     if(result?.status==="ok"){
-      if(row?.role==="user")delete row.failed;
+      if(row?.role==="user"){delete row.failed;delete row.failureText;}
       workerUi();
       push("assistant",result.reply,result.toolOnly?"tool_receipt":"workers",null,followup);
       // A reaction to a shown result adds no lookup, offer or planner step.
@@ -1285,17 +1298,20 @@ function discoveryPage() {
     }
     else {
       if(permission.dialogueFirst&&row?.role==="user"&&row.text===query){
-        row.failed=true;
+        row.failed=result?.status||"unavailable";
         if(target.enabled()&&(result?.recoverable===true||workersChatTransient(result?.status)&&target.cooldownStatus())){
           retryTurn={row,target,ticket,followup};
         }
       }
       if(result?.recoverable===true&&workers?.enabled()){
-        workerUi(!result.semantic&&answerable(row,query,target)&&!answerIntent.need?
-          "AI 답변은 받지 못했어요. 다시 보내지 않고 앱에서 확인한 정보만 보여 드려요.":
+        const reason=chatFailureLines[result.status]||"AI 답변을 확인하지 못했어요.";
+        const failureText=!result.semantic&&answerable(row,query,target)&&!answerIntent.need?
+          reason+" 다시 보내지 않고 앱에서 확인한 정보만 보여 드려요.":
           !result.semantic&&permission.webSearch&&publicWebContext?.expires>Date.now()?
-          "AI 답변을 받지 못했어요. 다시 보내지 않고 아래에서 출처를 찾을 수 있어요.":
-          result.semantic?"AI 답변을 받지 못했어요. 검색은 실행하지 않았어요. 다시 물어봐 주세요.":"이번 AI 답변을 받지 못했어요. 대화 연결은 유지했어요. 새 메시지를 보내거나 다시 보내기를 눌러 주세요.");
+          reason+" 다시 보내지 않고 아래에서 출처를 찾을 수 있어요.":
+          reason+(result.semantic?" 검색은 실행하지 않았어요. 다시 물어봐 주세요.":" 대화 연결은 유지했어요. 새 메시지를 보내거나 다시 보내기를 눌러 주세요.");
+        if(row?.failed){row.failureText=failureText;workerUi();}
+        else workerUi(failureText);
         // A failed model turn is still not permission to search; the app
         // can offer the independently validated public lookup without
         // inventing an assistant message or retrying the provider.
@@ -1892,15 +1908,20 @@ function discoveryPage() {
     const picker=!pending&&!contextPreview&&!webSearch&&permission.webSearch===true&&
       publicWebContext?.expires>Date.now()&&!publicWebContext.district&&publicWebContext.category&&
       messages.at(-1)?.source==="workers"&&workers?.enabled()?publicWebContext:null;
+    // A turn that ends on the user's own message still shows the one companion.
+    const unanswered=!pending&&messages.at(-1)?.role==="user",latestReply=pending||unanswered?-1:lastReply;
     log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>'+
-      (m.failed?'<div class="discover-failed-turn"><small>답변 미수신</small>'+
+      (m.failed?'<div class="discover-failed-turn"><small>'+h(chatFailureLabels[m.failed]||"답변 미수신")+'</small>'+
         (retry?.row===m&&i===messages.length-1?'<button type="button" class="secondary" id="discover-retry-turn">다시 보내기</button>':'')+'</div>':''):
-      '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
+      '<div class="discover-reply-row'+(i===latestReply?' latest':'')+'">'+(i===latestReply?'<span id="discover-reply-slot"></span>':'')+
       '<div class="discover-reply-content"><p class="assistant-message reply">'+h(m.text)+'</p>'+(m.source==="workers"&&!m.course?'<small class="workers-reply-label">AI 답변</small>':(m.source==="local_tool"||m.course&&!["workers","gemini"].includes(m.source))?'<small class="meta discover-reply-note">앱 결과 · 저장 전</small>':'')+
       (Object.hasOwn(discoverAnswerNotice,m.notice)?'<small class="meta discover-reply-note">'+h(discoverAnswerNotice[m.notice])+'</small>':'')+
       (m.source==="grounded"?'<small class="meta discover-reply-note">'+(groundedCards.get(m)?.phase==="done"?(groundedCards.get(m).result.status==="no_verified"?"웹·서울시 자료 확인 · AI 비교 없음":"AI 비교 · 서울시 자료 확인 · 저장 전"):"앱 안내")+'</small>':'')+'</div></div>'+
       (m.source==="grounded"?'<div class="discover-grounded-slot" data-grounded="'+i+'"></div>':'')+renderCourse(m.course,i)+renderNearby(m.nearby,i)).join("")+
-      (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":chooserPending?"추천 후보를 비교하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
+      (unanswered?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span>'+
+        (messages.at(-1).failed?'<p class="discover-turn-notice" aria-label="앱 상태">'+h(messages.at(-1).failureText||"이번 답변을 표시하지 못했어요.")+'</p>':"")+'</div>':"")+
+      (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><div class="discover-reply-content"><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":chooserPending?"추천 후보를 비교하고 있어요…":"장소를 확인하고 있어요…")+'</p>'+
+        (chatWaiting()?'<div class="discover-failed-turn"><button type="button" class="secondary" id="discover-cancel-wait">대기 취소</button></div>':'')+'</div></div>':"")+
       (waiting?.appPrompt&&!pending?'<p class="meta discover-app-criteria" role="status">코스 추천에 필요한 정보: '+(waiting.field==="area"?"동네":"장소 종류 또는 알아서 추천")+'</p>':"")+
       (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p>'+(contextPreview.type==="aiPlaces"||contextPreview.search?"":'<p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p>')+'<button type="button" class="primary wide" id="discover-context-apply">'+(["aiNavigation","aiCourse","aiPlaces"].includes(contextPreview.type)?h(contextPreview.button):contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
@@ -1927,11 +1948,15 @@ function discoveryPage() {
       };
       syncComposer();
     }
+    const cancelButton=log.querySelector("#discover-cancel-wait");
+    if(cancelButton)cancelButton.onclick=event=>{if(cancelWait())restoreComposerFocus(event);};
     const reply=messages[lastReply];
     // A failed/aborted local action is acknowledged calmly. Never infer a
     // mood from external free-form replies or from the user's private text.
     const resting=reply&&!["workers","gemini"].includes(reply.source)&&/불러오지 못했|답변을 받지 못했|중단했어요|취소했어요|충분히 찾지 못했/.test(reply.text);
-    const mode=pending?"thinking":messages.length?(resting?"rest":"answer"):"idle";
+    const phase=reply?.source==="grounded"?groundedCards.get(reply)?.phase:"";
+    const mode=pending||phase==="offering"||phase==="running"?"thinking":!messages.length?"idle":
+      (unanswered&&messages.at(-1).failed||resting||phase==="failed"||phase==="cancelled")?"rest":"answer";
     companion.dataset.state=mode;
     if(heart)heart.className="discover-heart "+mode;
     const slot=messages.length?k("#discover-reply-slot"):k("#discover-hero-slot");
@@ -2055,6 +2080,23 @@ function discoveryPage() {
     }else scroll.scrollTop=oldTop;
     snapshot();
   }
+  // Stops waiting on this device only. The request may already have reached the
+  // server, so nothing here claims it was cancelled or not counted. The old
+  // client is sealed so its late answer cannot land; nothing is resent.
+  function cancelWait(){
+    if(!current()||!chatWaiting())return false;
+    const {row,target}=chatWait;
+    chatWait=null;turn++;retryTurn=null;
+    target.dispose(true,true);workers=makeWorkers();
+    pending=false;workersPending=false;
+    if(row?.role==="user"){
+      row.failed="cancelled";
+      row.failureText="답변 기다리기를 멈췄어요. 이미 전송된 메시지는 서버에서 처리되거나 사용량에 포함될 수 있어요.";
+    }
+    workerUi();
+    paint();
+    return true;
+  }
   k("#discover-new-chat").onclick=()=>{
     if(!current())return;
     locality=null;collecting=null;cancelTurn();pendingConsent=null;resetWorkers(true);
@@ -2068,6 +2110,10 @@ function discoveryPage() {
   };
   form.onsubmit=async event=>{
     event.preventDefault();
+    if(chatWaiting()&&chatCancelWord(k("#discover-query").value.trim())){
+      if(cancelWait())k("#discover-query").value="";
+      syncComposer();return;
+    }
     if(!current()||pending||pendingConsent)return;
     const input=k("#discover-query"),query=input.value.trim();
     if(!query)return;

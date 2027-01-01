@@ -16,17 +16,24 @@ async function groundedPost(body,signal){
     redirect:"error",cache:"no-store",referrerPolicy:"strict-origin",headers:{"Content-Type":"application/json"},
     body:JSON.stringify(body),...(signal?{signal}:{keepalive:true})});
   // Error bodies are never read; status and the fixed category header suffice.
-  if(!response.ok)throw {status:response.status,ai:response.headers?.get?.("X-Danduri-AI-Status")||""};
+  if(!response.ok)throw {status:response.status,ai:response.headers?.get?.("X-Danduri-AI-Status")||"",
+    search:response.headers?.get?.("X-Danduri-Search-Status")||""};
   return response.json();
 }
 function groundedFailure(error){
-  const status=error?.status,ai=error?.ai;
+  const status=error?.status,ai=error?.ai,search=error?.search;
   if(status===401)return "login";
   if(status===403)return "expired";
   if(status===404)return "disabled";
   if(status===409)return "used";
-  if(status===429)return ai==="daily"?"quota":"busy";
-  if(status===503&&ai==="busy")return "busy";
+  if(search&&ai)return "unavailable";
+  if(status===429&&search==="quota")return "search_quota";
+  if(status===429&&search==="busy")return "search_busy";
+  if(status===429&&search==="rate_limited")return "search_rate";
+  if(status===503&&search==="credit_unavailable")return "search_credit";
+  if(search)return "unavailable";
+  if(status===429&&ai==="daily")return "quota";
+  if((status===429&&ai==="minute")||(status===503&&ai==="busy"))return "busy";
   return "unavailable";
 }
 const groundedErrors=Object.freeze({
@@ -34,9 +41,13 @@ const groundedErrors=Object.freeze({
   expired:"확인 시간이 지났거나 연결 상태가 바뀌었어요. 다시 물어봐 주세요.",
   disabled:"행사 AI 비교 기능이 꺼져 있어요. 다시 물어보면 앱 정보로 안내할게요.",
   used:"이미 처리한 요청이에요. 다시 물어봐 주세요.",
-  quota:"오늘 AI 또는 웹 검색 한도에 도달했어요. 자동으로 다시 보내지 않아요.",
+  quota:"오늘 AI 요청 한도에 도달했어요. 자동으로 다시 보내지 않아요.",
+  search_quota:"웹 검색 요청 한도에 도달했어요. 다시 사용할 수 있는 시간은 아직 확인되지 않았어요.",
+  search_busy:"다른 웹 검색 요청을 처리하고 있어요. 잠시 후 다시 요청해 주세요.",
+  search_rate:"웹 검색 서비스의 일시적인 요청 제한이에요. 잠시 후 다시 요청해 주세요.",
+  search_credit:"검색 크레딧 또는 사용량 보호 확인 문제로 결과를 드릴 수 없어요. 소진 여부는 확인되지 않았어요.",
   busy:"요청이 많아 지금은 처리하지 못했어요. 자동으로 다시 보내지 않아요.",
-  unavailable:"검색과 확인을 마치지 못했어요. 추천 결과를 만들지 않았고, 자동으로 다시 보내지 않아요."
+  unavailable:"결과를 확인하지 못해 보여드리지 않았어요. 자동으로 다시 보내지 않아요."
 });
 const groundedText=(value,limit)=>typeof value==="string"&&value.trim().length>0&&value.length<=limit&&!/[<>\p{C}]/u.test(value);
 // The finite set the server can offer; the district and kind are read back

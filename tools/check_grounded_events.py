@@ -365,11 +365,11 @@ def check(browser, engine, width):
 
         # Failures are stated, never retried and never replaced by local results.
         for step, status, ai, message in (("offer", 429, "daily", "한도에 도달"),
-                                          ("offer", 503, "answer_invalid", "마치지 못했어요"),
+                                          ("offer", 503, "answer_invalid", "확인하지 못해"),
                                           ("recommend", 429, "minute", "요청이 많아"),
-                                          ("recommend", 503, "", "마치지 못했어요"),
+                                          ("recommend", 503, "", "확인하지 못해"),
                                           ("recommend", 403, "", "확인 시간이 지났"),
-                                          ("recommend", "malformed", "", "마치지 못했어요")):
+                                          ("recommend", "malformed", "", "확인하지 못해")):
             app.open()
             app.fault = "malformed" if status == "malformed" else (step, status, ai)
             app.send("성수 전시회?")
