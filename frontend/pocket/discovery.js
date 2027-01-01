@@ -736,9 +736,11 @@ function discoveryPage() {
       const seconds=Math.max(1,Math.ceil(remaining/1000));
       const reason=cooling==="busy"?"AI 서버가 혼잡해요.":"AI 요청이 많아요.";
       const label=reason+" "+seconds+"초 뒤에 보낼 수 있어요.";
-      if(!status||status===workersChatConnectionMessage(cooling))status=label;
+      // Keep the local confirmation separate from the ticking label.
+      const detail=status===workersChatConnectionMessage(cooling)?"":status;
+      status=detail?detail+" "+label:label;
       cooldownTimer=setTimeout(()=>{
-        if(current())workerUi(status===label?"":status);
+        if(current())workerUi(detail);
       },Math.max(1,remaining-(seconds-1)*1000));
       cooldownTimer?.unref?.();
     }else if(!status&&cooling)status=workersChatConnectionMessage(cooling);

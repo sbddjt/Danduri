@@ -1355,6 +1355,23 @@ assert.deepEqual(v3Requests.at(-1).history.turns.map(t=>t.user),["안녕","데�
 assert.equal(draftV3.value,"나 성수 가보고싶어");
 assert.equal(log().split("너 이름이 뭐야?").length,2);
 assert.doesNotMatch(log(),/답변 미수신|다시 보내기/);
+await v3Start();v3Mode="";v3Proposal="ask_course";
+await send("데이트 코스 짜줘");
+v3Mode="minute";await send("너 이름이 뭐야?");
+const beforeLocal=v3Requests.length,oldRetry=node("#discover-retry-turn").onclick;
+const statusV3=()=>node("#workers-chat-status").textContent;
+await send("5만원으로");
+assert.equal(draftV3.value,"");assert.match(statusV3(),/앱 안에서만.*5초/);
+const detailV3=statusV3().split(" AI 요청")[0];
+draftV3.value="나 성수 가보고싶어";draftV3.oninput();
+assert(submitV3.disabled);assert.match(statusV3(),/5초/);
+nowV3+=4000;tickV3();assert.equal(statusV3(),detailV3+" AI 요청이 많아요. 1초 뒤에 보낼 수 있어요.");
+nowV3+=1000;tickV3();await oldRetry();
+assert.equal(statusV3(),detailV3);assert(!submitV3.disabled);
+assert.equal(draftV3.value,"나 성수 가보고싶어");assert.equal(v3Requests.length,beforeLocal);
+v3Mode="";v3Proposal="none";await send(draftV3.value);
+assert.equal(v3Requests.length,beforeLocal+1);assert.equal(statusV3(),"");
+assert(!JSON.stringify(v3Requests.at(-1)).includes("5만원"));
 for(const event of ["new","revoke","seat","terminal","logout"]){
   await v3Start();v3Mode="busy";await send("안녕");
   const stale=node("#discover-retry-turn").onclick;

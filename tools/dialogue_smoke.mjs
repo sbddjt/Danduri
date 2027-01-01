@@ -18,6 +18,7 @@ const fixture=async function(window){
     const req=JSON.parse(body);
     if(req.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3})};
     calls++;
+    if(req.message==="다시 물어볼게")return {ok:false,status:429,headers:{get:key=>key==="Retry-After"?"1":key==="X-Danduri-AI-Status"?"minute":null}};
     if(req.message==="너 이름이 뭐야?"&&!limited){
       limited=true;
       return {ok:false,status:429,headers:{get:key=>key==="Retry-After"?"1":key==="X-Danduri-AI-Status"?"minute":null}};
@@ -77,9 +78,17 @@ const fixture=async function(window){
   check(!retry.disabled&&!submit.disabled&&calls===blocked&&row.hidden,"expiry");
   retry.click();await wait();
   check(calls===blocked+1&&input.value==="나 성수 가보고싶어"&&!k("#discover-retry-turn"),"explicit retry");
+  await send("데이트 코스 짜줘");await send("다시 물어볼게");
+  const localCalls=calls;
+  await send("5만원으로");
+  input.value="나 성수 가보고싶어";input.dispatchEvent(new Event("input"));
+  check(submit.disabled&&row.textContent.includes("앱 안에서만")&&row.textContent.includes("1초"),"local countdown");
+  check(row.getBoundingClientRect().bottom<=input.getBoundingClientRect().top&&input.getBoundingClientRect().bottom<=innerHeight+1,"local status placement");
+  await new Promise(resolve=>setTimeout(resolve,1050));
+  check(!submit.disabled&&calls===localCalls&&!row.textContent.includes("1초")&&input.value==="나 성수 가보고싶어","local expiry");
   document.body.textContent="PASS "+innerWidth;
 };
 const body=fixture.toString().replace("// SOURCE",()=>[core,src("workers-chat"),src("discovery")].join("\n"));
 const page='<!doctype html><meta charset=utf-8><style>'+css+'</style><div class="phone is-discover"><main id="page" data-page="assistant"></main></div><script>('+body.replace(/<\/script/gi,"<\\/script")+')({DanduriWeb:true,location:{protocol:"https:"}}).catch(e=>document.body.textContent="FAIL "+e.stack)</script>';
-const html='<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src \'none\';frame-src \'self\';script-src \'unsafe-inline\';style-src \'unsafe-inline\'"><body><output>pending</output><script>const page='+JSON.stringify(page).replaceAll("<","\\u003c")+';for(const width of [320,390]){const frame=document.createElement("iframe");frame.width=width;frame.height=width===320?568:844;frame.srcdoc=page;document.body.append(frame)}setTimeout(()=>{const results=Array.from(frames,f=>f.document.body.textContent.slice(0,320));document.body.textContent=results.join(" / ")},2500)</script>';
+const html='<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src \'none\';frame-src \'self\';script-src \'unsafe-inline\';style-src \'unsafe-inline\'"><body><output>pending</output><script>const page='+JSON.stringify(page).replaceAll("<","\\u003c")+';for(const width of [320,390]){const frame=document.createElement("iframe");frame.width=width;frame.height=width===320?568:844;frame.srcdoc=page;document.body.append(frame)}setTimeout(()=>{const results=Array.from(frames,f=>f.document.body.textContent.slice(0,320));document.body.textContent=results.join(" / ")},3100)</script>';
 writeFileSync(process.argv[2],html,{flag:"wx"});
