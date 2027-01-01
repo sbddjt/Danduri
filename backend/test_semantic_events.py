@@ -482,9 +482,16 @@ class SemanticChat(GroundedFixture):
             with self.assertRaises(workers_chat.ProviderResponseError):
                 semantic_events.parse_response(httpx.Response(200, json=output([tool_call(id=id_value)])))
         for content in ("내 일정", "https://example.invalid", "가"*301, "\x00", {"text": "안녕"},
-                        "검색할 수 없어요.", "죄송하지만 요청을 거절할게요."):
+                        "검색할 수 없어요.", "죄송하지만 요청을 거절할게요.",
+                        "검색은 하지 않을게요.", "웹 조회는 하지 않겠습니다.", "도와 드릴 수 없어요.",
+                        "공개 정보는 찾지 않을 거예요.", "검색은 안 할게요.", "지금은 안 하겠어요.",
+                        "공개 행사를 찾아 드리지 않겠습니다.", "공개 정보를 확인하지 못해요."):
             with self.assertRaises(workers_chat.ProviderResponseError):
                 semantic_events.parse_response(httpx.Response(200, json=output([tool_call()], text=content)))
+        for content in ("아직 검색하지 않았어요.", "검색을 제안해요.", "네, 공개 정보를 확인해 볼까요?"):
+            decision = semantic_events.parse_response(httpx.Response(200, json=output([tool_call()], text=content)))
+            self.assertEqual(decision.reply, workers_chat.native_receipt("offer_web_search"))
+            self.assertEqual(decision.intent, tavily_search.PublicIntent(**ARGS))
         # A companion is never a source of arguments or permission.
         with self.assertRaises(workers_chat.ProviderResponseError):
             semantic_events.parse_response(httpx.Response(200, json=output(

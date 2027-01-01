@@ -116,6 +116,15 @@ class GroundedTool(GroundedFixture):
         self.assertNotIn("짧은 안내 문장", self.calls[-1].content.decode())
         self.assertEqual(self.counts(), [1, 2])
 
+    def test_contradictory_companion_refusal_never_opens_legacy_offer(self):
+        self.offer_msg["content"] = "공개 정보를 찾아 드리지 않겠습니다."
+        rejected = self.post(OFFER)
+        self.assertEqual(rejected.status_code, 503)
+        self.assertNotIn("ticket", rejected.json())
+        self.assertEqual(rejected.headers["X-Danduri-AI-Status"], "answer_invalid")
+        self.assertEqual(self.counts(), [0, 1])
+        self.catalog.assert_not_awaited()
+
     def test_default_off_and_versioned_consent(self):
         def capabilities():
             return self.post({"capability": True}, "/v1/workers-chat").json()
