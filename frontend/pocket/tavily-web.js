@@ -80,17 +80,13 @@ function tavilyEventSpecificUrl(value){
        /\/(?:\d{3,}|[0-9a-f]{12,})(?:\/|$)/i.test(url.pathname));
   }catch{return false;}
 }
-function tavilyMatchOfficialEvent(source,feed,district,category,today){
-  if(!source||!tavilyEventDay(today)||!tavilyDistricts.includes(district)||
-     !["exhibition","performance","event"].includes(category)||feed?.status!=="ok"||(feed.stale!==undefined&&feed.stale!==false)||
-     feed.as_of!==today||feed.source!==tavilyEventFeedSource||!Array.isArray(feed.events)||feed.events.length>500)return null;
-  const title=tavilyEventTitle(source.title),url=tavilyEventUrl(source.url);
-  // A name/title, even an exact one, cannot prove that a different URL is
-  // the same event. Only a unique event-specific exact official detail link.
-  if(!title||!url||!tavilyEventSpecificUrl(url))return null;
-  const matches=feed.events.filter(row=>row&&url===tavilyEventUrl(row.detail_url));
-  if(matches.length!==1)return null;
-  const row=matches[0];
+function tavilyOfficialFeedValid(feed,district,category,today){
+  return tavilyEventDay(today)&&tavilyDistricts.includes(district)&&
+    ["exhibition","performance","event"].includes(category)&&feed?.status==="ok"&&(feed.stale===undefined||feed.stale===false)&&
+    feed.as_of===today&&feed.source===tavilyEventFeedSource&&Array.isArray(feed.events)&&feed.events.length<=500;
+}
+function tavilyOfficialEventRow(row,district,category,today){
+  if(!row)return null;
   if(row.district!==district||!tavilyEventCategory(category,row.kind)||typeof row.id!=="string"||!/^[a-f0-9]{20}$/.test(row.id)||
     typeof row.title!=="string"||!row.title.trim()||row.title.length>240||
     typeof row.venue!=="string"||!row.venue.trim()||row.venue.length>240||
@@ -106,13 +102,34 @@ function tavilyMatchOfficialEvent(source,feed,district,category,today){
     lat:row.lat,lng:row.lng,detail_url,url:official,price:boundedText(row.price)||"요금 확인 필요",hours:boundedText(row.hours)});
 
 }
-async function tavilyLookupOfficialEvent({source,district,category,today,signal,post=fetch}){
+function tavilyMatchOfficialEvent(source,feed,district,category,today){
+  if(!source||!tavilyOfficialFeedValid(feed,district,category,today))return null;
+  const title=tavilyEventTitle(source.title),url=tavilyEventUrl(source.url);
+  // A name/title, even an exact one, cannot prove that a different URL is
+  // the same event. Only a unique event-specific exact official detail link.
+  if(!title||!url||!tavilyEventSpecificUrl(url))return null;
+  const matches=feed.events.filter(row=>row&&url===tavilyEventUrl(row.detail_url));
+  return matches.length===1?tavilyOfficialEventRow(matches[0],district,category,today):null;
+}
+function tavilyIndependentOfficialEvents(feed,district,category,today){
+  if(!tavilyOfficialFeedValid(feed,district,category,today))return [];
+  // Use the canonical feed ordering (upcoming date, end, title), never web
+  // title/snippet or a guessed match. Ambiguous duplicate IDs are excluded.
+  const idCount=new Map();
+  for(const row of feed.events)if(row?.id)idCount.set(row.id,(idCount.get(row.id)||0)+1);
+  return feed.events.filter(row=>row&&idCount.get(row.id)===1)
+    .map(row=>tavilyOfficialEventRow(row,district,category,today)).filter(Boolean).slice(0,3);
+
+}
+async function tavilyLookupOfficialEvent({source,district,category,today,signal,post=fetch,includeCandidates=false}){
   if(signal.aborted||!["exhibition","performance","event"].includes(category)||!tavilyPublicQuery(district,category)||
     !tavilyEventDay(today)||!tavilyEventUrl(source?.url))return null;
   try{
     const response=await post("/v1/events?seoul_only=true",{method:"GET",mode:"same-origin",credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"strict-origin",signal});
     if(!response.ok||signal.aborted)return null;
     const feed=await response.json();
-    return signal.aborted?null:tavilyMatchOfficialEvent(source,feed,district,category,today);
+    if(signal.aborted)return null;
+    const match=tavilyMatchOfficialEvent(source,feed,district,category,today);
+    return includeCandidates?{match,candidates:match?[]:tavilyIndependentOfficialEvents(feed,district,category,today)}:match;
   }catch{return null;}
 }

@@ -1313,19 +1313,38 @@ function discoveryPage() {
           verify.onclick=()=>{if(live())return verifyWebEvent(state,source);};
           if(state.eventSource===source){
             if(state.eventStatus==="loading")add("p","서울 공식 행사 정보를 확인 중이에요.",card).setAttribute("role","status");
-            else if(state.eventMatch){
-              add("p","서울 열린데이터광장에서 일치하는 행사를 확인했어요.",card).className="meta";
-              add("strong",state.eventMatch.title,card);
-              add("p",state.eventMatch.venue+" · "+state.eventMatch.start+" ~ "+state.eventMatch.end,card);
-              const pick=add("button","확인된 행사 상세·지도 보기",card);
-              pick.type="button";pick.className="primary wide";
-              pick.onclick=()=>{
-                const selected=state.eventMatch;
-                const valid=()=>current()&&webSearch===state&&state.turn===turn&&state.eventSource===source&&
-                  state.eventMatch===selected&&state.eventDay===seoulDay()&&!state.controller;
-                if(live()&&valid())openEvent(selected.id,{verified:selected,valid});
+            else {
+              const chooseOfficial=(selected,label,parent)=>{
+                const pick=add("button",label,parent);
+                pick.type="button";pick.className="primary wide";
+                pick.onclick=()=>{
+                  const eligible=()=>current()&&webSearch===state&&state.turn===turn&&state.eventSource===source&&
+                    state.eventDay===seoulDay()&&!state.controller&&(state.eventMatch===selected||state.eventCandidates?.includes(selected));
+                  if(!live()||!eligible())return;
+                  state.eventChoice=selected;
+                  openEvent(selected.id,{verified:selected,valid:()=>eligible()&&state.eventChoice===selected});
+                };
               };
-            }else add("p","일치하는 공식 행사 정보를 확인하지 못했어요. 원문에서 직접 확인해 주세요.",card).className="meta";
+              if(state.eventMatch){
+                add("p","서울 열린데이터광장에서 일치하는 행사를 확인했어요.",card).className="meta";
+                add("strong",state.eventMatch.title,card);
+                add("p",state.eventMatch.venue+" · "+state.eventMatch.start+" ~ "+state.eventMatch.end,card);
+                chooseOfficial(state.eventMatch,"확인된 행사 상세·지도 보기",card);
+              }else{
+                add("p","일치하는 공식 행사 정보를 확인하지 못했어요. 원문에서 직접 확인해 주세요.",card).className="meta";
+                if(state.eventCandidates?.length){
+                  const list=add("section","",card);list.className="discover-web-source";
+                  add("strong","서울시 공식 행사 후보",list);
+                  add("p","서울 "+state.district+" · "+tavilyCategories[state.category]+" · 원문과 동일한 행사는 아니에요. 별도로 선택해 주세요.",list).className="meta";
+                  for(const selected of state.eventCandidates){
+                    const item=add("article","",list);item.className="discover-web-source";
+                    add("strong",selected.title,item);
+                    add("p",selected.venue+" · "+selected.district+" · "+selected.start+" ~ "+selected.end,item);
+                    chooseOfficial(selected,"이 공식 행사 상세·지도 보기",item);
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1343,12 +1362,12 @@ function discoveryPage() {
       !state.sources.includes(source)||!["exhibition","performance","event"].includes(state.category))return;
     const controller=new AbortController(),day=seoulDay();
     const valid=()=>current()&&webSearch===state&&state.turn===turn&&state.controller===controller&&day===seoulDay();
-    state.controller=controller;state.eventSource=source;state.eventMatch=null;state.eventDay=day;state.eventStatus="loading";
+    state.controller=controller;state.eventSource=source;state.eventMatch=null;state.eventCandidates=[];state.eventChoice=null;state.eventDay=day;state.eventStatus="loading";
     followNext=true;paint();
     const timer=setTimeout(()=>controller.abort(),32000);
     try{
-      const event=await tavilyLookupOfficialEvent({source,district:state.district,category:state.category,today:day,signal:controller.signal});
-      if(valid()){state.eventMatch=event;state.eventStatus=event?"ok":"unavailable";}
+      const result=await tavilyLookupOfficialEvent({source,district:state.district,category:state.category,today:day,signal:controller.signal,includeCandidates:true});
+      if(valid()){state.eventMatch=result?.match||null;state.eventCandidates=result?.candidates||[];state.eventStatus=result?.match?"ok":"unavailable";}
     }finally{
       clearTimeout(timer);
       if(current()&&webSearch===state&&state.turn===turn&&state.controller===controller){

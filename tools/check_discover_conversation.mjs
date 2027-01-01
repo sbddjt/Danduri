@@ -1269,18 +1269,18 @@ assert.equal(submitted.length,v3Search);await tapOffer();assert.equal(submitted.
 // Separate canonical public event lookup only after clicking a result.
 const officialDay=c.seoulDay(),officialEvent={id:"d".repeat(20),title:"합성 전시",venue:"합성 전시장",district:"마포구",kind:"전시",
   start:officialDay,end:officialDay,lat:37.554,lng:126.923,detail_url:"https://culture.seoul.go.kr/event/detail?id=123",price:"무료"};
-let eventReads=0,eventPreview=null;
+let eventReads=0,eventPreview=null,eventWebUrl=officialEvent.detail_url,eventRows=[officialEvent];
 const previousOpenEvent=c.openEvent;
 c.openEvent=(id,options)=>{eventPreview={id,options};};
 c.fetch=async(path,req)=>{
   if(path==="/v1/events?seoul_only=true"){
     eventReads++;assert.equal(req.method,"GET");assert.equal(req.body,undefined);
-    return {ok:true,json:async()=>({status:"ok",source:"https://data.seoul.go.kr/dataList/OA-15486/A/1/datasetView.do",as_of:officialDay,events:[officialEvent]})};
+    return {ok:true,json:async()=>({status:"ok",source:"https://data.seoul.go.kr/dataList/OA-15486/A/1/datasetView.do",as_of:officialDay,events:eventRows})};
   }
   if(path!=="/v1/tavily-search")return priorFetch(path,req);
   const data=JSON.parse(req.body);
   return {ok:true,json:async()=>data.mode==="preview"?{query:"서울 마포구 전시",ticket:webProof}:
-    {query:"서울 마포구 전시",status:"ok",sources:[{title:"합성 전시",url:officialEvent.detail_url,snippet:"공개 안내"}]}};
+    {query:"서울 마포구 전시",status:"ok",sources:[{title:"합성 전시",url:eventWebUrl,snippet:"공개 안내"}]}};
 };
 await v3Turn("합성 전시 검색해줘","open_explore",true);
 element("button","웹 출처도 찾아보기").onclick();
@@ -1296,6 +1296,29 @@ element("button","확인된 행사 상세·지도 보기").onclick();
 assert.equal(eventPreview.id,officialEvent.id);assert.equal(eventPreview.options.verified.lat,37.554);assert(eventPreview.options.valid());
 element("button","닫기").onclick();assert(!eventPreview.options.valid(),"dismiss invalidates verified selection");
 assert.equal(drafts.length,v3Writes);
+// Generic link has no identity match, but the already fetched public feed
+// may show separately labeled official date candidates without any more calls.
+eventWebUrl="https://culture.seoul.go.kr/";eventPreview=null;
+eventRows=[officialEvent,{...officialEvent,id:"e".repeat(20),title:"독립 전시",detail_url:"https://culture.seoul.go.kr/event/detail?id=456",venue:"다른 공식 전시장"}];
+await v3Turn("합성 전시 다시 검색해줘","open_explore",true);
+element("button","웹 출처도 찾아보기").onclick();
+const alternativeSelects=children(webSection).filter(x=>x?.tag==="select");
+alternativeSelects[0].value="마포구";alternativeSelects[0].onchange();alternativeSelects[1].value="exhibition";alternativeSelects[1].onchange();
+element("input").checked=true;element("input").onchange();
+await element("button","보낼 검색어 확인").onclick();await element("button","이 검색어로 웹 검색").onclick();
+assert.equal(eventReads,1);
+await element("button","공식 행사 확인하고 일정에 담기").onclick();
+assert.equal(eventReads,2);assert.equal(eventPreview,null);
+assert(element("strong","서울시 공식 행사 후보"));assert(!element("button","확인된 행사 상세·지도 보기"));
+assert(children(webSection).some(x=>x?.tag==="p"&&x.textContent.includes("원문과 동일한 행사는 아니에요")));
+const independentButtons=children(webSection).filter(x=>x?.tag==="button"&&x.textContent==="이 공식 행사 상세·지도 보기");
+assert.equal(independentButtons.length,2);
+independentButtons[0].onclick();const firstSelection=eventPreview;
+assert(firstSelection.options.valid());
+independentButtons[1].onclick();assert.equal(eventPreview.id,eventRows[1].id);
+assert(!firstSelection.options.valid());assert(eventPreview.options.valid());
+assert.equal(eventReads,2);assert.equal(drafts.length,v3Writes);
+element("button","닫기").onclick();assert(!eventPreview.options.valid());
 c.openEvent=previousOpenEvent;
 c.fetch=priorFetch;
 console.log("PASS model-offered public web source search: separate consent, local preview, single confirmed dispatch, safe link and no save; explicit verified event selection");
