@@ -11,13 +11,17 @@ const fixture=async function(window){
     pairReady=()=>true,storedDateDraft=()=>null,courseBasket=new Set(),h=String,
     personalPage=(_title,html)=>{Ue.innerHTML=html;},O=String,S=()=>"",u=()=>"",
     seoulDay=()=>"2027-01-01",fe=seoulDay,_=String,transientDatePlace=()=>false,hasPoint=()=>true;
-  let calls=0,release;
+  let calls=0,release,limited=false;
   const proof=()=>Math.floor(Date.now()/1000)+"."+"a".repeat(64);
   const fetch=async(url,{body})=>{
     if(url!=="/v1/workers-chat")throw Error("unexpected route");
     const req=JSON.parse(body);
     if(req.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3})};
     calls++;
+    if(req.message==="너 이름이 뭐야?"&&!limited){
+      limited=true;
+      return {ok:false,status:429,headers:{get:key=>key==="Retry-After"?"1":key==="X-Danduri-AI-Status"?"minute":null}};
+    }
     if(req.message==="잠시만")await new Promise(resolve=>{release=resolve;});
     if(req.message==="연결 확인")return {ok:false,status:503,headers:{get:()=>null}};
     return {ok:true,json:()=>({reply:"우리 같이 생각해 봐요.",historyProof:proof(),
@@ -63,6 +67,16 @@ const fixture=async function(window){
   check(calls===sent,"duplicate");
   release();await wait();
   check(!submit.disabled&&input.value==="다음 문장"&&calls===sent,"draft retained");
+  await send("너 이름이 뭐야?");
+  const retry=k("#discover-retry-turn"),blocked=calls,box=row.getBoundingClientRect();
+  check(retry?.disabled&&row.textContent.includes("1초")&&box.top>=0&&box.height>0&&
+        box.bottom<=input.getBoundingClientRect().top&&input.getBoundingClientRect().bottom<=innerHeight+1,"cooldown placement");
+  await send("나 성수 가보고싶어");
+  check(submit.disabled&&calls===blocked,"known cooldown");
+  await new Promise(resolve=>setTimeout(resolve,1050));
+  check(!retry.disabled&&!submit.disabled&&calls===blocked&&row.hidden,"expiry");
+  retry.click();await wait();
+  check(calls===blocked+1&&input.value==="나 성수 가보고싶어"&&!k("#discover-retry-turn"),"explicit retry");
   document.body.textContent="PASS "+innerWidth;
 };
 const body=fixture.toString().replace("// SOURCE",()=>[core,src("workers-chat"),src("discovery")].join("\n"));

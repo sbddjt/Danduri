@@ -1162,6 +1162,8 @@ c.fetch=async(path,req)=>{
   assert.equal(body.proposalVersion,3);
   assert(Object.keys(body).every(k=>["ticket","consent","message","history","historyVersion","proposalVersion","consentVersion","conversation"].includes(k)));
   if(v3Mode==="hold")await new Promise(resolve=>{releaseV3=resolve;});
+  if(["minute","busy"].includes(v3Mode))return {ok:false,status:v3Mode==="minute"?429:503,
+    headers:{get:key=>key==="Retry-After"?"5":key==="X-Danduri-AI-Status"?v3Mode:null}};
   if(v3Mode==="quota")return {ok:false,status:429,headers:{get:()=>null}};
   if(v3Mode==="unavailable")return {ok:false,status:503,headers:{get:()=>null}};
   if(v3Mode==="answer_invalid")return {ok:false,status:503,headers:{get:key=>key==="X-Danduri-AI-Status"?"answer_invalid":null}};
@@ -1325,3 +1327,44 @@ await send("데이트코스 짜고싶어");
 assert.equal(v3Requests.length,afterTerminal);assert.equal(ids().length,0);
 assert.match(node("#workers-chat-status").textContent,/로그인|보안 연결/);
 console.log("PASS deployed v3 screenshot recovery: one explicit new inference, preserved valid history, invalid history cleared, terminal scope never sends or silently plans");
+
+// The five-second gate is local. A timer can update controls but cannot send.
+await v3Start();v3Mode="";v3Proposal="none";
+let nowV3=Date.now(),tickV3;
+c.Date=class extends Date{static now(){return nowV3;}};
+c.setTimeout=(fn,ms)=>ms===1000?(tickV3=fn,undefined):setTimeout(fn,ms);
+await send("안녕");await send("데이트코스 짜줘");
+v3Mode="minute";await send("너 이름이 뭐야?");
+const blockedV3=v3Requests.length,failedLog=log(),retryName=node("#discover-retry-turn").onclick;
+assert.match(failedLog,/답변 미수신/);assert.match(failedLog,/다시 보내기/);
+assert.match(node("#workers-chat-status").textContent,/5초/);
+for(const draft of ["나 성수 가보고싶어","안녕","안녕"]){
+  await send(draft);assert.equal(draftV3.value,draft);assert(submitV3.disabled);
+  assert.equal(log(),failedLog);
+}
+await retryName();assert.equal(v3Requests.length,blockedV3);
+draftV3.value="5만원으로";draftV3.oninput();assert(!submitV3.disabled);
+draftV3.value="나 성수 가보고싶어";draftV3.oninput();assert(submitV3.disabled);
+nowV3+=4000;tickV3();assert.match(node("#workers-chat-status").textContent,/1초/);
+nowV3+=1000;tickV3();assert(!submitV3.disabled);assert.equal(v3Requests.length,blockedV3);
+assert.equal(log(),failedLog);assert(!node("#discover-retry-turn").disabled);
+v3Mode="";await Promise.all([retryName(),retryName()]);
+assert.equal(v3Requests.length,blockedV3+1);
+assert.equal(v3Requests.at(-1).message,"너 이름이 뭐야?");
+assert.deepEqual(v3Requests.at(-1).history.turns.map(t=>t.user),["안녕","데이트코스 짜줘"]);
+assert.equal(draftV3.value,"나 성수 가보고싶어");
+assert.equal(log().split("너 이름이 뭐야?").length,2);
+assert.doesNotMatch(log(),/답변 미수신|다시 보내기/);
+for(const event of ["new","revoke","seat","terminal","logout"]){
+  await v3Start();v3Mode="busy";await send("안녕");
+  const stale=node("#discover-retry-turn").onclick;
+  assert.match(log(),/다시 보내기/);nowV3+=5000;tickV3();
+  if(event==="new")node("#discover-new-chat").onclick();
+  if(event==="revoke")node("#workers-chat-revoke").onclick();
+  if(event==="seat")scope++;
+  if(event==="terminal"){v3Mode="scope";await send("새 질문");assert.doesNotMatch(log(),/다시 보내기/);}
+  if(event==="logout")c.clearDiscoverSession();
+  const unchanged=v3Requests.length;await stale();assert.equal(v3Requests.length,unchanged);
+}
+c.setTimeout=setTimeout;c.Date=Date;
+console.log("PASS v3 cooldown preflight, explicit single retry, draft, signed history, stale/terminal guards");

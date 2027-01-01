@@ -631,6 +631,7 @@ function discoveryPage() {
   // object or a previously cached copy of a place. Invalid accepted plans are
   // discarded explicitly instead of being applied to a new catalogue.
   const push=(role,text,source="",course=null,notice="")=>{
+    if(role==="user")retryTurn=null;
     messages=[...messages,{role,text,source,course,notice:Object.hasOwn(discoverAnswerNotice,notice)?notice:""}].slice(-20);
     if(places.length&&!messages.some(m=>m.course)){places=[];options=null;}
   };
@@ -709,12 +710,38 @@ function discoveryPage() {
   });};
   newChat.hidden=messages.length===0;refreshTaste();
   const statusRow=k(".workers-chat-status-row");
+  let cooldownTimer=null,retryTurn=null;
+  const draftInput=k("#discover-query");
+  function aiBound(query){
+    if(!query||discoverSmallTalk(query)==="cancel")return false;
+    const intent=discoverContextIntent(query);
+    const localContext=intent==="add"||intent==="edit"&&(!places.length||/일정/.test(query));
+    return (permission.dialogueFirst||workersConnecting)&&safeWorkersTalk(query)&&!localContext&&
+            !discoverSensitiveConstraint(query)&&!/저장|취향|연락처/.test(query)&&
+            !permission.declined&&(workersConnecting||permission.status==="ok"||permission.consent);
+  }
   const syncComposer=()=>{
-    form.querySelector("button[type=submit]").disabled=Boolean(pending||pendingConsent);
+    const cooling=active&&permission.dialogueFirst&&workers?.cooldownStatus?.();
+    const retry=log.querySelector("#discover-retry-turn");
+    if(retry)retry.disabled=Boolean(cooling||pending||pendingConsent);
+
+    form.querySelector("button[type=submit]").disabled=Boolean(pending||pendingConsent||cooling&&aiBound(draftInput.value.trim()));
   };
+  draftInput.oninput=()=>{if(current())syncComposer();};
   const workerUi=(status="")=>{
+    clearTimeout(cooldownTimer);cooldownTimer=null;
     const cooling=workers?.cooldownStatus?.();
-    if(!status&&cooling)status=workersChatConnectionMessage(cooling);
+    if(cooling&&permission.dialogueFirst){
+      const remaining=permission.cooldown.until-Date.now();
+      const seconds=Math.max(1,Math.ceil(remaining/1000));
+      const reason=cooling==="busy"?"AI 서버가 혼잡해요.":"AI 요청이 많아요.";
+      const label=reason+" "+seconds+"초 뒤에 보낼 수 있어요.";
+      if(!status||status===workersChatConnectionMessage(cooling))status=label;
+      cooldownTimer=setTimeout(()=>{
+        if(current())workerUi(status===label?"":status);
+      },Math.max(1,remaining-(seconds-1)*1000));
+      cooldownTimer?.unref?.();
+    }else if(!status&&cooling)status=workersChatConnectionMessage(cooling);
     workerStatus.textContent=status;
     toggle.disabled=workersConnecting;
     workerAllow.disabled=workersConnecting;
@@ -726,7 +753,7 @@ function discoveryPage() {
     connect.hidden=!workersAvailable||(consent.hidden&&workerOptions.hidden);
   };
   const resetWorkers=(keepPermission=false)=>{
-    workers?.dispose(keepPermission);workers=makeWorkers();
+    retryTurn=null;workers?.dispose(keepPermission);workers=makeWorkers();
     workersConnecting=false;workersPending=false;consent.hidden=true;workerOptions.hidden=true;workerUi();
   };
   async function checkWorkers(retry=false){
@@ -847,12 +874,15 @@ function discoveryPage() {
   }
   async function workerTurn(query,followup=""){
     const target=workers;
+    const row=messages.at(-1);
+    retryTurn=null;
     pending=true;workersPending=true;const ticket=++turn;workerUi();paint();
     let result;
     try{result=await target.send(query);}catch{result={status:"unavailable"};}
     if(!current()||ticket!==turn||target!==workers)return;
     pending=false;workersPending=false;
     if(result?.status==="ok"){
+      if(row?.role==="user")delete row.failed;
       workerUi();push("assistant",result.reply,"workers",null,followup);
       if(permission.dialogueFirst){
         offerAction(result.proposal,query,ticket);
@@ -868,6 +898,12 @@ function discoveryPage() {
       }
     }
     else {
+      if(permission.dialogueFirst&&row?.role==="user"&&row.text===query){
+        row.failed=true;
+        if(workersChatTransient(result?.status)&&target.enabled()&&target.cooldownStatus()){
+          retryTurn={row,target,ticket,followup};
+        }
+      }
       if(result?.recoverable===true&&workers?.enabled()){
         workerUi("이번 AI 답변을 받지 못했어요. 대화 연결은 유지했어요. 잠시 후 새 메시지를 보내 주세요.");
       }else if(workersChatTransient(result?.status)&&workers?.enabled()){workerUi(workersChatConnectionMessage(result.status));}
@@ -1005,6 +1041,7 @@ function discoveryPage() {
   const cancelTurn=()=>{turn++;cancelCatalog?.();cancelCatalog=null;n.cancelDiscoverProvider?.();};
   const stopView=(discard=false)=>{
     if(!active)return;
+    clearTimeout(cooldownTimer);retryTurn=null;draftInput.oninput=null;
     cancelTurn();contextPreview=null;workers?.dispose(!discard,!discard);
     if(contextChip){contextChip.hidden=true;contextChip.innerHTML="";}
     if(discard){
@@ -1021,7 +1058,7 @@ function discoveryPage() {
       if(pending)push("assistant","화면이 바뀌어 추천을 중단했어요. "+(places.length?"이전 코스는 그대로예요. ":"")+"다시 요청해 주세요.");
       snapshot();
     }
-    pending=false;workersPending=false;syncComposer();statusRow.hidden=true;active=false;
+    pending=false;workersPending=false;active=false;syncComposer();statusRow.hidden=true;
     if(n.refreshDiscoverPreferenceAccess===refreshTaste)delete n.refreshDiscoverPreferenceAccess;
     if(n.stopDiscoverView===stopView)delete n.stopDiscoverView;
   };
@@ -1060,7 +1097,10 @@ function discoveryPage() {
     }
     const existing=pairReady()&&Boolean(storedDateDraft());
     const lastReply=messages.findLastIndex(m=>m.role==="assistant");
-    log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>':
+    const retry=retryTurn;
+    log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>'+
+      (m.failed?'<div class="discover-failed-turn"><small>답변 미수신</small>'+
+        (retry?.row===m&&i===messages.length-1?'<button type="button" class="secondary" id="discover-retry-turn">다시 보내기</button>':'')+'</div>':''):
       '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
       '<div class="discover-reply-content"><p class="assistant-message reply">'+h(m.text)+'</p>'+(m.source==="workers"&&!m.course?'<small class="workers-reply-label">AI 답변</small>':(m.source==="local_tool"||m.course&&!["workers","gemini"].includes(m.source))?'<small class="meta discover-reply-note">앱 결과 · 저장 전</small>':'')+
       (Object.hasOwn(discoverAnswerNotice,m.notice)?'<small class="meta discover-reply-note">'+h(discoverAnswerNotice[m.notice])+'</small>':'')+'</div></div>'+renderCourse(m.course,i)).join("")+
@@ -1068,6 +1108,16 @@ function discoveryPage() {
       (waiting?.appPrompt&&!pending?'<p class="meta discover-app-criteria" role="status">코스 추천에 필요한 정보: '+(waiting.field==="area"?"동네":"장소 종류 또는 알아서 추천")+'</p>':"")+
       (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(["aiNavigation","aiCourse"].includes(contextPreview.type)?h(contextPreview.button):contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
+    const retryButton=log.querySelector("#discover-retry-turn");
+    if(retryButton&&retry){
+      retryButton.onclick=()=>{
+        if(!current()||pending||pendingConsent||retryTurn!==retry||retry.row!==messages.at(-1)||
+           retry.ticket!==turn||retry.target!==workers||!workers.enabled()||permission.consentVersion!==4||
+           !permission.dialogueFirst||workers.cooldownStatus()||!aiBound(retry.row.text))return;
+        return workerTurn(retry.row.text,retry.followup);
+      };
+      syncComposer();
+    }
     const reply=messages[lastReply];
     // A failed/aborted local action is acknowledged calmly. Never infer a
     // mood from external free-form replies or from the user's private text.
@@ -1205,9 +1255,8 @@ function discoveryPage() {
       paint();return;
     }
     if(discoverSmallTalk(query)==="cancel")collecting=null;
-    else if((permission.dialogueFirst||workersConnecting)&&safeWorkersTalk(query)&&!localContext&&
-            !discoverSensitiveConstraint(query)&&!/저장|취향|연락처/.test(query)&&
-            !permission.declined&&(workersConnecting||permission.status==="ok"||permission.consent)){
+    else if(aiBound(query)){
+      if(workers?.cooldownStatus?.()){workerUi();return;}
       input.value="";contextPreview=null;ambiguousQuery="";followNext=true;
       push("user",query);
       const notice=discoverWeatherQuestion(query)?"weather":discoverReviewQuiet(query)?"review":"";
