@@ -366,6 +366,38 @@ class Reservation:
         return self.accepted
 
 
+def quota_path(main):
+    # main also enforces PostgreSQL at hosted startup. Fail closed here
+    # in case of configuration drift; never reset free counters on a
+    # hosted ephemeral filesystem. Preserve local development storage.
+    database = main.DATABASE
+    if main.HOSTED and (not isinstance(database, str) or not database.startswith(("postgresql://", "postgres://"))):
+        log.warning("workers_chat failure=quota_storage")
+        raise HTTPException(503, "unavailable")
+    if database:
+        return database
+    if Path(os.getenv("DANDURI_AI_QUOTA_PATH", str(main.CACHE))) != main.CACHE:
+        log.warning("workers_chat failure=quota_storage")
+        raise HTTPException(503, "unavailable")
+    return main.CACHE
+
+
+def active_cooldown(db, now):
+    blocked = db.execute("SELECT singleton,until FROM workers_chat_cooldown WHERE singleton IN (1,2) AND until>? ORDER BY singleton LIMIT 1", (now,)).fetchone()
+    if blocked:
+        kind, until = blocked
+        return Reservation(False, "daily" if kind == 1 else "busy", max(1, int(until)-now))
+    return Reservation(True)
+
+
+def recheck_cooldown(path: Path | str):
+    # A different request could hit a provider limit while this reserved
+    # turn waits. Read the same durable guard; do not charge again.
+    with transaction(path, quota=True) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS workers_chat_cooldown (singleton INT PRIMARY KEY, until BIGINT NOT NULL)")
+        return active_cooldown(db, int(time.time()))
+
+
 def reserve(path: Path | str, seat: str):
     now = int(time.time())
     day = int(datetime.fromtimestamp(now, UTC).replace(hour=0, minute=0, second=0,
@@ -375,10 +407,9 @@ def reserve(path: Path | str, seat: str):
         db.execute("CREATE TABLE IF NOT EXISTS workers_chat_attempts (at BIGINT NOT NULL, seat_hash TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS workers_chat_cooldown (singleton INT PRIMARY KEY, until BIGINT NOT NULL)")
         db.execute("DELETE FROM workers_chat_attempts WHERE at < ?", (min(day, now-59),))
-        blocked = db.execute("SELECT singleton,until FROM workers_chat_cooldown WHERE singleton IN (1,2) AND until>? ORDER BY singleton LIMIT 1", (now,)).fetchone()
-        if blocked:
-            kind, until = blocked
-            return Reservation(False, "daily" if kind == 1 else "busy", max(1, int(until)-now))
+        guard = active_cooldown(db, now)
+        if not guard:
+            return guard
         total, recent, own = db.execute(
             "SELECT count(CASE WHEN at>=? THEN 1 END), count(CASE WHEN at>=? THEN 1 END), "
             "count(CASE WHEN at>=? AND seat_hash=? THEN 1 END) FROM workers_chat_attempts",
@@ -499,6 +530,7 @@ async def handle(request, main):
     settings = config()
     if not settings:
         raise HTTPException(404, "disabled")
+    path = quota_path(main)
     token = couple.session_token(request)
     if not token or request.headers.get("authorization"):
         raise HTTPException(401, "unauthorized")
@@ -583,11 +615,7 @@ async def handle(request, main):
             messages.append({"role": "user", "content": turn.message})
     except (ValueError, TypeError, KeyError, RecursionError):
         raise HTTPException(422, "invalid_request") from None
-    path = main.DATABASE or main.CACHE
     try:
-        if not main.DATABASE and Path(os.getenv("DANDURI_AI_QUOTA_PATH", str(main.CACHE))) != main.CACHE:
-            log.warning("workers_chat failure=quota_storage")
-            raise HTTPException(503, "unavailable")
         seat_hash = hashlib.sha256(account.encode()).hexdigest()
         try:
             reserved = await asyncio.to_thread(reserve, path, seat_hash)
@@ -596,6 +624,22 @@ async def handle(request, main):
             raise
         if not reserved:
             raise limit_error(reserved.category, reserved.seconds, reserved.reason)
+        # Reservation is deliberately retained even if authorization changed
+        # while waiting. Check the shared cooldown and then the active
+        # session immediately before outbound; never retry/refund.
+        try:
+            guard = await asyncio.to_thread(recheck_cooldown, path)
+        except Exception:
+            log.warning("workers_chat failure=quota_storage")
+            raise
+        if not guard:
+            raise limit_error(guard.category, guard.seconds, guard.reason)
+        if (couple.session_token(request) != token or not turn.consent or
+                await main.analysis_account(request) != account or
+                not valid(turn.ticket, "workers-chat", 300)):
+            raise HTTPException(403, "expired")
+        if config() != settings or quota_path(main) != path:
+            raise HTTPException(503, "unavailable")
         try:
             reply = await asyncio.wait_for(complete(settings, messages, narrative_course=True) if narrative else complete(settings, messages, structured_proposal=True) if proposing else complete(settings, messages), timeout=10)
             if not isinstance(reply, str):
