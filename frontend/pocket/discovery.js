@@ -1246,17 +1246,17 @@ function discoveryPage() {
   n.stopDiscoverView=stopView;
   function renderWebSearch(){
     const state=webSearch;
-    if(!state||pending||state.turn!==turn)return;
+    if(!state||pending||state.turn!==turn||typeof document==="undefined"||!document.createElement)return;
     const section=document.createElement("section");
     section.className="discover-course-preview discover-web-search";
     section.setAttribute("aria-label","웹 출처 검색");
     const add=(tag,text,parent=section)=>{
       const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
     };
-    const live=()=>current()&&webSearch===state&&state.turn===turn;
+    const live=()=>current()&&webSearch===state&&state.turn===turn&&section.isConnected;
     const button=(text,cls,action)=>{
       const node=add("button",text);node.type="button";node.className=cls+" wide";
-      node.onclick=()=>{if(live())action();};return node;
+      node.onclick=()=>{if(live())return action();};return node;
     };
     const changeStage=stage=>{state.stage=stage;followNext=true;paint();};
     const mapFallback=()=>{clearWebSearch();resetExplorer();H("explore");};
