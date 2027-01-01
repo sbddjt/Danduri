@@ -1335,7 +1335,7 @@ function discoveryPage() {
                 if(state.eventCandidates?.length){
                   const list=add("section","",card);list.className="discover-web-source";
                   add("strong","서울시 공식 행사 후보",list);
-                  add("p","서울 "+state.district+" · "+tavilyCategories[state.category]+" · 원문과 동일한 행사는 아니에요. 별도로 선택해 주세요.",list).className="meta";
+                  add("p","서울 "+state.district+" · "+tavilyCategories[state.category]+" · 원문과 같은 행사인지는 확인되지 않았어요. 별도로 선택해 주세요.",list).className="meta";
                   for(const selected of state.eventCandidates){
                     const item=add("article","",list);item.className="discover-web-source";
                     add("strong",selected.title,item);

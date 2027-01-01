@@ -1310,7 +1310,7 @@ assert.equal(eventReads,1);
 await element("button","공식 행사 확인하고 일정에 담기").onclick();
 assert.equal(eventReads,2);assert.equal(eventPreview,null);
 assert(element("strong","서울시 공식 행사 후보"));assert(!element("button","확인된 행사 상세·지도 보기"));
-assert(children(webSection).some(x=>x?.tag==="p"&&x.textContent.includes("원문과 동일한 행사는 아니에요")));
+assert(children(webSection).some(x=>x?.tag==="p"&&x.textContent.includes("원문과 같은 행사인지는 확인되지 않았어요")));
 const independentButtons=children(webSection).filter(x=>x?.tag==="button"&&x.textContent==="이 공식 행사 상세·지도 보기");
 assert.equal(independentButtons.length,2);
 independentButtons[0].onclick();const firstSelection=eventPreview;
