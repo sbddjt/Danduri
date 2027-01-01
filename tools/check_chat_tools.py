@@ -188,7 +188,7 @@ def check(browser, engine, width, direct=False):
             confirm=btn("웹 검색과 서울시 행사 확인")
             agree=loc(".web-direct input")
             def offer():
-                send("성수 전시")
+                send("성수 전시 검색해줘")
                 expect(loc(".web-query")).to_have_text("서울 성동구 전시")
                 expect(agree).not_to_be_checked()
                 expect(confirm).to_be_disabled()
@@ -203,7 +203,7 @@ def check(browser, engine, width, direct=False):
                 expect(confirm).to_be_disabled()
                 expect(loc(".web-query")).to_have_text("서울 성동구 전시")
                 assert not web and not verified and not writes
-                assert [b["message"] for b in calls]==["성수 전시","응 검색해줘"]
+                assert [b["message"] for b in calls]==["성수 전시 검색해줘","응 검색해줘"]
                 assert not any("합성 빛 전시" in str(b) or "culture.seoul" in str(b) or "모의 전시" in str(b) for b in calls)
                 if not fault:
                     shot("query")

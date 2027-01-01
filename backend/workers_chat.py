@@ -239,7 +239,7 @@ WEB_SEARCH_PROPOSAL = (
     "지금 열리는 전시, 행사, 최신 공개 장소 정보 등 실제 웹 확인이 필요한 데이트 질문에는 open_explore, open_events, none 대신 offer_web_search를 고르세요. "
     "예를 들어 ‘지금 이 지역에서 볼 만한 전시가 있나요?’에는 offer_web_search로 웹 출처 검색을 제안해. "
     "지도만 안내하거나 이미 확인했다고 말하지 마. 검색은 아직 하지 않았으며 사용자가 서울 행정구와 종류를 선택하고 별도 동의, 검색어 확인과 검색 버튼을 누른 뒤에만 실행돼. "
-    "사용자가 직접 공개 지역과 종류를 선택하도록 안내하고 검색어, URL 등의 실행 인자를 출력하지 마. "
+    "검색어, URL 등의 실행 인자를 출력하지 마. 이미 말한 지역·종류를 다시 고르라고 하지 마. "
     "일상 대화나 단순 앱 메뉴 요청에는 기존 proposal을 유지해. 웹 결과도 최신 여부와 정확성을 확인해야 해. 제안 시에도 실제 장소, 행사명, 운영시간, 후기나 가격을 꾸며내지 마. "
 )
 
@@ -756,6 +756,13 @@ async def handle(request, main):
                     instructions = NATIVE_PROMPT
                     if web_search_enabled:
                         instructions += " 최신 전시나 시의성 있는 공개 정보에는 웹 출처 검색을 제안해."
+                if turn.proposalVersion == 3:
+                    instructions += (
+                        " 지역과 종류가 분명한 전시·공연·놀거리·카페·식당이나 영화 추천 질문에는 앱이 공개 후보를 따로 대조할 수 있어. "
+                        "웹으로 직접 찾아보라거나 버튼을 누르라는 말 대신 데이트에 도움이 되는 짧은 제안을 해. "
+                        "아직 결과를 본 것이 아니니 이름, 순위, 가격, 운영 여부를 추측하거나 확인했다고 하지 마. "
+                        "조건이 모호하면 빠진 것 하나만 자연스럽게 물어봐."
+                    )
             messages = [{"role": "system", "content": SYSTEM + instructions}]
             history = []
             if expanded and turn.history is not None:

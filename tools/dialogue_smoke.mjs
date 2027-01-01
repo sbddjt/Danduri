@@ -118,7 +118,7 @@ const fixture=async function(window){
   check(document.documentElement.scrollWidth<=innerWidth+1,"web horizontal overflow");
   document.body.textContent="PASS "+innerWidth;
 };
-const body=fixture.toString().replace("// SOURCE",()=>[core,src("workers-chat"),src("tavily-web"),src("discovery")].join("\n"));
+const body=fixture.toString().replace("// SOURCE",()=>[core,src("workers-chat"),src("tavily-web"),src("assistant-results"),src("discovery")].join("\n"));
 const page='<!doctype html><meta charset=utf-8><style>'+css+'</style><div class="phone is-discover"><main id="page" data-page="assistant"></main></div><script>('+body.replace(/<\/script/gi,"<\\/script")+')({DanduriWeb:true,location:{protocol:"https:"}}).catch(e=>document.body.textContent="FAIL "+e.stack)</script>';
 const html='<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src \'none\';frame-src \'self\';script-src \'unsafe-inline\';style-src \'unsafe-inline\'"><body><output>pending</output><script>const page='+JSON.stringify(page).replaceAll("<","\\u003c")+';for(const width of [320,390]){const frame=document.createElement("iframe");frame.width=width;frame.height=width===320?568:844;frame.srcdoc=page;document.body.append(frame)}setTimeout(()=>{const results=Array.from(frames,f=>f.document.body.textContent.slice(0,320));document.body.textContent=results.join(" / ")},4000)</script>';
 writeFileSync(process.argv[2],html,{flag:"wx"});

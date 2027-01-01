@@ -161,19 +161,22 @@ function tavilyMatchOfficialEvent(source,feed,district,category,today){
   const matches=feed.events.filter(row=>row&&url===tavilyEventUrl(row.detail_url));
   return matches.length===1?tavilyOfficialEventRow(matches[0],district,category,today):null;
 }
-function tavilyIndependentOfficialEvents(feed,district,category,today){
+function tavilyIndependentOfficialEvents(feed,district,category,today,filter=null,center=null){
   if(!tavilyOfficialFeedValid(feed,district,category,today))return [];
   // Use the canonical feed ordering (upcoming date, end, title), never web
   // title/snippet or a guessed match. Ambiguous duplicate IDs are excluded.
   const idCount=new Map();
   for(const row of feed.events)if(row?.id)idCount.set(row.id,(idCount.get(row.id)||0)+1);
-  return feed.events.filter(row=>row&&idCount.get(row.id)===1)
-    .map(row=>tavilyOfficialEventRow(row,district,category,today)).filter(Boolean).slice(0,3);
+  const rows=feed.events.filter(row=>row&&idCount.get(row.id)===1)
+    .map(row=>tavilyOfficialEventRow(row,district,category,today)).filter(row=>row&&(!filter||filter(row)));
+  if(filter)rows.sort((a,b)=>Number(a.start>today)-Number(b.start>today)||
+    (center?Q(a,center)-Q(b,center):0)||a.start.localeCompare(b.start));
+  return rows.slice(0,3);
 
 }
 // Only the same-origin public feed is fetched. No search data goes in
 // the request. A matching URL identifies a record, not an endorsement.
-async function tavilyOfficialResults({sources,district,category,today,signal,post=fetch}){
+async function tavilyOfficialResults({sources,district,category,today,signal,post=fetch,filter=null,center=null}){
   if(signal.aborted||!tavilyEventDay(today)||!tavilyPublicQuery(district,category)||
      !["exhibition","performance","event"].includes(category)||!Array.isArray(sources)||sources.length>3)return null;
   try{
@@ -186,7 +189,7 @@ async function tavilyOfficialResults({sources,district,category,today,signal,pos
       const event=tavilyMatchOfficialEvent(source,feed,district,category,today);
       if(event&&!matched.some(row=>row.id===event.id)&&feed.events.filter(row=>row?.id===event.id).length===1)matched.push(event);
     }
-    const candidates=tavilyIndependentOfficialEvents(feed,district,category,today)
+    const candidates=tavilyIndependentOfficialEvents(feed,district,category,today,filter,center)
       .filter(row=>!matched.some(event=>event.id===row.id));
     return {matched,candidates:candidates.slice(0,3-matched.length)};
   }catch{return null;}

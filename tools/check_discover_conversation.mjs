@@ -25,7 +25,7 @@ const core=read("legacy-core");
 vm.runInContext(core.slice(0,core.indexOf("var Ua =")),c);
 vm.runInContext("ot=ROWS.map(Ss)",c);
 vm.runInContext(read("discover-preferences"),c);
-vm.runInContext(read("tavily-web")+read("discovery"),c);
+vm.runInContext(read("tavily-web")+read("assistant-results")+read("discovery"),c);
 const candidates=c.discoverPublicCandidates("hongdae");
 assert(candidates.length>10&&candidates.every(p=>/^osm-[nwr]\d+$/.test(p.id)));
 assert(c.discoverOrdinaryPlace("탕화쿵푸 구산역점"));
@@ -1666,7 +1666,7 @@ c.fetch=async(path,req)=>{
 };
 await v3Start();v3Proposal="none";
 const fallbackBefore=v3Requests.length;
-await send("안녕");await send("추워서 실내 데이트 하고 싶어");await send("성수 전시");
+await send("안녕");await send("추워서 실내 데이트 하고 싶어");await send("성수 전시 검색해줘");
 assert.equal(v3Requests.length,fallbackBefore+3);
 assert(webSection);assert(children(webSection).some(x=>x?.tag==="p"&&x.textContent.includes("아직 검색하지 않았어요")));
 assert.equal(fallbackCalls.length,0);
@@ -1688,7 +1688,7 @@ assert.equal(fallbackCalls.length,2);assert.equal(fallbackCalls[1].mode,"search"
 assert.equal(fallbackCalls[1].category,"exhibition");assert.equal(drafts.length,fallbackWrites);
 assert(!JSON.stringify(fallbackCalls).includes("응 보여줘"));
 for(const unrelated of ["오늘 기분 어때","성수 전시 말고","그만","내 일정","홍대 성수 전시","성수 전시 카페","성수동료 전시",".","성수 카페 분위기가 참 좋아","홍대 카페는 예쁘네"]){
-  await v3Start();v3Proposal="none";await send("성수 전시");assert(webSection);
+  await v3Start();v3Proposal="none";await send("성수 전시 검색해줘");assert(webSection);
   await send(unrelated);assert.equal(webSection,null,unrelated);
 }
 for(const ordinary of ["성수 카페 분위기가 참 좋아","홍대 카페는 예쁘네","성수 카페가 있어","성수 카페 자주 가고 있어"]){
@@ -1699,16 +1699,16 @@ await v3Start();v3Proposal="none";await send("성수에서 볼 만한 전시 있
 assert(webSection);
 await send("응 보여줘");assert(webSection);
 await v3Start();v3Proposal="none";v3Mode="answer_invalid";
-await send("성수 전시");
+await send("성수 전시 검색해줘");
 assert(webSection);assert.match(log(),/답변 미수신/);assert.doesNotMatch(log(),/AI 답변/);
 assert.equal(fallbackCalls.length,2);v3Mode="";
 const badPrior=c.tavilyPublicContext("응",{district:"private fixture",category:"private",expires:Date.now()+5000});
 assert.equal(badPrior.district,"");assert.equal(badPrior.category,"");
 assert.equal(c.tavilyPublicContext("응",{district:"성동구",category:"exhibition",expires:Date.now()-1}),null);
-await v3Start();v3Proposal="none";await send("성수 전시");assert(webSection);
+await v3Start();v3Proposal="none";await send("성수 전시 검색해줘");assert(webSection);
 node("#discover-new-chat").onclick();assert.equal(webSection,null);
 await send("응 보여줘");assert.equal(webSection,null);
-await v3Start();v3Proposal="none";await send("성수 전시");assert(webSection);
+await v3Start();v3Proposal="none";await send("성수 전시 검색해줘");assert(webSection);
 const staleFallback=element("button","조건 변경").onclick;scope++;c.discoveryPage();
 await staleFallback();assert.equal(fallbackCalls.length,2);
 c.fetch=fallbackFetch;

@@ -27,6 +27,7 @@
   "home.js",
   "workers-chat.js",
   "tavily-web.js",
+  "assistant-results.js",
   "discover-preferences.js",
   "discovery.js",
   "discover-root.js",

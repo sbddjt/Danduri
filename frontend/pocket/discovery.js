@@ -652,14 +652,19 @@ function discoveryPage() {
   // Rehydrate only canonical bundled public rows, never a temporary/provider
   // object or a previously cached copy of a place. Invalid accepted plans are
   // discarded explicitly instead of being applied to a new catalogue.
-  let webSearch=null,publicWebContext=null;
-  const clearWebSearch=(clearContext=true)=>{webSearch?.controller?.abort();webSearch=null;if(clearContext)publicWebContext=null;};
+  let webSearch=null,publicWebContext=null,answerIntent=null;
+  const clearWebSearch=(clearContext=true)=>{webSearch?.controller?.abort();webSearch=null;if(clearContext){publicWebContext=null;answerIntent=null;}};
   const push=(role,text,source="",course=null,notice="")=>{
     if(role==="user"){
       retryTurn=null;
       const prior=publicWebContext||((webSearch&&["offer","choose","preview"].includes(webSearch.stage))?
         {district:webSearch.district,category:webSearch.category,expires:webSearch.expires}:null);
+      answerIntent=publicAnswerIntent(text,answerIntent,Date.now(),Boolean(collecting||waiting));
       publicWebContext=typeof tavilyPublicContext==="function"?tavilyPublicContext(text,prior):null;
+      if(answerIntent&&!answerIntent.need&&tavilyPublicQuery(answerIntent.district,answerIntent.category)){
+        const {district,category,expires}=answerIntent;
+        publicWebContext={district,category,expires};
+      }
       clearWebSearch(false);
     }
     messages=[...messages,{role,text,source,course,notice:Object.hasOwn(discoverAnswerNotice,notice)?notice:""}].slice(-20);
@@ -1091,6 +1096,12 @@ function discoveryPage() {
       if(row?.role==="user")delete row.failed;
       workerUi();
       push("assistant",result.reply,result.toolOnly?"tool_receipt":"workers",null,followup);
+      // A literal public question can attach app evidence, never a provider
+      // lookup or an inferred execution argument from the assistant reply.
+      if(answerable(row,query,target)){
+        collecting=null;locality=null;
+        return showPublicAnswer(answerIntent,target,ticket);
+      }
       // No provider search on a chat turn: the model may offer a separate,
       // user-confirmed regional/category lookup, never generate its query.
       if(permission.dialogueFirst&&permission.webSearch===true&&tavilyPropose(result.proposal)){
@@ -1134,7 +1145,9 @@ function discoveryPage() {
         }
       }
       if(result?.recoverable===true&&workers?.enabled()){
-        workerUi(permission.webSearch&&publicWebContext?.expires>Date.now()?
+        workerUi(answerable(row,query,target)&&!answerIntent.need?
+          "AI 답변은 받지 못했어요. 다시 보내지 않고 앱에서 확인한 정보만 보여 드려요.":
+          permission.webSearch&&publicWebContext?.expires>Date.now()?
           "AI 답변을 받지 못했어요. 다시 보내지 않고 아래에서 출처를 찾을 수 있어요.":
           "이번 AI 답변을 받지 못했어요. 대화 연결은 유지했어요. 새 메시지를 보내거나 다시 보내기를 눌러 주세요.");
         // A failed model turn is still not permission to search; the app
@@ -1153,6 +1166,11 @@ function discoveryPage() {
     }
     // The model answer is the single reply; the local pending field is
     // retained without appending a second canned clarification.
+    // A passing AI failure still leaves the app's own public data readable.
+    if(result?.status!=="ok"&&(result?.recoverable===true||workersChatTransient(result?.status))&&
+       answerable(row,query,workers)&&!answerIntent.need){
+      return showPublicAnswer(answerIntent,workers,ticket);
+    }
     followNext=true;paint();
   }
   // One explicit recommendation action may attempt one existing chooser.
@@ -1302,12 +1320,48 @@ function discoveryPage() {
     if(n.stopDiscoverView===stopView)delete n.stopDiscoverView;
   };
   n.stopDiscoverView=stopView;
+  function answerable(row,query,target){
+    return Boolean(permission.dialogueFirst&&answerIntent&&answerIntent.expires>Date.now()&&
+      row?.role==="user"&&row.text===query&&target?.enabled()&&permission.consent&&pairReady());
+  }
+  async function showPublicAnswer(intent,target,ticket){
+    const day=seoulDay(),controller=new AbortController();
+    const state={intent,stage:"loading",turn:ticket,district:intent.district,category:intent.category,
+      eventDay:day,preference:"none",consent:false,sources:[],controller,expires:intent.expires};
+    webSearch=state;
+    // Missing area: ask for it in the chat. Nothing is read or sent.
+    if(intent.need){state.stage="ask";state.controller=null;followNext=true;paint();return;}
+    const currentAnswer=()=>current()&&webSearch===state&&ticket===turn&&workers===target&&target.enabled()&&
+      permission.consent&&pairReady()&&answerIntent===intent;
+    followNext=true;paint();
+    let timer;
+    try{
+      if(!currentAnswer())return;
+      const stopped=new Promise(resolve=>{
+        controller.signal.addEventListener("abort",()=>resolve(null),{once:true});
+        timer=setTimeout(()=>controller.abort(),intent.type==="places"?8000:32000);
+      });
+      const result=await Promise.race([readPublicAnswer(intent,day,controller.signal),stopped]);
+      if(!currentAnswer()||controller.signal.aborted||day!==seoulDay()||Date.now()>=intent.expires)return;
+      if(intent.type==="events")state.official=result;
+      else if(intent.type==="places"){state.rows=result?.rows;state.wide=result?.wide;}
+      else state.rows=result;
+    }catch{
+      // Fail closed. The genuine chat reply stays readable on lookup failure.
+    }finally{
+      clearTimeout(timer);
+      if(currentAnswer()){
+        state.stage="results";state.controller=null;followNext=true;paint();
+      }
+    }
+  }
   function renderWebSearch(){
     const state=webSearch;
     if(!state||pending||state.turn!==turn||typeof document==="undefined"||!document.createElement)return;
     const section=document.createElement("section");
     section.className="discover-course-preview discover-web-search";
-    section.setAttribute("aria-label","웹 출처 검색");
+    const intent=state.intent;
+    section.setAttribute("aria-label",intent?"앱에서 확인한 추천 정보":"웹 출처 검색");
     const add=(tag,text,parent=section)=>{
       const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;
     };
@@ -1327,14 +1381,81 @@ function discoveryPage() {
       details.type="button";details.className="disclosure-link";details.setAttribute("aria-haspopup","dialog");
       details.onclick=()=>{if(live())showDisclosure(details,true);};
     };
+    const offerExternal=()=>{
+      if(!permission.webSearch||!query||Date.now()>=state.expires)return;
+      button("웹에서도 찾아보기","secondary",()=>{
+        if(!workers?.enabled()||!permission.webSearch||!pairReady()||Date.now()>=state.expires)return;
+        webSearch={stage:"offer",turn:state.turn,district:state.district,category:state.category,
+          expires:state.expires,preference:"none",consent:false};
+        followNext=true;paint();
+      });
+    };
     const phase={offer:"검색 전",choose:"조건 선택",preview:"전송 확인",loading:state.loadingMode==="search"?"검색 중":"검색어 준비 중",
       results:"검색 완료",error:"검색 중단"};
     const eventResults=eventSearch&&state.stage==="results";
-    if(eventResults)section.className+=" web-event-results";
-    const heading=add("strong",eventResults?query:"웹 출처 검색");heading.className="web-tool-heading";
+    if(eventResults||intent)section.className+=" web-event-results";
+    const noun=intent&&(intent.kind==="맛집"?"음식점":intent.kind);
+    const label=intent?(intent.type==="movies"?"국내 영화":intent.need?noun+" 찾기":
+      (intent.type==="places"&&intent.area&&!state.wide?intent.area:intent.district)+" "+noun):eventResults?query:"웹 출처 검색";
+    const heading=add("strong",label);heading.className="web-tool-heading";
     const badge=add("span",phase[state.stage],heading);badge.setAttribute("role","status");
     badge.className="web-tool-badge";
-    if(state.stage==="offer"&&query&&eventSearch){
+    if(intent)badge.textContent=state.stage==="loading"?"확인 중":state.stage==="ask"?"동네 확인":"앱 정보";
+    // Not tied to this DOM node: a repaint behind an open sheet must not
+    // silently disable its explicit "일정에 추가". Clicks also check live().
+    const answerValid=()=>current()&&webSearch===state&&state.turn===turn&&workers?.enabled()&&pairReady()&&answerIntent===intent&&
+      state.eventDay===seoulDay()&&state.stage==="results"&&!pending;
+    if(intent&&state.stage==="ask"){
+      add("p","어느 동네에서 볼까요? ‘성수’처럼 동네 이름만 보내 주세요.");
+    }else if(intent&&state.stage==="loading"){
+      add("p",intent.type==="events"?"서울시 행사 정보를 확인하고 있어요…":intent.type==="places"?
+        "장소 목록을 확인하고 있어요…":"영화 정보를 확인하고 있어요…").setAttribute("role","status");
+    }else if(intent&&intent.type!=="events"){
+      const movies=intent.type==="movies",rows=state.rows;
+      if(!rows?.length){
+        add("p",!rows?"지금은 자료를 불러올 수 없어요.":movies?"확인할 수 있는 영화가 없어요.":
+          "이 지역에서 조건에 맞는 장소를 찾지 못했어요.").setAttribute("role","status");
+      }else{
+        badge.textContent=movies?"영화 "+rows.length+"편":"장소 "+rows.length+"곳";
+        if(movies&&intent.area)add("p",intent.area+" 영화관별 상영 정보는 확인하지 못해 국내 전체 기준으로 보여 드려요.").className="meta";
+        if(state.wide)add("p",intent.area+" 주변으로 좁힐 수 없어 "+intent.district+" 전체 목록에서 골랐어요.").className="meta";
+        for(const row of rows){
+          const place=movies?null:ga(row.id);
+          if(!movies&&(!place||!be(place.id)||place.custom||transientDatePlace(place)||!hasPoint(place)))continue;
+          const item=add("article","");item.className="discover-web-source web-official";
+          const title=movies?row.title:he(place);
+          add("strong",title,item).className="web-event-title";
+          if(!movies)add("p",place.address,item);
+          add("p",movies?row.reason:row.label+" · "+row.reason,item).className="web-reason";
+          const actions=add("div","",item);actions.className="web-event-actions";
+          if(!movies){
+            const map=add("a","지도 보기",actions);
+            map.className="secondary";map.target="_blank";map.rel="noopener noreferrer";map.referrerPolicy="no-referrer";
+            map.href="https://map.kakao.com/link/map/"+encodeURIComponent(title)+","+place.lat+","+place.lng;
+          }
+          const draft=add("button",movies?"영화 데이트 초안 만들기":"일정에 담기",actions);
+          draft.type="button";draft.className="primary";
+          draft.onclick=()=>{
+            if(!live()||!answerValid()||!state.rows.includes(row))return;
+            if(movies)editCouplePlan(null,{title:(title+" 영화 데이트").slice(0,72),placeHint:"관람할 영화관을 검색해 골라 주세요."});
+            else if(ga(row.id)===place&&be(place.id)&&!place.custom&&!transientDatePlace(place))
+              appendToDate([place],()=>45,true);
+          };
+          const footer=add("div","",item);footer.className="web-event-footer";
+          const source=add("a",(movies?row.source:"© OpenStreetMap")+" ↗",footer);
+          source.href=movies?row.url:As(place.id);source.target="_blank";source.rel="noopener noreferrer";source.referrerPolicy="no-referrer";
+          source.setAttribute("aria-label",title+" 출처 보기");
+        }
+        add("p",movies?"극장별 상영 시간은 예매 전에 확인해 주세요.":
+          (intent.today?"지금 영업 중인지는 확인하지 못했어요. ":"")+"평점·후기 순위가 아니에요. 방문 전 영업 여부를 확인해 주세요.").className="meta";
+        if(movies&&rows[0].source==="TMDB"){
+          const credit=add("aside","");credit.className="movie-credit";
+          const logo=add("img","",credit);logo.src="./tmdb-credit.svg";logo.alt="TMDB";logo.width=56;
+          add("p","This product uses the TMDB API but is not endorsed or certified by TMDB.",credit);
+        }
+      }
+      offerExternal();
+    }else if(state.stage==="offer"&&query&&eventSearch){
       section.className+=" web-choose web-direct";
       heading.textContent="전송할 검색어";heading.append(badge);
       add("strong",query).className="web-query";
@@ -1408,7 +1529,7 @@ function discoveryPage() {
         const count=official?official.matched.length+official.candidates.length:0;
         if(!count)add("p",!official?"서울시 행사 정보를 확인하지 못했어요.":"이 조건에 맞는 서울시 행사를 찾지 못했어요.").setAttribute("role","status");
         if(count){
-          badge.textContent="확인된 행사 "+count+"건";
+          badge.textContent=intent?"서울시 자료 "+count+"건":"확인된 행사 "+count+"건";
           for(const selected of [...official.matched,...official.candidates]){
             const matched=official.matched.includes(selected);
             const item=add("article","");item.className="discover-web-source web-official";
@@ -1416,14 +1537,16 @@ function discoveryPage() {
             add("p",selected.venue+" · "+selected.district,item);
             add("p",selected.start+" ~ "+selected.end,item);
             const when=selected.start>state.eventDay?"개막 예정":selected.end===state.eventDay?"오늘까지":"진행 기간 중";
-            add("p",selected.district+" "+selected.kind+" · "+when,item).className="web-reason";
+            const center=intent&&answerAnchor(intent);
+            const reason=center?center.label+" 기준점에서 직선 "+Vt(Q(selected,center)):selected.district+" "+selected.kind;
+            add("p",reason+" · "+when,item).className="web-reason";
             const actions=add("div","",item);actions.className="web-event-actions";
             const pick=add("button","상세·지도 보기",actions);
             const draft=add("button","일정에 담기",actions);
             pick.type=draft.type="button";pick.className="secondary";draft.className="primary";
             const choose=plan=>{
               const eligible=()=>current()&&webSearch===state&&state.turn===turn&&state.stage==="results"&&
-                state.eventDay===seoulDay()&&state.official===official&&permission.webSearch&&workers?.enabled()&&
+                state.eventDay===seoulDay()&&state.official===official&&(intent?answerValid():permission.webSearch&&workers?.enabled())&&
                 (official.matched.includes(selected)||official.candidates.includes(selected));
               if(!live()||!eligible())return;
               state.eventChoice=selected;
@@ -1437,7 +1560,7 @@ function discoveryPage() {
             pick.onclick=()=>choose(false);
             draft.onclick=()=>choose(true);
             const footer=add("div","",item);footer.className="web-event-footer";
-            add("small",matched?"웹 출처와 공식 링크 일치":"서울시 별도 후보 · 웹 일치 미확인",footer);
+            add("small",intent?"서울 열린데이터광장":matched?"웹 출처와 공식 링크 일치":"서울시 별도 후보 · 웹 일치 미확인",footer);
             const link=add("a","서울시 원문 ↗",footer);
             link.href=selected.detail_url||selected.url;link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";
             link.setAttribute("aria-label",selected.title+" 서울시 등록 원문 보기");
@@ -1448,7 +1571,7 @@ function discoveryPage() {
       if(state.sources.length&&state.preference==="reviews")
         add("p","방문자 후기 관련 웹 출처 · 후기 수, 평점, 인기도를 검증하거나 순위를 매긴 결과는 아니에요. 원문과 영업 여부를 직접 확인해 주세요. 앱 일정에 자동 저장되지 않아요.").className="meta";
       else if(state.sources.length&&!eventSearch)add("p","웹 출처예요. 일정에 담기 전 공식 정보를 확인해 주세요.").className="meta";
-      if(!state.sources.length)add("p","웹 검색 결과가 없어요.");
+      if(!intent&&!state.sources.length)add("p","웹 검색 결과가 없어요.");
       const hasEvents=state.official&&(state.official.matched.length||state.official.candidates.length);
       const links=hasEvents&&state.sources.length?add("details",""):section;
       if(links!==section)add("summary","웹 출처 "+state.sources.length+"개 보기",links);
@@ -1463,13 +1586,14 @@ function discoveryPage() {
         a.className="web-original-link";
         a.setAttribute("aria-label",source.title+" 원문 보기");
       }
-      button("앱에서 장소 찾기","secondary",mapFallback);
+      if(intent)offerExternal();
+      else button("앱에서 장소 찾기","secondary",mapFallback);
     }else{
       const text={disabled:"웹 검색이 아직 연결되지 않았어요.",quota:"무료 웹 검색 한도 또는 이용 중인 요청으로 잠시 사용할 수 없어요.",scope:"로그인이나 커플 연결을 다시 확인해 주세요.",cancelled:"웹 검색이 중단됐어요.",unavailable:"웹 검색에 연결하지 못했어요."};
       add("p",text[state.status]||text.unavailable).setAttribute("role","status");
       button("앱에서 장소 찾기","secondary",mapFallback);
     }
-    button(state.stage==="results"||state.stage==="error"?"닫기":"취소","secondary",()=>{clearWebSearch();paint();});
+    button(["results","error","ask"].includes(state.stage)?"닫기":"취소","secondary",()=>{clearWebSearch();paint();});
     log.append(section);
   }
   async function requestWebSearch(state,mode,confirmedQuery=""){
