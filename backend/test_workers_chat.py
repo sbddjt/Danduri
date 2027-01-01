@@ -298,6 +298,18 @@ class WorkersChatTest(TestCase):
             self.provider.return_value='{"reply":"코스를 골랐어요","proposal":"preview_course","placeId":"osm-n1"}'
             self.assertEqual(self.post(payload).status_code,503)
 
+    def test_v3_place_offer_is_argument_free(self):
+        data = self.turn(message="카페 먼저 보여줘", historyVersion=2,
+                         conversation="a"*32, proposalVersion=3, consentVersion=4)
+        self.provider.return_value = '{"reply":"지점을 같이 확인할까요?","proposal":"open_explore"}'
+        result = self.post(data)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()["proposal"], "open_explore")
+        self.provider.assert_awaited_once()
+        self.assertIn("지점 확인", self.provider.await_args.args[1][0]["content"])
+        self.provider.return_value = '{"reply":"여기예요.","proposal":"open_explore","query":"fake"}'
+        self.assertEqual(self.post(data).status_code, 503)
+
     def test_v3_off_topic_single_call(self):
         data = self.turn(message="양자역학 강의해 줘", historyVersion=2,
                          conversation="a"*32, proposalVersion=3, consentVersion=4)

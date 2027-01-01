@@ -559,7 +559,7 @@ function discoverTemporalConversation(query){
 }
 const discoverReviewQuiet=query=>/리뷰|평점|후기|인기|조용|한적|붐비|혼잡|분위기 좋은|사람\s*(?:이|들이)?\s*(?:많이\s*)?(?:없|적)/.test(query);
 const discoverSensitiveConstraint=query=>/알레르기|휠체어|주차|영업 중|영업시간|예약 가능|반려견|비건|가성비|사진 잘/.test(query);
-const discoverAnswerNotice={review:"리뷰·혼잡도 데이터 미확인 · 코스 변경 없음",weather:"실시간 날씨 데이터 미확인 · 일정 변경 없음"};
+const discoverAnswerNotice={review:"리뷰와 혼잡도는 지도에서 직접 확인해 주세요.",weather:"실시간 날씨는 날씨 앱에서 확인해 주세요."};
 function discoverNeutralTalk(query){
   return /^(?:연인이란\s*뭐야|연인에게\s*(?:어떤|무슨)\s*질문을?\s*(?:하면\s*좋아(?:요)?|해\s*보면\s*좋을까)|연인과\s*(?:대화\s*주제|할\s*말)(?:\s*추천(?:해\s*줘|해주세요)?)?|데이트\s*(?:예산|시간)(?:은|을|는)?\s*(?:어떻게\s*(?:정해(?:요)?|정하면\s*좋을까|보내면\s*좋을까)|얼마나\s*중요해))[.!?？]?$/.test(query);
 }
@@ -793,11 +793,11 @@ function discoveryPage() {
   workerRetry.onclick=()=>{if(current()&&workers&&!workersConnecting)checkWorkers(true);};
   k("#workers-chat-revoke").onclick=()=>{
     if(!current()||!workers)return;
-    collecting=null;
-    const wasPending=workersPending;
-    if(["aiNavigation","aiCourse"].includes(contextPreview?.type))contextPreview=null;
+    locality=null;collecting=null;
+    const wasPending=workersPending||loadingPublicPlaces;
+    if(["aiNavigation","aiCourse","aiPlaces"].includes(contextPreview?.type))contextPreview=null;
     if(chooserPending)n.cancelDiscoverProvider?.();
-    if(wasPending){cancelTurn();pending=false;push("assistant","AI 답변을 중단했어요. 기존 일정은 그대로예요.");}
+    if(wasPending){cancelTurn();pending=false;if(workersPending)push("assistant","AI 답변을 중단했어요. 기존 일정은 그대로예요.");}
     resetWorkers();permission.declined=true;workerUi();
     if(wasPending){followNext=true;}paint();
   };
@@ -832,7 +832,132 @@ function discoveryPage() {
   }
   // View-only state. A model may ask for details or offer an enum, never
   // supply a location, search string, slot, account, URL or executable action.
-  let collecting=null;
+  let collecting=null, locality=null, loadingPublicPlaces=false;
+  // Short-lived, local-only public search terms. Nothing here is
+  // appended to model requests. A model result alone never opens the map.
+  async function placeOffer(query,proposal,ticket,target){
+    const match=query.match(/(?:^|\s)(?:([가-힣]{1,6}구)\s*)?([가-힣]{1,7}동)(?=쪽|근처|에서|으로|에|\s|[?!.,]|$)/);
+    const groups=Object.keys(discoverGroupPatterns).filter(g=>discoverGroupPatterns[g].test(query));
+    if(locality&&Date.now()>=locality.expires)locality=null;
+    const prior=locality;
+    const venue=query.match(/^(?:앱에\s*)?([가-힣A-Za-z]{2,16})\s+(식당|카페|음식점)(?:[을를에]\s*)?\s*가(?:고\s*싶|보고\s*싶|는\s*데이트|자|볼래)/);
+    const named=venue&&discoverSafeQuery(venue[1])&&!discoverCourseArea(venue[1])&&!/^(?:근처|주변|우리|좋은|어떤|다른|한옥|조용한|새로운)$/.test(venue[1]);
+    const areaKey=discoverCourseArea(query);
+    const activity=query.match(/(?:^|\s)([가-힣A-Za-z]{2,14}?)(?:을|를|이|가)?\s*(?:껴\s*있|끼워|넣어|포함|필수|할\s*수\s*있는\s*곳)/)?.[1];
+    const specialty=query.match(/방\s*탈출|보드\s*게임|볼링장|클라이밍|도예|가죽공방|향수공방|만화카페|탁구장|롤러장|노래방|수족관|동물원|아쿠아리움|스케이트장|놀이공원/)?.[0].replace(/\s/g,"");
+    const keyword=specialty||(activity&&discoverSafeQuery(activity)&&!groups.length&&
+      $().some(p=>be(p.id)&&!p.custom&&!transientDatePlace(p)&&p.name===activity)?activity:"");
+    const continued=prior?.keyword&&(discoverAreaResponse(query)||/^(?:응응?|그래|보여줘|찾아줘|추천해줘)[.!?]?$/.test(query));
+    if(!prior&&!match&&!named&&!keyword&&!areaKey)return null;
+    // Don't delay casual conversation or a normal course preview for a place index.
+    if(!match&&!named&&!keyword&&!prior&&proposal!=="open_explore"){
+      if(areaKey&&!discoverExplicitCourseRequest(query)&&discoverAreaResponse(query)){
+        locality={area:areaKey,dong:G[areaKey].name.split("·")[0],regional:true,expires:Date.now()+120000};
+      }
+      return null;
+    }
+    const valid=()=>current()&&turn===ticket&&workers===target&&target.enabled();
+    if(!valid())return null;
+    if(discoverWeatherQuestion(query)||discoverNeutralTalk(query)||discoverSensitiveConstraint(query)||
+       discoverTemporalConversation(query)||/아니|말고|취소|그만|싫|빼줘|제외/.test(query)){
+      locality=null;return null;
+    }
+    if(keyword||continued){
+      const term=keyword||prior.keyword;
+      const region=G[areaKey||discoverAreaResponse(query)]?.name.split("·")[0]||(!keyword&&prior.region)||"";
+      const search=[region,term].filter(Boolean).join(" ");
+      const expires=keyword?Date.now()+120000:prior.expires;
+      locality={keyword:term,region,expires};
+      collecting=null;
+      if(!["open_explore","preview_course"].includes(proposal))return null;
+      if(!discoverSafeQuery(search))return null;
+      return {type:"aiNavigation",ticket,expires,route:"explore",search,label:search+" · 장소 먼저 확인",button:"검색 결과 보기"};
+    }
+    if(prior?.keyword)locality=null;
+    const narrow=groups.length===1||/한옥|보여|추천|찾아|검색|근처|리뷰|후기|조용/.test(query);
+    if(!named&&!match&&!areaKey&&!prior?.name&&!narrow){locality=null;return null;}
+    if(named&&!match){
+      collecting=null;
+      const group=venue[2]==="카페"?"cafe":"food",name=venue[1],expires=Date.now()+120000;
+      locality={name,group,expires};
+    }
+    if(!match&&locality?.name&&!named&&!areaKey){
+      const {name,group,expires}=locality;
+      if(!prior||!query.startsWith(name+" ")||!discoverExplicitCourseRequest(query)&&!/데이트\s*만들어/.test(query)){
+        locality=null;return null;
+      }
+      if(!["open_explore","preview_course"].includes(proposal))return null;
+      return {type:"aiPlaces",name,group,expires,ticket,label:name+" · 지점 확인",button:"장소 찾아보기"};
+    }
+    if(groups.length>1||!named&&proposal!=="open_explore"&&discoverExplicitCourseRequest(query)){locality=null;return null;}
+    let area=prior?.area,dong=prior?.dong;
+    if(areaKey&&!match&&!named){
+      locality=null;area=areaKey;dong=G[area]?.name.split("·")[0];
+    }
+    if(match||named||areaKey||prior?.regional){
+      if(match)locality=null;
+      let timeout;
+      try{
+        if(!$().length){
+          workersPending=false;loadingPublicPlaces=true;paint();
+          await Promise.race([ke(),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error()),8000);}),new Promise(resolve=>{cancelCatalog=resolve;})]);
+        }
+      }catch{
+        if(valid()){locality=null;workerUi("장소 목록을 불러오지 못했어요.");}
+        return null;
+      }finally{
+        clearTimeout(timeout);
+        if(turn===ticket){cancelCatalog=null;loadingPublicPlaces=false;}
+      }
+      if(!valid())return null;
+      if(named&&!match){
+        if(!["open_explore","preview_course"].includes(proposal))return null;
+        return {...locality,type:"aiPlaces",ticket,label:locality.name+" · 지점 확인",button:"장소 찾아보기"};
+      }
+      if(match){
+        const districts=new Set($().filter(p=>p.neighborhood===match[2]&&(!match[1]||p.district===match[1])).map(p=>p.area));
+        if(districts.size!==1)return null;
+        area=[...districts][0];dong=match[2];
+      }
+    }else if(/구(?:쪽|에서|\s|$)/.test(query)){
+      locality=null;return null;
+    }
+    const group=groups[0]||(!prior?.name&&prior?.group);
+    const hanok=/한옥/.test(query)||Boolean(!match&&!groups.length&&prior?.hanok);
+    const expires=match||areaKey?Date.now()+120000:prior.expires;
+    if(!area||!dong){locality=null;return null;}
+    locality={area,dong,group,hanok,expires,regional:!match&&Boolean(areaKey||prior?.regional)};
+    if(!group||proposal!=="open_explore"||!Object.hasOwn(discoverGroupWords,group))return null;
+    const label=dong+" 근처 "+(hanok?"한옥 ":"")+discoverGroupWords[group];
+    return {...locality,type:"aiPlaces",ticket,label,button:"장소 찾아보기"};
+  }
+  function showPlaceResults(preview){
+    const {area,dong,group,hanok,name}=preview;
+    if(name){
+      const selected=Le($().filter(p=>be(p.id)&&!p.custom&&!transientDatePlace(p)&&hasPoint(p)&&p.group===group&&
+        [name,name+(group==="food"?"식당":"카페")].includes(p.name.replace(/\s/g,"")))).slice(0,3);
+      if(!selected.length){
+        push("assistant","목록에 같은 이름이 없어요. 검색 결과에서 상호와 주소를 확인해 주세요.","local_tool");
+        gt("",name,null,group);return;
+      }
+      push("assistant","주소를 확인하고 원하는 지점을 일정 초안에 담아 보세요.","local_tool");
+      messages.at(-1).nearby={ids:selected.map(p=>p.id),dong:name,group};
+      return;
+    }
+    const publicRows=$().filter(p=>(preview.regional?Dt(p,area):p.area===area)&&be(p.id)&&!p.custom&&!transientDatePlace(p)&&hasPoint(p));
+    const anchors=preview.regional?[]:publicRows.filter(p=>p.neighborhood===dong);
+    if(!anchors.length&&!preview.regional){push("assistant","동네 위치를 확인하지 못했어요.","local_tool");return;}
+    const center=preview.regional?{lat:G[area].center[1],lng:G[area].center[0]}:{lat:0,lng:0};
+    if(!preview.regional)for(const p of anchors){center.lat+=p.lat/anchors.length;center.lng+=p.lng/anchors.length;}
+    const rows=publicRows.filter(p=>p.group===group&&Q(p,center)<=2000)
+      .sort((a,b)=>Q(a,center)-Q(b,center));
+    const exact=hanok?rows.filter(p=>p.name.includes("한옥")):rows;
+    const selected=Le(exact.length?exact:rows).slice(0,3);
+    const note=hanok&&!exact.length&&rows.length?"이름에 ‘한옥’이 있는 곳이 없어 주변 후보를 보여드려요. ":"";
+    push("assistant",selected.length?note+dong+" 주변 "+discoverGroupWords[group]+(preview.regional?" · 지역 기준점에서 직선거리순":" · 동네 내 등록 장소의 평균 위치에서 직선거리순"):
+      dong+" 주변 2km 안에서 조건에 맞는 장소를 찾지 못했어요.","local_tool");
+    messages.at(-1).nearby={ids:selected.map(p=>p.id),center,dong,group};
+  }
   function offerAction(proposal,query,ticket){
     if(proposal==="none"||discoverReviewQuiet(query)||discoverWeatherQuestion(query)||
        discoverTemporalConversation(query)||discoverNeutralTalk(query)||discoverSensitiveConstraint(query))return;
@@ -885,9 +1010,18 @@ function discoveryPage() {
     pending=false;workersPending=false;
     if(result?.status==="ok"){
       if(row?.role==="user")delete row.failed;
-      workerUi();push("assistant",result.reply,"workers",null,followup);
+      workerUi();
+      const notice=messages.some(m=>m.notice===followup)||/확인할 수 없|확인하지 못|알 수 없/.test(result.reply)?"":followup;
+      push("assistant",result.reply,"workers",null,notice);
+      let nearby=null;
       if(permission.dialogueFirst){
-        offerAction(result.proposal,query,ticket);
+        pending=true;workersPending=true;
+        nearby=await placeOffer(query,result.proposal,ticket,target);
+        if(!current()||ticket!==turn||target!==workers)return;
+        pending=false;workersPending=false;
+        if(nearby){collecting=null;contextPreview=nearby;}
+        else if(locality?.keyword&&result.proposal==="ask_course")collecting=null;
+        else offerAction(result.proposal,query,ticket);
         followNext=true;paint();return;
       }
       const navigation={open_explore:["explore","장소 찾기"],open_date:["plans","데이트"],open_movies:["movies","영화"],open_events:["events","공연·행사"],open_saved:["saved","저장한 장소"]};
@@ -912,7 +1046,7 @@ function discoveryPage() {
       else if(result?.status==="quota"){resetWorkers(true);workerUi(workersChatConnectionMessage("quota",result.quotaReason));}
       else if(result?.status==="private")workerUi("개인정보가 포함된 메시지는 외부 AI로 보내지 않아요.");
       else{resetWorkers(true);workerUi(workersChatConnectionMessage(result?.status));}
-      if(permission.dialogueFirst&&!workers?.enabled())collecting=null;
+      if(permission.dialogueFirst&&!workers?.enabled()){locality=null;collecting=null;}
       if(!permission.dialogueFirst)push("assistant",result?.status==="quota"?workersChatConnectionMessage("quota",result.quotaReason):workersChatTransient(result?.status)&&workers?.enabled()?workersChatConnectionMessage(result.status):"AI 답변을 받지 못했어요. 장소 찾기나 일정 확인은 계속 도와드릴 수 있어요.","",null,followup);
     }
     // The model answer is the single reply; the local pending field is
@@ -1040,11 +1174,11 @@ function discoveryPage() {
     session.ambiguousQuery=ambiguousQuery&&discoverSafeQuery(ambiguousQuery)&&!discoverChoicePrivate(ambiguousQuery)?ambiguousQuery:"";
     session.scrollTop=scroll.scrollTop||0;
   };
-  const cancelTurn=()=>{turn++;cancelCatalog?.();cancelCatalog=null;n.cancelDiscoverProvider?.();};
+  const cancelTurn=()=>{loadingPublicPlaces=false;turn++;cancelCatalog?.();cancelCatalog=null;n.cancelDiscoverProvider?.();};
   const stopView=(discard=false)=>{
     if(!active)return;
     clearTimeout(cooldownTimer);retryTurn=null;draftInput.oninput=null;
-    cancelTurn();contextPreview=null;workers?.dispose(!discard,!discard);
+    locality=null;collecting=null;cancelTurn();contextPreview=null;workers?.dispose(!discard,!discard);
     if(contextChip){contextChip.hidden=true;contextChip.innerHTML="";}
     if(discard){
       pendingConsent=null;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";
@@ -1080,6 +1214,20 @@ function discoveryPage() {
     newChat.hidden=messages.length===0;updateTools();
     const cards=[];
     const latestCourse=messages.findLastIndex(m=>m.course);
+    function renderNearby(result,i){
+      if(!result)return "";
+      const rows=result.ids.map(ga);
+      if(!rows.every(p=>p&&be(p.id)&&!p.custom&&!transientDatePlace(p)&&hasPoint(p)))return "";
+      const suffix="-near-"+i;
+      cards.push({suffix,places:rows,nearby:result});
+      return '<section class="discover-course-preview">'+rows.map((p,j)=>
+        '<article class="venue-result"><div class="search-result">'+placeThumbnail(p)+'<strong>'+h((j+1)+". "+he(p))+
+        '</strong><small>'+h(discoverGroupWords[p.group]+" · "+(result.center?Vt(Q(p,result.center))+" · ":"")+dateAddressLabel(p))+
+        '</small></div><div class="venue-row-actions">'+T("https://map.kakao.com/link/map/"+encodeURIComponent(he(p))+","+p.lat+","+p.lng,"카카오맵에서 보기")+
+        (pairReady()?'<button type="button" class="secondary" id="near-add-'+i+'-'+j+'">일정 초안에 담기</button>':'')+'</div></article>').join("")+
+        (rows.length?'<button type="button" class="secondary wide" id="discover-course-map'+suffix+'">지도에서 보기</button>':'')+
+        '<button type="button" class="secondary wide" id="near-search-'+i+'">다른 장소 검색</button></section>';
+    }
     function renderCourse(course,i){
       if(!course)return "";
       const {options,estimate,ids}=course,places=ids.map(id=>ga(id));
@@ -1105,10 +1253,10 @@ function discoveryPage() {
         (retry?.row===m&&i===messages.length-1?'<button type="button" class="secondary" id="discover-retry-turn">다시 보내기</button>':'')+'</div>':''):
       '<div class="discover-reply-row'+(!pending&&i===lastReply?' latest':'')+'">'+(!pending&&i===lastReply?'<span id="discover-reply-slot"></span>':'')+
       '<div class="discover-reply-content"><p class="assistant-message reply">'+h(m.text)+'</p>'+(m.source==="workers"&&!m.course?'<small class="workers-reply-label">AI 답변</small>':(m.source==="local_tool"||m.course&&!["workers","gemini"].includes(m.source))?'<small class="meta discover-reply-note">앱 결과 · 저장 전</small>':'')+
-      (Object.hasOwn(discoverAnswerNotice,m.notice)?'<small class="meta discover-reply-note">'+h(discoverAnswerNotice[m.notice])+'</small>':'')+'</div></div>'+renderCourse(m.course,i)).join("")+
+      (Object.hasOwn(discoverAnswerNotice,m.notice)?'<small class="meta discover-reply-note">'+h(discoverAnswerNotice[m.notice])+'</small>':'')+'</div></div>'+renderCourse(m.course,i)+renderNearby(m.nearby,i)).join("")+
       (pending?'<div class="discover-reply-row latest"><span id="discover-reply-slot"></span><p class="assistant-message reply" role="status">'+(workersPending?"AI 답변을 준비하고 있어요…":chooserPending?"추천 후보를 비교하고 있어요…":"장소를 확인하고 있어요…")+'</p></div>':"")+
       (waiting?.appPrompt&&!pending?'<p class="meta discover-app-criteria" role="status">코스 추천에 필요한 정보: '+(waiting.field==="area"?"동네":"장소 종류 또는 알아서 추천")+'</p>':"")+
-      (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p><p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p><button type="button" class="primary wide" id="discover-context-apply">'+(["aiNavigation","aiCourse"].includes(contextPreview.type)?h(contextPreview.button):contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
+      (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p>'+(contextPreview.type==="aiPlaces"||contextPreview.search?"":'<p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p>')+'<button type="button" class="primary wide" id="discover-context-apply">'+(["aiNavigation","aiCourse","aiPlaces"].includes(contextPreview.type)?h(contextPreview.button):contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
     const retryButton=log.querySelector("#discover-retry-turn");
     if(retryButton&&retry){
@@ -1138,7 +1286,8 @@ function discoveryPage() {
     const previewApply=log.querySelector("#discover-context-apply"),previewCancel=log.querySelector("#discover-context-cancel"),boundPreview=contextPreview;
     if(previewCancel)previewCancel.onclick=()=>{
       if(!current()||!contextPreview||contextPreview!==boundPreview||previewCancel.isConnected===false)return;
-      if(permission.dialogueFirst&&contextPreview.type==="aiCourse")collecting=null;
+      if(contextPreview.type==="aiPlaces"||locality?.keyword)locality=null;
+      else if(permission.dialogueFirst&&contextPreview.type==="aiCourse")collecting=null;
       else push("assistant","취소했어요. 기존 일정은 그대로예요.");
       contextPreview=null;paint();
     };
@@ -1147,6 +1296,10 @@ function discoveryPage() {
       const preview=contextPreview;contextPreview=null;
       if(preview.expires&&Date.now()>=preview.expires){
         collecting=null;paint();N("제안 시간이 지났어요. 다시 요청해 주세요.");return;
+      }
+      if(preview.type==="aiPlaces"){
+        if(!pending&&preview.ticket===turn&&workers?.enabled()){followNext=true;showPlaceResults(preview);}
+        paint();return;
       }
       if(preview.type==="aiCourse"){return previewModelCourse(preview);}
       if(preview.type==="aiNavigation"){
@@ -1167,7 +1320,21 @@ function discoveryPage() {
     const search=log.querySelector("#discover-confirm-search");
     if(search)search.onclick=()=>{const query=ambiguousQuery;if(current()&&query&&discoverSafeQuery(query)){ambiguousQuery="";gt("",query);}};
     for(const card of cards)bindCourse(card);
-    function bindCourse({suffix,places,options}){
+    function bindCourse({suffix,places,options,nearby}){
+      if(nearby){
+        const i=suffix.slice(6);
+        const search=log.querySelector("#near-search-"+i);
+        if(search)search.onclick=()=>{
+          if(current()&&!pending&&search.isConnected)gt("",nearby.dong,null,nearby.group);
+        };
+        places.forEach((p,j)=>{
+          const button=log.querySelector("#near-add-"+i+"-"+j);
+          if(button)button.onclick=()=>{
+            if(current()&&!pending&&button.isConnected&&pairReady()&&ga(p.id)===p&&!transientDatePlace(p))
+              appendToDate([p],()=>45,true);
+          };
+        });
+      }
       const apply=log.querySelector("#discover-course-apply"+suffix);
       if(apply)apply.onclick=()=>{
         if(!current()||pending||apply.isConnected===false||options.date<seoulDay()||!places.every(p=>ga(p.id)===p))return;
@@ -1178,7 +1345,7 @@ function discoveryPage() {
       if(map)map.onclick=()=>{
         if(!current()||pending||map.isConnected===false||dateReturn||!places.every(p=>ga(p.id)===p))return;
         const rows=[...places];
-        E("코스 지도",'<div id="discover-route-map"><div class="mapbox route-map" id="discover-route-fallback" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div><a class="j-source" data-ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></div></div><p id="discover-route-status" role="status"></p>'+ '<p class="meta">가까운 장소의 번호는 한 핀에 표시돼요. 핀 또는 아래 장소를 선택해 확인하세요.</p><ol class="discover-map-stops">'+rows.map((p,i)=>'<li><button type="button" class="secondary wide" aria-pressed="'+(i===0)+'" data-map-stop="'+i+'"><strong>'+(i+1)+'. '+h(he(p))+'</strong></button></li>').join('')+'</ol><p id="discover-map-selected" role="status"></p>',"discoverCourseMap");
+        E(nearby?"주변 장소":"코스 지도",'<div id="discover-route-map"><div class="mapbox route-map" id="discover-route-fallback" hidden><canvas aria-hidden="true"></canvas><div class="markers"></div><a class="j-source" data-ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></div></div><p id="discover-route-status" role="status"></p>'+ '<p class="meta">'+(nearby?"핀이나 아래 장소를 눌러 주소를 확인하세요.":"가까운 장소의 번호는 한 핀에 표시돼요. 핀 또는 아래 장소를 선택해 확인하세요.")+'</p><ol class="discover-map-stops">'+rows.map((p,i)=>'<li><button type="button" class="secondary wide" aria-pressed="'+(i===0)+'" data-map-stop="'+i+'"><strong>'+(i+1)+'. '+h(he(p))+'</strong></button></li>').join('')+'</ol><p id="discover-map-selected" role="status"></p>',"discoverCourseMap");
         const target=k("#discover-route-map"),status=k("#discover-route-status"),fallback=k("#discover-route-fallback");
         const valid=()=>current()&&F.open&&n.dialogKey==="discoverCourseMap"&&target.isConnected;
         const center={lat:(Math.min(...rows.map(p=>p.lat))+Math.max(...rows.map(p=>p.lat)))/2,lng:(Math.min(...rows.map(p=>p.lng))+Math.max(...rows.map(p=>p.lng)))/2,level:Math.min(9,Math.max(5,Math.ceil(Math.log2(Math.max(1,Ke(rows)/400)))+5)),active:0};
@@ -1210,15 +1377,15 @@ function discoveryPage() {
         beginDateHistory("discoverMap");
         stop=publicResultMap(target,status,rows,center,valid,()=>{
           if(!valid())return;
-          drawPlacesMap(fallback,status,rows,id=>select(rows.findIndex(p=>p.id===id)),valid,{course:true,active:()=>rows[selected].id});
-        },{title:"데이트 코스 지도",course:true,onPick:select});
+          drawPlacesMap(fallback,status,rows,id=>select(rows.findIndex(p=>p.id===id)),valid,{course:!nearby,active:()=>rows[selected].id});
+        },{title:nearby?"주변 장소 지도":"데이트 코스 지도",course:!nearby,onPick:select});
         select(0);
       };
     }
     if(!messages.length)scroll.scrollTop=0;
     else if(nearBottom){
       const latest=log.querySelector(".discover-reply-row.latest");
-      if(!pending&&places.length&&latest?.getBoundingClientRect&&scroll.getBoundingClientRect){
+      if(!pending&&(places.length||messages.at(-1)?.nearby)&&latest?.getBoundingClientRect&&scroll.getBoundingClientRect){
         const top=latest.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;
         scroll.scrollTop=Math.max(0,top-10);
       }else scroll.scrollTop=scroll.scrollHeight;
@@ -1227,7 +1394,7 @@ function discoveryPage() {
   }
   k("#discover-new-chat").onclick=()=>{
     if(!current())return;
-    collecting=null;cancelTurn();pendingConsent=null;resetWorkers(true);
+    locality=null;collecting=null;cancelTurn();pendingConsent=null;resetWorkers(true);
     if(workers&&permission.status==="ok"&&!permission.consent&&!permission.declined){consent.hidden=false;workerUi();}
     contextPreview=null;pending=false;chooserPending=false;options=null;places=[];messages=[];waiting=null;ambiguousQuery="";session.tastesPaused=false;refreshTaste();
     paint();k("#discover-query").focus();
@@ -1256,7 +1423,7 @@ function discoveryPage() {
         workersChatConnectionMessage(permission.status,permission.quotaReason));
       paint();return;
     }
-    if(discoverSmallTalk(query)==="cancel")collecting=null;
+    if(discoverSmallTalk(query)==="cancel"){locality=null;collecting=null;}
     else if(aiBound(query)){
       if(workers?.cooldownStatus?.()){workerUi();return;}
       input.value="";contextPreview=null;ambiguousQuery="";followNext=true;
@@ -1292,7 +1459,7 @@ function discoveryPage() {
       input.value="";contextPreview=null;collecting=null;followNext=true;push("user",query);
       workerUi("입력한 숫자 조건은 외부 AI에 보내지 않았어요. 날짜·시간·예산을 앱에서 지정해 주세요.");paint();return;
     }
-    if(permission.dialogueFirst)collecting=null;
+    if(permission.dialogueFirst){locality=null;collecting=null;}
     const navigation=discoverNavigationIntent(query);
     if(navigation){
       if(navigation==="map"&&places.length){
