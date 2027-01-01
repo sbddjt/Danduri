@@ -461,3 +461,5 @@ Chrome과 WebKit의 iPhone 13 설정에서 가상 계정으로 1초·5초 지연
 
 
 - 2026-12-25 Chromium 320·390·844px 통과. 테스트 서버 POST 3초 지연에서 연남동 카페 제출 후 첫 결과 185~208ms. 실제 기기 및 최초 로그인은 별도 확인.
+
+- 2027-01-01 Chromium·WebKit 320×568, 390×844 가상 화면에서 확인 정보·웹 검색 카드 취소·닫기 후 포커스 복원(Enter·Space·탭) 검증. Android·iPhone 실기기, TalkBack·VoiceOver, 소프트 키보드는 미검증.

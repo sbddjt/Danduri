@@ -49,6 +49,7 @@ jobs:
         env:
           DANDURI_QA_PREVIEW: ${{ github.event_name == 'push' && github.ref_name == 'codex/danduri-dot-discover-qa-20261231' && '1' || '0' }}
       - run: python tools/check_mobile.py --bundled-chromium --output "$RUNNER_TEMP/mobile"
+      - run: python tools/check_public_answers.py
 
   android:
     runs-on: ubuntu-24.04

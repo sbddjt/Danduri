@@ -283,6 +283,55 @@ def check(browser, engine, width):
                          "people": [{"seat": 1, "nickname": "가"}, {"seat": 2, "nickname": "나"}]})
         mode["events"] = ""
 
+        # Explicit cancel/close removes the focused button with the card. Keyboard
+        # focus returns to the composer; a tap must not open the soft keyboard.
+        open_chat()
+        query, submit = loc("#discover-query"), loc("#discover-search-form button[type=submit]")
+        lost = []
+
+        def dismiss(stage, label, key=None):
+            node = card.get_by_role("button", name=label, exact=True)
+            if key:
+                node.focus()
+                page.keyboard.press(key)
+            else:
+                node.tap()
+            expect(card).to_have_count(0)
+            if not (query if key else submit).evaluate("n=>n===document.activeElement"):
+                lost.append(stage+":"+(key or "tap"))
+
+        for key in ("Enter", "Space", None):
+            send("카페 추천해줘")
+            dismiss("ask", "닫기", key)
+            mode["events"] = "hold"
+            send("성수 전시?")
+            dismiss("loading", "취소", key)
+            held.pop().fulfill(json=feed)
+            mode["events"] = ""
+            send("성수 카페 추천")
+            dismiss("results", "닫기", key)
+            send("성수 카페 추천")
+            card.get_by_role("button", name="웹에서도 찾아보기").click()
+            dismiss("web-offer", "취소", key)
+        assert not lost, "focus lost after "+", ".join(lost)
+
+        # Replies and late results never move focus on their own.
+        mode["events"] = "hold"
+        send("성수 전시?")
+        query.focus()
+        page.keyboard.type("다음 질문")
+        held.pop().fulfill(json=feed)
+        expect(card.locator(".web-official")).to_have_count(1)
+        expect(query).to_be_focused()
+        expect(query).to_have_value("다음 질문")
+        send("성수 전시?")
+        page.evaluate("document.activeElement.blur()")
+        held.pop().fulfill(json=feed)
+        expect(card.locator(".web-official")).to_have_count(1)
+        assert page.evaluate("document.activeElement===document.body")
+        mode["events"] = ""
+        assert not web and not writes
+
         # The AI daily limit stops the turn: no card, no retry, no other provider.
         open_chat()
         mode["ai"] = "quota"
@@ -298,7 +347,7 @@ def check(browser, engine, width):
         assert not errors, errors
         assert not outside, outside
         print("PASS", engine, width, "cards, follow-up, places, wide area, movies, empty, fail, cancel, AI failure, "
-              "privacy, new chat, scope, revoke, quota, map, draft, one explicit mocked save", flush=True)
+              "privacy, new chat, scope, revoke, focus, quota, map, draft, one explicit mocked save", flush=True)
     except Exception:
         page.screenshot(path=OUT/f"answer-{engine}-{width}-FAILED.png")
         print("errors", errors, "outside", outside, flush=True)

@@ -1368,7 +1368,7 @@ function discoveryPage() {
     const live=()=>current()&&webSearch===state&&state.turn===turn&&section.isConnected;
     const button=(text,cls,action)=>{
       const node=add("button",text);node.type="button";node.className=cls+" wide";
-      node.onclick=()=>{if(live())return action();};return node;
+      node.onclick=event=>{if(live())return action(event);};return node;
     };
     const changeStage=stage=>{state.stage=stage;followNext=true;paint();};
     const mapFallback=()=>{clearWebSearch();resetExplorer();H("explore");};
@@ -1593,7 +1593,13 @@ function discoveryPage() {
       add("p",text[state.status]||text.unavailable).setAttribute("role","status");
       button("앱에서 장소 찾기","secondary",mapFallback);
     }
-    button(["results","error","ask"].includes(state.stage)?"닫기":"취소","secondary",()=>{clearWebSearch();paint();});
+    button(["results","error","ask"].includes(state.stage)?"닫기":"취소","secondary",event=>{
+      clearWebSearch();paint();
+      // The pressed button is gone with the card. Keyboard activation (detail 0)
+      // returns to the composer; a tap goes to send so no soft keyboard opens.
+      const target=event?.detail?form.querySelector("button[type=submit]"):k("#discover-query");
+      target?.focus?.({preventScroll:true});
+    });
     log.append(section);
   }
   async function requestWebSearch(state,mode,confirmedQuery=""){
