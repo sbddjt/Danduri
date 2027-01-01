@@ -98,7 +98,7 @@ PERSONAL_CONTEXT = re.compile(
 # in sync with workersChatExactPrivate and apply to each signed user turn.
 EXACT_PRIVATE = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}\s*:\s*[0-9]{1,2}|[0-9]+(?:[,.][0-9]+)?\s*(?:월|일|시간|시|분|만\s*원?|천\s*원?|원|달러)|"
-    r"[₩$]\s*[0-9]+|(?:^|[^가-힣])(?:오전|오후)?\s*[일이삼사오육칠팔구십백천만억한두세네다섯여섯일곱여덟아홉열]+\s*"
+    r"[₩$]\s*[0-9]+|(?:^|[^가-힣])(?:오전|오후)?\s*(?!다시(?=$|[^가-힣]))[일이삼사오육칠팔구십백천만억한두세네다섯여섯일곱여덟아홉열]+\s*"
     r"(?:월\s*[일이삼사오육칠팔구십]+\s*일|시간|시|분|만\s*원|천\s*원|원)(?=$|[^가-힣]|(?:에|로|부터|까지|이내|정도|동안|뒤|후|야|예요|으로))"
 )
 
@@ -178,7 +178,8 @@ DIALOGUE_PROPOSAL = (
     "동네와 종류가 있거나 알아서 추천, 다른 코스, 한 장소 교체 요청이면 preview_course를 제안해. "
     "짧은 대답은 최근 대화와 연결해. 후보 비교는 버튼을 누른 뒤에만 진행돼. 장소나 일정을 조회하거나 바꿨다고 하지 마. "
     "명시적으로 검색이나 화면 열기를 원하면 open_explore(장소 검색), open_date(데이트), open_movies(영화), open_events(행사) 중 하나. "
-    '실행 인자 없이 JSON {"reply":"자연스러운 한국어 답변","proposal":"위 이름 하나"}만 출력해.'
+    '실행 인자 없이 JSON {"reply":"자연스러운 한국어 답변","proposal":"위 이름 하나"}만 출력해. '
+    '답변은 짧은 한두 문장으로 하고 JSON 외 설명이나 마크다운은 쓰지 마.'
 )
 
 
@@ -188,6 +189,13 @@ def parse_proposal(reply, version=1):
         allowed = allowed | {"preview_course"}
     if version == 3:
         allowed = (allowed - {"open_saved"}) | {"ask_course"}
+    if not isinstance(reply, str) or len(reply) > 400:
+        raise ProviderResponseError("shape")
+    # Only an exact whole Markdown JSON wrapper is tolerated. Never extract
+    # arbitrary substrings or display text that failed strict validation.
+    fence = re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.+?)\r?\n```", reply, flags=re.DOTALL)
+    if fence:
+        reply = fence.group(1)
     try:
         result = json.loads(reply, object_pairs_hook=unique)
     except (ValueError, TypeError, RecursionError):
@@ -536,10 +544,10 @@ async def handle(request, main):
             reply = await asyncio.wait_for(complete(settings, messages, narrative_course=True) if narrative else complete(settings, messages), timeout=10)
             if not isinstance(reply, str):
                 raise ProviderResponseError("shape")
-            if not narrative and not public_text(reply, limit=400):
-                raise ProviderResponseError("unsafe")
             if proposing:
                 reply, proposal = parse_proposal(reply, turn.proposalVersion)
+            elif not narrative and not public_text(reply, limit=400):
+                raise ProviderResponseError("unsafe")
         except Exception as error:
             report_failure(error)
             raise
@@ -555,6 +563,10 @@ async def handle(request, main):
         return {"reply": reply, "proof": sign(int(time.time()), "workers-prior", (turn.message, reply))}
     except HTTPException:
         raise
+    except ProviderResponseError:
+        # An invalid upstream answer is distinct from auth/consent failure.
+        # Only a fixed status escapes; no raw model output and no retry.
+        raise HTTPException(503, "unavailable", headers={"X-Danduri-AI-Status": "answer_invalid"}) from None
     except httpx.HTTPStatusError as error:
         category = provider_limit(error.response)
         if category or error.response.status_code == 429:

@@ -1157,6 +1157,10 @@ c.fetch=async(path,req)=>{
   assert(Object.keys(body).every(k=>["ticket","consent","message","history","historyVersion","proposalVersion","consentVersion","conversation"].includes(k)));
   if(v3Mode==="hold")await new Promise(resolve=>{releaseV3=resolve;});
   if(v3Mode==="quota")return {ok:false,status:429,headers:{get:()=>null}};
+  if(v3Mode==="unavailable")return {ok:false,status:503,headers:{get:()=>null}};
+  if(v3Mode==="answer_invalid")return {ok:false,status:503,headers:{get:key=>key==="X-Danduri-AI-Status"?"answer_invalid":null}};
+  if(v3Mode==="network")throw Error("synthetic offline");
+  if(v3Mode==="scope")return {ok:false,status:403,headers:{get:()=>null}};
   const payload={reply:"우리 같이 생각해 봐요.",proposal:v3Proposal,historyProof:proof()};
   if(v3Mode==="args")payload.args={url:"invalid"};
   return {ok:true,json:()=>payload};
@@ -1266,3 +1270,32 @@ const v3Pending=send("홍대 코스 추천");
 await flushWorkers();c.clearDiscoverSession();releaseV3();await v3Pending;
 assert.equal(log(),"");assert.equal(drafts.length,v3Writes);
 console.log("PASS v3 model-first dialogue, private taste, explicit actions, slots, expiry, quota and logout");
+
+// Reproduce the deployed screenshot: one genuine response, a transient
+// provider failure, then ordinary course/review requests continue via AI.
+await v3Start();v3Mode="";
+await v3Turn("안녕");
+const retainedV3=JSON.stringify(vm.runInContext("discoverSession.workerHistory",c));
+v3Mode="answer_invalid";await v3Turn("기분 좋지");
+assert.match(node("#workers-chat-status").textContent,/대화 연결은 유지/);
+assert.equal(JSON.stringify(vm.runInContext("discoverSession.workerHistory",c)),retainedV3);
+assert.equal(vm.runInContext("discoverSession.workerPermission.consent",c),true);
+assert.equal(ids().length,0);
+v3Mode="";await v3Turn("데이트코스 짜고싶어","ask_course");
+assert.equal(v3Requests.at(-1).history.turns.at(-1).user,"안녕");
+assert.doesNotMatch(log(),/어느 동네에서 데이트할까요|기기 안내/);
+await v3Turn("너가 막 고르지말고 네이버 리뷰 많은거로 추천좀","none");
+assert.equal(ids().length,0);assert.equal(drafts.length,v3Writes);
+v3Mode="args";await v3Turn("또 알려줘");
+assert(!vm.runInContext("discoverSession.workerHistory.turns",c));
+assert.equal(vm.runInContext("discoverSession.workerPermission.consent",c),true);
+v3Mode="network";await v3Turn("안녕");
+v3Mode="";await v3Turn("고마워");
+assert(!v3Requests.at(-1).history);
+v3Mode="scope";await v3Turn("다시 추천해줘");
+assert.equal(vm.runInContext("discoverSession.workerPermission.consent",c),false);
+const afterTerminal=v3Requests.length;
+await send("데이트코스 짜고싶어");
+assert.equal(v3Requests.length,afterTerminal);assert.equal(ids().length,0);
+assert.match(node("#workers-chat-status").textContent,/로그인|보안 연결/);
+console.log("PASS deployed v3 screenshot recovery: one explicit new inference, preserved valid history, invalid history cleared, terminal scope never sends or silently plans");

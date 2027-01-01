@@ -341,6 +341,28 @@ class WorkersChatTest(TestCase):
             reserve.assert_not_called()
             self.provider.assert_not_awaited()
 
+    def test_proposal_invalid_answer_recovers_next_explicit_turn(self):
+        self.assertTrue(workers_chat.public_chat_input("다시 추천해줘"))
+        for text in ("다시 세시", "오후 세 시에 만나", "오후열두시로", "한두세시로", "다 시", "오월 삼일", "삼만 원", "다시 14:30"):
+            self.assertFalse(workers_chat.public_chat_input(text), text)
+        data = self.turn(message="안녕", historyVersion=2, conversation="a"*32, proposalVersion=3, consentVersion=4)
+        with patch.object(workers_chat, "reserve", return_value=True) as reserve:
+            self.provider.return_value = "invalid JSON"
+            rejected = self.post(data)
+            self.assertEqual(rejected.status_code, 503)
+            self.assertEqual(rejected.headers["X-Danduri-AI-Status"], "answer_invalid")
+            self.assertNotIn("invalid JSON", rejected.text)
+            self.provider.assert_awaited_once()
+            self.assertEqual(reserve.call_count, 1)
+            self.provider.return_value = '```json\n{"reply":"안녕하세요","proposal":"none"}\n```'
+            self.assertEqual(self.post({**data, "message": "다시 추천해줘"}).json()["reply"], "안녕하세요")
+            self.assertEqual(self.provider.await_count, 2)
+            for bad in ('앞말 ```json\n{"reply":"좋아요","proposal":"none"}\n```',
+                        '```json\n{"reply":"좋아요","proposal":"save"}\n```',
+                        '```json\n{"reply":"<script>","proposal":"none"}\n```'):
+                self.provider.return_value = bad
+                self.assertEqual(self.post(data).status_code, 503)
+
     def test_provider_429_and_stale(self):
         p=self.turn()
         async def changed(*args):

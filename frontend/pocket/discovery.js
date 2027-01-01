@@ -862,7 +862,9 @@ function discoveryPage() {
       }
     }
     else {
-      if(workersChatTransient(result?.status)&&workers?.enabled()){workerUi(workersChatConnectionMessage(result.status));}
+      if(result?.recoverable===true&&workers?.enabled()){
+        workerUi("이번 AI 답변을 받지 못했어요. 대화 연결은 유지했어요. 잠시 후 새 메시지를 보내 주세요.");
+      }else if(workersChatTransient(result?.status)&&workers?.enabled()){workerUi(workersChatConnectionMessage(result.status));}
       else if(result?.status==="quota"){resetWorkers(true);workerUi(workersChatConnectionMessage("quota",result.quotaReason));}
       else if(result?.status==="private")workerUi("개인정보가 포함된 메시지는 외부 AI로 보내지 않아요.");
       else{resetWorkers(true);workerUi(workersChatConnectionMessage(result?.status));}
@@ -1186,8 +1188,9 @@ function discoveryPage() {
     const localContext=intent==="add"||intent==="edit"&&(!places.length||/일정/.test(query));
     const disconnected=permission.declined||(!workersConnecting&&permission.status!=="ok");
     if(permission.dialogueFirst&&disconnected&&safeWorkersTalk(query)&&!localContext&&
-       !discoverNavigationIntent(query)&&!discoverExplicitSearch(query)&&!discoverExplicitCourseRequest(query)&&
-       !discoverExplicitConstraint(query,waiting,Boolean(options))&&!discoverSlotEdit(query,places)&&
+       !discoverNavigationIntent(query)&&!discoverExplicitSearch(query)&&
+       (!permission.declined||!discoverExplicitCourseRequest(query)&&
+       !discoverExplicitConstraint(query,waiting,Boolean(options))&&!discoverSlotEdit(query,places))&&
        discoverSmallTalk(query)!=="cancel"){
       input.value="";contextPreview=null;followNext=true;push("user",query);
       workerUi(permission.declined?"AI 대화가 꺼져 있어요. AI 설정에서 켤 수 있어요.":

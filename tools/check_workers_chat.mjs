@@ -184,3 +184,8 @@ const privateNumeric=["5월 3일 홍대 데이트 코스 추천","5월3일","14:
 for(const text of privateNumeric)assert(!ctx.workersChatSafeInput(text),text);
 for(const text of ["오늘 뭐하지","내일 시간 있어?","그렇구나 오늘 날씨는어때","내일 날씨는어때","오늘 기분 좀 바꿔줘","지식을 공유하는 방법 알려줘","기분좋지"])assert(ctx.workersChatSafeInput(text),text);
 console.log("PASS mirrored input-only exact private numbers and contextual record guard; neutral temporal questions remain eligible");
+
+assert(ctx.workersChatSafeInput("다시 추천해줘"));
+assert.equal(ctx.workersChatHttpStatus(503,"answer_invalid"),"answer_invalid");
+
+for(const text of ["다시 세시","오후 세 시에 만나","오후열두시로","한두세시로","다 시","오월 삼일","삼만 원","다시 14:30"])assert(!ctx.workersChatSafeInput(text),text);
