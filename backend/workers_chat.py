@@ -389,7 +389,7 @@ def limit_error(category, seconds, reason=""):
                          "unavailable" if category == "busy" else "quota", headers=headers)
 
 
-def parse_provider_reply(response, narrative_course=False):
+def parse_provider_reply(response, narrative_course=False, structured_proposal=False):
     if len(response.content) > 65536:
         raise ProviderResponseError("oversized")
     try:
@@ -421,7 +421,7 @@ def parse_provider_reply(response, narrative_course=False):
         raise ProviderResponseError("empty")
     if not isinstance(reply, str):
         raise ProviderResponseError("shape")
-    if narrative_course:
+    if narrative_course or structured_proposal:
         # The bounded structured validator independently discards unsafe optional prose.
         # Do not normalize, log or expose raw JSON. Ordinary chat keeps its existing filter.
         if len(reply) > 400:
@@ -435,7 +435,7 @@ def parse_provider_reply(response, narrative_course=False):
     return reply
 
 
-async def complete(settings, messages, narrative_course=False):
+async def complete(settings, messages, narrative_course=False, structured_proposal=False):
     account, token = settings
     # Fixed host/model; no Gateway, tools, user identifiers, storage, retries.
     async with httpx.AsyncClient(timeout=9, follow_redirects=False, trust_env=False) as client:
@@ -447,7 +447,7 @@ async def complete(settings, messages, narrative_course=False):
                   "chat_template_kwargs": {"enable_thinking": False},
                   "options": {"rejectIfBusy": True}})
         response.raise_for_status()
-        return parse_provider_reply(response, narrative_course)
+        return parse_provider_reply(response, narrative_course, structured_proposal)
 
 
 async def handle(request, main):
@@ -541,7 +541,7 @@ async def handle(request, main):
         if not reserved:
             raise limit_error(reserved.category, reserved.seconds, reserved.reason)
         try:
-            reply = await asyncio.wait_for(complete(settings, messages, narrative_course=True) if narrative else complete(settings, messages), timeout=10)
+            reply = await asyncio.wait_for(complete(settings, messages, narrative_course=True) if narrative else complete(settings, messages, structured_proposal=True) if proposing else complete(settings, messages), timeout=10)
             if not isinstance(reply, str):
                 raise ProviderResponseError("shape")
             if proposing:

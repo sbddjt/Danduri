@@ -363,6 +363,29 @@ class WorkersChatTest(TestCase):
                 self.provider.return_value = bad
                 self.assertEqual(self.post(data).status_code, 503)
 
+    def test_real_http_proposal_fence_and_invalid_metadata(self):
+        # Exercise actual HTTP envelope parsing, not a mock of complete().
+        transport = AsyncMock()
+        transport.__aenter__.return_value = transport
+        self.provider.side_effect = self.provider_original
+        data = self.turn(message="안녕", historyVersion=2, conversation="a"*32, proposalVersion=3, consentVersion=4)
+        def response(content):
+            return httpx.Response(200,request=httpx.Request("POST",ORIGIN),
+                json={"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":content}}]})
+        with patch("backend.workers_chat.httpx.AsyncClient", return_value=transport), patch.object(workers_chat, "reserve", return_value=True):
+            transport.post.return_value=response('```json\n{"reply":"안녕하세요","proposal":"none"}\n```')
+            result=self.post(data)
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json()["reply"],"안녕하세요")
+            self.assertEqual(transport.post.await_count,1)
+            transport.post.return_value=response('unsafe prefix ```json\n{"reply":"안녕하세요","proposal":"none"}\n```')
+            with self.assertLogs(workers_chat.log,level="WARNING") as captured:
+                bad=self.post(data)
+            self.assertEqual(bad.status_code,503)
+            self.assertEqual(bad.headers["X-Danduri-AI-Status"],"answer_invalid")
+            self.assertEqual(transport.post.await_count,2)
+            self.assertNotIn("unsafe prefix",bad.text+str(captured.output))
+
     def test_provider_429_and_stale(self):
         p=self.turn()
         async def changed(*args):
