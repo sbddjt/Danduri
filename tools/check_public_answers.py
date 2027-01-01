@@ -32,6 +32,7 @@ def check(browser, engine, width):
     page.set_default_timeout(8000)
     calls, web, feeds, errors, writes, plans, outside, held = [], [], [], [], [], [], [], []
     mode = {"events": "", "ai": ""}
+    script, held_ai = {}, []  # message -> (reply, proposal), or None for a lost reply
     page.on("pageerror", lambda e: errors.append(str(e)[:160]))
 
     def route(r):
@@ -65,7 +66,14 @@ def check(browser, engine, width):
                 r.fulfill(json=dict(ticket=proof, proposalVersion=3, webSearch=True, webSearchVersion=1))
                 return
             calls.append(body)
-            if mode["ai"] == "down":
+            if mode["ai"] == "hold":
+                held_ai.append((r, proof))
+            elif body["message"] in script and script[body["message"]] is None:
+                r.fulfill(status=503, headers={"X-Danduri-AI-Status": "answer_invalid"}, json={})
+            elif body["message"] in script:
+                reply, proposal = script[body["message"]]
+                r.fulfill(json=dict(reply=reply, historyProof=proof, proposal=proposal))
+            elif mode["ai"] == "down":
                 r.fulfill(status=503, headers={"X-Danduri-AI-Status": "answer_invalid"}, json={})
             elif mode["ai"] == "quota":
                 r.fulfill(status=429, json={})
@@ -74,7 +82,14 @@ def check(browser, engine, width):
                                     proposal="offer_web_search" if body["message"].startswith("성수 전시") else "none"))
         elif path == "/v1/tavily-search":
             web.append(body)
-            r.fulfill(status=404, json={})
+            query = "서울 "+body["district"]+" 전시"
+            if mode.get("web") != "ok":
+                r.fulfill(status=404, json={})
+            elif body["mode"] == "preview":
+                r.fulfill(json=dict(query=query, ticket="1"*10+"."+"b"*32+"."+"c"*64))
+            else:
+                r.fulfill(json=dict(query=query, status="ok", sources=[dict(
+                    title="합성 후기 글", url="https://leads.synthetic-blog.com/post/1", snippet="합성 요약")]))
         elif path == "/v1/events":
             feeds.append((req.method, url.query, req.post_data))
             if mode["events"] == "hold":
@@ -332,6 +347,119 @@ def check(browser, engine, width):
         mode["events"] = ""
         assert not web and not writes
 
+        # Fictional regression: a prior area choice and an exhibition wish
+        # should reach official events, not a guessed venue.
+        original_events = feed["events"]
+        feed["events"] = [dict(event, district="마포구", lat=37.556, lng=126.923)]
+        promise = "홍대 인근의 전시 일정을 찾아볼까요?"
+        script.update({"안녕하세요": ("반가워요.", "none"), "날씨가 쌀쌀해서 실내 데이트를 하고 싶어요": ("따뜻한 실내가 좋겠네요.", "ask_course"),
+                       "그럼 홍대에 가보고 싶었어요": None, "홍대": ("홍대도 괜찮겠어요.", "none"),
+                       "전시회를 보고 싶어요": (promise, "open_explore")})
+
+        def fixture_turns(*texts):
+            open_chat()
+            calls.clear()
+            feeds.clear()
+            web.clear()
+            for text in texts:
+                send(text)
+
+        venue = loc("#discover-context-apply")
+        fixture_turns("안녕하세요", "날씨가 쌀쌀해서 실내 데이트를 하고 싶어요", "그럼 홍대에 가보고 싶었어요", "홍대", "전시회를 보고 싶어요")
+        shot("synthetic-event-flow")
+        expect(card.locator(".web-official")).to_contain_text("합성 빛 전시")
+        expect(venue).to_have_count(0)
+        for text in (promise, "합성 전시장 · 마포구", day, "서울 열린데이터광장", "확인한 행사는 1건뿐",
+                     "후기 수·평점·인기는 확인하지 못했어요"):
+            expect(loc("#discover-conversation")).to_contain_text(text)
+        expect(loc(".web-tool-heading")).to_contain_text("마포구 전시회")
+        assert len(calls) == 5 and len(feeds) == 1 and not web and not writes, (len(calls), len(feeds), len(web), len(writes), [row.get('message') in script for row in calls])
+
+        # Not enough official rows: the same area and kind, confirmed in one step.
+        mode["web"] = "ok"
+        card.get_by_role("button", name="웹에서도 찾아보기").click()
+        expect(card.locator(".web-query")).to_have_text("서울 마포구 전시")
+        expect(card.locator("select")).to_have_count(0)
+        confirm = card.get_by_role("button", name="웹 검색과 서울시 행사 확인")
+        expect(confirm).to_be_disabled()
+        assert not web
+        card.locator("input[type=checkbox]").check()
+        confirm.click()
+        expect(card).to_contain_text("웹에서 찾은 링크 · 공식 행사 미확인")
+        expect(card.locator(".web-official")).to_contain_text("합성 빛 전시")
+        assert [row["mode"] for row in web] == ["preview", "search"] and len(calls) == 5 and not writes
+        shot("synthetic-event-web")
+        mode["web"] = ""
+
+        # One sentence, and a lost AI reply, reach the same official card.
+        for text, reply in (("홍대에서 지금 하는 전시회 추천", ("찾아볼게.", "open_explore")),
+                            ("홍대 전시회 보러 가고 싶어", None)):
+            script[text] = reply
+            fixture_turns(text)
+            expect(card.locator(".web-official")).to_contain_text("합성 빛 전시")
+            expect(venue).to_have_count(0)
+            assert len(calls) == 1 and len(feeds) == 1 and not web
+
+        # Looser wording gets no invented hall either.
+        script["전시회 보고 싶은데 어디가 괜찮을지 모르겠어"] = ("같이 골라 보자.", "open_explore")
+        fixture_turns("홍대", "전시회 보고 싶은데 어디가 괜찮을지 모르겠어")
+        expect(venue).to_have_count(0)
+        assert not feeds and not web
+
+        # A withdrawn, replaced or forgotten area is never reused.
+        for before in (("홍대", "홍대 말고"), ("홍대", "어제 홍대 전시 갔어"), ("홍대", "우리 집은 홍대입구이야")):
+            fixture_turns(*before, "전시회를 보고 싶어요")
+            expect(card).to_contain_text("어느 동네에서 볼까요?")
+            assert not feeds and not web
+        fixture_turns("홍대")
+        loc("#discover-new-chat").click()
+        send("전시회를 보고 싶어요")
+        expect(card).to_contain_text("어느 동네에서 볼까요?")
+        assert not feeds
+        send("그럼 홍대에 가보고 싶었어요")
+        # Answering "which area?" resumes the lookup, even when that AI reply is lost.
+        expect(card.locator(".web-official")).to_contain_text("합성 빛 전시")
+        assert len(feeds) == 1 and not web
+        for text in ("어제 홍대에서 전시회 봤어", "전시회는 안 보고 싶어"):
+            fixture_turns("홍대", text)
+            expect(card).to_have_count(0)
+            assert not feeds and not web
+
+        # A looser question still offers the remembered area for one confirmation.
+        fixture_turns("홍대", "요즘 볼만한 전시 있어")
+        expect(card.locator(".web-query")).to_have_text("서울 마포구 전시")
+        expect(venue).to_have_count(0)
+        assert not feeds and not web
+
+        # Withdrawing consent forgets the area along with the card.
+        fixture_turns("홍대")
+        loc("#workers-chat-toggle").click()
+        loc("#workers-chat-revoke").click()
+        send("전시회를 보고 싶어요")
+        expect(card).to_have_count(0)
+        expect(venue).to_have_count(0)
+        assert len(calls) == 1 and not feeds and not web
+
+        # A reply arriving after "new chat" attaches nothing.
+        fixture_turns("홍대")
+        mode["ai"] = "hold"
+        loc("#discover-query").fill("전시회를 보고 싶어요")
+        loc("#discover-search-form button").click()
+        page.wait_for_timeout(200)
+        loc("#discover-new-chat").click()
+        late, proof = held_ai.pop()
+        try:
+            late.fulfill(json=dict(reply=promise, historyProof=proof, proposal="open_explore"))
+        except Exception:  # the aborted request is already gone
+            pass
+        page.wait_for_timeout(200)
+        expect(card).to_have_count(0)
+        expect(venue).to_have_count(0)
+        assert not feeds and not web and not writes
+        mode["ai"] = ""
+        script.clear()
+        feed["events"] = original_events
+
         # The AI daily limit stops the turn: no card, no retry, no other provider.
         open_chat()
         mode["ai"] = "quota"
@@ -347,7 +475,7 @@ def check(browser, engine, width):
         assert not errors, errors
         assert not outside, outside
         print("PASS", engine, width, "cards, follow-up, places, wide area, movies, empty, fail, cancel, AI failure, "
-              "privacy, new chat, scope, revoke, focus, quota, map, draft, one explicit mocked save", flush=True)
+              "privacy, new chat, scope, revoke, focus, event intent, quota, map, draft, one explicit mocked save", flush=True)
     except Exception:
         page.screenshot(path=OUT/f"answer-{engine}-{width}-FAILED.png")
         print("errors", errors, "outside", outside, flush=True)

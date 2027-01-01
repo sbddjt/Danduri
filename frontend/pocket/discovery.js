@@ -652,19 +652,25 @@ function discoveryPage() {
   // Rehydrate only canonical bundled public rows, never a temporary/provider
   // object or a previously cached copy of a place. Invalid accepted plans are
   // discarded explicitly instead of being applied to a new catalogue.
-  let webSearch=null,publicWebContext=null,answerIntent=null;
-  const clearWebSearch=(clearContext=true)=>{webSearch?.controller?.abort();webSearch=null;if(clearContext){publicWebContext=null;answerIntent=null;}};
+  let webSearch=null,publicWebContext=null,answerIntent=null,answerPlace=null;
+  const clearWebSearch=(clearContext=true)=>{webSearch?.controller?.abort();webSearch=null;if(clearContext){publicWebContext=null;answerIntent=null;answerPlace=null;}};
   const push=(role,text,source="",course=null,notice="")=>{
     if(role==="user"){
       retryTurn=null;
       const prior=publicWebContext||((webSearch&&["offer","choose","preview"].includes(webSearch.stage))?
         {district:webSearch.district,category:webSearch.category,expires:webSearch.expires}:null);
-      answerIntent=publicAnswerIntent(text,answerIntent,Date.now(),Boolean(collecting||waiting));
+      answerIntent=publicAnswerIntent(text,answerIntent,Date.now(),Boolean(collecting||waiting),answerPlace);
+      answerPlace=answerArea(text,answerIntent,answerPlace);
       publicWebContext=typeof tavilyPublicContext==="function"?tavilyPublicContext(text,prior):null;
       if(answerIntent&&!answerIntent.need&&tavilyPublicQuery(answerIntent.district,answerIntent.category)){
         const {district,category,expires}=answerIntent;
         publicWebContext={district,category,expires};
       }
+      // The same remembered area fills an event lookup that still needs the
+      // person's confirmation, instead of asking them to pick it again.
+      if(publicWebContext&&!publicWebContext.district&&answerPlace&&
+         ["exhibition","performance","event"].includes(publicWebContext.category))
+        publicWebContext={...publicWebContext,district:answerPlace.district};
       clearWebSearch(false);
     }
     messages=[...messages,{role,text,source,course,notice:Object.hasOwn(discoverAnswerNotice,notice)?notice:""}].slice(-20);
@@ -928,6 +934,7 @@ function discoveryPage() {
       locality=null;
       if(discoverExplicitSearch(query))return null;
     }
+    if(answerEventTalk(query))return null;
     if(!prior&&!match&&!named&&!areaKey)return null;
     // Don't delay casual conversation or a normal course preview for a place index.
     if(!match&&!named&&!prior&&proposal!=="open_explore"){
@@ -1528,6 +1535,7 @@ function discoveryPage() {
         const official=state.official;
         const count=official?official.matched.length+official.candidates.length:0;
         if(!count)add("p",!official?"서울시 행사 정보를 확인하지 못했어요.":"이 조건에 맞는 서울시 행사를 찾지 못했어요.").setAttribute("role","status");
+        if(intent&&count&&count<3)add("p","서울시 자료에서 이 조건으로 확인한 행사는 "+count+"건뿐이에요.").className="meta";
         if(count){
           badge.textContent=intent?"서울시 자료 "+count+"건":"확인된 행사 "+count+"건";
           for(const selected of [...official.matched,...official.candidates]){
@@ -1565,7 +1573,8 @@ function discoveryPage() {
             link.href=selected.detail_url||selected.url;link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";
             link.setAttribute("aria-label",selected.title+" 서울시 등록 원문 보기");
           }
-          add("p","서울 열린데이터광장 · "+state.eventDay+" 기준. 당일 운영은 원문에서 확인해 주세요.").className="meta";
+          add("p","서울 열린데이터광장 · "+state.eventDay+" 기준. 당일 운영은 원문에서 확인해 주세요."+
+            (intent?" AI 답변과 별개로 앱이 확인한 정보이며, 후기 수·평점·인기는 확인하지 못했어요.":"")).className="meta";
         }
       }
       if(state.sources.length&&state.preference==="reviews")
@@ -1575,7 +1584,8 @@ function discoveryPage() {
       const hasEvents=state.official&&(state.official.matched.length||state.official.candidates.length);
       const links=hasEvents&&state.sources.length?add("details",""):section;
       if(links!==section)add("summary","웹 출처 "+state.sources.length+"개 보기",links);
-      else if(eventSearch&&state.sources.length)add("small","웹에서 찾은 링크 · 공식 행사 미확인").className="web-links-label";
+      if(eventSearch&&state.sources.length&&!state.official?.matched.length)
+        add("small","웹에서 찾은 링크 · 공식 행사 미확인",links).className="web-links-label";
       for(const source of state.sources){
         const card=add("article","",links);card.className="discover-web-source";
         add("strong",source.title,card);

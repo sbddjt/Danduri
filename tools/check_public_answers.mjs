@@ -51,6 +51,34 @@ assert.equal(ask("좋아요",first),null);
 assert.equal(ask("성수 카페",null,true),null,"course detail is not a lookup");
 assert.equal(brief(ask("성수 카페 추천",null,true)),"성동구|places|cafe|");
 
+// A stated area is kept briefly for a following event question only.
+const area=(text,prior=null,intent=null,at=now)=>c.answerArea(text,intent,prior,at);
+for(const text of ["홍대","홍대입구","그럼 홍대에 가보고 싶었어요","홍대 가고 싶어","홍대로 가자","홍대 어때?"])
+  assert.equal(area(text)?.district,"마포구",text);
+const hongdae=area("홍대");
+for(const text of ["반가워","바람이 세서 실내에서 시간을 보내고 싶어","맛집도 좋지","좋아"])
+  assert.equal(area(text,hongdae),hongdae,text);
+for(const text of ["홍대 말고","거긴 싫어","어제 홍대 갔어","홍대 카페가 예뻐","부산 말고","우리 집은 홍대입구이야",
+  "집 근처가 좋아","내 번호는 010-1234-5678"])
+  assert.equal(area(text,hongdae),null,text);
+assert.equal(area("왕십리에 가고 싶어요",hongdae).district,"성동구");
+assert.equal(area("좋아",hongdae,null,now+120001),null,"the area expires");
+const recall=(text,memory=hongdae,strict=false)=>c.publicAnswerIntent(text,null,now,strict,memory);
+for(const text of ["전시를 보고 싶어요","음 전시 보러 가고 싶어","전시회 볼래","실내 전시 보고 싶어","전시 추천해줘"])
+  assert.equal(brief(recall(text)),"마포구|events|exhibition|",text);
+assert.equal(brief(recall("전시를 보고 싶어요",hongdae,true)),"마포구|events|exhibition|");
+assert.equal(brief(recall("왕십리 공연을 볼래")),"성동구|events|performance|","a named area wins");
+assert.equal(brief(recall("전시를 보고 싶어요",null)),"|events|exhibition|region");
+assert.equal(brief(recall("전시를 보고 싶어요",{...hongdae,expires:now-1})),"|events|exhibition|region");
+assert.equal(brief(recall("카페 추천")),"|places|cafe|region","memory is for events only");
+assert.equal(brief(recall("홍대에서 지금 하는 전시회 추천",null)),"마포구|events|exhibition|");
+assert.equal(brief(recall("홍대에서 인기 있는 전시 추천해줘",null)),"마포구|events|exhibition|");
+for(const text of ["전시회 봤어","전시회 안 보고 싶어","전시회 보고 싶지 않아","어제 전시 보고 왔어","카페 가고 싶어","영화 보고 싶어"])
+  assert.equal(recall(text),null,text);
+for(const text of ["전시를 보고 싶어요","홍대 공연 뭐가 좋을지 몰라","요즘 축제 궁금해"])assert.equal(c.answerEventTalk(text),true,text);
+for(const text of ["미술관 가고 싶어","전시 보고 카페 가자","홍대 전시장 찾아줘","홍대 카페","팝업 보여줘"])
+  assert.equal(c.answerEventTalk(text),false,text);
+
 const all=vm.runInContext("$()",c);
 const places=text=>c.answerPlaces(ask(text),all);
 for(const text of ["성수 카페?","홍대 맛집?","은평구 카페?","건대 카페?","구산 카페?","압구정 놀거리?"]){
