@@ -416,6 +416,46 @@ class WorkersChatTest(TestCase):
             self.assertEqual(transport.post.await_count,2)
             self.assertNotIn("unsafe prefix",bad.text+str(captured.output))
 
+    def test_plain_v3_reply_http_fallback_is_no_action_and_signed(self):
+        transport = AsyncMock()
+        transport.__aenter__.return_value = transport
+        self.provider.side_effect = self.provider_original
+        data = self.turn(message="안녕", historyVersion=2, conversation="a"*32,
+                         proposalVersion=3, consentVersion=4)
+        def response(content, **metadata):
+            return httpx.Response(200, request=httpx.Request("POST", ORIGIN),
+                json={"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":content,**metadata}}]})
+        plain = "안녕! 오늘은 기분이 어때요?"
+        with patch("backend.workers_chat.httpx.AsyncClient", return_value=transport), patch.object(workers_chat, "reserve", return_value=True):
+            transport.post.return_value = response(plain)
+            first = self.post(data)
+            self.assertEqual(first.status_code, 200)
+            self.assertEqual(first.json()["reply"], plain)
+            self.assertEqual(first.json()["proposal"], "none")
+            self.assertEqual(transport.post.await_count, 1)
+            follow = {**data, "message":"기분 좋지", "history":{"turns":[{"user":"안녕","reply":plain}],"proof":first.json()["historyProof"]}}
+            transport.post.return_value = response('{"reply":"좋아!","proposal":"none"}')
+            self.assertEqual(self.post(follow).status_code, 200)
+            self.assertEqual(transport.post.await_count, 2)
+            self.assertEqual(transport.post.await_args.kwargs["json"]["messages"][-2]["content"], plain)
+            bad = ('{"reply":"좋아요",', '좋아요 }', '좋아요 https://example.com',
+                   '생각 과정 답변 작성해야 해', '내 주소를 알려줘', '예약했어요!', '삼만원으로 해요',
+                   '답변 거부합니다', '좋아요 123', '좋아요!'*100)
+            for value in bad:
+                transport.post.return_value = response(value)
+                before = transport.post.await_count
+                with self.assertLogs(workers_chat.log, level="WARNING") as captured:
+                    result = self.post(data)
+                self.assertEqual(result.status_code, 503, value)
+                self.assertEqual(result.headers["X-Danduri-AI-Status"], "answer_invalid")
+                self.assertEqual(transport.post.await_count, before+1)
+                self.assertNotIn(value, result.text + str(captured.output))
+            for metadata in ({"refusal":"거부"}, {"tool_calls":[{"id":"x"}]}):
+                transport.post.return_value = response(plain, **metadata)
+                self.assertEqual(self.post(data).status_code, 503)
+            transport.post.return_value = response(plain)
+            self.assertEqual(self.post({**data,"proposalVersion":2}).status_code,503)
+
     def test_provider_429_and_stale(self):
         p=self.turn()
         async def changed(*args):
@@ -712,8 +752,8 @@ class WorkersChatTest(TestCase):
         private = "PRIVATE-DO-NOT-LOG"
         raw_cases = [
             ("oversized", b"a" * 65537),
-            ("json", ("bad json " + private).encode()),
-            ("json", b'{"choices":[],"choices":[]}'),
+            ("envelope_json", ("bad json " + private).encode()),
+            ("envelope_json", b'{"choices":[],"choices":[]}'),
         ]
         json_cases = [
             ("shape", {"result": {"response": private}}),

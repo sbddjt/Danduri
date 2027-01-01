@@ -27,7 +27,7 @@ log = logging.getLogger(__name__)
 
 class ProviderResponseError(ValueError):
     """Only fixed, non-content categories may be reported."""
-    reasons = frozenset({"oversized", "json", "shape", "finish_length", "finish_other",
+    reasons = frozenset({"oversized", "json", "envelope_json", "proposal_json", "shape", "finish_length", "finish_other",
                          "tool_calls", "refusal", "reasoning_only", "empty", "unsafe"})
 
     def __init__(self, reason):
@@ -189,6 +189,28 @@ DIALOGUE_PROPOSAL = (
 )
 
 
+# Plain fallback is deliberately Korean-only, unformatted, and cannot carry
+# an action. Reject structural delimiters, code, links, identifiers, digits,
+# known private context, and overt reasoning/refusal markers. No extraction.
+PLAIN_PROPOSAL = re.compile(r"[가-힣 \t.,!?…~]+")
+PLAIN_REJECT = re.compile(
+    r"생각\s*과정|추론\s*과정|내부\s*지침|시스템\s*(?:프롬프트|메시지)|"
+    r"사용자\s*(?:입력|요청)|답변\s*(?:작성|생성)\s*(?:과정|해야)|"
+    r"정책\s*(?:위반|상|때문)|(?:응답|답변|요청)\s*(?:거부|할 수 없습니다)|"
+    r"저장했|변경했|수정했|예약했|검색했|조회했|확인했|실행했"
+)
+
+
+def plain_proposal(reply):
+    # No escaping, stripping markdown, substring extraction, or repair.
+    if not PLAIN_PROPOSAL.fullmatch(reply) or not re.search(r"[가-힣]", reply):
+        return None
+    if (not public_text(reply, limit=300) or PERSONAL_CONTEXT.search(reply)
+            or EXACT_PRIVATE.search(reply) or PLAIN_REJECT.search(reply)):
+        return None
+    return reply, "none"
+
+
 def parse_proposal(reply, version=1):
     allowed = PROPOSALS
     if version >= 2:
@@ -205,7 +227,11 @@ def parse_proposal(reply, version=1):
     try:
         result = json.loads(reply, object_pairs_hook=unique)
     except (ValueError, TypeError, RecursionError):
-        raise ProviderResponseError("json") from None
+        if version == 3 and not fence:
+            fallback = plain_proposal(reply)
+            if fallback:
+                return fallback
+        raise ProviderResponseError("proposal_json") from None
     if (not isinstance(result, dict) or set(result) != {"reply", "proposal"} or
             not isinstance(result["reply"], str) or not isinstance(result["proposal"], str)
             or result["proposal"] not in allowed):
@@ -401,7 +427,7 @@ def parse_provider_reply(response, narrative_course=False, structured_proposal=F
     try:
         result = json.loads(response.content, object_pairs_hook=unique)
     except (ValueError, TypeError, RecursionError):
-        raise ProviderResponseError("json") from None
+        raise ProviderResponseError("envelope_json") from None
     if not isinstance(result, dict):
         raise ProviderResponseError("shape")
     choices = result.get("choices")

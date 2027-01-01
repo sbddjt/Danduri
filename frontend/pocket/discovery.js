@@ -1075,12 +1075,12 @@ function discoveryPage() {
     else {
       if(permission.dialogueFirst&&row?.role==="user"&&row.text===query){
         row.failed=true;
-        if(workersChatTransient(result?.status)&&target.enabled()&&target.cooldownStatus()){
+        if(target.enabled()&&(result?.recoverable===true||workersChatTransient(result?.status)&&target.cooldownStatus())){
           retryTurn={row,target,ticket,followup};
         }
       }
       if(result?.recoverable===true&&workers?.enabled()){
-        workerUi("이번 AI 답변을 받지 못했어요. 대화 연결은 유지했어요. 잠시 후 새 메시지를 보내 주세요.");
+        workerUi("이번 AI 답변을 받지 못했어요. 대화 연결은 유지했어요. 새 메시지를 보내거나 다시 보내기를 눌러 주세요.");
       }else if(workersChatTransient(result?.status)&&workers?.enabled()){workerUi(workersChatConnectionMessage(result.status));}
       else if(result?.status==="quota"){resetWorkers(true);workerUi(workersChatConnectionMessage("quota",result.quotaReason));}
       else if(result?.status==="private")workerUi("개인정보가 포함된 메시지는 외부 AI로 보내지 않아요.");

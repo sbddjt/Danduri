@@ -1309,8 +1309,16 @@ assert.match(node("#workers-chat-status").textContent,/대화 연결은 유지/)
 assert.equal(JSON.stringify(vm.runInContext("discoverSession.workerHistory",c)),retainedV3);
 assert.equal(vm.runInContext("discoverSession.workerPermission.consent",c),true);
 assert.equal(ids().length,0);
+assert.match(log(),/다시 보내기/);
+const invalidRetry=node("#discover-retry-turn").onclick,invalidCount=v3Requests.length;
+draftV3.value="별도 입력";draftV3.oninput();
+v3Mode="";await Promise.all([invalidRetry(),invalidRetry()]);
+assert.equal(v3Requests.length,invalidCount+1);
+assert.equal(v3Requests.at(-1).message,"기분 좋지");
+assert.equal(draftV3.value,"별도 입력");
+assert.doesNotMatch(log(),/답변 미수신|다시 보내기/);
 v3Mode="";await v3Turn("데이트코스 짜고싶어","ask_course");
-assert.equal(v3Requests.at(-1).history.turns.at(-1).user,"안녕");
+assert.equal(v3Requests.at(-1).history.turns.at(-1).user,"기분 좋지");
 assert.doesNotMatch(log(),/어느 동네에서 데이트할까요|기기 안내/);
 await v3Turn("너가 막 고르지말고 네이버 리뷰 많은거로 추천좀","none");
 assert.equal(ids().length,0);assert.equal(drafts.length,v3Writes);
