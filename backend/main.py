@@ -253,12 +253,14 @@ async def check_access(request: Request):
 
 
 @APP.get("/v1/events")
-async def list_events(request: Request):
+async def list_events(request: Request, seoul_only: bool = False):
     if HOSTED and COUPLE_ONLY:
         await couple.signed_account(request)
     else:
         await analysis_account(request)
     today = datetime.now(SEOUL_TIME).date()
+    if seoul_only:
+        return await seoul_events(today)
     token = os.getenv("DANDURI_TMDB_READ_TOKEN", "").strip()
     kobis_key = os.getenv("DANDURI_KOBIS_API_KEY", "").strip()
     if not (token or kobis_key):

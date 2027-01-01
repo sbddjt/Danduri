@@ -49,3 +49,69 @@ async function tavilyWebRequest({mode,district,category,ticket,consent,signal,po
     return decoded?{status:"ok",...decoded}:{status:"unavailable"};
   }catch{return {status:signal.aborted?"cancelled":"unavailable"};}
 }
+
+// A web snippet is never a venue record. Only an explicit lookup in today's
+// canonical Seoul event feed may establish a unique independent event match.
+const tavilyEventFeedSource="https://data.seoul.go.kr/dataList/OA-15486/A/1/datasetView.do";
+function tavilyEventCategory(category,kind){
+  return category==="exhibition"?kind==="전시":category==="performance"?kind==="공연·기타":
+    category==="event"?["전시","공연·기타","축제","체험","팝업"].includes(kind):false;
+}
+function tavilyEventDay(value){
+  if(typeof value!=="string"||!/^20\d{2}-\d{2}-\d{2}$/.test(value))return false;
+  const time=Date.parse(value+"T00:00:00Z");
+  return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===value;
+}
+function tavilyEventTitle(value){
+  return typeof value==="string"?value.normalize("NFKC").trim().replace(/\s+/g," ").toLowerCase():"";
+}
+function tavilyEventUrl(value){
+  if(!tavilySafeSourceUrl(value))return "";
+  // Strip only fragment; do not discard an event-identifying query or path.
+  return value.split("#")[0];
+}
+function tavilyEventSpecificUrl(value){
+  try{
+    const url=new URL(value);
+    // Generic organizer pages and ambiguous slugs aren't proof of identity.
+    // An event/detail route with a nonempty ID parameter or numeric path is.
+    return /(?:event|detail|exhibit|performance|program|show|culture|contents|view)/i.test(url.pathname) &&
+      ([...url.searchParams].some(([k,v])=>/^(?:id|seq|no|eventId|event_id|eventSeq|code|idx|sn|num|cultcode)$/i.test(k)&&/^[a-z0-9_-]{3,80}$/i.test(v))||
+       /\/(?:\d{3,}|[0-9a-f]{12,})(?:\/|$)/i.test(url.pathname));
+  }catch{return false;}
+}
+function tavilyMatchOfficialEvent(source,feed,district,category,today){
+  if(!source||!tavilyEventDay(today)||!tavilyDistricts.includes(district)||
+     !["exhibition","performance","event"].includes(category)||feed?.status!=="ok"||(feed.stale!==undefined&&feed.stale!==false)||
+     feed.as_of!==today||feed.source!==tavilyEventFeedSource||!Array.isArray(feed.events)||feed.events.length>500)return null;
+  const title=tavilyEventTitle(source.title),url=tavilyEventUrl(source.url);
+  if(!title||!url)return null;
+  const matches=feed.events.filter(row=>row&&row.district===district&&tavilyEventCategory(category,row.kind)&&
+    (tavilyEventTitle(row.title)===title||(url===tavilyEventUrl(row.detail_url)&&tavilyEventSpecificUrl(url))));
+  if(matches.length!==1)return null;
+  const row=matches[0];
+  if(typeof row.id!=="string"||!/^[a-f0-9]{20}$/.test(row.id)||
+    typeof row.title!=="string"||!row.title.trim()||row.title.length>240||
+    typeof row.venue!=="string"||!row.venue.trim()||row.venue.length>240||
+    !tavilyEventDay(row.start)||!tavilyEventDay(row.end)||row.end<today||row.end<row.start||
+    Date.parse(row.start)-Date.parse(today)>90*86400000||
+    !Number.isFinite(row.lat)||!Number.isFinite(row.lng)||row.lat<37.40||row.lat>37.72||row.lng<126.75||row.lng>127.20)return null;
+  const detail_url=tavilyEventUrl(row.detail_url),official=tavilyEventUrl(row.url);
+  if(!detail_url&&!official)return null;
+  const boundedText=value=>typeof value==="string"?value.slice(0,240):"";
+  // Return only the canonical, bounded public fields needed by the preview;
+  // image/booking/snippet are not needed and no external resources auto-load.
+  return Object.freeze({id:row.id,title:row.title,venue:row.venue,district:row.district,kind:row.kind,start:row.start,end:row.end,
+    lat:row.lat,lng:row.lng,detail_url,url:official,price:boundedText(row.price)||"요금 확인 필요",hours:boundedText(row.hours)});
+
+}
+async function tavilyLookupOfficialEvent({source,district,category,today,signal,post=fetch}){
+  if(signal.aborted||!["exhibition","performance","event"].includes(category)||!tavilyPublicQuery(district,category)||
+    !tavilyEventDay(today)||!tavilyEventUrl(source?.url))return null;
+  try{
+    const response=await post("/v1/events?seoul_only=true",{method:"GET",mode:"same-origin",credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"strict-origin",signal});
+    if(!response.ok||signal.aborted)return null;
+    const feed=await response.json();
+    return signal.aborted?null:tavilyMatchOfficialEvent(source,feed,district,category,today);
+  }catch{return null;}
+}

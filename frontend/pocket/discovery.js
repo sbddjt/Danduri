@@ -1307,6 +1307,25 @@ function discoveryPage() {
         const a=add("a","원문 보기 ↗",card);
         a.href=source.url;a.target="_blank";a.rel="noopener noreferrer";a.referrerPolicy="no-referrer";
         a.className="secondary wide";
+        if(["exhibition","performance","event"].includes(state.category)){
+          const verify=add("button","공식 행사 확인하고 일정에 담기",card);
+          verify.type="button";verify.className="secondary wide";verify.disabled=Boolean(state.controller);
+          verify.onclick=()=>{if(live())return verifyWebEvent(state,source);};
+          if(state.eventSource===source){
+            if(state.eventStatus==="loading")add("p","서울 공식 행사 정보를 확인 중이에요.",card).setAttribute("role","status");
+            else if(state.eventMatch){
+              add("p","서울 열린데이터광장에서 일치하는 행사를 확인했어요.",card).className="meta";
+              add("strong",state.eventMatch.title,card);
+              add("p",state.eventMatch.venue+" · "+state.eventMatch.start+" ~ "+state.eventMatch.end,card);
+              const pick=add("button","확인된 행사 상세·지도 보기",card);
+              pick.type="button";pick.className="primary wide";
+              pick.onclick=()=>{
+                const valid=()=>current()&&webSearch===state&&state.turn===turn&&state.eventDay===seoulDay();
+                if(live()&&valid())openEvent(state.eventMatch.id,{verified:state.eventMatch,valid});
+              };
+            }else add("p","일치하는 공식 행사 정보를 확인하지 못했어요. 원문에서 직접 확인해 주세요.",card).className="meta";
+          }
+        }
       }
       button("앱에서 장소 찾기","secondary",mapFallback);
     }else{
@@ -1316,6 +1335,24 @@ function discoveryPage() {
     }
     button(state.stage==="results"||state.stage==="error"?"닫기":"취소","secondary",()=>{clearWebSearch();paint();});
     log.append(section);
+  }
+  async function verifyWebEvent(state,source){
+    if(!current()||webSearch!==state||state.turn!==turn||state.stage!=="results"||state.controller||
+      !state.sources.includes(source)||!["exhibition","performance","event"].includes(state.category))return;
+    const controller=new AbortController(),day=seoulDay();
+    const valid=()=>current()&&webSearch===state&&state.turn===turn&&state.controller===controller&&day===seoulDay();
+    state.controller=controller;state.eventSource=source;state.eventMatch=null;state.eventDay=day;state.eventStatus="loading";
+    followNext=true;paint();
+    const timer=setTimeout(()=>controller.abort(),32000);
+    try{
+      const event=await tavilyLookupOfficialEvent({source,district:state.district,category:state.category,today:day,signal:controller.signal});
+      if(valid()){state.eventMatch=event;state.eventStatus=event?"ok":"unavailable";}
+    }finally{
+      clearTimeout(timer);
+      if(current()&&webSearch===state&&state.turn===turn&&state.controller===controller){
+        state.controller=null;if(state.eventStatus==="loading")state.eventStatus="unavailable";followNext=true;paint();
+      }
+    }
   }
   async function requestWebSearch(state,mode){
     if(!current()||webSearch!==state||state.turn!==turn||state.controller||
@@ -2089,8 +2126,10 @@ function renderEvents() {
   }
   showList();
 }
-async function openEvent(id) {
-  const event = eventsData?.events?.find((item) => item.id === id);
+async function openEvent(id, options = {}) {
+  const verified=options.verified;
+  const event = verified || eventsData?.events?.find((item) => item.id === id);
+  if(verified&&(!options.valid?.()||verified.id!==id))return;
   if (!event || event.end < fe()) return;
   const sheet = "event:" + id;
   const official = event.detail_url || event.url;
@@ -2113,7 +2152,7 @@ async function openEvent(id) {
       h(event.price) +
       "</dd></dl>" +
       '<div id="event-place" class="event-actions"><button type="button" id="event-plan" class="primary wide">일정에 추가</button>' +
-      '<button type="button" id="event-save" class="secondary wide">관심 행사 저장</button><div id="event-nearby"></div></div>' +
+      (verified?"":'<button type="button" id="event-save" class="secondary wide">관심 행사 저장</button>') + '<div id="event-nearby"></div></div>' +
       (event.summary ? "<p>" + h(event.summary) + "</p>" : "") +
       (event.booking_url ? T(event.booking_url, "예약 페이지 열기") : "") +
       (official && official !== event.booking_url ? T(official, "공식 행사 안내") : "") +
@@ -2125,7 +2164,7 @@ async function openEvent(id) {
   );
   wireEventImages(F);
   const target = k("#event-nearby");
-  k('#event-save').onclick = () => saveDiscovery('event',event,place);
+  if(!verified)k('#event-save').onclick = () => saveDiscovery('event',event,place);
   let place;
   const eventArea = Object.keys(B).find(id => B[id].name === event.district);
   if (eventArea && Number.isFinite(event.lat) && Number.isFinite(event.lng)) {
@@ -2140,6 +2179,7 @@ async function openEvent(id) {
     }
   }
   k("#event-plan").onclick = () => {
+    if(verified&&(!options.valid?.()||n.dialogKey!==sheet||!target.isConnected))return;
     if (!coupleState?.signed) {
       openCoupleLogin();
       return;
@@ -2154,7 +2194,7 @@ async function openEvent(id) {
       return;
     }
     if (place) {
-      pickPlanForPlace(place, event);
+      pickPlanForPlace(place, event, verified?options.valid:undefined);
       return;
     }
     editCouplePlan(null, {
@@ -2163,6 +2203,11 @@ async function openEvent(id) {
       suggestedVenue: event.venue,
     });
   };
+  if(verified){
+    if(!options.valid?.()||!target.isConnected||n.dialogKey!==sheet||!place)return;
+    target.innerHTML=T("https://map.kakao.com/link/map/"+encodeURIComponent(event.venue)+","+event.lat+","+event.lng,"공식 행사장 지도 보기");
+    return;
+  }
   if (Number.isFinite(event.lat) && Number.isFinite(event.lng)) {
     try {
       const directory = await ke();
