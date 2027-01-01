@@ -32,7 +32,7 @@ writes, no provider-generated facts or coordinates. Results are not confirmed
 currently open; check linked publisher. Use an independent app map search,
 not extraction or reuse of Kakao/Naver map data. Future automatic matching
 must use verified canonical public catalog with disambiguation, not web IDs.
- 
+
 Limits: SQLite BEGIN IMMEDIATE or PostgreSQL advisory transaction lock reserves
 before transmission, global 2/min, 20/day UTC, 10/seat/day UTC, 800/rolling 31d,
 one global 45s lease. Attempts retain only timestamp, hashed seat and hashed

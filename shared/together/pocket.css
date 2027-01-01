@@ -3230,3 +3230,14 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 
 /* A local verification notice, not another AI reply or a new action. */
 .discover-reply-note{display:block;margin-top:5px;font-size:.75rem;line-height:1.4;overflow-wrap:anywhere}
+
+/* Optional verified web source cards, separate from app location data. */
+.discover-web-search{overflow-wrap:anywhere}
+.discover-web-search>label{display:grid;gap:6px;font-size:13px;color:var(--muted,#685962)}
+.discover-web-search select{width:100%;min-height:44px;font:inherit;border:1px solid #dfd1d8;border-radius:10px;background:#fff;padding:8px;color:inherit}
+.discover-web-search .discover-web-consent{display:flex;align-items:flex-start;gap:8px;line-height:1.5}
+.discover-web-consent input{width:22px;height:22px;flex:none}
+.discover-web-source{display:grid;gap:6px;padding:12px;border:1px solid #e6dbe1;border-radius:12px;background:#fff;min-width:0}
+.discover-web-source p{font-size:13px;line-height:1.5}
+.discover-web-source a{display:flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none}
+.discover-web-search button{min-height:44px}
