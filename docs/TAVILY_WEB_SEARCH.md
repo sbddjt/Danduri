@@ -1,0 +1,55 @@
+# Optional public web source search
+Backend commit 3a8319a was verified with Python 3.12.16/httpx 0.28.1:
+9 transport + 8 actual FastAPI/SQLite fixtures, and 73 related tests in total.
+The existing CI dependency pins and browser/Android are separate gates.
+No live Tavily query or real account was used.
+
+## Configuration
+Save server-only DANDURI_TAVILY_API_KEY; no key in frontend or chat.
+Keep DANDURI_TAVILY_SEARCH, DANDURI_TAVILY_FREE_CONFIRMED and
+DANDURI_TAVILY_PAYG_OFF_CONFIRMED unset/0 until reviewed integrated UI and CI.
+All three must equal 1 and the key must be valid. These flags are operator
+attestations that Researcher Free (1000 credits/month) and pay-as-you-go OFF
+have been verified in the account. No paid fallback, no automatic retries.
+Hosted Render requires existing DANDURI_DATABASE_URL (durable PostgreSQL);
+never fall back to ephemeral files. No new hosting expenses.
+
+## API and privacy
+POST /v1/tavily-search (same-origin HTTPS signed session only).
+Exact preview payload:
+`{"mode":"preview","district":"마포구","category":"cafe","consent":true,"consentVersion":1}`
+returns local canonical query and an expiring preview ticket, without service request.
+Only explicit confirmation can send same payload with mode=search and ticket.
+Tickets bind intent/session/account, expire in 180 seconds and are one-use.
+Strict Seoul 25 district + category allowlist (restaurant, cafe, activity,
+exhibition, performance, event), no free text, coordinates, exact time/budget,
+private records, account identifiers or history transmitted. Tavily may retain
+queries for service improvement and use third-party indexes. Separate optional
+consent required every search; exact outgoing query displayed before sending.
+A response includes only query, status and short untrusted Source cards
+(title, URL, snippet). No source site is automatically visited. No map/plan
+writes, no provider-generated facts or coordinates. Results are not confirmed
+currently open; check linked publisher. Use an independent app map search,
+not extraction or reuse of Kakao/Naver map data. Future automatic matching
+must use verified canonical public catalog with disambiguation, not web IDs.
+ 
+Limits: SQLite BEGIN IMMEDIATE or PostgreSQL advisory transaction lock reserves
+before transmission, global 2/min, 20/day UTC, 10/seat/day UTC, 800/rolling 31d,
+one global 45s lease. Attempts retain only timestamp, hashed seat and hashed
+one-use ticket, pruned beyond 31d. No refunds or retries. Unexpected accounting
+or credit rejection persists a halt; operator reviews provider/dashboard and
+durable quota record before a separately approved reset. No reset endpoint.
+Bounded HTTP timeout/response, no redirects, explicit search depth basic,
+one credit expected, strict types, no images/raw answer. Static error labels.
+404 disabled; 403 origin/scope/expired; 422 invalid fields/consent; 429
+quota/busy/duplicate/rate-limited; 503 credit/transport/storage/malformed etc.
+Backend never automatically enables a key.
+
+Official references:
+https://docs.tavily.com/documentation/api-reference/endpoint/search
+https://help.tavily.com/articles/8298987937-billing-credits-usage-limits
+https://help.tavily.com/articles/5880393096-permitted-use-customer-applications
+https://help.tavily.com/articles/4025347510-displaying-publishing-output
+https://www.tavily.com/privacy
+https://www.tavily.com/terms
+https://www.tavily.com/acceptable-use-policy
