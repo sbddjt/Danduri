@@ -32,8 +32,8 @@ No additional service or credentials are created by this change.
   an operator may additionally use
   `DANDURI_WORKERS_CHAT_HIGH_CAPACITY_FREE_CONFIRMED=1` to permit explicitly
   configured limits up to 150 attempts per seat and 300 globally per UTC day.
-  The shared rolling 60-second ceiling can then be set explicitly up to 8.
-  An existing value of 4 stays 4. Setting the additional flag alone
+  The shared rolling 60-second ceiling can then be set explicitly up to 20.
+  Existing values of 4 or 8 stay unchanged. Setting the additional flag alone
   does not increase any default. Existing counters and provider cooldowns
   remain active across configuration changes. These are attempt ceilings,
   not a promised number of successful replies within the provider's free

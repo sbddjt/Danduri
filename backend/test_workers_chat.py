@@ -163,7 +163,7 @@ class WorkersChatTest(TestCase):
         self.assertEqual(self.post(too_large).status_code,413)
         self.provider.assert_not_awaited()
 
-    def test_explicit_course_choice_shares_chat_quota(self):
+    def course_fixture(self):
         # Use the actual production catalog API, not a subscriptable dict.
         index = self.path.parent / "test-osm-index.json"
         index.write_text(json.dumps([
@@ -178,6 +178,10 @@ class WorkersChatTest(TestCase):
         payload={"ticket":self.ticket(),"kind":"choose_course","intent":"none",
                  "consent":True,"consentVersion":3,
                  "courses":[["osm-n1","osm-n2"],["osm-n1","osm-n3"]]}
+        return catalog, payload
+
+    def test_explicit_course_choice_shares_chat_quota(self):
+        catalog, payload = self.course_fixture()
         with patch.object(main,"CATALOG",catalog):
             for change in ({"consent":False},{"consentVersion":2},{"message":"private"},
                            {"history":[]},{"courses":[["osm-n1","osm-n2"],["osm-n1","osm-n99"]]}):
@@ -479,7 +483,7 @@ class WorkersChatTest(TestCase):
                     ("DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED","0"),
                     ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","151"),
                     ("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY","301"),
-                    ("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE","9"),
+                    ("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE","21"),
                     ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","0"),
                     ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","015"),
                     ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","150.0"),
@@ -494,47 +498,53 @@ class WorkersChatTest(TestCase):
             os.environ["DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED"]="1"
             self.assertEqual(workers_chat.quota_limits(), (10,20,2))
 
-    def test_minute_eight_requires_all_confirmations(self):
+    def test_minute_twenty_requires_all_confirmations(self):
         minute = "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE"
         gates = ("DANDURI_WORKERS_AI_FREE_CONFIRMED", "DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED",
                  "DANDURI_WORKERS_CHAT_HIGH_CAPACITY_FREE_CONFIRMED")
         with patch.dict(os.environ, dict.fromkeys(gates, "1"), clear=True):
             self.assertEqual(workers_chat.quota_limits(), (10,20,2))
-            for value in ("4", "5", "6", "7", "8"):
+            for value in ("4", "5", "6", "7", "8", "19", "20"):
                 with patch.dict(os.environ, {minute:value}):
                     self.assertEqual(workers_chat.quota_limits(), (10,20,int(value)))
-            for value in ("9", "08", "8.0", "8 ", "0", "-1", ""):
+            for value in ("21", "020", "20.0", "20 ", "0", "-1", ""):
                 with patch.dict(os.environ, {minute:value}):
                     self.assertEqual(workers_chat.quota_limits(), (10,20,2))
-            os.environ[minute] = "8"
+            os.environ[minute] = "20"
             for gate in gates:
                 for value in ("0","true","01","1 ",""):
                     with patch.dict(os.environ, {gate:value}):
                         self.assertEqual(workers_chat.quota_limits(), (10,20,2))
 
-    def test_minute_eight_shared_rolling_and_busy(self):
+    def test_minute_twenty_shared_rolling_and_busy(self):
         flags = {"DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED":"1",
                  "DANDURI_WORKERS_CHAT_HIGH_CAPACITY_FREE_CONFIRMED":"1",
-                 "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE":"8",
-                 "DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY":"10",
-                 "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY":"20"}
+                 "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE":"20",
+                 "DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY":"50",
+                 "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY":"100"}
         start = 2000000000
         with patch.dict(os.environ, flags), patch("backend.workers_chat.time.time") as clock:
-            for i in range(8):
+            clock.return_value = start
+            catalog, course = self.course_fixture()
+            self.provider.return_value = '{"index":1,"reason":"varied_stops"}'
+            with patch.object(main, "CATALOG", catalog):
+                self.assertEqual(self.post(course).status_code, 200)
+            self.provider.return_value = "따뜻한 실내 데이트는 어때요?"
+            for i in range(1,20):
                 clock.return_value = start+i
                 self.state["space"]["seat"] = 1+i%2
                 self.assertEqual(self.post(self.turn()).status_code, 200)
-            for elapsed in (8,59):
+            for elapsed in (20,59):
                 clock.return_value = start+elapsed
                 limited = self.post(self.turn())
                 self.assertEqual(limited.status_code, 429)
                 self.assertEqual(limited.headers["x-danduri-ai-status"], "minute")
                 self.assertEqual(int(limited.headers["retry-after"]), 60-elapsed)
-                self.assertEqual(self.provider.await_count, 8)
+                self.assertEqual(self.provider.await_count, 20)
             clock.return_value = start+60
             self.assertEqual(self.post(self.turn()).status_code, 200)
             self.assertEqual(self.post(self.turn()).status_code, 429)
-            self.assertEqual(self.provider.await_count, 9)
+            self.assertEqual(self.provider.await_count, 21)
             clock.return_value = start+61
             self.provider.side_effect = httpx.HTTPStatusError("busy", request=httpx.Request("POST", ORIGIN),
                 response=httpx.Response(503,json={"success":False,"errors":[{"code":3040}]}))
@@ -543,7 +553,7 @@ class WorkersChatTest(TestCase):
                 busy = self.post(self.turn())
                 self.assertEqual(busy.status_code, 503)
                 self.assertEqual(busy.headers["x-danduri-ai-status"], "busy")
-                self.assertEqual(self.provider.await_count, 10)
+                self.assertEqual(self.provider.await_count, 22)
 
     def test_high_capacity_hard_limits_preserve_counter_and_provider_stop(self):
         import hashlib

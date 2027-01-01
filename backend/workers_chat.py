@@ -309,7 +309,7 @@ def quota_limits():
     # Large two-person trial capacity is separately opted in. This remains
     # an attempt ceiling, not a Neuron budget or verification of billing.
     high_capacity = os.getenv("DANDURI_WORKERS_CHAT_HIGH_CAPACITY_FREE_CONFIRMED") == "1"
-    seat_max, day_max, minute_max = (150, 300, 8) if high_capacity else (50, 100, 4)
+    seat_max, day_max, minute_max = (150, 300, 20) if high_capacity else (50, 100, 4)
     return (seat, day, minute) if 1 <= seat <= seat_max and seat <= day <= day_max and 1 <= minute <= minute_max else defaults
 
 
