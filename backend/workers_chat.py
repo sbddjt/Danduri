@@ -28,7 +28,8 @@ log = logging.getLogger(__name__)
 class ProviderResponseError(ValueError):
     """Only fixed, non-content categories may be reported."""
     reasons = frozenset({"oversized", "json", "envelope_json", "proposal_json", "shape", "finish_length", "finish_other",
-                         "tool_calls", "refusal", "reasoning_only", "empty", "unsafe"})
+                         "tool_calls", "refusal", "reasoning_only", "empty", "unsafe",
+                         "unsafe_length", "unsafe_normalization", "unsafe_control", "unsafe_marker", "unsafe_empty"})
 
     def __init__(self, reason):
         self.reason = reason if reason in self.reasons else "shape"
@@ -79,6 +80,47 @@ def public_text(value: str, *, limit: int) -> bool:
     return (1 <= len(value) <= limit and normalized == value and
             not any(unicodedata.category(c).startswith("C") for c in value) and
             not SECRET_OR_PRIVATE.search(value) and bool(value.strip()))
+
+
+# Response-only formatting repair. Inputs, signed prior validation and the
+# privacy marker list above are unchanged. Map only common non-semantic
+# punctuation, never fullwidth letters/digits, hidden characters or markup.
+_REPLY_PUNCTUATION = str.maketrans({"！":"!", "？":"?", "，":",", "．":".", "～":"~", "…":"..."})
+_REPLY_BREAKS = re.compile(r"[\r\n\t]+")
+
+
+def reply_failure(value, limit):
+    if not isinstance(value, str):
+        return "shape"
+    if len(value) > limit:
+        return "unsafe_length"
+    if not value.strip():
+        return "unsafe_empty"
+    if any(unicodedata.category(c).startswith("C") for c in value):
+        return "unsafe_control"
+    if unicodedata.normalize("NFKC", value) != value:
+        return "unsafe_normalization"
+    if SECRET_OR_PRIVATE.search(value):
+        return "unsafe_marker"
+    return ""
+
+
+def validated_reply(value, *, limit, repair=False):
+    if not isinstance(value, str) or len(value) > limit:
+        raise ProviderResponseError("shape" if not isinstance(value, str) else "unsafe_length")
+    if repair:
+        # Inspect an additional break-stripped form so inserted formatting
+        # cannot disguise a protected token (전화\n번호, ht\ntps:// etc.).
+        if any(unicodedata.category(c).startswith("C") and c not in "\r\n\t" for c in value):
+            raise ProviderResponseError("unsafe_control")
+        compact = re.sub(r"[ \r\n\t]*[\r\n\t][ \r\n\t]*", "", value).translate(_REPLY_PUNCTUATION)
+        if SECRET_OR_PRIVATE.search(compact):
+            raise ProviderResponseError("unsafe_marker")
+        value = _REPLY_BREAKS.sub(" ", value).translate(_REPLY_PUNCTUATION).strip()
+    reason = reply_failure(value, limit)
+    if reason:
+        raise ProviderResponseError(reason)
+    return value
 
 
 NEUTRAL_TOPIC = re.compile(
@@ -213,9 +255,13 @@ PLAIN_REJECT = re.compile(
 
 def plain_proposal(reply):
     # No escaping, stripping markdown, substring extraction, or repair.
+    try:
+        reply = validated_reply(reply, limit=300, repair=True)
+    except ProviderResponseError:
+        return None
     if not PLAIN_PROPOSAL.fullmatch(reply) or not re.search(r"[가-힣]", reply):
         return None
-    if (not public_text(reply, limit=300) or PERSONAL_CONTEXT.search(reply)
+    if (PERSONAL_CONTEXT.search(reply)
             or EXACT_PRIVATE.search(reply) or PLAIN_REJECT.search(reply)):
         return None
     return reply, "none"
@@ -248,17 +294,16 @@ def parse_proposal(reply, version=1, web_search=False):
     if (not isinstance(result, dict) or set(result) != {"reply", "proposal"} or
             not isinstance(result["reply"], str) or not isinstance(result["proposal"], str)):
         raise ProviderResponseError("shape")
-    if not public_text(result["reply"], limit=300):
-        raise ProviderResponseError("unsafe")
+    reply_text = validated_reply(result["reply"], limit=300, repair=(version == 3))
     if result["proposal"] not in allowed:
         # Keep a separately validated natural reply on v3, but never repair
         # the action. Malformed objects/arguments still fail closed.
         if (version == 3 and re.fullmatch(r"[a-z_]{1,40}", result["proposal"])
-                and plain_proposal(result["reply"])):
+                and plain_proposal(reply_text)):
             log.info("workers_chat reply_mode=invalid_action_none")
-            return result["reply"], "none"
+            return reply_text, "none"
         raise ProviderResponseError("shape")
-    return result["reply"], result["proposal"]
+    return reply_text, result["proposal"]
 
 
 class WorkerCourseTurn(DiscoverCourseTurn):
@@ -513,9 +558,7 @@ def parse_provider_reply(response, narrative_course=False, structured_proposal=F
     # Keep the original narrow whitespace normalization and privacy screen.
     # Never use reasoning, refusal, tools or other fields as the answer.
     reply = re.sub(r"[\r\n\t]+", " ", reply).strip()
-    if not public_text(reply, limit=400):
-        raise ProviderResponseError("unsafe")
-    return reply
+    return validated_reply(reply, limit=400)
 
 
 async def complete(settings, messages, narrative_course=False, structured_proposal=False):
@@ -654,8 +697,8 @@ async def handle(request, main):
                 raise ProviderResponseError("shape")
             if proposing:
                 reply, proposal = parse_proposal(reply, turn.proposalVersion, web_search_enabled)
-            elif not narrative and not public_text(reply, limit=400):
-                raise ProviderResponseError("unsafe")
+            elif not narrative:
+                reply = validated_reply(reply, limit=400)
         except Exception as error:
             report_failure(error)
             raise

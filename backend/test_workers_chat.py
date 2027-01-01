@@ -610,6 +610,60 @@ class WorkersChatTest(TestCase):
             self.provider.return_value = '{"reply":"좋아요","proposal":"bad"}'
             self.assertEqual(self.post({**data,"proposalVersion":2}).status_code,503)
 
+    def test_v3_formatting_reply_and_noncontent_failure_taxonomy(self):
+        data = self.turn(message="안녕", historyVersion=2, conversation="a"*32,
+                         proposalVersion=3, consentVersion=4)
+        transport = AsyncMock()
+        transport.__aenter__.return_value = transport
+        self.provider.side_effect = self.provider_original
+        def response(reply,proposal="none"):
+            content=json.dumps({"reply":reply,"proposal":proposal},ensure_ascii=False)
+            return httpx.Response(200,request=httpx.Request("POST",ORIGIN),json={
+                "choices":[{"finish_reason":"stop","message":{"role":"assistant","content":content}}]})
+        with patch("backend.workers_chat.httpx.AsyncClient",return_value=transport), patch.object(workers_chat,"reserve",return_value=True) as reserve:
+            transport.post.return_value=response("안녕！\n오늘도 반가워요？ 😊")
+            first=self.post(data)
+            self.assertEqual(first.status_code,200)
+            self.assertEqual(first.json()["reply"],"안녕! 오늘도 반가워요? 😊")
+            self.assertEqual(first.json()["proposal"],"none")
+            self.assertEqual(transport.post.await_count,1)
+            follow={**data,"message":"기분 좋아","history":{"turns":[{"user":"안녕","reply":first.json()["reply"]}],"proof":first.json()["historyProof"]}}
+            transport.post.return_value=response("좋아요…\t같이 골라 볼까요？","unknown_action")
+            second=self.post(follow)
+            self.assertEqual(second.status_code,200)
+            self.assertEqual(second.json()["reply"],"좋아요... 같이 골라 볼까요?")
+            self.assertEqual(second.json()["proposal"],"none")
+            self.assertEqual(transport.post.await_args.kwargs["json"]["messages"][-2]["content"],first.json()["reply"])
+            self.assertEqual(transport.post.await_count,2)
+            self.assertEqual(reserve.call_count,2)
+            bad=[("unsafe_marker","전화\n번호"),("unsafe_marker","전화 \n 번호"),("unsafe_marker","ht\ntps://fixture.invalid"),
+                 ("unsafe_marker","<\nscript>"),("unsafe_marker","개인정보"),
+                 ("unsafe_control","안녕\u200b"),("unsafe_control","안녕\x00"),
+                 ("unsafe_normalization","전각 Ａ를 보내요"),("unsafe_empty","\n\t "),
+                 ("unsafe_length","가"*301)]
+            for reason,value in bad:
+                transport.post.return_value=response(value)
+                before=transport.post.await_count
+                with self.assertLogs(workers_chat.log, level="WARNING") as logs:
+                    rejected=self.post(data)
+                self.assertEqual(rejected.status_code,503,value)
+                self.assertEqual(rejected.headers["X-Danduri-AI-Status"],"answer_invalid")
+                self.assertEqual(transport.post.await_count,before+1)
+                self.assertIn("response_"+reason,str(logs.output))
+                if value.strip():
+                    self.assertNotIn(value,rejected.text+str(logs.output))
+            # Same privacy guard and non-normalized user input.
+            before=transport.post.await_count
+            self.assertEqual(self.post({**data,"message":"안녕\n반가워"}).status_code,422)
+            self.assertEqual(self.post({**data,"message":"안녕？"}).status_code,422)
+            self.assertEqual(transport.post.await_count,before)
+            # Safe plain fallback: accepted only after exact existing Korean
+            # prose screen, no action recovered from text.
+            self.assertEqual(workers_chat.parse_proposal("안녕！\n반가워요？",3),("안녕! 반가워요?","none"))
+            with self.assertRaises(workers_chat.ProviderResponseError):
+                workers_chat.parse_proposal("생각 과정\n답변 작성해야 해",3)
+            self.assertFalse(workers_chat.public_text("안녕\n반가워",limit=160))
+
     def test_provider_429_and_stale(self):
         p=self.turn()
         async def changed(*args):
@@ -923,12 +977,12 @@ class WorkersChatTest(TestCase):
             ("reasoning_only", standard({"content": None, "reasoning_content": private})),
             ("reasoning_only", standard({"content": "", "reasoning": private})),
             ("empty", standard({"content": " \n\t "})),
-            ("unsafe", standard({"content": "<think>" + private + "</think>"})),
-            ("unsafe", standard({"content": "<script>" + private + "</script>"})),
-            ("unsafe", standard({"content": "전화번호 010-1234-1234"})),
-            ("unsafe", standard({"content": "https://fixture.invalid/" + private})),
-            ("unsafe", standard({"content": "가" * 401})),
-            ("unsafe", standard({"content": "전각 Ａ를 보내요"})),
+            ("unsafe_marker", standard({"content": "<think>" + private + "</think>"})),
+            ("unsafe_marker", standard({"content": "<script>" + private + "</script>"})),
+            ("unsafe_marker", standard({"content": "전화번호 010-1234-1234"})),
+            ("unsafe_marker", standard({"content": "https://fixture.invalid/" + private})),
+            ("unsafe_length", standard({"content": "가" * 401})),
+            ("unsafe_normalization", standard({"content": "전각 Ａ를 보내요"})),
         ]
         raw_cases += [(category, json.dumps(payload, ensure_ascii=False).encode())
                       for category, payload in json_cases]
