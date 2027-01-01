@@ -12,7 +12,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from time import sleep
 from time import time, monotonic
 from urllib.parse import urlparse
@@ -96,6 +96,10 @@ class Fixtures(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/fixture-update-hold" and getattr(self.server, "update_hold", None):
+            self.server.update_started.set()
+            released = self.server.update_hold.wait(20)
+            return self.respond({"released": released})
         baseline = self.server.baseline.get(path)
         if baseline is not None:
             return self.send_payload(baseline, mimetypes.guess_type(path)[0] or "text/html")
@@ -996,7 +1000,7 @@ def verify_shell_update(browser, origin, server, width, height, output):
         notice = page.locator("#notification-toggle .notice-dot")
         expect(page.locator("#update-ready")).to_have_count(0)
         expect(notice).to_be_hidden()
-        assert update("mixed") == "redundant"
+        assert update("mixed", resume=True) == "redundant"
         assert page.evaluate("caches.keys()") == [old_cache]
         expect(notice).to_be_hidden()
         editor = context.new_page()
@@ -1005,16 +1009,42 @@ def verify_shell_update(browser, origin, server, width, height, output):
         editor.locator(".date-start-primary").tap()
         title = editor.locator('[name=title]')
         title.fill("합성 편집 유지")
-        assert update("complete", resume=True) == "installed"
+        # Open the inbox before the provider-independent update is available.
+        page.bring_to_front()
+        page.locator("#notification-toggle").tap()
+        check = page.locator("#app-update-check")
+        expect(check).to_be_visible()
+        assert check.bounding_box()["height"] >= 44
+        expect(page.locator("#app-update-ready-row")).to_be_hidden()
+        expect(page.locator("#app-update-status")).to_contain_text("확인하지 못했어요")
+        # A pending ordinary request in this tab and an unfinished editor in
+        # another tab must both survive the manual service-worker check.
+        server.update_started, server.update_hold = Event(), Event()
+        page.evaluate("""() => {
+          window.fixturePending = fetch('/fixture-update-hold').then(r => r.json());
+          window.fixtureNoReload = true;
+        }""")
+        assert server.update_started.wait(5)
+        server.shell_phase = "complete"
+        check.tap()
+        expect(page.locator("#app-update-ready-row")).to_be_visible(timeout=15000)
+        expect(page.locator("#app-update-status")).to_contain_text("새 버전이 준비됐어요")
+        assert page.evaluate("window.fixtureNoReload") is True
+        assert page.evaluate("navigator.serviceWorker.ready.then(r => !!r.waiting)")
+        server.update_hold.set()
+        assert page.evaluate("window.fixturePending") == {"released": True}
+        server.update_hold = None
         expect(notice).to_be_visible()
         expect(title).to_have_value("합성 편집 유지")
         expect(editor.locator("#update-ready")).to_have_count(0)
         expect(page.locator("#page")).not_to_contain_text("새 버전이 준비됐어요")
-        page.locator("#notification-toggle").tap()
+        page.screenshot(path=output / f"inbox-ready-{width}.png")
         update_row=page.locator('[data-act="appUpdateNotice"]')
         expect(update_row).to_contain_text("새 버전이 준비됐어요")
         update_row.tap()
         expect(page.locator("#sheet")).to_contain_text("작성 중인 내용을 저장한 뒤")
+        expect(page.locator("#sheet")).to_contain_text("필요한 내용은 먼저 복사")
+        page.screenshot(path=output / f"update-guide-{width}.png")
         expect(title).to_have_value("합성 편집 유지")
         page.locator('#sheet [data-act="close"]').last.tap()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -1048,6 +1078,9 @@ def verify_shell_update(browser, origin, server, width, height, output):
         context.set_offline(False)
         print(f"PASS {width}: mixed rejected, pending, draft resumed, cookie, offline map and index cache", flush=True)
     finally:
+        if getattr(server, "update_hold", None):
+            server.update_hold.set()
+            server.update_hold = None
         context.close()
         server.shell_phase = "original"
         server.mode, server.items, server.personal = saved

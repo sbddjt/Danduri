@@ -41,39 +41,72 @@
       headers: { "Content-Type": "application/json" } } : undefined, ["venueSearch","courseOptions","searchCatalog"].includes(payload?.action) ? 6500 : 90_000),
   };
 
-  navigator.serviceWorker?.register("./web-worker.js", { updateViaCache: "none" }).then(registration => {
-    const sync = () => {
+  if (!navigator.serviceWorker?.register) return;
+  function updateStatus(status) {
+    if (window.DanduriUpdateStatus === status) return;
+    window.DanduriUpdateStatus = status;
+    window.dispatchEvent(new Event("danduri-update-status"));
+  }
+  updateStatus("idle");
+  const registrationReady = navigator.serviceWorker.register("./web-worker.js", { updateViaCache: "none" }).then(registration => {
+    let pendingCheck = null, installFailed = false;
+    const installing = () => registration.installing && registration.installing.state !== "redundant";
+    function sync(fallback) {
       const ready=Boolean(registration.active && registration.waiting?.state==="installed");
-      if(window.DanduriUpdateReady===ready)return;
-      window.DanduriUpdateReady=ready;
-      window.dispatchEvent(new Event("danduri-update-ready"));
-    };
+      if(window.DanduriUpdateReady!==ready){
+        window.DanduriUpdateReady=ready;
+        window.dispatchEvent(new Event("danduri-update-ready"));
+      }
+      const prior=window.DanduriUpdateStatus;
+      updateStatus(ready?"ready":installing()?"installing":pendingCheck?"checking":
+        fallback||(prior==="ready"||prior==="installing"?"idle":prior));
+    }
     function watch() {
       const worker = registration.installing || registration.waiting;
-      worker?.addEventListener("statechange", sync);
+      worker?.addEventListener("statechange", () => {
+        if(worker.state==="redundant")installFailed=true;
+        sync(worker.state==="redundant"?"error":undefined);
+      });
       sync();
     }
     // Installed iOS PWAs can return to an already-open document without a
-    // navigation-driven service-worker update check. Check only on a visible
-    // return or reconnect, never poll or force activation/reload.
+    // navigation-driven service-worker update check. Keep automatic checks
+    // throttled; an explicit inbox check can run sooner but never activates.
     const checkInterval = 5 * 60_000;
-    let lastCheck = Date.now(), checking = false;
-    function resume() {
+    let lastCheck = Date.now();
+    function check(manual) {
       sync();
-      const now = Date.now();
-      if (document.visibilityState !== "visible" || navigator.onLine === false ||
-          !registration.active || registration.installing || registration.waiting ||
-          typeof registration.update !== "function" || checking ||
-          (now >= lastCheck && now - lastCheck < checkInterval)) return;
-      lastCheck = now;
-      checking = true;
-      Promise.resolve().then(() => registration.update()).catch(() => {})
-        .finally(() => { checking = false; sync(); });
+      if(pendingCheck)return pendingCheck;
+      if(registration.waiting||installing())return Promise.resolve();
+      if(navigator.onLine===false){if(manual)updateStatus("offline");return Promise.resolve();}
+      if(!registration.active||typeof registration.update!=="function"){
+        if(manual)updateStatus("error");
+        return Promise.resolve();
+      }
+      const now=Date.now();
+      if(!manual&&(document.visibilityState!=="visible"||
+          (now>=lastCheck&&now-lastCheck<checkInterval)))return Promise.resolve();
+      lastCheck=now;
+      installFailed=false;
+      let outcome="none";
+      pendingCheck=Promise.resolve().then(()=>registration.update()).catch(()=>{
+        outcome=navigator.onLine===false?"offline":"error";
+      }).finally(()=>{
+        pendingCheck=null;sync(installFailed?"error":outcome);
+      });
+      sync();
+      return pendingCheck;
     }
+    function resume(){void check(false);}
     registration.addEventListener("updatefound", watch);
     window.addEventListener("pageshow", resume);
     window.addEventListener("online", resume);
     document.addEventListener("visibilitychange", resume);
     watch();
-  }).catch(() => {});
+    return check;
+  }).catch(()=>{updateStatus("unavailable");return null;});
+  window.DanduriCheckUpdate=async()=>{
+    const check=await registrationReady;
+    if(check)await check(true);
+  };
 })();

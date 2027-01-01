@@ -3304,3 +3304,10 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-web-source:not(.web-official){grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;padding:10px 12px 4px}
 .discover-web-source:not(.web-official)>strong,.discover-web-source:not(.web-official)>p{grid-column:1/-1}
 .discover-web-source a.web-original-link{font-size:12px}
+
+/* Manual PWA check stays in the notification inbox. */
+.app-update-check {display:grid;gap:8px;margin-bottom:16px;}
+.app-update-check > button {min-height:44px;}
+.app-update-check > button[aria-disabled="true"] {opacity:.66;cursor:default;}
+.app-update-check > .meta {margin:0;}
+#app-update-ready-row[hidden] {display:none;}

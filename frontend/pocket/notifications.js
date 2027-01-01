@@ -8,7 +8,7 @@ function showAppUpdateNotice() {
   E("새 버전 안내",
     window.DanduriUpdateReady===true ?
       '<p class="helperbox">작성 중인 내용을 저장한 뒤 단둘이 앱과 브라우저의 단둘이 탭을 모두 닫고 다시 열면 새 버전이 적용돼요.</p>'+
-      '<p class="meta">지금 업데이트하지 않아도 계속 사용할 수 있어요.</p>'+
+      '<p class="meta">AI 대화는 다시 열면 이어지지 않을 수 있으니 필요한 내용은 먼저 복사해 주세요. 지금 업데이트하지 않아도 계속 사용할 수 있어요.</p>'+
       '<button class="primary wide" type="button" data-act="close">확인</button>' :
       '<p class="personal-empty">현재 대기 중인 업데이트가 없어요.</p><button class="secondary wide" type="button" data-act="close">닫기</button>',
     "appUpdateNotice");
@@ -91,6 +91,36 @@ function updateNotifications() {
   button.querySelector(".notice-dot").hidden = !noticesForAccount().some(item=>
     item.id===updateNoticeId?!updateNoticeRead:!read.includes(item.id));
 }
+const updateStatusText=Object.freeze({
+  idle:"새 버전이 있는지 직접 확인할 수 있어요.",
+  checking:"새 버전을 확인하고 있어요.",
+  installing:"새 버전을 준비하고 있어요.",
+  ready:"새 버전이 준비됐어요. 아래 안내를 확인해 주세요.",
+  offline:"인터넷 연결 후 다시 확인해 주세요.",
+  error:"확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+  unavailable:"확인 기능에 연결하지 못했어요. 작성 중인 내용을 저장한 뒤 앱을 다시 열어 주세요.",
+  none:"현재 확인된 업데이트가 없어요."
+});
+function updateInboxControls(){
+  if(typeof window.DanduriCheckUpdate!=="function")return "";
+  const status=window.DanduriUpdateStatus;
+  return '<section class="app-update-check" aria-label="앱 업데이트">'+
+    '<button type="button" id="app-update-check" class="secondary wide" aria-describedby="app-update-status">새 버전 확인</button>'+
+    '<p id="app-update-status" class="meta" role="status" aria-live="polite" aria-atomic="true">'+h(updateStatusText[status]||updateStatusText.idle)+'</p>'+
+    '<div id="app-update-ready-row"'+(appUpdateNotice()?"":" hidden")+'>'+
+      personalRow("appUpdateNotice","새 버전이 준비됐어요","업데이트 안내 보기","up")+'</div></section>';
+}
+function syncUpdateInbox(){
+  const button=k("#app-update-check"),status=k("#app-update-status"),ready=k("#app-update-ready-row");
+  if(!button||!status||!ready||!F.open||n.dialogKey!=="notifications")return;
+  const value=window.DanduriUpdateStatus;
+  const text=updateStatusText[value]||updateStatusText.idle;
+  if(status.textContent!==text)status.textContent=text;
+  const busy=value==="checking"||value==="installing";
+  // Keep focus on the button while the status changes; ignore repeated taps.
+  button.setAttribute("aria-disabled",String(busy));
+  ready.hidden=!appUpdateNotice();
+}
 async function openNotifications() {
   if (coupleState?.signed && Date.now() - coupleLastRefresh > 10_000) await refreshCouple();
   if (!coupleState?.signed && !appUpdateNotice()) return;
@@ -105,16 +135,26 @@ async function openNotifications() {
     } catch {}
   if(items.some(item=>item.id===updateNoticeId))updateNoticeRead=true;
   updateNotifications();
+  const controls=updateInboxControls();
+  const visibleItems=controls?items.filter(item=>item.id!==updateNoticeId):items;
   E(
     "알림",
-    staleCoupleNotice() +
-      (items.length
-        ? items
+    staleCoupleNotice() + controls +
+      (visibleItems.length
+        ? visibleItems
             .map((item) => personalRow(item.act, item.title, item.detail || "", item.id===updateNoticeId?"up":"calendar", item.key))
             .join("")
-        : '<p class="personal-empty">새로운 소식이 없어요.</p>'),
+        : items.length?"":'<p class="personal-empty">새로운 소식이 없어요.</p>'),
     "notifications",
   );
+  const checkButton=k("#app-update-check");
+  if(checkButton){
+    checkButton.onclick=()=>{
+      if(checkButton.getAttribute("aria-disabled")==="true")return;
+      void window.DanduriCheckUpdate();
+    };
+    syncUpdateInbox();
+  }
   // Only the current home preview can be focused. Older alerts still open their own place.
   if (homePlace) {
     const row = [...we.querySelectorAll('[data-act="couplePlace"]')].find(button =>
@@ -132,4 +172,5 @@ async function openNotifications() {
 }
 k("#notification-toggle").onclick = openNotifications;
 
-window.addEventListener("danduri-update-ready",()=>{updateNoticeRead=false;updateNotifications();});
+window.addEventListener("danduri-update-ready",()=>{updateNoticeRead=false;updateNotifications();syncUpdateInbox();});
+window.addEventListener("danduri-update-status",syncUpdateInbox);
