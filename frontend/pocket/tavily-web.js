@@ -41,7 +41,8 @@ function tavilyPublicContext(text,prior=null,now=Date.now()){
   const previousCategory=prior&&prior.expires>now&&prior.expires<=now+120000&&
     Object.hasOwn(tavilyCategories,prior.category)&&prior.category;
   const areaOnly=previousCategory&&new RegExp("^"+regionToken+"(?:에서|으로|로|쪽|에서 찾아줘)?[.!?？]?$").test(text);
-  if(!areaOnly&&!compact&&!explicit.test(text)&&!question)return null;
+  const regionalEvent=new RegExp("^"+regionToken+"(?:에서| 근처| 쪽|에)?\\s+(?:지금 |요즘 )?(?:즐길(?: 만한)? |진행 중인 |열리는 |볼 만한 )?(?:전시회?|행사|공연|축제)(?:를|가)?(?: 좀)?(?: 알려 ?줘| 추천해 ?줘| 뭐가 있(?:어|을까))?[.!?？]?$").test(text);
+  if(!areaOnly&&!compact&&!explicit.test(text)&&!question&&!regionalEvent)return null;
   const districts=tavilyDistricts.filter(d=>new RegExp("(?:^|\\s)"+d+"(?=$|\\s|에서|근처|쪽|으로|에[\\s.!?])").test(text));
   const aliases={"성수":"성동구","서울숲":"성동구","뚝섬":"성동구","홍대":"마포구","연남":"마포구","안국":"종로구","북촌":"종로구","인사동":"종로구","연신내":"은평구","구산":"은평구"};
   for(const [alias,district] of Object.entries(aliases))
@@ -170,15 +171,32 @@ function tavilyIndependentOfficialEvents(feed,district,category,today){
     .map(row=>tavilyOfficialEventRow(row,district,category,today)).filter(Boolean).slice(0,3);
 
 }
-async function tavilyLookupOfficialEvent({source,district,category,today,signal,post=fetch,includeCandidates=false}){
-  if(signal.aborted||!["exhibition","performance","event"].includes(category)||!tavilyPublicQuery(district,category)||
-    !tavilyEventDay(today)||!tavilyEventUrl(source?.url))return null;
+// Only the same-origin public feed is fetched. No search data goes in
+// the request. A matching URL identifies a record, not an endorsement.
+async function tavilyOfficialResults({sources,district,category,today,signal,post=fetch}){
+  if(signal.aborted||!tavilyEventDay(today)||!tavilyPublicQuery(district,category)||
+     !["exhibition","performance","event"].includes(category)||!Array.isArray(sources)||sources.length>3)return null;
   try{
     const response=await post("/v1/events?seoul_only=true",{method:"GET",mode:"same-origin",credentials:"same-origin",redirect:"error",cache:"no-store",referrerPolicy:"strict-origin",signal});
     if(!response.ok||signal.aborted)return null;
     const feed=await response.json();
-    if(signal.aborted)return null;
-    const match=tavilyMatchOfficialEvent(source,feed,district,category,today);
-    return includeCandidates?{match,candidates:match?[]:tavilyIndependentOfficialEvents(feed,district,category,today)}:match;
+    if(signal.aborted||!tavilyOfficialFeedValid(feed,district,category,today))return null;
+    const matched=[];
+    for(const source of sources){
+      const event=tavilyMatchOfficialEvent(source,feed,district,category,today);
+      if(event&&!matched.some(row=>row.id===event.id)&&feed.events.filter(row=>row?.id===event.id).length===1)matched.push(event);
+    }
+    const candidates=tavilyIndependentOfficialEvents(feed,district,category,today)
+      .filter(row=>!matched.some(event=>event.id===row.id));
+    return {matched,candidates:candidates.slice(0,3-matched.length)};
   }catch{return null;}
+}
+
+async function tavilyLookupOfficialEvent({source,district,category,today,signal,post=fetch,includeCandidates=false}){
+  if(signal.aborted||!["exhibition","performance","event"].includes(category)||!tavilyPublicQuery(district,category)||
+    !tavilyEventDay(today)||!tavilyEventUrl(source?.url))return null;
+  const result=await tavilyOfficialResults({sources:[source],district,category,today,signal,post});
+  if(!result)return null;
+  const match=result.matched[0]||null;
+  return includeCandidates?{match,candidates:match?[]:result.candidates}:match;
 }

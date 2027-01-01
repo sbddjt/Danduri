@@ -14,7 +14,7 @@ OUT = ROOT/".handoff"/"ux"
 ORIGIN = "https://synthetic-danduri.onrender.com"
 
 
-def check(browser, engine, width):
+def check(browser, engine, width, direct=False):
     day = datetime.now(timezone(timedelta(hours=9))).date().isoformat()
     state = {"signed":True, "nickname":"테스트", "space":{"id":"fixture", "seat":1,
              "people":[{"seat":1,"nickname":"가"},{"seat":2,"nickname":"나"}],"items":[]}}
@@ -28,6 +28,7 @@ def check(browser, engine, width):
     page.set_default_timeout(6000)
     native = width==320
     calls, web, errors, writes, verified = [], [], [], [], []
+    fault, held, plans = "", [], []
     page.on("pageerror",lambda e: errors.append(str(e)[:130]))
     def route(r):
         req = r.request
@@ -47,13 +48,20 @@ def check(browser, engine, width):
         if path=="/v1/couple":
             if req.method=="POST" and body.get("action") not in ("personal","searchCatalog","venueSearch","courseOptions"):
                 writes.append(body.get("action"))
+                if direct and body.get("action")=="plan":
+                    plans.append(body)
+                    r.fulfill(json={"ok":True})
+                    return
             r.fulfill(json=state)
         elif path=="/v1/workers-chat":
             if body.get("capability"):
                 r.fulfill(json=dict(ticket=proof,proposalVersion=3,webSearch=True,**({"nativeToolsVersion":1} if native else {}),webSearchVersion=1))
                 return
             calls.append(body)
-            if body["message"]=="안녕":
+            if direct:
+                r.fulfill(json=dict(reply="성동구에서 찾아볼까요?",historyProof=proof,
+                                    proposal="offer_web_search" if width==320 else "none"))
+            elif body["message"]=="안녕":
                 r.fulfill(json=dict(reply="반가워요!",historyProof=proof,proposal="none"))
             elif body["message"]=="응":
                 if not native:
@@ -68,14 +76,26 @@ def check(browser, engine, width):
             ticket=str(int(time()))+"."+"a"*32+"."+"b"*64
             query="서울 성동구 전시"
             if body["mode"]=="preview":
-                r.fulfill(json=dict(query=query,ticket=ticket))
+                if fault=="hold":
+                    held.append(r)
+                    return
+                r.fulfill(json=dict(query="서울 마포구 전시" if fault=="mismatch" else query,ticket=ticket))
+            elif fault=="quota":
+                r.fulfill(status=429,json={})
+            elif fault=="empty":
+                r.fulfill(json=dict(query=query,status="empty",sources=[]))
             else:
                 r.fulfill(json=dict(query=query,status="ok",sources=[
                     dict(title="모의 전시 안내",snippet="합성 웹 안내",url=detail)]))
         elif path=="/v1/events":
             if url.query=="seoul_only=true":
                 verified.append(url.query)
-            r.fulfill(json=feed)
+            if fault=="empty":
+                r.fulfill(json={**feed,"events":[]})
+            elif fault=="stale":
+                r.fulfill(json={**feed,"stale":True})
+            else:
+                r.fulfill(json=feed)
         else:
             r.fulfill(status=404,json={})
     ctx.route("**/*",route)
@@ -125,6 +145,20 @@ def check(browser, engine, width):
             loc("#tabs [data-act=assistant]").click()
         expect(loc("#workers-chat-allow")).to_be_visible()
         shot("consent")
+        plane=loc("#discover-search-form button[type=submit]")
+        assert plane.bounding_box()["width"]==48 and plane.bounding_box()["height"]==48
+        assert plane.locator("svg path").count()==1
+        assert plane.evaluate("""button=>{
+            const s=getComputedStyle(button);
+            return s.backgroundImage==="none" && s.boxShadow==="none" &&
+              getComputedStyle(button.querySelector("path")).fill===s.color;
+        }""")
+        page.keyboard.press("Tab")
+        plane.focus()
+        assert plane.evaluate("b=>getComputedStyle(b).outlineStyle!=='none'")
+        page.emulate_media(reduced_motion="reduce")
+        assert plane.evaluate("b=>getComputedStyle(b).transitionDuration")=="0s"
+        page.emulate_media(reduced_motion="no-preference")
         for selector in ("#workers-chat-cancel","#workers-chat-allow","#ai-disclosure"):
             visible_button(selector)
         show_terms("#ai-disclosure","ai","workers-chat.js","workersChatDisclosure")
@@ -150,6 +184,89 @@ def check(browser, engine, width):
             loc("#workers-chat-toggle").click()
             expect(loc("#native-accept")).not_to_be_checked()
             loc("#workers-chat-toggle").click()
+        if direct:
+            confirm=btn("웹 검색과 서울시 행사 확인")
+            agree=loc(".web-direct input")
+            def offer():
+                send("성수 전시")
+                expect(loc(".web-query")).to_have_text("서울 성동구 전시")
+                expect(agree).not_to_be_checked()
+                expect(confirm).to_be_disabled()
+            for fault in ("mismatch","quota","empty","stale","hold",""):
+                web.clear()
+                verified.clear()
+                calls.clear()
+                offer()
+                agree.check()
+                send("응 검색해줘")
+                expect(agree).not_to_be_checked()
+                expect(confirm).to_be_disabled()
+                expect(loc(".web-query")).to_have_text("서울 성동구 전시")
+                assert not web and not verified and not writes
+                assert [b["message"] for b in calls]==["성수 전시","응 검색해줘"]
+                assert not any("합성 빛 전시" in str(b) or "culture.seoul" in str(b) or "모의 전시" in str(b) for b in calls)
+                if not fault:
+                    shot("query")
+                agree.check()
+                visible_button(".web-direct-submit")
+                confirm.click()
+                if fault=="hold":
+                    expect(loc(".discover-web-search")).to_contain_text("검색어를 확인하고 있어요")
+                    btn("취소").click()
+                    expect(loc(".discover-web-search")).to_have_count(0)
+                    assert len(held)==1
+                    held.pop().fulfill(json={"query":"서울 성동구 전시","ticket":str(int(time()))+"."+"a"*32+"."+"b"*64})
+                    page.wait_for_timeout(100)
+                    assert len(web)==1 and not verified and not writes
+                    continue
+                if fault:
+                    message={"mismatch":"웹 검색에 연결하지 못했어요","quota":"무료 웹 검색 한도",
+                             "empty":"조건에 맞는 서울시 행사를 찾지 못했어요","stale":"서울시 행사 정보를 확인하지 못했어요"}[fault]
+                    expect(loc(".discover-web-search")).to_contain_text(message)
+                    assert not loc(".web-official").count() and not writes
+                    assert len(web)==(1 if fault=="mismatch" else 2)
+                    assert len(verified)==int(fault in ("empty","stale"))
+                    if fault=="empty":
+                        shot("empty")
+                    btn("닫기").click()
+                    continue
+                expect(loc(".web-official")).to_contain_text("합성 빛 전시")
+                expect(loc(".web-official")).to_contain_text(day)
+                expect(loc(".web-official")).to_contain_text("합성 전시장")
+                expect(loc(".web-official")).to_contain_text("성동구 전시 · 오늘까지")
+                expect(loc(".web-official a")).to_have_attribute("href",detail)
+                assert len(calls)==2 and len(verified)==1 and not writes
+                assert [b["mode"] for b in web]==["preview","search"]
+                assert all(b["district"]=="성동구" and b["category"]=="exhibition" and b["consent"] for b in web)
+                shot("results")
+                visible_button(".web-event-actions button.primary")
+                visible_button(".web-event-actions button.secondary")
+                expect(loc(".web-event-title")).to_be_in_viewport()
+                assert loc(".web-event-footer a").bounding_box()["height"]>=44
+                loc(".web-event-results summary").click()
+                expect(loc(".web-source-host")).to_be_visible()
+                assert loc(".web-original-link").bounding_box()["height"]>=44
+                loc(".web-event-results summary").click()
+                if width==320:
+                    btn("상세·지도 보기").click()
+                    expect(loc("#event-nearby a")).to_have_attribute("href",r_url())
+                    shot("event-map")
+                    loc("#event-plan").click()
+                else:
+                    btn("일정에 담기").click()
+                expect(loc('#couple-form input[name=title]')).to_have_value(event["title"])
+                expect(loc("#couple-form")).to_contain_text(event["venue"])
+                shot("event-draft")
+                assert not writes
+                with page.expect_response(lambda res: res.url==ORIGIN+"/v1/couple" and res.request.method=="POST"):
+                    loc('button[name="savePlan"]').click()
+                expect(loc("#couple-form")).to_be_hidden()
+                assert writes==["plan"] and len(plans)==1 and not errors
+                assert plans[0]["title"]==event["title"] and len(plans[0]["stops"])==1
+                assert plans[0]["stops"][0]["id"]=="pin-event-"+event["id"]
+                assert "모의 전시" not in str(plans[0]) and "합성 웹 안내" not in str(plans[0])
+            print("PASS",engine,width,"exact query, refusal, quota, empty, stale, cancel, source, map, draft, one explicit mocked save",flush=True)
+            return
         send("안녕")
         expect(loc("#discover-conversation")).to_contain_text("반가워요")
         assert not web and not loc(".discover-web-search").count()
@@ -191,21 +308,21 @@ def check(browser, engine, width):
         assert not web
         loc(".discover-web-consent input").check()
         btn("보낼 검색어 확인").click()
-        expect(btn("이 검색어로 웹 검색")).to_be_visible()
+        expect(btn("웹 검색과 서울시 행사 확인")).to_be_visible()
         assert [b["mode"] for b in web]==["preview"]
-        btn("이 검색어로 웹 검색").click()
+        btn("웹 검색과 서울시 행사 확인").click()
         expect(loc(".web-source-host")).to_have_text("culture.seoul.go.kr")
         assert [b["mode"] for b in web]==["preview","search"]
-        assert not verified and not writes
+        assert len(verified)==1 and not writes
         for b in web:
             assert b["district"]=="성동구" and b["category"]=="exhibition" and b["consent"] is True
             assert set(b)<=set("district category mode consent consentVersion ticket".split())
         shot("source")
-        btn("서울시 행사 정보 확인").click()
-        expect(btn("확인된 행사 상세·지도 보기")).to_be_visible()
+        expect(loc(".web-official")).to_contain_text("웹 출처와 공식 링크 일치")
+        expect(btn("상세·지도 보기")).to_be_visible()
         assert len(verified)==1 and len(calls)==3
         shot("verified")
-        btn("확인된 행사 상세·지도 보기").click()
+        btn("상세·지도 보기").click()
         expect(loc("#event-nearby a")).to_have_attribute("href",r_url())
         assert not page.evaluate("Object.keys(localStorage).some(x=>x.startsWith('danduri:date-draft:'))")
         shot("map")
@@ -234,6 +351,7 @@ if __name__=="__main__":
             browser=engine.launch()
             try:
                 for width in (320,390):
+                    check(browser,engine.name,width,True)
                     check(browser,engine.name,width)
             finally:
                 browser.close()

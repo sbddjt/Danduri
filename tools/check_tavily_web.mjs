@@ -81,7 +81,7 @@ console.log("PASS explicit canonical event lookup, unique exact event-specific U
 // Actual official-only detail path must keep the canonical feed coordinates, skip
 // catalog/OSM substitution, and require a current explicit date action.
 const discovery=readFileSync(new URL("../frontend/pocket/discovery.js",import.meta.url),"utf8");
-const detail=discovery.slice(discovery.indexOf("async function openEvent("),discovery.indexOf("\n}",discovery.indexOf("async function openEvent("))+2);
+const detail=discovery.slice(discovery.indexOf("function eventVenueForPlan("),discovery.indexOf("\n}",discovery.indexOf("async function openEvent("))+2);
 let valid=true,picked=null,transient=null,detailHtml="",searched=0,sheet="";
 const detailNodes=new Map(),detailNode=id=>{
  if(!detailNodes.has(id))detailNodes.set(id,{isConnected:true,innerHTML:""});
@@ -136,6 +136,28 @@ assert.equal(exact.match.id,event.id);assert.equal(exact.candidates.length,0);as
 console.log("PASS independent canonical candidates: 0/1/3 caps, corrupt/duplicate/stale rejection, one lookup, exact path unchanged.");
 const ambiguous=await ctx.tavilyLookupOfficialEvent({...args,includeCandidates:true,post:async()=>({ok:true,json:async()=>({...feed,events:[event,{...alternative,detail_url:event.detail_url}]})})});
 assert.equal(ambiguous.match,null);
+{
+  const reads=[];
+  const multi=await ctx.tavilyOfficialResults({...args,sources:[source,source,generic],post:async(path,init)=>{
+    reads.push(path);
+    assert.equal(init.method,"GET");assert.equal(init.body,undefined);
+    assert(!JSON.stringify(init).includes(source.title));
+    return {ok:true,json:async()=>({...feed,events:[alternative,event]})};
+  }});
+  assert.deepEqual(reads,["/v1/events?seoul_only=true"]);
+  assert.equal(multi.matched.length,1);assert.equal(multi.matched[0].id,event.id);
+  assert.equal(multi.candidates.length,1);assert.equal(multi.candidates[0].id,alternative.id);
+  const noSource=await ctx.tavilyOfficialResults({...args,sources:[]});
+  assert.equal(noSource.matched.length,0);assert.equal(noSource.candidates[0].id,event.id);
+  const duplicate=await ctx.tavilyOfficialResults({...args,sources:[source],post:async()=>({
+    ok:true,json:async()=>({...feed,events:[event,{...alternative,id:event.id}]})})});
+  assert.equal(duplicate.matched.length+duplicate.candidates.length,0);
+  const aborted=new AbortController();
+  const cancelled=await ctx.tavilyOfficialResults({...args,signal:aborted.signal,sources:[source],
+    post:async()=>({ok:true,json:async()=>{aborted.abort();return feed;}})});
+  assert.equal(cancelled,null);
+  console.log("PASS single official request, no web content transmitted, unique IDs, independent-only results and abort");
+}
 assert.equal(ambiguous.candidates.length,2,"shared URL remains two independent canonical candidates, not one asserted match");
 
 
