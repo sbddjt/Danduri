@@ -130,7 +130,7 @@ requests=[];response=()=>({ok:true,json:()=>({ticket:proof()})});
 chat=transportChat();assert.equal(await chat.enable(true),"ok");
 response=()=>({ok:false,status:429,json(){bodyReads++;}});
 assert.equal((await chat.send("안녕")).status,"quota");assert(!chat.enabled());assert.equal(requests.length,2);assert.equal(bodyReads,0);
-assert(deadlines.includes(8000)&&deadlines.includes(12000),"capability and inference deadlines remain separate");
+assert(deadlines.includes(8000)&&deadlines.includes(20000),"capability and inference deadlines remain separate");
 console.log("Real capability transport: 401/403/404/429/5xx/protocol/network/timeout/cancel, zero error-body reads, no inference without consent, no retries and safe quota revocation passed.");
 
 // Same-origin fixed response metadata, never error bodies or provider text.
@@ -254,3 +254,27 @@ for(const failure of ["unavailable","timeout"]){
   assert.equal(Object.keys(h).length,0);
 }
 console.log("Transient readiness after same-scope navigation: consent/history retained; explicit reconnect only, no inference replay, fatal scope closes.");
+// Scale the actual configured timeout by 100: a 13s equivalent response
+// completed within the server's upstream+DB allowance used to fail at 12s.
+{
+  ctx.setTimeout=(fn,ms)=>setTimeout(fn,ms/100);
+  let delay=130, calls=0, aborts=0;
+  const p={}, h={};
+  const post=async(body,signal)=>{
+    if(body.capability)return {ticket:proof(),proposalVersion:3};
+    calls++;
+    return new Promise(resolve=>{
+      signal.addEventListener("abort",()=>{aborts++;},{once:true});
+      setTimeout(()=>resolve({reply:"hello",proposal:"none",historyProof:proof()}),delay);
+    });
+  };
+  const chat=ctx.create({current:()=>true,allowed:()=>true,post,permission:p,history:h});
+  assert.equal(await chat.enable(true),"ok");
+  assert.equal((await chat.send("hello")).status,"ok");assert.equal(calls,1);
+  const retained=JSON.stringify(h);delay=240;
+  assert.equal((await chat.send("again")).status,"timeout");
+  assert.equal(calls,2);assert.equal(aborts,1);assert(chat.enabled());
+  await new Promise(resolve=>setTimeout(resolve,80));
+  assert.equal(JSON.stringify(h),retained);assert.equal(calls,2,"late response cannot replay or mutate signed history");
+}
+console.log("Aligned ordinary client deadline: delayed success, bounded abort, no replay, late result ignored.");

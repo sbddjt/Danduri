@@ -233,7 +233,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
         ...(semantic?{turn,semanticEventsVersion:1,nativeToolsVersion:1,nativeToolsConsent:true,webSearchVersion:1,webSearchConsent:true,groundedConsent:true,groundedConsentVersion:3}:
           {...(permission.dialogueFirst&&permission.webSearch===true?{webSearchVersion:1}:{}),
            ...(native?{nativeToolsVersion:1,nativeToolsConsent:true}:{})}),
-        ...(recent?{history:recent}:{})},controller,semantic?20000:12000);
+        ...(recent?{history:recent}:{})},controller,20000);
       if(!good(controller)){drop();return {status:"stale",...(semantic?{semantic}:{})};}
       const allowed=["none","open_explore","open_date","open_movies","open_events","preview_course",
         permission.dialogueFirst?"ask_course":"open_saved"];

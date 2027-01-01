@@ -743,7 +743,12 @@ def sign_receipt(token, account, at, purpose, values=()):
     return f"{at}." + hmac.digest(token.encode(), encoded, "sha256").hex()
 
 
+# Ordinary chat has a single budget across authentication, quota and provider,
+# not just the upstream HTTP request. Keep a margin beneath the client timer.
+ORDINARY_CHAT_DEADLINE = 17
+
 async def handle(request, main):
+    deadline = asyncio.get_running_loop().time() + ORDINARY_CHAT_DEADLINE
     main.require_web_origin(request)
     settings = config()
     if not settings:
@@ -752,14 +757,20 @@ async def handle(request, main):
     token = couple.session_token(request)
     if not token or request.headers.get("authorization"):
         raise HTTPException(401, "unauthorized")
-    account = await main.analysis_account(request)
-    if not re.fullmatch(r"couple:.+:[12]", account):
-        raise HTTPException(403, "invalid_scope")
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body)+len(chunk)>8192:
-            raise HTTPException(413, "input_too_large")
-        body.extend(chunk)
+    try:
+        # Before the request type is known, bound shared auth/body preflight.
+        async with asyncio.timeout_at(deadline):
+            account = await main.analysis_account(request)
+            if not re.fullmatch(r"couple:.+:[12]", account):
+                raise HTTPException(403, "invalid_scope")
+            body = bytearray()
+            async for chunk in request.stream():
+                if len(body)+len(chunk)>8192:
+                    raise HTTPException(413, "input_too_large")
+                body.extend(chunk)
+    except TimeoutError:
+        log.warning("workers_chat failure=deadline")
+        raise HTTPException(503, "unavailable") from None
 
     def sign(at, purpose, values=()):
         return sign_receipt(token, account, at, purpose, values)
@@ -864,66 +875,79 @@ async def handle(request, main):
             recent = (history + [{"user": turn.message, "reply": result["reply"]}])[-2:]
             return {**result, "historyProof": sign(int(time.time()), "workers-history-v2",
                                                    (turn.conversation, recent))}
-        seat_hash = hashlib.sha256(account.encode()).hexdigest()
-        try:
-            reserved = await asyncio.to_thread(reserve, path, seat_hash)
-        except Exception:
-            log.warning("workers_chat failure=quota_storage")
-            raise
-        if not reserved:
-            raise limit_error(reserved.category, reserved.seconds, reserved.reason)
-        # Reservation is deliberately retained even if authorization changed
-        # while waiting. Check the shared cooldown and then the active
-        # session immediately before outbound; never retry/refund.
-        try:
-            guard = await asyncio.to_thread(recheck_cooldown, path)
-        except Exception:
-            log.warning("workers_chat failure=quota_storage")
-            raise
-        if not guard:
-            raise limit_error(guard.category, guard.seconds, guard.reason)
-        if (couple.session_token(request) != token or not turn.consent or
-                await main.analysis_account(request) != account or
-                not valid(turn.ticket, "workers-chat", 300)):
-            raise HTTPException(403, "expired")
-        if native and (not native_available() or web_search_enabled and not tavily_route.available(main)):
-            raise HTTPException(503, "unavailable")
-        if config() != settings or quota_path(main) != path:
-            raise HTTPException(503, "unavailable")
-        try:
-            tool_only = False
-            if native:
-                reply, proposal, tool_only = await asyncio.wait_for(
-                    complete(settings, messages, native_web=web_search_enabled), timeout=10)
-            else:
-                reply = await asyncio.wait_for(complete(settings, messages, narrative_course=True) if narrative else complete(settings, messages, structured_proposal=True) if proposing else complete(settings, messages), timeout=10)
-            if not isinstance(reply, str):
-                raise ProviderResponseError("shape")
-            if proposing and not native:
-                reply, proposal = parse_proposal(reply, turn.proposalVersion, web_search_enabled)
-            elif not narrative:
-                reply = validated_reply(reply, limit=400)
-        except Exception as error:
-            report_failure(error)
-            raise
-        if await main.analysis_account(request) != account or not valid(turn.ticket, "workers-chat", 300):
-            raise HTTPException(403, "expired")
-        if course:
-            return validate_worker_course_narrative(reply, context) if narrative else validate_course(reply, context)
-        if expanded:
-            recent = (history + [{"user": turn.message, "reply": reply}])[-2:]
-            return {"reply": reply, "historyProof": sign(int(time.time()), "workers-history-v2",
-                                                        (turn.conversation, recent)),
-                    **({"toolOnly": True} if tool_only else {}),
-                    **({"proposal": proposal} if proposing else {})}
-        return {"reply": reply, "proof": sign(int(time.time()), "workers-prior", (turn.message, reply))}
+        # Course and semantic chooser paths retain their existing limits.
+        if not course and asyncio.get_running_loop().time() >= deadline:
+            raise TimeoutError()
+        async with asyncio.timeout_at(None if course else deadline):
+            seat_hash = hashlib.sha256(account.encode()).hexdigest()
+            try:
+                reserved = await asyncio.to_thread(reserve, path, seat_hash)
+            except Exception:
+                log.warning("workers_chat failure=quota_storage")
+                raise
+            if not reserved:
+                raise limit_error(reserved.category, reserved.seconds, reserved.reason)
+            # Reservation is deliberately retained even if authorization changed
+            # while waiting. Check the shared cooldown and then the active
+            # session immediately before outbound; never retry/refund.
+            try:
+                guard = await asyncio.to_thread(recheck_cooldown, path)
+            except Exception:
+                log.warning("workers_chat failure=quota_storage")
+                raise
+            if not guard:
+                raise limit_error(guard.category, guard.seconds, guard.reason)
+            if (couple.session_token(request) != token or not turn.consent or
+                    await main.analysis_account(request) != account or
+                    not valid(turn.ticket, "workers-chat", 300)):
+                raise HTTPException(403, "expired")
+            if native and (not native_available() or web_search_enabled and not tavily_route.available(main)):
+                raise HTTPException(503, "unavailable")
+            if config() != settings or quota_path(main) != path:
+                raise HTTPException(503, "unavailable")
+            try:
+                tool_only = False
+                if native:
+                    reply, proposal, tool_only = await asyncio.wait_for(
+                        complete(settings, messages, native_web=web_search_enabled), timeout=10)
+                else:
+                    reply = await asyncio.wait_for(complete(settings, messages, narrative_course=True) if narrative else complete(settings, messages, structured_proposal=True) if proposing else complete(settings, messages), timeout=10)
+                if not isinstance(reply, str):
+                    raise ProviderResponseError("shape")
+                if proposing and not native:
+                    reply, proposal = parse_proposal(reply, turn.proposalVersion, web_search_enabled)
+                elif not narrative:
+                    reply = validated_reply(reply, limit=400)
+            except Exception as error:
+                report_failure(error)
+                raise
+            if await main.analysis_account(request) != account or not valid(turn.ticket, "workers-chat", 300):
+                raise HTTPException(403, "expired")
+            if course:
+                return validate_worker_course_narrative(reply, context) if narrative else validate_course(reply, context)
+            if expanded:
+                recent = (history + [{"user": turn.message, "reply": reply}])[-2:]
+                return {"reply": reply, "historyProof": sign(int(time.time()), "workers-history-v2",
+                                                            (turn.conversation, recent)),
+                        **({"toolOnly": True} if tool_only else {}),
+                        **({"proposal": proposal} if proposing else {})}
+            return {"reply": reply, "proof": sign(int(time.time()), "workers-prior", (turn.message, reply))}
     except HTTPException:
         raise
+    except TimeoutError:
+        log.warning("workers_chat failure=deadline")
+        raise HTTPException(503, "unavailable") from None
     except ProviderResponseError:
         # An invalid upstream answer is distinct from auth/consent failure.
         # Only a fixed status escapes; no raw model output and no retry.
         raise HTTPException(503, "unavailable", headers={"X-Danduri-AI-Status": "answer_invalid"}) from None
     except httpx.HTTPStatusError as error:
-        raise await provider_error(path, error) from None
+        try:
+            async with asyncio.timeout_at(None if semantic or course else deadline):
+                failure = await provider_error(path, error)
+        except TimeoutError:
+            log.warning("workers_chat failure=deadline")
+            raise HTTPException(503, "unavailable") from None
+        raise failure from None
     except Exception:
         raise HTTPException(503, "unavailable") from None

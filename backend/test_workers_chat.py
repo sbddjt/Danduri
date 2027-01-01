@@ -120,6 +120,79 @@ class WorkersChatTest(TestCase):
         with transaction(self.path) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM workers_chat_attempts").fetchone()[0], 1)
 
+    def test_ordinary_deadline_cancels_slow_preflight_before_provider(self):
+        import asyncio
+        payload = self.turn()
+        async def stalled_auth(_request):
+            await asyncio.sleep(5)
+        with patch.object(workers_chat, "ORDINARY_CHAT_DEADLINE", .5), patch.object(main, "analysis_account", new=AsyncMock(side_effect=stalled_auth)), patch.object(workers_chat, "reserve") as reserve:
+            response = self.post(payload)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"detail": "unavailable"})
+        reserve.assert_not_called()
+        self.provider.assert_not_awaited()
+
+    def test_ordinary_deadline_keeps_charged_reservation_no_late_provider(self):
+        import time
+        from .state import transaction
+        payload = self.turn()
+        real_reserve = workers_chat.reserve
+        # Charge first, then stall only the thread returning the reservation.
+        def slow_reserve(path, seat):
+            result = real_reserve(path, seat)
+            time.sleep(.75)
+            return result
+        with patch.object(workers_chat, "ORDINARY_CHAT_DEADLINE", .5), patch.object(workers_chat, "reserve", side_effect=slow_reserve) as reserve:
+            response = self.post(payload)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"detail": "unavailable"})
+        reserve.assert_called_once()
+        self.provider.assert_not_awaited()
+        with transaction(self.path) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM workers_chat_attempts").fetchone()[0], 1)
+
+    def test_ordinary_deadline_cancels_inflight_provider_once(self):
+        import asyncio
+        from .state import transaction
+        payload = self.turn()
+        cancelled = []
+        async def slow_provider(*_args, **_kwargs):
+            try:
+                await asyncio.sleep(5)
+            finally:
+                cancelled.append(True)
+        self.provider.side_effect = slow_provider
+        with patch.object(workers_chat, "ORDINARY_CHAT_DEADLINE", .5):
+            response = self.post(payload)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"detail": "unavailable"})
+        self.assertEqual(cancelled, [True])
+        self.provider.assert_awaited_once()
+        with transaction(self.path) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM workers_chat_attempts").fetchone()[0], 1)
+
+    def test_ordinary_deadline_cancels_post_provider_auth_without_reply_proof(self):
+        import asyncio
+        from .state import transaction
+        payload = self.turn()
+        expected = "couple:private-space:1"
+        async def stalled():
+            await asyncio.sleep(5)
+        auth = AsyncMock(side_effect=[expected, expected, None])
+        async def auth_call(request):
+            reply = await auth(request)
+            if reply is None:
+                await stalled()
+            return reply
+        with patch.object(workers_chat, "ORDINARY_CHAT_DEADLINE", .5), patch.object(main, "analysis_account", side_effect=auth_call):
+            response = self.post(payload)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"detail": "unavailable"})
+        self.provider.assert_awaited_once()
+        self.assertEqual(auth.await_count, 3)
+        with transaction(self.path) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM workers_chat_attempts").fetchone()[0], 1)
+
     def test_no_hidden_state_or_private_input(self):
         payload=self.turn()
         for bad in ({"history":[]},{"draft":"private"},{"message":"010-1234-1234"},{"message":"내 이름은 김민수"},{"message":"우리 집은 서울"},{"message":"상대 이름은 박지영"},
