@@ -132,7 +132,7 @@ def transition(path, key, binding, action, *, call_id=None, receipt=None, approv
         if action in ("web", "ai", "offer_ai"):
             # A parallel chat can hit a limit while the account check is in
             # flight. Read the shared guard under the same lock as cancel.
-            require_capacity(workers_chat.active_cooldown(db, now))
+            require_capacity(workers_chat.active_cooldown(db, now, path))
         if action == "web":
             lease = db.execute("SELECT lease_until,lease_hash,halted FROM tavily_guard WHERE singleton=1").fetchone()
             if not lease or lease[1] != binding or lease[2] or lease[0] <= now + 9:
@@ -254,6 +254,7 @@ async def infer(turn, *, facts=None, cards=None, call_id=None, chat_messages=Non
     await turn.check("proposing" if offering else "running")
     require_capacity(await asyncio.to_thread(workers_chat.reserve, turn.path, digest(turn.account)))
     await turn.check("offer_ai" if offering else "ai")
+    require_capacity(workers_chat.pending_provider_limit(turn.path))
     try:
         async with asyncio.timeout(10):
             if chat_messages is not None:

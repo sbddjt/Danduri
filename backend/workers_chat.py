@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import time
+import threading
 import unicodedata
 from datetime import UTC, datetime
 from dataclasses import dataclass
@@ -453,7 +454,67 @@ def quota_path(main):
     return main.CACHE
 
 
-def active_cooldown(db, now):
+# Bridge a provider rejection to the durable shared cooldown without a
+# fail-open window if the HTTP response deadline expires during commit.
+# This nonpersistent guard covers this single-worker deployment only; the
+# database remains authoritative across workers/restarts once committed.
+_PENDING_LOCK = threading.Lock()
+_PENDING_LIMITS = {}
+_COOLDOWN_TASKS = set()
+
+
+def _pending_key(path, category):
+    return hashlib.sha256(str(path).encode()).digest(), category
+
+
+def _prune_pending(now):
+    for key, until in list(_PENDING_LIMITS.items()):
+        if until <= now:
+            _PENDING_LIMITS.pop(key, None)
+
+
+def pending_provider_limit(path, now=None):
+    now = int(time.time()) if now is None else now
+    with _PENDING_LOCK:
+        _prune_pending(now)
+        for category in ("daily", "busy"):
+            value = _PENDING_LIMITS.get(_pending_key(path, category))
+            if value:
+                return Reservation(False, category, max(1, value - now))
+    return Reservation(True)
+
+
+def mark_provider_limit(path, category):
+    now = int(time.time())
+    until = (int(datetime.fromtimestamp(now, UTC).replace(hour=0, minute=0, second=0,
+                                                          microsecond=0).timestamp()) + 86400
+             if category == "daily" else now + 60)
+    key = _pending_key(path, category)
+    with _PENDING_LOCK:
+        _prune_pending(now)
+        until = max(until, _PENDING_LIMITS.get(key, 0))
+        _PENDING_LIMITS[key] = until
+    return max(1, until - now)
+
+
+async def persist_provider_limit(path, category):
+    try:
+        seconds = await asyncio.to_thread(cooldown, path, category)
+    except Exception:
+        # Keep the in-process block until its original expiry; do not log a
+        # path, account, provider response, exception text or private data.
+        log.warning("workers_chat failure=cooldown_storage")
+        return None
+    # Retain the local guard through expiry even after commit, so a turn
+    # that checked the DB before the rejection cannot slip through after
+    # the commit removes the pending window and before sending upstream.
+    return seconds
+
+
+def active_cooldown(db, now, path):
+    pending = pending_provider_limit(path, now)
+    if not pending:
+        return pending
     blocked = db.execute("SELECT singleton,until FROM workers_chat_cooldown WHERE singleton IN (1,2) AND until>? ORDER BY singleton LIMIT 1", (now,)).fetchone()
     if blocked:
         kind, until = blocked
@@ -462,14 +523,20 @@ def active_cooldown(db, now):
 
 
 def recheck_cooldown(path: Path | str):
+    pending = pending_provider_limit(path)
+    if not pending:
+        return pending
     # A different request could hit a provider limit while this reserved
     # turn waits. Read the same durable guard; do not charge again.
     with transaction(path, quota=True) as db:
         db.execute("CREATE TABLE IF NOT EXISTS workers_chat_cooldown (singleton INT PRIMARY KEY, until BIGINT NOT NULL)")
-        return active_cooldown(db, int(time.time()))
+        return active_cooldown(db, int(time.time()), path)
 
 
 def reserve(path: Path | str, seat: str):
+    pending = pending_provider_limit(path)
+    if not pending:
+        return pending
     now = int(time.time())
     day = int(datetime.fromtimestamp(now, UTC).replace(hour=0, minute=0, second=0,
                                                        microsecond=0).timestamp())
@@ -478,7 +545,7 @@ def reserve(path: Path | str, seat: str):
         db.execute("CREATE TABLE IF NOT EXISTS workers_chat_attempts (at BIGINT NOT NULL, seat_hash TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS workers_chat_cooldown (singleton INT PRIMARY KEY, until BIGINT NOT NULL)")
         db.execute("DELETE FROM workers_chat_attempts WHERE at < ?", (min(day, now-59),))
-        guard = active_cooldown(db, now)
+        guard = active_cooldown(db, now, path)
         if not guard:
             return guard
         total, recent, own = db.execute(
@@ -724,16 +791,24 @@ async def complete(settings, messages, narrative_course=False, structured_propos
         return parse_provider_reply(response, narrative_course, structured_proposal, ranking=ranking)
 
 
-async def provider_error(path, error):
+async def provider_error(path, error, deadline=None):
     category = provider_limit(error.response)
     if category or error.response.status_code == 429:
         # Undiagnosable 429 remains conservatively blocked for the day.
         reason = "provider_day" if category == "daily" else ""
         category = category or "daily"
+        seconds = mark_provider_limit(path, category)
+        task = asyncio.create_task(persist_provider_limit(path, category))
+        _COOLDOWN_TASKS.add(task)
+        task.add_done_callback(_COOLDOWN_TASKS.discard)
         try:
-            seconds = await asyncio.to_thread(cooldown, path, category)
-        except Exception:
-            return HTTPException(503, "unavailable")
+            async with asyncio.timeout_at(deadline):
+                stored = await asyncio.shield(task)
+            seconds = stored or seconds
+        except TimeoutError:
+            # The known rejection can be returned immediately. The retained
+            # task continues its durable write; the local guard blocks peers.
+            pass
         return limit_error(category, seconds, reason)
     return HTTPException(503, "unavailable")
 
@@ -903,6 +978,9 @@ async def handle(request, main):
                 raise HTTPException(403, "expired")
             if native and (not native_available() or web_search_enabled and not tavily_route.available(main)):
                 raise HTTPException(503, "unavailable")
+            pending = pending_provider_limit(path)
+            if not pending:
+                raise limit_error(pending.category, pending.seconds, pending.reason)
             if config() != settings or quota_path(main) != path:
                 raise HTTPException(503, "unavailable")
             try:
@@ -942,12 +1020,6 @@ async def handle(request, main):
         # Only a fixed status escapes; no raw model output and no retry.
         raise HTTPException(503, "unavailable", headers={"X-Danduri-AI-Status": "answer_invalid"}) from None
     except httpx.HTTPStatusError as error:
-        try:
-            async with asyncio.timeout_at(None if semantic or course else deadline):
-                failure = await provider_error(path, error)
-        except TimeoutError:
-            log.warning("workers_chat failure=deadline")
-            raise HTTPException(503, "unavailable") from None
-        raise failure from None
+        raise await provider_error(path, error, None if semantic or course else deadline) from None
     except Exception:
         raise HTTPException(503, "unavailable") from None

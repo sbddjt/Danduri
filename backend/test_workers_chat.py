@@ -193,6 +193,78 @@ class WorkersChatTest(TestCase):
         with transaction(self.path) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM workers_chat_attempts").fetchone()[0], 1)
 
+    def test_provider_429_at_deadline_blocks_ordinary_and_grounded_during_commit(self):
+        import asyncio
+        import threading
+        from types import SimpleNamespace
+        from fastapi import HTTPException
+        from . import grounded_route
+        from .state import transaction
+        # Exact synthetic gate: known provider rejection, deadline already
+        # expired, durable writer intentionally not yet committed.
+        ready, release = threading.Event(), threading.Event()
+        real_cooldown = workers_chat.cooldown
+        other_path = Path(self.enterContext(TemporaryDirectory())) / "other.db"
+        self.assertTrue(workers_chat.reserve(self.path, "initial"))
+        grounded_route.transition(self.path, "key", "binding", "offer")
+        error = httpx.HTTPStatusError("private", request=httpx.Request("POST", ORIGIN),
+                                       response=httpx.Response(429, json={"success":False,"errors":[{"code":3036}]}))
+
+        def delayed_cooldown(path, category):
+            ready.set()
+            if not release.wait(5):
+                raise RuntimeError("test blocked")
+            return real_cooldown(path, category)
+
+        async def exercise():
+            with patch.object(workers_chat, "cooldown", side_effect=delayed_cooldown) as persist:
+                try:
+                    response = await workers_chat.provider_error(self.path, error, asyncio.get_running_loop().time())
+                    self.assertEqual(response.status_code, 429)
+                    self.assertEqual(response.headers["X-Danduri-AI-Reason"], "provider_day")
+                    self.assertTrue(await asyncio.to_thread(ready.wait, 2))
+                    self.assertFalse(workers_chat.reserve(self.path, "next"))
+                    self.assertFalse(workers_chat.recheck_cooldown(self.path))
+                    self.assertTrue(workers_chat.reserve(other_path, "unrelated"))
+                    with self.assertRaises(HTTPException) as guarded:
+                        grounded_route.transition(self.path, "key", "binding", "offer_ai")
+                    self.assertEqual(guarded.exception.status_code, 429)
+                    candidate = SimpleNamespace(path=self.path, account="test", check=AsyncMock())
+                    with self.assertRaises(HTTPException) as denied:
+                        await grounded_route.infer(candidate)
+                    self.assertEqual(denied.exception.status_code, 429)
+                    self.provider.assert_not_awaited()
+                    with transaction(self.path) as db:
+                        self.assertEqual(db.execute("SELECT count(*) FROM workers_chat_cooldown").fetchone()[0], 0)
+                finally:
+                    release.set()
+                    tasks = list(workers_chat._COOLDOWN_TASKS)
+                    if tasks:
+                        await asyncio.gather(*tasks)
+                persist.assert_called_once()
+                self.assertFalse(workers_chat.reserve(self.path, "after_commit"))
+
+        asyncio.run(exercise())
+        with transaction(self.path) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM workers_chat_cooldown").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT count(*) FROM workers_chat_attempts").fetchone()[0], 1)
+        # Simulate process-local guard loss AFTER durable commit: the
+        # authoritative database still prevents next-provider admission.
+        with workers_chat._PENDING_LOCK:
+            workers_chat._PENDING_LIMITS.pop(workers_chat._pending_key(self.path, "daily"), None)
+        self.assertFalse(workers_chat.reserve(self.path, "restart"))
+
+    def test_cooldown_storage_failure_does_not_open_current_worker(self):
+        import asyncio
+        error = httpx.HTTPStatusError("private", request=httpx.Request("POST", ORIGIN),
+                                       response=httpx.Response(429, json={"success":False,"errors":[{"code":3036}]}))
+        with patch.object(workers_chat, "cooldown", side_effect=RuntimeError("private")), self.assertLogs(workers_chat.log, level="WARNING") as captured:
+            response = asyncio.run(workers_chat.provider_error(self.path, error))
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual([r.getMessage() for r in captured.records], ["workers_chat failure=cooldown_storage"])
+        self.assertFalse(workers_chat.reserve(self.path, "next"))
+        self.provider.assert_not_awaited()
+
     def test_no_hidden_state_or_private_input(self):
         payload=self.turn()
         for bad in ({"history":[]},{"draft":"private"},{"message":"010-1234-1234"},{"message":"내 이름은 김민수"},{"message":"우리 집은 서울"},{"message":"상대 이름은 박지영"},
