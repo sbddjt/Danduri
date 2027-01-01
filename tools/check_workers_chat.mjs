@@ -189,3 +189,32 @@ assert(ctx.workersChatSafeInput("다시 추천해줘"));
 assert.equal(ctx.workersChatHttpStatus(503,"answer_invalid"),"answer_invalid");
 
 for(const text of ["다시 세시","오후 세 시에 만나","오후열두시로","한두세시로","다 시","오월 삼일","삼만 원","다시 14:30"])assert(!ctx.workersChatSafeInput(text),text);
+
+{
+ const permission={}, history={}, sent=[];
+ let fail=false;
+ const p=async body=>{
+   if(body.capability)return {ticket:proof(),proposalVersion:3,nativeToolsVersion:1,webSearch:true,webSearchVersion:1};
+   sent.push(body);
+   if(fail)return {proposal:"save",reply:"실패",historyProof:proof()};
+   return {proposal:"offer_web_search",reply:"앱 제안 · 웹 출처 검색 · 실행 전",historyProof:proof(),
+     ...(body.nativeToolsVersion?{toolOnly:true}:{})};
+ };
+ const api=ctx.create({current:()=>true,allowed:()=>true,permission,history,post:p});
+ assert(await api.enable(true));
+ await api.send("안녕");assert.equal(sent[0].nativeToolsVersion,undefined);
+ permission.nativeConsent=true;
+ assert.equal((await api.send("전시 찾아줘")).toolOnly,true);
+ assert.equal(sent[1].nativeToolsConsent,true);
+ fail=true;assert.equal((await api.send("응")).status,"protocol");
+ assert.equal(sent.length,3);assert.equal(permission.nativeConsent,false);
+ assert.equal(sent[2].history.turns.at(-1).reply,"앱 제안 · 웹 출처 검색 · 실행 전");
+ fail=false;await api.send("안녕");assert.equal(sent[3].nativeToolsVersion,undefined);
+ assert.equal(sent[3].history,undefined);
+ assert.equal(permission.nativeAvailable,false);
+ permission.ticket="";
+ await api.send("반가워");
+ assert.equal(permission.nativeAvailable,true);assert.equal(permission.nativeConsent,false);
+ assert.equal(sent[4].nativeToolsVersion,undefined);assert.equal(sent.length,5);api.dispose();
+ console.log("PASS native opt-in, signed receipt continuity, disabled after invalid result without replay");
+}

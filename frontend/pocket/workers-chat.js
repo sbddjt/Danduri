@@ -81,13 +81,17 @@ async function workersChatPost(body,signal){
 function createWorkersChat({current,post=workersChatPost,allowed=()=>window.location?.protocol==="https:"&&!window.DanduriNative,permission={consent:false,ticket:"",status:"idle",declined:false},history={}}){
   let active=null,sealed=false;
   const clearHistory=()=>{delete history.conversation;delete history.turns;delete history.proof;};
+  const negotiateTools=capability=>{
+    permission.nativeAvailable=capability.proposalVersion===3&&capability.nativeToolsVersion===1;
+    if(!permission.nativeAvailable)permission.nativeConsent=false;
+  };
   // A prior disclosure authorized one pair, not the expanded memory.
   if(permission.historyVersion!==2||permission.consentVersion!==4){permission.consent=false;clearHistory();delete permission.cooldown;}
   const nonce=()=>Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
   const validProof=value=>typeof value==="string"&&/^[0-9]{10}\.[a-f0-9]{64}$/.test(value);
   function dispose(keepPermission=false,keepHistory=false){
     active?.abort();active=null;sealed=true;
-    if(!keepPermission||!keepHistory)clearHistory();
+    if(!keepPermission||!keepHistory){clearHistory();permission.nativeConsent=false;}
     if(!keepPermission){delete permission.cooldown;delete permission.quotaReason;Object.assign(permission,{consent:false,ticket:"",status:"idle",declined:false,historyVersion:0});}
   }
   const ready=()=>!sealed&&allowed()&&current()&&permission.status==="ok";
@@ -98,7 +102,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     return cooldown.status;
   };
   const fail=(status,reason="")=>{
-    delete permission.cooldown;delete permission.quotaReason;clearHistory();permission.ticket="";permission.status=status;
+    permission.nativeConsent=false;delete permission.cooldown;delete permission.quotaReason;clearHistory();permission.ticket="";permission.status=status;
     if(status==="quota")permission.quotaReason=workersChatQuotaReason(reason);
     if(["login","scope"].includes(status))permission.consent=false;
     return status;
@@ -135,6 +139,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       const result=await boundedPost({capability:true},controller,8000);
       if(!good(controller))return "cancelled";
       if(!validProof(result?.ticket))return fail("protocol");
+      negotiateTools(result);
       permission.dialogueFirst=result.proposalVersion===3;permission.webSearch=result.webSearch===true&&result.webSearchVersion===1;
       permission.ticket=result.ticket;permission.status="ok";delete permission.quotaReason;
       return "ok";
@@ -157,7 +162,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     const cooling=cooldownStatus();if(cooling)return {status:cooling};
     const controller=new AbortController();
     active=controller;
-    let inference=false;
+    let inference=false,native=false;
     try{
       // Reuse the still-fresh short ticket, avoiding an extra round trip on
       // every chat turn. The server rechecks the authenticated scope anyway.
@@ -166,6 +171,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
         if(!good(controller))return {status:"stale"};
         if(!validProof(capability?.ticket))throw new WorkersChatFailure("protocol");
         if(permission.dialogueFirst&&capability.proposalVersion!==3)throw new WorkersChatFailure("protocol");
+        negotiateTools(capability);
         permission.ticket=capability.ticket;permission.webSearch=capability.webSearch===true&&capability.webSearchVersion===1;
       }
       // Only the last two complete server-signed Cloudflare pairs, never local
@@ -177,22 +183,32 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       const conversation=history.conversation||nonce();
       const turns=history.turns||[];
       const recent=turns.length?{turns,proof:history.proof}:null;
+      native=permission.dialogueFirst&&permission.nativeAvailable===true&&permission.nativeConsent===true;
       inference=true;
       const result=await boundedPost({ticket:permission.ticket,consent:true,message,historyVersion:2,proposalVersion:permission.dialogueFirst?3:2,consentVersion:4,conversation,
         ...(permission.dialogueFirst&&permission.webSearch===true?{webSearchVersion:1}:{}),
+        ...(native?{nativeToolsVersion:1,nativeToolsConsent:true}:{}),
         ...(recent?{history:recent}:{})},controller,12000);
       if(!good(controller))return {status:"stale"};
       const allowed=["none","open_explore","open_date","open_movies","open_events","preview_course",
         permission.dialogueFirst?"ask_course":"open_saved"];
       if(permission.dialogueFirst&&permission.webSearch===true)allowed.push("offer_web_search");
+      const toolOnly=native&&result?.toolOnly===true;
+      if(toolOnly&&["none","ask_course"].includes(result.proposal))throw new WorkersChatFailure("protocol");
       if(!workersChatSafeText(result?.reply,400)||!validProof(result?.historyProof)||
-         Object.keys(result).sort().join(",")!=="historyProof,proposal,reply"||
+         Object.keys(result).sort().join(",")!==(toolOnly?"historyProof,proposal,reply,toolOnly":"historyProof,proposal,reply")||
          !allowed.includes(result.proposal))throw new WorkersChatFailure("protocol");
       delete permission.cooldown;Object.assign(history,{conversation,turns:[...turns,{user:message,reply:result.reply}].slice(-2),proof:result.historyProof});
-      return {status:"ok",reply:result.reply,proposal:result.proposal};
+      return {status:"ok",reply:result.reply,proposal:result.proposal,...(toolOnly?{toolOnly:true}:{})};
     }catch(error){
       const status=sealed||!current()||active!==controller?"stale":workersChatFailureStatus(error);
       if(status!=="stale"){
+        // Only a future explicit message can use the old contract. No replay.
+        if(native&&["protocol","answer_invalid","unavailable"].includes(status)){
+          // Suspend until the next normal ticket refresh. A renewed capability
+          // restores the choice only, never the user's previous opt-in.
+          permission.nativeAvailable=false;permission.nativeConsent=false;
+        }
         if(workersChatTransient(status)&&good(controller)&&allowed()&&permission.consent&&permission.consentVersion===4&&permission.historyVersion===2&&permission.status==="ok"&&fresh()){
           const seconds=Number.isInteger(error.retryAfter)&&error.retryAfter>=1&&error.retryAfter<=60?error.retryAfter:60;
           permission.cooldown={status,until:Date.now()+seconds*1000};

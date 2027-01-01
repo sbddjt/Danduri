@@ -30,13 +30,30 @@ function tavilyPublicContext(text,prior=null,now=Date.now()){
   const compact=new RegExp("^"+regionToken+"(?:에서| 근처| 쪽|에)?\\s+"+categoryToken+"[.!?？]?$").test(text);
   const explicit=/(?:찾아\s*(?:줘|주세요|볼래|보고\s*싶어)|검색(?:해\s*(?:줘|주세요)|하고\s*싶어)|보여\s*(?:줘|주세요)|추천(?:해\s*(?:줘|주세요)|받고\s*싶어)|(?:가|보)고\s*싶(?:어|어요)|(?:볼|갈)\s*만한.{0,15}(?:있(?:어|어요|나|나요|을까)|어디)|있(?:나|나요|을까)|어디(?:야|예요|인가요|에\s*있어))\s*[.!?？]?$/;
   const question=/(?:있어|있어요)\s*[?？]$/.test(text);
-  if(!compact&&!explicit.test(text)&&!question)return null;
+  // An incomplete public request is a picker only. Never guess a location
+  // from device position, profile or previous searches, or infer consent.
+  const eventRequest=/^(?:(?:서울(?:에서)?|지금|요즘|현재|오늘|이번 주말|이번 주|근처에|이 지역에서|볼 ?만한|하는|열리는|진행 중인|갈 ?만한|재밌는)\s*){0,6}(전시회?|공연|뮤지컬|축제|행사)(?:가|를|는|좀)?\s*(?:뭐\s*)?(?:있(?:어|나요|나|을까|어요)|추천(?:해\s*줘)?|찾아\s*줘|알려\s*줘|보여\s*줘|보고\s*싶어)[?!？.]*$/;
+  const partial=text.match(eventRequest);
+  if(partial){
+    const category=/전시/.test(partial[1])?"exhibition":/공연|뮤지컬/.test(partial[1])?"performance":"event";
+    return {district:"",category,expires:now+120000};
+  }
+  const previousCategory=prior&&prior.expires>now&&prior.expires<=now+120000&&
+    Object.hasOwn(tavilyCategories,prior.category)&&prior.category;
+  const areaOnly=previousCategory&&new RegExp("^"+regionToken+"(?:에서|으로|로|쪽|에서 찾아줘)?[.!?？]?$").test(text);
+  if(!areaOnly&&!compact&&!explicit.test(text)&&!question)return null;
   const districts=tavilyDistricts.filter(d=>new RegExp("(?:^|\\s)"+d+"(?=$|\\s|에서|근처|쪽|으로|에[\\s.!?])").test(text));
   const aliases={"성수":"성동구","서울숲":"성동구","뚝섬":"성동구","홍대":"마포구","연남":"마포구","안국":"종로구","북촌":"종로구","인사동":"종로구","연신내":"은평구","구산":"은평구"};
   for(const [alias,district] of Object.entries(aliases))
     if(new RegExp("(?:^|\\s)"+alias+"(?:동|역)?(?=$|\\s|에서|근처|쪽|으로|에[\\s.!?])").test(text))districts.push(district);
+  if(areaOnly){
+    const plain=text.replace(/(?:에서 찾아줘|에서|으로|로|쪽)?[.!?？]?$/,"");
+    const district=aliases[plain.replace(/(?:동|역)$/,"")]||plain;
+    if(tavilyDistricts.includes(district))districts.push(district);
+  }
   const unique=[...new Set(districts)];
   const categories=Object.entries({restaurant:/맛집|식당|음식점/,cafe:/카페|커피/,activity:/놀거리|체험|공방/,exhibition:/전시|미술관/,performance:/공연|연극|뮤지컬/,event:/행사|축제|팝업/}).filter(([,pattern])=>pattern.test(text)).map(([category])=>category);
+  if(areaOnly&&unique.length===1&&!categories.length)return {district:unique[0],category:previousCategory,expires:prior.expires};
   if(unique.length!==1||categories.length!==1)return null;
   return {district:unique[0],category:categories[0],expires:now+120000};
 }

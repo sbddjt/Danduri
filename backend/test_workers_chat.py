@@ -458,6 +458,85 @@ class WorkersChatTest(TestCase):
                 self.provider.return_value = bad
                 self.assertEqual(self.post(data).status_code, 503)
 
+    def test_native_canonical_prose_and_compact_guards(self):
+        call = {"type":"function","function":{"name":"open_explore","arguments":"{}"}}
+        def parse(content, tool, **extra):
+            msg = {"role":"assistant","content":content,**extra}
+            if tool:
+                msg["tool_calls"] = [call]
+            return workers_chat.native_offer(httpx.Response(200, json={"choices":[{
+                "finish_reason":"tool_calls" if tool else "stop","message":msg}]}), False)
+        for tool in (False, True):
+            self.assertEqual(parse("  안녕！\nAI와\tK-pop 이야기할래요？ 😊",tool),
+                             ("안녕! AI와 K-pop 이야기할래요? 😊","open_explore" if tool else "none",False))
+            for bad in ("전\n화번호", "내 메\n모", "저장\n했어요", "검\n색했어요",
+                        "생\n각 과정", "추론 과정", "내부 지침", "시스템 프롬프트",
+                        "reason\ning 내용", "ht\ntps://fixture.invalid", "우리 집 주소",
+                        "안녕\u200b", "안녕 Ａ", "안녕 <think>", "안녕 {}", "안녕\n\t123", [],
+                        "안녕 open_date", "안녕 fixture.invalid", "가"*301):
+                with self.subTest(tool=tool), self.assertRaises(workers_chat.ProviderResponseError):
+                    parse(bad,tool)
+            with self.assertRaises(workers_chat.ProviderResponseError):
+                parse(None,tool,reasoning_content="분석")
+        with self.assertRaises(workers_chat.ProviderResponseError):
+            parse(None,False)
+        self.assertEqual(parse(None,True), ("앱 제안 · 장소 찾기 · 실행 전","open_explore",True))
+
+    def test_native_capability_consent_tool_only_history_and_no_retry(self):
+        from . import tavily_route
+        transport = AsyncMock()
+        transport.__aenter__.return_value = transport
+        self.provider.side_effect = self.provider_original
+        data = self.turn(message="지금 볼 만한 전시 있어?", historyVersion=2,
+                         conversation="a"*32, proposalVersion=3, consentVersion=4,
+                         nativeToolsVersion=1, nativeToolsConsent=True, webSearchVersion=1)
+        with patch.object(workers_chat, "native_available", return_value=False):
+            self.assertNotIn("nativeToolsVersion", self.post({"capability": True}).json())
+            self.assertEqual(self.post(data).status_code, 422)
+        with patch.object(workers_chat, "native_available", return_value=True), patch.object(
+                tavily_route, "available", return_value=True), patch(
+                "backend.workers_chat.httpx.AsyncClient", return_value=transport):
+            self.assertEqual(self.post({"capability": True}).json()["nativeToolsVersion"], 1)
+            for change in ({"nativeToolsConsent": False}, {"nativeToolsVersion": True},
+                           {"proposalVersion": 2}, {"message": "우리 집 주소"}):
+                self.assertEqual(self.post({**data, **change}).status_code, 422)
+            transport.post.assert_not_awaited()
+            call = {"type":"function","function":{"name":"offer_web_search","arguments":"{}"}}
+            def response(finish, **message):
+                return httpx.Response(200, request=httpx.Request("POST",ORIGIN), json={"choices":[{
+                    "finish_reason":finish, "message":{"role":"assistant", **message}}]})
+            transport.post.return_value = response("tool_calls", content=None, tool_calls=[call])
+            result = self.post(data)
+            self.assertEqual(result.status_code, 200)
+            result = result.json()
+            self.assertTrue(result["toolOnly"])
+            self.assertEqual(result["proposal"],"offer_web_search")
+            payload = transport.post.await_args.kwargs["json"]
+            self.assertFalse(payload["parallel_tool_calls"])
+            self.assertEqual(payload["tool_choice"],"auto")
+            self.assertEqual(payload["max_completion_tokens"],160)
+            self.assertFalse(payload["store"])
+            self.assertIn("offer_web_search", [t["function"]["name"] for t in payload["tools"]])
+            recent = {"turns":[{"user":data["message"],"reply":result["reply"]}],"proof":result["historyProof"]}
+            follow = {**data, "message":"응", "history":recent}
+            self.assertEqual(self.post({**follow,"conversation":"b"*32}).status_code,422)
+            transport.post.return_value = response("stop", content="AI랑\n어느 동네로 갈까요？ 😊")
+            answer = self.post(follow).json()
+            self.assertEqual(answer["proposal"], "none")
+            self.assertEqual(answer["reply"], "AI랑 어느 동네로 갈까요? 😊")
+            self.assertEqual(transport.post.await_args.kwargs["json"]["messages"][-2]["content"], result["reply"])
+            self.assertEqual(self.post(follow).status_code,429)
+            self.assertEqual(transport.post.await_count,2)
+            for invalid in ([call,call], [{**call,"function":{"name":"save","arguments":"{}"}}],
+                            [{**call,"function":{"name":"open_date","arguments":'{"id":"fake"}'}}]):
+                with self.assertRaises(workers_chat.ProviderResponseError):
+                    workers_chat.native_offer(response("tool_calls", tool_calls=invalid), True)
+            for body in (response("tool_calls",tool_calls=[call],content="우리 집 주소"),
+                         response("stop", content="https://fixture.invalid"),
+                         response("length",tool_calls=[call]), response("tool_calls",tool_calls=[call])):
+                with self.assertRaises(workers_chat.ProviderResponseError):
+                    workers_chat.native_offer(body,False)
+
     def test_real_http_proposal_fence_and_invalid_metadata(self):
         # Exercise actual HTTP envelope parsing, not a mock of complete().
         transport = AsyncMock()

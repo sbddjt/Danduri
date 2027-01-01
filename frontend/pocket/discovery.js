@@ -609,15 +609,17 @@ function discoveryPage() {
     '<div class="discover-greeting-bubble"><p class="discover-welcome">우리, 이번엔 어디 갈까?</p><p class="discover-chat-sub">원하는 데이트를 말해 주세요. 함께 코스를 만들어 볼게요.</p></div></div>'+
     '<div id="workers-chat-unavailable" class="workers-chat-unavailable" hidden><p id="workers-chat-unavailable-reason" role="status"></p><button type="button" id="workers-chat-unavailable-action" class="secondary" hidden></button></div>'+
     '<div id="workers-chat-connect" class="workers-chat-connect" hidden>'+
-      '<div id="workers-chat-consent" class="workers-chat-consent" hidden><strong>AI 대화 사용하기</strong><p>'+h(typeof workersChatDisclosure==="string"?workersChatDisclosure:"")+'</p><div><button type="button" id="workers-chat-cancel" class="secondary">나중에</button><button type="button" id="workers-chat-allow" class="primary">동의하고 사용</button></div></div>'+
-      '<div id="workers-chat-options" class="workers-chat-options" hidden><button type="button" id="workers-chat-retry" class="secondary" hidden>다시 확인</button><button type="button" id="workers-chat-revoke" class="secondary">외부 AI 사용 중지</button></div></div>'+
+      '<div id="workers-chat-consent" class="workers-chat-consent" hidden><strong>AI와 대화할까요?</strong><p>Cloudflare AI에 메시지와 최근 대화 최대 두 쌍을 보내요. 개인정보는 적지 마세요.</p><button type="button" id="ai-disclosure" class="disclosure-link" aria-haspopup="dialog">자세히 보기</button><div><button type="button" id="workers-chat-cancel" class="secondary">나중에</button><button type="button" id="workers-chat-allow" class="primary">동의하고 사용</button></div></div>'+
+      '<div id="workers-chat-options" class="workers-chat-options" hidden><label id="native-mode" hidden><input type="checkbox" id="native-accept">이 대화에서 AI 도구 제안 사용 · 실행은 직접 확인해요. 제안 내역도 최근 두 대화에 포함돼요.</label><button type="button" id="workers-chat-retry" class="secondary" hidden>다시 확인</button><button type="button" id="workers-chat-revoke" class="secondary">외부 AI 사용 중지</button></div></div>'+
     '<div id="discover-conversation" role="log" aria-live="polite"></div></div>'+
     '<div class="workers-chat-status-row" hidden><p id="workers-chat-status" role="status" aria-live="polite" aria-atomic="true"></p></div>'+
     '<form id="discover-search-form" class="discover-search" role="search">'+
       '<label class="visually-hidden" for="discover-query">장소 검색 또는 코스 추천 요청</label>'+
       '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="예: 홍대에서 2시간 데이트 코스">'+
       '<button type="submit" aria-label="보내기"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor"><path d="M2.7 9.8 20.9 2.4q.8-.3.5.5L15.9 21q-.2.7-.7.1l-4.8-5.6-2.8 2.9.3-5.1-5.2-2.5q-.8-.4 0-1Z"/><path fill="#e4bacd" d="M7.9 13.3 21.4 2.5 10.4 15.5 7.6 18.4Z"/></svg></button></form>'+
-    '<p class="discover-chat-warning">AI 답변은 검증이 필요해요.</p></div>',
+    '<p class="discover-chat-warning">AI 답변은 검증이 필요해요.</p></div>'+
+    '<dialog id="discover-disclosure" aria-labelledby="disclosure-heading"><header><h2 id="disclosure-heading" tabindex="-1"></h2><button type="button" id="disclosure-close" class="secondary">닫기</button></header>'+
+    '<div tabindex="0" role="region" aria-label="전체 안내"><p id="disclosure-purpose"></p><p id="disclosure-original"></p><a href="./social-policy.html#privacy" target="_blank" rel="noopener noreferrer">개인정보 처리방침 ↗</a></div></dialog>',
     "",true);
   bindDiscoverHeartAssets(Ue);
   fitDiscoverViewport();
@@ -724,6 +726,22 @@ function discoveryPage() {
   let workers=makeWorkers(),workersConnecting=false,workersPending=false,pendingConsent=null;
   const connect=k("#workers-chat-connect"),toggle=k("#workers-chat-toggle"),consent=k("#workers-chat-consent"),workerStatus=k("#workers-chat-status"),workerAllow=k("#workers-chat-allow"),tools=k("#discover-chat-tools"),newChat=k("#discover-new-chat"),workerOptions=k("#workers-chat-options"),workerRetry=k("#workers-chat-retry");
   consent.hidden=true;workerOptions.hidden=true;toggle.hidden=!workersAvailable;
+  const disclosure=k("#discover-disclosure"),aiDetails=k("#ai-disclosure");
+  function showDisclosure(trigger,web=false){
+    if(!current()||disclosure.open)return;
+    const heading=k("#disclosure-heading");
+    heading.textContent=web?"웹 검색 동의 안내":"AI 대화 동의 안내";
+    k("#disclosure-purpose").textContent=web?
+      "웹 출처를 찾기 위해 이번 검색에만 동의해요. 검색 전에는 취소할 수 있어요.":
+      "대화와 데이트 코스 추천을 위해 사용해요. 동의하지 않아도 앱에서 장소를 찾을 수 있어요.";
+    k("#disclosure-original").textContent=web?tavilyDisclosure:workersChatDisclosure;
+    disclosure.onclose=()=>{if(current()&&trigger.isConnected)trigger.focus({preventScroll:true});};
+    disclosure.showModal();
+    disclosure.querySelector('[role="region"]').scrollTop=0;
+    heading.focus({preventScroll:true});
+  }
+  aiDetails.onclick=()=>{if(!consent.hidden)showDisclosure(aiDetails);};
+  k("#disclosure-close").onclick=()=>disclosure.close();
   const tasteButton=k("#discover-taste-settings");
   const preferenceStore=typeof discoverPreferenceStore==="undefined"?null:discoverPreferenceStore;
   const updateTools=()=>{tools.hidden=toggle.hidden&&newChat.hidden&&tasteButton.hidden;};
@@ -748,7 +766,16 @@ function discoveryPage() {
             !discoverSensitiveConstraint(query)&&!/저장|취향|연락처/.test(query)&&
             !permission.declined&&(workersConnecting||permission.status==="ok"||permission.consent);
   }
+  const nativeToggle=k("#native-accept");
+  nativeToggle.onchange=()=>{
+    if(!current()||!permission.consent||!permission.nativeAvailable||pending||workerOptions.hidden)return;
+    permission.nativeConsent=nativeToggle.checked===true;
+    if(!permission.nativeConsent){clearWebSearch();contextPreview=null;paint();}
+  };
   const syncComposer=()=>{
+    k("#native-mode").hidden=!(permission.nativeAvailable&&permission.consent);
+    nativeToggle.checked=permission.nativeConsent===true;
+    nativeToggle.disabled=Boolean(pending||pendingConsent);
     const cooling=active&&permission.dialogueFirst&&workers?.cooldownStatus?.();
     const retry=log.querySelector("#discover-retry-turn");
     if(retry)retry.disabled=Boolean(cooling||pending||pendingConsent);
@@ -806,12 +833,12 @@ function discoveryPage() {
     }
     permission.declined=false;
     if(pendingConsent){consent.hidden=false;workerUi();consent.scrollIntoView?.({block:"nearest"});return;}
-    if(permission.status==="ok"){consent.hidden=!consent.hidden;workerUi();}
+    if(permission.status==="ok"){consent.hidden=!consent.hidden;workerUi();if(!consent.hidden)consent.scrollIntoView?.({block:"nearest"});}
     else checkWorkers(true);
   };
   k("#workers-chat-cancel").onclick=()=>{
     if(!current())return;
-    permission.declined=true;consent.hidden=true;abandonConsent();workerUi();
+    permission.declined=true;consent.hidden=true;abandonConsent();workerUi();toggle.focus?.({preventScroll:true});
   };
   workerRetry.onclick=()=>{if(current()&&workers&&!workersConnecting)checkWorkers(true);};
   k("#workers-chat-revoke").onclick=()=>{
@@ -1043,6 +1070,9 @@ function discoveryPage() {
       ticket,expires,plan:next,slot,alternate,query,base:options,owner:workers};
   }
   function offerPublicWebFallback(ticket){
+    // A category without a district isn't a completed search intent. On
+    // plain replies let the person open the picker, not a model action.
+    if(!publicWebContext?.district&&!messages.at(-1)?.failed)return;
     if(!contextPreview&&permission.webSearch===true&&publicWebContext?.expires>Date.now()&&current()&&turn===ticket){
       webSearch={stage:"offer",district:publicWebContext.district,category:publicWebContext.category,preference:"none",
         consent:false,turn:ticket,expires:publicWebContext.expires,appFallback:true};
@@ -1060,7 +1090,7 @@ function discoveryPage() {
     if(result?.status==="ok"){
       if(row?.role==="user")delete row.failed;
       workerUi();
-      push("assistant",result.reply,"workers",null,followup);
+      push("assistant",result.reply,result.toolOnly?"tool_receipt":"workers",null,followup);
       // No provider search on a chat turn: the model may offer a separate,
       // user-confirmed regional/category lookup, never generate its query.
       if(permission.dialogueFirst&&permission.webSearch===true&&tavilyPropose(result.proposal)){
@@ -1082,6 +1112,9 @@ function discoveryPage() {
         // An independently grounded public request should not become an
         // empty promise when the model produces prose without an action.
         offerPublicWebFallback(ticket);
+        if(result.toolOnly&&!webSearch&&!contextPreview){
+          workerUi("제안에 필요한 장소나 지역을 확인할 수 없어요. 조건을 조금 더 알려 주세요.");
+        }
         followNext=true;paint();return;
       }
       const navigation={open_explore:["explore","장소 찾기"],open_date:["plans","데이트"],open_movies:["movies","영화"],open_events:["events","공연·행사"],open_saved:["saved","저장한 장소"]};
@@ -1101,11 +1134,16 @@ function discoveryPage() {
         }
       }
       if(result?.recoverable===true&&workers?.enabled()){
-        workerUi("이번 AI 답변을 받지 못했어요. 대화 연결은 유지했어요. 새 메시지를 보내거나 다시 보내기를 눌러 주세요.");
+        workerUi(permission.webSearch&&publicWebContext?.expires>Date.now()?
+          "AI 답변을 받지 못했어요. 다시 보내지 않고 아래에서 출처를 찾을 수 있어요.":
+          "이번 AI 답변을 받지 못했어요. 대화 연결은 유지했어요. 새 메시지를 보내거나 다시 보내기를 눌러 주세요.");
         // A failed model turn is still not permission to search; the app
         // can offer the independently validated public lookup without
         // inventing an assistant message or retrying the provider.
-        if(permission.dialogueFirst)offerPublicWebFallback(ticket);
+        if(permission.dialogueFirst){
+          offerPublicWebFallback(ticket);
+          if(webSearch)retryTurn=null;
+        }
       }else if(workersChatTransient(result?.status)&&workers?.enabled()){workerUi(workersChatConnectionMessage(result.status));}
       else if(result?.status==="quota"){resetWorkers(true);workerUi(workersChatConnectionMessage("quota",result.quotaReason));}
       else if(result?.status==="private")workerUi("개인정보가 포함된 메시지는 외부 AI로 보내지 않아요.");
@@ -1241,6 +1279,7 @@ function discoveryPage() {
   const cancelTurn=()=>{clearWebSearch();loadingPublicPlaces=false;turn++;cancelCatalog?.();cancelCatalog=null;n.cancelDiscoverProvider?.();};
   const stopView=(discard=false)=>{
     if(!active)return;
+    if(disclosure.open){disclosure.onclose=null;disclosure.close();}
     clearTimeout(cooldownTimer);retryTurn=null;draftInput.oninput=null;
     locality=null;collecting=null;cancelTurn();contextPreview=null;workers?.dispose(!discard,!discard);
     if(contextChip){contextChip.hidden=true;contextChip.innerHTML="";}
@@ -1279,32 +1318,49 @@ function discoveryPage() {
     };
     const changeStage=stage=>{state.stage=stage;followNext=true;paint();};
     const mapFallback=()=>{clearWebSearch();resetExplorer();H("explore");};
-    add("strong","웹 출처 검색");
+    const phase={offer:"검색 전",choose:"조건 선택",preview:"전송 확인",loading:state.loadingMode==="search"?"검색 중":"검색어 준비 중",
+      results:"출처 "+(state.sources?.length||0)+"개",error:"검색 중단"};
+    const heading=add("strong","웹 출처 검색");heading.className="web-tool-heading";
+    const badge=add("span",phase[state.stage],heading);badge.setAttribute("role","status");
+    badge.className="web-tool-badge";
     if(state.stage==="offer"){
-      add("p",state.appFallback?"아직 검색하지 않았어요. 아래에서 웹 출처를 직접 확인해 주세요.":"앱의 장소 목록과 별도로 지역과 종류를 선택해 실제 웹 출처를 찾을 수 있어요.");
+      add("p",state.appFallback?"아직 검색하지 않았어요. 아래에서 웹 출처를 직접 확인해 주세요.":"지역과 종류를 고르면 보낼 검색어를 먼저 보여드려요.");
       if(tavilyPublicQuery(state.district,state.category))add("p",tavilyPublicQuery(state.district,state.category));
+      else if(state.category)add("p",tavilyCategories[state.category]+" · 서울에서 볼 지역을 골라 주세요.");
       button("웹 출처도 찾아보기","secondary",()=>{
         if(Date.now()>=state.expires){clearWebSearch();paint();return;}
         changeStage("choose");
       });
     }else if(state.stage==="choose"){
-      add("p",tavilyDisclosure).className="meta";
+      section.className+=" web-choose";
+      const description=add("p","Tavily에 지역·종류·검색 방식만 보내요. 검색어가 해외에 보관될 수 있어요. ");
+      description.className="web-description";
+      const details=add("button","자세히 보기",description);
+      details.type="button";details.className="disclosure-link";details.setAttribute("aria-haspopup","dialog");
+      details.onclick=()=>{if(live())showDisclosure(details,true);};
       const select=(name,label,values,selected,required=true)=>{
-        const wrapper=add("label",label);
+        const wrapper=add("label",label);wrapper.className="web-field-"+name;
         const input=document.createElement("select");input.name=name;input.setAttribute("aria-label",label);wrapper.append(input);
         if(required){const blank=add("option","선택해 주세요",input);blank.value="";}
         for(const [value,text] of values){const o=add("option",text,input);o.value=value;}
-        input.value=selected;input.onchange=()=>{if(live())state[name]=input.value;};
+        input.value=selected;input.onchange=()=>{if(live()){
+          state[name]=input.value;hint.textContent="";
+          reviewNote.hidden=state.preference!=="reviews";
+        }};
       };
       select("district","서울 지역",tavilyDistricts.map(value=>[value,value]),state.district);
       select("category","장소 종류",Object.entries(tavilyCategories),state.category);
       select("preference","검색 방식",Object.entries(tavilyPreferences),state.preference,false);
-      add("p","후기 관련 출처는 실제 후기 수·평점·인기순을 확인한 결과가 아니에요.").className="meta";
+      const reviewNote=add("p","후기 관련 출처는 실제 후기 수·평점·인기순을 확인한 결과가 아니에요.");
+      reviewNote.className="meta";reviewNote.hidden=state.preference!=="reviews";
       const check=add("label","");check.className="discover-web-consent";
       const input=document.createElement("input");input.type="checkbox";input.checked=state.consent;
-      input.onchange=()=>{if(live())state.consent=input.checked;};
-      check.append(input,document.createTextNode("위 내용을 확인하고 공개 검색어 전송에 동의해요."));
-      const hint=add("p","");hint.setAttribute("role","status");
+      input.onchange=()=>{if(live()){
+        state.consent=input.checked;hint.textContent="";
+        section.lastElementChild?.scrollIntoView?.({block:"nearest"});
+      }};
+      check.append(input,document.createTextNode("이번 검색어 전송에 동의해요."));
+      const hint=add("p","");hint.className="web-hint";hint.setAttribute("role","status");
       button("보낼 검색어 확인","primary",()=>{
         if(!state.consent||!tavilyPublicQuery(state.district,state.category,state.preference)){
           hint.textContent="지역과 종류를 선택하고 위 내용에 동의해 주세요.";return;
@@ -1317,25 +1373,28 @@ function discoveryPage() {
       add("p","아직 검색 사이트에 보내지 않았어요. 아래 버튼을 눌러야 검색해요.").className="meta";
       button("이 검색어로 웹 검색","primary",()=>requestWebSearch(state,"search"));
     }else if(state.stage==="loading"){
-      add("p","웹 검색을 확인하고 있어요…").setAttribute("role","status");
+      add("p",state.loadingMode==="search"?"공개 출처를 찾고 있어요…":"전송할 검색어를 준비하고 있어요…").setAttribute("role","status");
     }else if(state.stage==="results"){
       add("p",tavilyPublicQuery(state.district,state.category,state.preference));
       add("p",state.preference==="reviews"?
         "방문자 후기 관련 웹 출처 · 후기 수, 평점, 인기도를 검증하거나 순위를 매긴 결과는 아니에요. 원문과 영업 여부를 직접 확인해 주세요. 앱 일정에 자동 저장되지 않아요.":
-        "웹 검색 결과 · 출처의 내용이나 영업 여부는 방문 전 직접 확인해 주세요. 앱 일정에 자동 저장되지 않아요.").className="meta";
+        "웹 출처예요. 일정에 담기 전 공식 정보를 확인해 주세요.").className="meta";
       if(!state.sources.length)add("p","이 조건에서 표시할 수 있는 출처를 찾지 못했어요.");
       for(const source of state.sources){
         const card=add("article","");card.className="discover-web-source";
+        add("small",new URL(source.url).hostname,card).className="web-source-host";
         add("strong",source.title,card);
         if(source.snippet)add("p",source.snippet,card);
         const a=add("a","원문 보기 ↗",card);
         a.href=source.url;a.target="_blank";a.rel="noopener noreferrer";a.referrerPolicy="no-referrer";
         a.className="secondary wide";
         if(["exhibition","performance","event"].includes(state.category)){
-          const verify=add("button","공식 행사 확인하고 일정에 담기",card);
+          const verify=add("button","서울시 행사 정보 확인",card);
           verify.type="button";verify.className="secondary wide";verify.disabled=Boolean(state.controller);
+          verify.hidden=state.eventSource===source&&state.eventStatus==="ok";
           verify.onclick=()=>{if(live())return verifyWebEvent(state,source);};
           if(state.eventSource===source){
+            card.className+=" web-event-active";
             if(state.eventStatus==="loading")add("p","서울 공식 행사 정보를 확인 중이에요.",card).setAttribute("role","status");
             else {
               const chooseOfficial=(selected,label,parent)=>{
@@ -1352,6 +1411,7 @@ function discoveryPage() {
               if(state.eventMatch){
                 add("p","서울 열린데이터광장에서 일치하는 행사를 확인했어요.",card).className="meta";
                 add("strong",state.eventMatch.title,card);
+                add("p",state.eventMatch.start>state.eventDay?"개막 예정 · "+state.eventMatch.start+"부터":"행사 기간 중 · 오늘 운영 여부는 원문에서 확인해 주세요.",card).className="meta";
                 add("p",state.eventMatch.venue+" · "+state.eventMatch.start+" ~ "+state.eventMatch.end,card);
                 chooseOfficial(state.eventMatch,"확인된 행사 상세·지도 보기",card);
               }else{
@@ -1402,10 +1462,10 @@ function discoveryPage() {
   async function requestWebSearch(state,mode){
     if(!current()||webSearch!==state||state.turn!==turn||state.controller||
        (mode==="preview"&&state.stage!=="choose")||(mode==="search"&&state.stage!=="preview")||!state.consent)return;
-    if(mode==="search"&&Date.now()>=state.expires){state.stage="error";state.status="scope";paint();return;}
+    if(Date.now()>=state.expires){state.stage="error";state.status="scope";paint();return;}
     const controller=new AbortController(),started=Date.now();
     const valid=()=>current()&&webSearch===state&&state.turn===turn&&state.controller===controller;
-    state.controller=controller;state.stage="loading";followNext=true;paint();
+    state.controller=controller;state.loadingMode=mode;state.stage="loading";followNext=true;paint();
     let timeoutId;
     try{
       const result=await Promise.race([tavilyWebRequest({mode,district:state.district,category:state.category,preference:state.preference,
@@ -1470,6 +1530,9 @@ function discoveryPage() {
     const existing=pairReady()&&Boolean(storedDateDraft());
     const lastReply=messages.findLastIndex(m=>m.role==="assistant");
     const retry=retryTurn;
+    const picker=!pending&&!contextPreview&&!webSearch&&permission.webSearch===true&&
+      publicWebContext?.expires>Date.now()&&!publicWebContext.district&&publicWebContext.category&&
+      messages.at(-1)?.source==="workers"&&workers?.enabled()?publicWebContext:null;
     log.innerHTML=messages.map((m,i)=>m.role==="user"?'<p class="assistant-message user">'+h(m.text)+'</p>'+
       (m.failed?'<div class="discover-failed-turn"><small>답변 미수신</small>'+
         (retry?.row===m&&i===messages.length-1?'<button type="button" class="secondary" id="discover-retry-turn">다시 보내기</button>':'')+'</div>':''):
@@ -1480,6 +1543,17 @@ function discoveryPage() {
       (waiting?.appPrompt&&!pending?'<p class="meta discover-app-criteria" role="status">코스 추천에 필요한 정보: '+(waiting.field==="area"?"동네":"장소 종류 또는 알아서 추천")+'</p>':"")+
       (contextPreview?'<section class="discover-course-preview"><p>'+h(contextPreview.label)+'</p>'+(contextPreview.type==="aiPlaces"||contextPreview.search?"":'<p class="meta">함께 저장하기 전에는 상대방 일정이 바뀌지 않아요.</p>')+'<button type="button" class="primary wide" id="discover-context-apply">'+(["aiNavigation","aiCourse","aiPlaces"].includes(contextPreview.type)?h(contextPreview.button):contextPreview.type==="add"?"일정에 담고 확인하기":contextPreview.type==="helpDate"?"데이트 화면 열기":contextPreview.type==="helpPlace"?"장소 찾기 열기":"일정 편집 열기")+'</button><button type="button" class="secondary wide" id="discover-context-cancel">취소</button></section>':"")+
       (ambiguousQuery?'<button type="button" id="discover-confirm-search" class="secondary wide">장소 이름으로 검색하기</button>':"");
+    if(picker){
+      log.insertAdjacentHTML?.("beforeend",'<button type="button" id="web-district" class="secondary wide">'+h(tavilyCategories[picker.category])+' 검색 지역 고르기</button>');
+      const openPicker=log.querySelector("#web-district");
+      if(openPicker)openPicker.onclick=()=>{
+        if(!current()||!openPicker.isConnected||pending||webSearch||publicWebContext!==picker||
+           !workers?.enabled()||!permission.webSearch||picker.expires<=Date.now())return;
+        webSearch={stage:"choose",district:"",category:picker.category,consent:false,
+          preference:"none",turn,expires:picker.expires};
+        followNext=true;paint();
+      };
+    }
     renderWebSearch();
     const retryButton=log.querySelector("#discover-retry-turn");
     if(retryButton&&retry){
@@ -1608,7 +1682,12 @@ function discoveryPage() {
     if(!messages.length)scroll.scrollTop=0;
     else if(nearBottom){
       const latest=log.querySelector(".discover-reply-row.latest");
-      if(!pending&&(places.length||messages.at(-1)?.nearby)&&latest?.getBoundingClientRect&&scroll.getBoundingClientRect){
+      const tool=webSearch&&log.querySelector(".discover-web-search");
+      if(tool?.getBoundingClientRect&&scroll.getBoundingClientRect){
+        const focus=tool.querySelector(".web-event-active")||tool;
+        const box=focus.getBoundingClientRect(),viewport=scroll.getBoundingClientRect();
+        scroll.scrollTop=focus===tool&&box.height<=viewport.height?scroll.scrollHeight:Math.max(0,box.top-viewport.top+scroll.scrollTop-8);
+      }else if(!pending&&(places.length||messages.at(-1)?.nearby)&&latest?.getBoundingClientRect&&scroll.getBoundingClientRect){
         const top=latest.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;
         scroll.scrollTop=Math.max(0,top-10);
       }else scroll.scrollTop=scroll.scrollHeight;

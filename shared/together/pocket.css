@@ -3242,3 +3242,41 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-web-source p{font-size:13px;line-height:1.5}
 .discover-web-source a{display:flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none}
 .discover-web-search button{min-height:44px}
+
+.web-tool-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.web-tool-badge{font-size:12px;padding:5px 10px;border-radius:16px;background:#faeaf0;color:#802853}
+.web-source-host{font-size:12px;font-weight:700;color:#6d5161;overflow-wrap:anywhere}
+.discover-web-search .web-event-active{border-color:#c77097}
+#native-mode:not([hidden]){display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;line-height:1.5}
+#native-accept{width:20px;height:20px;flex-shrink:0}
+
+/* Optional disclosures share one scrollable sheet. No consent action in the sheet. */
+.discover-chat .disclosure-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;background:none;border:0;padding:0 2px;color:var(--j-wine);text-decoration:underline;text-underline-offset:3px;font-size:13px;font-weight:650}
+.workers-chat-consent{position:relative}
+.workers-chat-consent strong{padding-right:84px;line-height:1.45}
+.workers-chat-consent p{margin:6px 0 12px;word-break:keep-all;overflow-wrap:anywhere;color:#645360}
+#ai-disclosure{position:absolute;right:12px;top:0}
+#discover-disclosure[open]{display:flex;flex-direction:column;gap:8px;overflow:hidden;padding:12px 20px calc(16px + var(--safe-bottom));max-height:85vh;max-height:85dvh}
+#discover-disclosure header{display:flex;position:static;align-items:center;justify-content:space-between;gap:8px;flex:none;padding:0;background:none;border:0}
+#discover-disclosure h2{margin:0;font-size:1.08rem;line-height:1.4}
+#discover-disclosure button,#discover-disclosure a{display:inline-flex;align-items:center;min-height:44px;font-size:.9rem;color:var(--j-wine)}
+#discover-disclosure [role=region]{overflow:auto;overscroll-behavior:contain;min-height:0;padding:2px}
+#discover-disclosure p{word-break:keep-all;overflow-wrap:anywhere;margin:0 0 12px;line-height:1.65;font-size:.94rem}
+#disclosure-purpose{font-weight:650}
+.discover-web-search.web-choose{grid-template-columns:repeat(2,minmax(0,1fr));margin-inline-start:0;gap:7px;padding:12px}
+.web-choose>*{grid-column:1/-1}
+.web-choose>.web-field-district,.web-choose>.web-field-category{grid-column:auto;min-width:0}
+.web-choose select{min-width:0;padding:6px}
+.web-choose .web-description,.web-choose .meta,.web-choose .web-hint{font-size:13px;line-height:1.5;margin:0}
+.web-choose .web-description{display:flex;align-items:center;gap:6px;word-break:keep-all}
+.web-choose .disclosure-link{flex:none}
+.web-choose .web-hint:empty{display:none}
+.web-choose .discover-web-consent{align-items:center;min-height:44px;font-weight:650;color:var(--j-wine)}
+.web-choose>button.wide{grid-column:auto;padding:6px;font-size:13px;line-height:1.25}
+@media(max-height:710px){
+ .discover-scroll:has(#workers-chat-consent:not([hidden])) .discover-chat-hero{flex-direction:row;justify-content:center;gap:8px;padding:5px 0 10px}
+ .discover-scroll:has(#workers-chat-consent:not([hidden])) #discover-hero-slot .discover-heart{width:46px;height:46px;--heart-lift:5px}
+ .discover-scroll:has(#workers-chat-consent:not([hidden])) .discover-greeting-bubble{padding:9px 12px}
+ .discover-scroll:has(#workers-chat-consent:not([hidden])) .discover-welcome{margin:0;font-size:1rem}
+ .discover-scroll:has(#workers-chat-consent:not([hidden])) .discover-chat-sub{display:none}
+}

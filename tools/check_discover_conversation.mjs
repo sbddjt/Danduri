@@ -1621,7 +1621,7 @@ element("input").checked=true;element("input").onchange();
 await element("button","보낼 검색어 확인").onclick();
 await element("button","이 검색어로 웹 검색").onclick();
 assert.equal(eventReads,0);assert.equal(eventPreview,null);
-await element("button","공식 행사 확인하고 일정에 담기").onclick();
+await element("button","서울시 행사 정보 확인").onclick();
 assert.equal(eventReads,1);assert.equal(eventPreview,null);assert.equal(drafts.length,eventWrites);
 element("button","확인된 행사 상세·지도 보기").onclick();
 assert.equal(eventPreview.id,officialEvent.id);assert.equal(eventPreview.options.verified.lat,37.554);assert(eventPreview.options.valid());
@@ -1639,7 +1639,7 @@ alternativeSelects[0].value="마포구";alternativeSelects[0].onchange();alterna
 element("input").checked=true;element("input").onchange();
 await element("button","보낼 검색어 확인").onclick();await element("button","이 검색어로 웹 검색").onclick();
 assert.equal(eventReads,1);
-await element("button","공식 행사 확인하고 일정에 담기").onclick();
+await element("button","서울시 행사 정보 확인").onclick();
 assert.equal(eventReads,2);assert.equal(eventPreview,null);
 assert(element("strong","서울시 공식 행사 후보"));assert(!element("button","확인된 행사 상세·지도 보기"));
 assert(children(webSection).some(x=>x?.tag==="p"&&x.textContent.includes("원문과 같은 행사인지는 확인되지 않았어요")));
@@ -1786,7 +1786,7 @@ await element("button","이 검색어로 웹 검색").onclick();
 assert.deepEqual(crossCalls[1],{...crossCalls[0],mode:"search",ticket:webProof});
 assert.equal(crossCalls.length,2);assert.equal(crossEventReads,0);assert.equal(crossSelected,null);
 assert(children(webSection).some(x=>x?.tag==="p"&&x.textContent.includes("후기 수, 평점, 인기도를 검증하거나 순위를 매긴 결과는 아니에요")));
-await element("button","공식 행사 확인하고 일정에 담기").onclick();
+await element("button","서울시 행사 정보 확인").onclick();
 assert.equal(crossEventReads,1);assert.equal(crossSelected,null);
 element("button","확인된 행사 상세·지도 보기").onclick();
 assert.equal(crossSelected.id,officialEvent.id);assert(crossSelected.options.valid());
@@ -1795,3 +1795,18 @@ element("button","닫기").onclick();assert(!crossSelected.options.valid());
 assert.equal(crossCalls.length,2);assert.equal(crossEventReads,1);assert.equal(drafts.length,crossWrites);
 c.openEvent=previousOpenEvent;c.fetch=crossFetch;
 console.log("PASS strict app fallback plus explicit review search and independently verified event selection, no automatic provider/read/save");
+
+{
+  const t=Date.now();
+  const missing=c.tavilyPublicContext("지금 볼 만한 전시 있어?",null,t);
+  assert.equal(missing.district,"");assert.equal(missing.category,"exhibition");
+  for(const area of ["성수?","성동구","서울숲에서"]){
+    const follow=c.tavilyPublicContext(area,missing,t+20);
+    assert.equal(follow.district,"성동구");assert.equal(follow.expires,missing.expires);
+  }
+  for(const unrelated of ["안녕","우리 집 근처","개인 기록","성수 홍대","어제 봤어","전시 말고","아니"]){
+    assert.equal(c.tavilyPublicContext(unrelated,missing,t+40),null);
+  }
+  assert.equal(c.tavilyPublicContext("성수?",missing,t+120001),null);
+  console.log("PASS public event category, no inferred region, bounded follow-up and expiry");
+}

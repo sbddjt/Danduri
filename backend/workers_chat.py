@@ -206,6 +206,8 @@ class ProposalTurn(HistoryTurn):
     proposalVersion: int = Field(ge=1, le=3, strict=True)
     consentVersion: int = Field(ge=4, le=4)
     webSearchVersion: int | None = Field(default=None, ge=1, le=1, strict=True)
+    nativeToolsVersion: int | None = Field(default=None, ge=1, le=1, strict=True)
+    nativeToolsConsent: bool | None = Field(default=None, strict=True)
 
 
 COURSE_PROPOSAL = (
@@ -563,18 +565,114 @@ def parse_provider_reply(response, narrative_course=False, structured_proposal=F
     return validated_reply(reply, limit=400)
 
 
-async def complete(settings, messages, narrative_course=False, structured_proposal=False):
+# Optional traditional tool calling: the provider selects one suggestion.
+# No tool execution, model-generated payload, provider callback or second round.
+NATIVE_OFFERS = {
+    "offer_web_search": "웹 출처 검색",
+    "open_explore": "장소 찾기",
+    "open_events": "공연·행사 보기",
+    "open_movies": "영화 보기",
+    "open_date": "데이트 화면 열기",
+    "preview_course": "코스 미리보기",
+}
+NATIVE_PROMPT = (
+    " 일상 대화는 한국어로 짧고 따뜻하게 답해. 앱 기능이 필요하면 제안 도구 하나만 골라. "
+    "사용자가 선택하기 전에는 검색도 저장도 하지 않아. 이미 확인했거나 나중에 알려준다고 말하지 마. "
+    "구체적인 가게나 필수 활동은 장소 찾기부터, 지역과 조건이 갖춰진 코스는 코스 미리보기를 제안해. "
+    "지역이 빠진 코스는 동네만 물어봐. 최근 대답을 이어가고 같은 질문을 반복하지 마. "
+    "평점, 영업시간, 혼잡도나 행사 정보를 지어내지 마. 일반 답변은 JSON이나 도구 이름 없이 한두 문장으로 해."
+)
+
+
+def native_available():
+    return os.getenv("DANDURI_WORKERS_NATIVE_TOOLS") == "1"
+
+
+def native_definitions(web):
+    return [{"type": "function", "function": {
+        "name": name, "description": label + " 제안만 표시. 실행은 별도 사용자 확인 필요.",
+        "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+    }} for name, label in NATIVE_OFFERS.items() if web or name != "offer_web_search"]
+
+
+# Native content is a dedicated message field, never a broken JSON proposal
+# to salvage. Check both canonical and break-stripped forms as in v3.
+_NATIVE_PROSE = re.compile(r"[가-힣A-Za-z .,!?~·'’()\-❤\ufe0f\U0001f300-\U0001faff]+")
+_NATIVE_META = re.compile(
+    r"(?i)reasoning|chain\s*of\s*thought|system\s*prompt|assistant|tool\s*call|"
+    r"proposal|function\s*call|thinking|https?|www\.|[a-z]\.[a-z]|"
+    r"saved|executed|booked|searched|verified|confirmed|completed"
+)
+
+
+def native_reply(value):
+    text = validated_reply(value, limit=300, repair=True)
+    compact = _REPLY_COMPACT_BREAKS.sub("", value).translate(_REPLY_PUNCTUATION)
+    if (not _NATIVE_PROSE.fullmatch(text) or not re.search(r"[가-힣]", text)
+            or any(PERSONAL_CONTEXT.search(form) or EXACT_PRIVATE.search(form)
+                   or PLAIN_REJECT.search(form) or _NATIVE_META.search(form)
+                   for form in (text, compact))):
+        raise ProviderResponseError("unsafe_marker")
+    return text
+
+
+def native_offer(response, web):
+    if len(response.content) > 65536:
+        raise ProviderResponseError("oversized")
+    try:
+        data = json.loads(response.content, object_pairs_hook=unique)
+    except (ValueError, TypeError, RecursionError):
+        raise ProviderResponseError("envelope_json") from None
+    choices = data.get("choices") if isinstance(data, dict) else None
+    if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
+        raise ProviderResponseError("shape")
+    choice = choices[0]
+    msg = choice.get("message")
+    if not isinstance(msg, dict) or msg.get("role") != "assistant" or msg.get("refusal") or msg.get("function_call"):
+        raise ProviderResponseError("shape")
+    calls = msg.get("tool_calls")
+    content = msg.get("content")
+    if content is not None and content != "":
+        content = native_reply(content)
+    elif msg.get("reasoning") or msg.get("reasoning_content"):
+        raise ProviderResponseError("reasoning_only")
+    if choice.get("finish_reason") == "stop" and (calls is None or calls == []) and content:
+        return content, "none", False
+    if choice.get("finish_reason") != "tool_calls" or not isinstance(calls, list) or len(calls) != 1:
+        raise ProviderResponseError("tool_calls")
+    call = calls[0]
+    if (not isinstance(call, dict) or call.get("type") != "function" or
+            set(call) - {"id", "type", "function", "index"}):
+        raise ProviderResponseError("tool_calls")
+    fn = call.get("function")
+    if not isinstance(fn, dict) or set(fn) != {"name", "arguments"}:
+        raise ProviderResponseError("tool_calls")
+    name, args = fn["name"], fn["arguments"]
+    if (not isinstance(name, str) or name not in NATIVE_OFFERS or
+            (name == "offer_web_search" and not web) or
+            not isinstance(args, str) or not re.fullmatch(r"\{[ \t\r\n]*\}", args)):
+        raise ProviderResponseError("tool_calls")
+    # Sign the fixed non-execution receipt, never an empty or fabricated AI
+    # utterance. On replay it is context only, never dispatched as a call.
+    return content or ("앱 제안 · " + NATIVE_OFFERS[name] + " · 실행 전"), name, not content
+
+
+async def complete(settings, messages, narrative_course=False, structured_proposal=False, native_web=None):
     account, token = settings
-    # Fixed host/model; no Gateway, tools, user identifiers, storage, retries.
+    # Fixed model; this is one completion even on malformed/unsupported calls.
+    options = {"tool_choice": "none"} if native_web is None else {
+        "tools": native_definitions(native_web), "parallel_tool_calls": False, "tool_choice": "auto"}
     async with httpx.AsyncClient(timeout=9, follow_redirects=False, trust_env=False) as client:
         response = await client.post(
             f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions",
             headers={"Authorization": f"Bearer {token}"},
             json={"model": MODEL, "messages": messages, "max_completion_tokens": 160,
-                  "temperature": 0.6, "stream": False, "store": False, "tool_choice": "none",
+                  "temperature": 0.6, "stream": False, "store": False, **options,
                   "chat_template_kwargs": {"enable_thinking": False},
                   "options": {"rejectIfBusy": True}})
         response.raise_for_status()
+        if native_web is not None:
+            return native_offer(response, native_web)
         return parse_provider_reply(response, narrative_course, structured_proposal)
 
 
@@ -613,6 +711,7 @@ async def handle(request, main):
             # configured availability bit, and no new field when disabled.
             from . import tavily_route
             return {"ticket": sign(int(time.time()), "workers-chat"), "proposalVersion": 3,
+                    **({"nativeToolsVersion": 1} if native_available() else {}),
                     **({"webSearch": True, "webSearchVersion": 1} if tavily_route.available(main) else {})}
         course = isinstance(payload, dict) and payload.get("kind") == "choose_course"
         narrative = course and "narrativeVersion" in payload
@@ -621,6 +720,10 @@ async def handle(request, main):
         if not expanded and len(body) > 4096:
             raise HTTPException(413, "input_too_large")
         turn = WorkerNarrativeCourseTurn.model_validate(payload) if narrative else WorkerCourseTurn.model_validate(payload) if course else ProposalTurn.model_validate(payload) if proposing else HistoryTurn.model_validate(payload) if expanded else ChatTurn.model_validate(payload)
+        native = proposing and bool({"nativeToolsVersion", "nativeToolsConsent"} & turn.model_fields_set)
+        if native and (not native_available() or turn.proposalVersion != 3 or
+                       turn.nativeToolsVersion != 1 or turn.nativeToolsConsent is not True):
+            raise ValueError()
         if not valid(turn.ticket, "workers-chat", 300):
             raise HTTPException(403, "expired")
         if course:
@@ -649,6 +752,10 @@ async def handle(request, main):
                     web_search_enabled = tavily_route.available(main)
                     if web_search_enabled:
                         instructions += WEB_SEARCH_PROPOSAL
+                if native:
+                    instructions = NATIVE_PROMPT
+                    if web_search_enabled:
+                        instructions += " 최신 전시나 시의성 있는 공개 정보에는 웹 출처 검색을 제안해."
             messages = [{"role": "system", "content": SYSTEM + instructions}]
             history = []
             if expanded and turn.history is not None:
@@ -691,13 +798,20 @@ async def handle(request, main):
                 await main.analysis_account(request) != account or
                 not valid(turn.ticket, "workers-chat", 300)):
             raise HTTPException(403, "expired")
+        if native and (not native_available() or web_search_enabled and not tavily_route.available(main)):
+            raise HTTPException(503, "unavailable")
         if config() != settings or quota_path(main) != path:
             raise HTTPException(503, "unavailable")
         try:
-            reply = await asyncio.wait_for(complete(settings, messages, narrative_course=True) if narrative else complete(settings, messages, structured_proposal=True) if proposing else complete(settings, messages), timeout=10)
+            tool_only = False
+            if native:
+                reply, proposal, tool_only = await asyncio.wait_for(
+                    complete(settings, messages, native_web=web_search_enabled), timeout=10)
+            else:
+                reply = await asyncio.wait_for(complete(settings, messages, narrative_course=True) if narrative else complete(settings, messages, structured_proposal=True) if proposing else complete(settings, messages), timeout=10)
             if not isinstance(reply, str):
                 raise ProviderResponseError("shape")
-            if proposing:
+            if proposing and not native:
                 reply, proposal = parse_proposal(reply, turn.proposalVersion, web_search_enabled)
             elif not narrative:
                 reply = validated_reply(reply, limit=400)
@@ -712,6 +826,7 @@ async def handle(request, main):
             recent = (history + [{"user": turn.message, "reply": reply}])[-2:]
             return {"reply": reply, "historyProof": sign(int(time.time()), "workers-history-v2",
                                                         (turn.conversation, recent)),
+                    **({"toolOnly": True} if tool_only else {}),
                     **({"proposal": proposal} if proposing else {})}
         return {"reply": reply, "proof": sign(int(time.time()), "workers-prior", (turn.message, reply))}
     except HTTPException:
