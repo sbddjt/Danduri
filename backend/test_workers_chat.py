@@ -479,7 +479,7 @@ class WorkersChatTest(TestCase):
                     ("DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED","0"),
                     ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","151"),
                     ("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY","301"),
-                    ("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE","5"),
+                    ("DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE","9"),
                     ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","0"),
                     ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","015"),
                     ("DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY","150.0"),
@@ -493,6 +493,57 @@ class WorkersChatTest(TestCase):
             self.assertEqual(workers_chat.quota_limits(), (10,20,2))
             os.environ["DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED"]="1"
             self.assertEqual(workers_chat.quota_limits(), (10,20,2))
+
+    def test_minute_eight_requires_all_confirmations(self):
+        minute = "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE"
+        gates = ("DANDURI_WORKERS_AI_FREE_CONFIRMED", "DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED",
+                 "DANDURI_WORKERS_CHAT_HIGH_CAPACITY_FREE_CONFIRMED")
+        with patch.dict(os.environ, dict.fromkeys(gates, "1"), clear=True):
+            self.assertEqual(workers_chat.quota_limits(), (10,20,2))
+            for value in ("4", "5", "6", "7", "8"):
+                with patch.dict(os.environ, {minute:value}):
+                    self.assertEqual(workers_chat.quota_limits(), (10,20,int(value)))
+            for value in ("9", "08", "8.0", "8 ", "0", "-1", ""):
+                with patch.dict(os.environ, {minute:value}):
+                    self.assertEqual(workers_chat.quota_limits(), (10,20,2))
+            os.environ[minute] = "8"
+            for gate in gates:
+                for value in ("0","true","01","1 ",""):
+                    with patch.dict(os.environ, {gate:value}):
+                        self.assertEqual(workers_chat.quota_limits(), (10,20,2))
+
+    def test_minute_eight_shared_rolling_and_busy(self):
+        flags = {"DANDURI_WORKERS_CHAT_LIMITS_FREE_CONFIRMED":"1",
+                 "DANDURI_WORKERS_CHAT_HIGH_CAPACITY_FREE_CONFIRMED":"1",
+                 "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_MINUTE":"8",
+                 "DANDURI_WORKERS_CHAT_LIMIT_SEAT_DAY":"10",
+                 "DANDURI_WORKERS_CHAT_LIMIT_GLOBAL_DAY":"20"}
+        start = 2000000000
+        with patch.dict(os.environ, flags), patch("backend.workers_chat.time.time") as clock:
+            for i in range(8):
+                clock.return_value = start+i
+                self.state["space"]["seat"] = 1+i%2
+                self.assertEqual(self.post(self.turn()).status_code, 200)
+            for elapsed in (8,59):
+                clock.return_value = start+elapsed
+                limited = self.post(self.turn())
+                self.assertEqual(limited.status_code, 429)
+                self.assertEqual(limited.headers["x-danduri-ai-status"], "minute")
+                self.assertEqual(int(limited.headers["retry-after"]), 60-elapsed)
+                self.assertEqual(self.provider.await_count, 8)
+            clock.return_value = start+60
+            self.assertEqual(self.post(self.turn()).status_code, 200)
+            self.assertEqual(self.post(self.turn()).status_code, 429)
+            self.assertEqual(self.provider.await_count, 9)
+            clock.return_value = start+61
+            self.provider.side_effect = httpx.HTTPStatusError("busy", request=httpx.Request("POST", ORIGIN),
+                response=httpx.Response(503,json={"success":False,"errors":[{"code":3040}]}))
+            for seat in (1,2):
+                self.state["space"]["seat"] = seat
+                busy = self.post(self.turn())
+                self.assertEqual(busy.status_code, 503)
+                self.assertEqual(busy.headers["x-danduri-ai-status"], "busy")
+                self.assertEqual(self.provider.await_count, 10)
 
     def test_high_capacity_hard_limits_preserve_counter_and_provider_stop(self):
         import hashlib
