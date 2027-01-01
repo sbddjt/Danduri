@@ -1654,3 +1654,48 @@ element("button","닫기").onclick();assert(!eventPreview.options.valid());
 c.openEvent=previousOpenEvent;
 c.fetch=priorFetch;
 console.log("PASS negotiated official event source and independent candidates, explicit selection/date guard, no extra reads or saves");
+
+// Screenshot-shaped dialogue with genuine but actionless model responses.
+// Only the user's verified public enums survive a short affirmative followup.
+const fallbackFetch=c.fetch,fallbackCalls=[],fallbackWrites=drafts.length;
+c.fetch=async(path,req)=>{
+  if(path!=="/v1/tavily-search")return fallbackFetch(path,req);
+  const data=JSON.parse(req.body);fallbackCalls.push(data);
+  return {ok:true,json:async()=>data.mode==="preview"?{query:"서울 성동구 전시",ticket:webProof}:
+    {query:"서울 성동구 전시",status:"ok",sources:[{title:"합성 전시",snippet:"공개 안내",url:"https://culture.seoul.go.kr/fixture"}]}};
+};
+await v3Start();v3Proposal="none";
+const fallbackBefore=v3Requests.length;
+await send("안녕");await send("추워서 실내 데이트 하고 싶어");await send("성수 전시");
+assert.equal(v3Requests.length,fallbackBefore+3);
+assert(webSection);assert(children(webSection).some(x=>x?.tag==="p"&&x.textContent.includes("아직 검색하지 않았어요")));
+assert.equal(fallbackCalls.length,0);
+const detached=element("button","웹 출처도 찾아보기").onclick;
+await send("응 보여줘");
+assert(webSection);assert.equal(fallbackCalls.length,0);
+await detached();assert.equal(fallbackCalls.length,0);
+assert(element("button","웹 출처도 찾아보기"));
+element("button","웹 출처도 찾아보기").onclick();
+const fallbackSelects=children(webSection).filter(x=>x?.tag==="select");
+assert.equal(fallbackSelects[0].value,"성동구");assert.equal(fallbackSelects[1].value,"exhibition");
+assert.equal(element("input").checked,false);
+await element("button","보낼 검색어 확인").onclick();assert.equal(fallbackCalls.length,0);
+element("input").checked=true;element("input").onchange();
+await element("button","보낼 검색어 확인").onclick();assert.equal(fallbackCalls.length,1);
+assert.equal(fallbackCalls[0].mode,"preview");assert.equal(fallbackCalls[0].district,"성동구");
+await element("button","이 검색어로 웹 검색").onclick();
+assert.equal(fallbackCalls.length,2);assert.equal(fallbackCalls[1].mode,"search");
+assert.equal(fallbackCalls[1].category,"exhibition");assert.equal(drafts.length,fallbackWrites);
+assert(!JSON.stringify(fallbackCalls).includes("응 보여줘"));
+for(const unrelated of ["오늘 기분 어때","성수 전시 말고","그만","내 일정","홍대 성수 전시"]){
+  await v3Start();v3Proposal="none";await send("성수 전시");assert(webSection);
+  await send(unrelated);assert.equal(webSection,null,unrelated);
+}
+await v3Start();v3Proposal="none";await send("성수 전시");assert(webSection);
+node("#discover-new-chat").onclick();assert.equal(webSection,null);
+await send("응 보여줘");assert.equal(webSection,null);
+await v3Start();v3Proposal="none";await send("성수 전시");assert(webSection);
+const staleFallback=element("button","웹 출처도 찾아보기").onclick;scope++;c.discoveryPage();
+await staleFallback();assert.equal(fallbackCalls.length,2);
+c.fetch=fallbackFetch;
+console.log("PASS actionless model screenshot dialogue, explicit public criteria CTA, consent, no inferred query and scope cleanup");

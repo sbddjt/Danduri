@@ -183,7 +183,7 @@ DIALOGUE_PROPOSAL = (
     "후기 기준을 요청한 경우에만 그 기준은 확인할 수 없다고 짧게 알려줘. 코스를 원하지만 동네가 없으면 ask_course로 동네 하나만 물어봐. "
     "특정 활동이나 가게가 필수인 데이트라면 그 장소부터 찾아. 지역이 필요하면 한 번만 묻고, 짧은 지역 답변에도 open_explore를 써. 특정 가게를 가고 싶거나 그곳을 넣은 데이트를 원하면 분위기나 지역을 반복해서 묻지 말고 open_explore로 지점 확인을 제안해. "
     "여러 장소 코스를 원하고 동네와 종류가 있거나 알아서 코스 추천, 다른 코스, 한 장소 교체 요청이면 preview_course를 제안해. "
-    "짧은 대답은 최근 대화와 연결해. 후보 비교는 버튼을 누른 뒤에만 진행돼. 장소나 일정을 조회하거나 바꿨다고 하지 마. "
+    "짧은 대답은 최근 대화와 연결해. 후보 비교는 버튼을 누른 뒤에만 진행돼. 장소나 일정을 조회하거나 바꿨다고 하지 마. 제안할 앱 기능이 있으면 해당 proposal을 꼭 선택하고 버튼을 누르라고 안내해. none이면 검색하겠다고 약속하지 마. "
     "명시적으로 검색이나 화면 열기를 원하면 open_explore(장소 검색), open_date(데이트), open_movies(영화), open_events(행사) 중 하나. "
     '실행 인자 없이 JSON {"reply":"자연스러운 한국어 답변","proposal":"위 이름 하나"}만 출력해. '
     '답변은 짧은 한두 문장으로 하고 JSON 외 설명이나 마크다운은 쓰지 마.'
@@ -242,14 +242,22 @@ def parse_proposal(reply, version=1, web_search=False):
         if version == 3 and not fence:
             fallback = plain_proposal(reply)
             if fallback:
+                log.info("workers_chat reply_mode=plain_no_action")
                 return fallback
         raise ProviderResponseError("proposal_json") from None
     if (not isinstance(result, dict) or set(result) != {"reply", "proposal"} or
-            not isinstance(result["reply"], str) or not isinstance(result["proposal"], str)
-            or result["proposal"] not in allowed):
+            not isinstance(result["reply"], str) or not isinstance(result["proposal"], str)):
         raise ProviderResponseError("shape")
     if not public_text(result["reply"], limit=300):
         raise ProviderResponseError("unsafe")
+    if result["proposal"] not in allowed:
+        # Keep a separately validated natural reply on v3, but never repair
+        # the action. Malformed objects/arguments still fail closed.
+        if (version == 3 and re.fullmatch(r"[a-z_]{1,40}", result["proposal"])
+                and plain_proposal(result["reply"])):
+            log.info("workers_chat reply_mode=invalid_action_none")
+            return result["reply"], "none"
+        raise ProviderResponseError("shape")
     return result["reply"], result["proposal"]
 
 

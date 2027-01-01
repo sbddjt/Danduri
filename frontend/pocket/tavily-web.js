@@ -1,4 +1,4 @@
-// Only explicit model navigation proposals can expose the separate public search.
+// Public search uses a typed model offer or an independently validated app-only CTA.
 const tavilyDistricts=Object.freeze("강남구 강동구 강북구 강서구 관악구 광진구 구로구 금천구 노원구 도봉구 동대문구 동작구 마포구 서대문구 서초구 성동구 성북구 송파구 양천구 영등포구 용산구 은평구 종로구 중구 중랑구".split(" "));
 const tavilyCategories=Object.freeze({restaurant:"맛집",cafe:"카페",activity:"데이트 놀거리",exhibition:"전시",performance:"공연",event:"행사"});
 const tavilyDisclosure="선택한 서울 지역과 장소 종류만 Tavily에 보내요. Tavily는 검색어를 보관하거나 서비스 개선에 이용할 수 있으며, 다른 검색 서비스에 전달할 수도 있어요. 해외에서 처리될 수 있어요. 채팅, 우리 기록, 기기의 현재 위치·일정·개인정보는 보내지 않아요.";
@@ -7,6 +7,23 @@ function tavilyPublicQuery(district,category){
 }
 function tavilyPropose(proposal){
   return proposal==="offer_web_search";
+}
+// Keep only allowed public district/category enums. This is a display
+// affordance, never an automatic search or a model argument. Raw text is
+// discarded; ambiguous, negative, private and unrelated utterances clear it.
+function tavilyPublicContext(text,prior=null,now=Date.now()){
+  const affirmative=/^(?:(?:응응?|네|그래|좋아|알겠어)[,.!]?\s*)?(?:보여\s*줘|찾아\s*줘|찾으면\s*보여\s*줘|검색해\s*줘|어디(?:야|인지)?(?:\s*보여\s*줘)?)?[.!?？]?$/;
+  if(!text||typeof workersChatSafeInput!=="function"||!workersChatSafeInput(text)||discoverChoicePrivate(text)||discoverSensitiveConstraint(text)||
+     /아니|싫|취소|그만|말고|제외|빼줘|다른|우리|내\s|회사|학교|친구|가족|주소|전화|일정|코스|기록|메모|비밀|예약|봤어|갔어|다녀왔|했었/.test(text))return null;
+  if(prior&&prior.expires>now&&affirmative.test(text))return prior;
+  const districts=tavilyDistricts.filter(d=>new RegExp("(?:^|\\s)"+d+"(?=$|\\s|에서|근처|쪽|으로|에[\\s.!?])").test(text));
+  const aliases={"성수":"성동구","서울숲":"성동구","뚝섬":"성동구","홍대":"마포구","연남":"마포구","안국":"종로구","북촌":"종로구","인사동":"종로구","연신내":"은평구","구산":"은평구"};
+  for(const [alias,district] of Object.entries(aliases))
+    if(new RegExp("(?:^|\\s)"+alias+"(?=$|\\s|동|역|에서|근처|쪽|으로|에[\\s.!?])").test(text))districts.push(district);
+  const unique=[...new Set(districts)];
+  const categories=Object.entries({restaurant:/맛집|식당|음식점/,cafe:/카페|커피/,activity:/놀거리|체험|공방/,exhibition:/전시|미술관/,performance:/공연|연극|뮤지컬/,event:/행사|축제|팝업/}).filter(([,pattern])=>pattern.test(text)).map(([category])=>category);
+  if(unique.length!==1||categories.length!==1)return null;
+  return {district:unique[0],category:categories[0],expires:now+120000};
 }
 function tavilySafeSourceUrl(value){
   if(typeof value!=="string"||value.length>1000||!value.startsWith("https://")||/[\s\\\p{C}]/u.test(value))return "";

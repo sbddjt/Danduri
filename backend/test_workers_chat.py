@@ -334,8 +334,10 @@ class WorkersChatTest(TestCase):
             self.provider.assert_awaited_once()
             self.assertEqual(self.provider.await_args.args[1][1:], [{"role":"user","content":data["message"]}])
             self.assertEqual(self.post({**data,"proposalVersion":2}).status_code, 503)
-            for invalid in ('"save"', '"open_saved"', '{"type":"preview_course"}',
-                            '"preview_course","args":{"id":"fake"}'):
+            for invalid in ('"save"', '"open_saved"'):
+                self.provider.return_value = '{"reply":"좋아요","proposal":' + invalid + '}'
+                self.assertEqual(self.post(data).json()["proposal"], "none")
+            for invalid in ('{"type":"preview_course"}', '"preview_course","args":{"id":"fake"}'):
                 self.provider.return_value = '{"reply":"좋아요","proposal":' + invalid + '}'
                 self.assertEqual(self.post(data).status_code, 503)
 
@@ -388,7 +390,6 @@ class WorkersChatTest(TestCase):
             self.assertEqual(self.post({**data, "message": "다시 추천해줘"}).json()["reply"], "안녕하세요")
             self.assertEqual(self.provider.await_count, 2)
             for bad in ('앞말 ```json\n{"reply":"좋아요","proposal":"none"}\n```',
-                        '```json\n{"reply":"좋아요","proposal":"save"}\n```',
                         '```json\n{"reply":"<script>","proposal":"none"}\n```'):
                 self.provider.return_value = bad
                 self.assertEqual(self.post(data).status_code, 503)
@@ -503,16 +504,47 @@ class WorkersChatTest(TestCase):
             self.assertEqual(self.post({**legacy, "message": sequence[-1][0]}).json()["proposal"], "open_explore")
             self.assertNotIn(workers_chat.WEB_SEARCH_PROPOSAL, self.provider.await_args.args[1][0]["content"])
             self.provider.return_value = json.dumps({"reply":"웹에서 확인할까요?", "proposal":"offer_web_search"})
-            self.assertEqual(self.post({**legacy, "message":sequence[-1][0]}).status_code, 503)
+            self.assertEqual(self.post({**legacy, "message":sequence[-1][0]}).json()["proposal"], "none")
             # Plain recovery remains no action, even on a negotiated turn.
             self.provider.return_value = "웹 출처에서 현재 전시 정보를 찾아볼까요?"
             plain = self.post({**base, "message":sequence[-1][0]})
             self.assertEqual(plain.json()["proposal"], "none")
             with patch.object(tavily_route, "available", return_value=False):
                 self.provider.return_value = json.dumps({"reply":"웹에서 확인할까요?", "proposal":"offer_web_search"})
-                self.assertEqual(self.post({**base,"message":sequence[-1][0]}).status_code, 503)
+                self.assertEqual(self.post({**base,"message":sequence[-1][0]}).json()["proposal"], "none")
                 self.assertNotIn(workers_chat.WEB_SEARCH_PROPOSAL, self.provider.await_args.args[1][0]["content"])
             self.assertEqual(self.post({**base,"message":"안녕","webSearchVersion":True}).status_code, 422)
+
+    def test_invalid_v3_proposal_preserves_safe_reply_only(self):
+        data = self.turn(message="성수 전시", historyVersion=2, conversation="a"*32,
+                         proposalVersion=3, consentVersion=4)
+        with patch.object(workers_chat, "reserve", return_value=True) as reserve:
+            self.provider.return_value = '{"reply":"같이 찾아볼까요?","proposal":"look_up"}'
+            with self.assertLogs(workers_chat.log, level="INFO") as logs:
+                first = self.post(data)
+            self.assertEqual(first.status_code, 200)
+            self.assertEqual(first.json()["reply"], "같이 찾아볼까요?")
+            self.assertEqual(first.json()["proposal"], "none")
+            self.assertIn("reply_mode=invalid_action_none",str(logs.output))
+            self.assertNotIn("look_up",str(logs.output))
+            self.assertNotIn("같이 찾아볼까요?",str(logs.output))
+            self.provider.assert_awaited_once()
+            self.assertEqual(reserve.call_count,1)
+            follow = {**data,"message":"응 보여줘","history":{"turns":[{"user":"성수 전시","reply":"같이 찾아볼까요?"}],"proof":first.json()["historyProof"]}}
+            self.provider.return_value = "같이 찾아볼게요!"
+            self.assertEqual(self.post(follow).json()["proposal"],"none")
+            self.assertEqual(self.provider.await_count,2)
+            for value in ('{"reply":"개인정보 알려줘","proposal":"bad"}',
+                          '{"reply":"<script>","proposal":"bad"}',
+                          '{"reply":"좋아요","proposal":"https://example.com"}',
+                          '{"reply":"좋아요","proposal":"bad","args":{}}',
+                          '{"reply":"좋아요","proposal":{"action":"bad"}}',
+                          '{"reply":"좋아요","proposal":"bad"',
+                          '{"reply":"좋아요","proposal":"bad","proposal":"none"}'):
+                self.provider.return_value=value
+                self.assertEqual(self.post(data).status_code,503,value)
+            self.provider.return_value = '{"reply":"좋아요","proposal":"bad"}'
+            self.assertEqual(self.post({**data,"proposalVersion":2}).status_code,503)
 
     def test_provider_429_and_stale(self):
         p=self.turn()

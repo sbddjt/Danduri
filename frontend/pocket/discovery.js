@@ -650,10 +650,16 @@ function discoveryPage() {
   // Rehydrate only canonical bundled public rows, never a temporary/provider
   // object or a previously cached copy of a place. Invalid accepted plans are
   // discarded explicitly instead of being applied to a new catalogue.
-  let webSearch=null;
-  const clearWebSearch=()=>{webSearch?.controller?.abort();webSearch=null;};
+  let webSearch=null,publicWebContext=null;
+  const clearWebSearch=(clearContext=true)=>{webSearch?.controller?.abort();webSearch=null;if(clearContext)publicWebContext=null;};
   const push=(role,text,source="",course=null,notice="")=>{
-    if(role==="user"){retryTurn=null;clearWebSearch();}
+    if(role==="user"){
+      retryTurn=null;
+      const prior=publicWebContext||((webSearch&&["offer","choose","preview"].includes(webSearch.stage))?
+        {district:webSearch.district,category:webSearch.category,expires:webSearch.expires}:null);
+      publicWebContext=typeof tavilyPublicContext==="function"?tavilyPublicContext(text,prior):null;
+      clearWebSearch(false);
+    }
     messages=[...messages,{role,text,source,course,notice:Object.hasOwn(discoverAnswerNotice,notice)?notice:""}].slice(-20);
     if(places.length&&!messages.some(m=>m.course)){places=[];options=null;}
   };
@@ -1052,7 +1058,8 @@ function discoveryPage() {
       // No provider search on a chat turn: the model may offer a separate,
       // user-confirmed regional/category lookup, never generate its query.
       if(permission.dialogueFirst&&permission.webSearch===true&&tavilyPropose(result.proposal)){
-        webSearch={stage:"offer",district:"",category:"",consent:false,turn:ticket,expires:Date.now()+120000};
+        const criteria=publicWebContext&&publicWebContext.expires>Date.now()?publicWebContext:null;
+        webSearch={stage:"offer",district:criteria?.district||"",category:criteria?.category||"",consent:false,turn:ticket,expires:criteria?.expires||Date.now()+120000};
         // Typed model offer is not a map search or permission to send data.
         // Keep existing course intact and wait for explicit public selection.
         followNext=true;paint();return;
@@ -1066,6 +1073,12 @@ function discoveryPage() {
         if(nearby){collecting=null;contextPreview=nearby;}
         else if(locality?.required)collecting=null;
         else offerAction(result.proposal,query,ticket);
+        // An independently grounded public request should not become an
+        // empty promise when the model produces prose without an action.
+        if(!contextPreview&&permission.webSearch===true&&publicWebContext?.expires>Date.now()){
+          webSearch={stage:"offer",district:publicWebContext.district,category:publicWebContext.category,
+            consent:false,turn:ticket,expires:publicWebContext.expires,appFallback:true};
+        }
         followNext=true;paint();return;
       }
       const navigation={open_explore:["explore","장소 찾기"],open_date:["plans","데이트"],open_movies:["movies","영화"],open_events:["events","공연·행사"],open_saved:["saved","저장한 장소"]};
@@ -1261,7 +1274,8 @@ function discoveryPage() {
     const mapFallback=()=>{clearWebSearch();resetExplorer();H("explore");};
     add("strong","웹 출처 검색");
     if(state.stage==="offer"){
-      add("p","앱의 장소 목록과 별도로 지역과 종류를 선택해 실제 웹 출처를 찾을 수 있어요.");
+      add("p",state.appFallback?"아직 검색하지 않았어요. 아래에서 웹 출처를 직접 확인해 주세요.":"앱의 장소 목록과 별도로 지역과 종류를 선택해 실제 웹 출처를 찾을 수 있어요.");
+      if(tavilyPublicQuery(state.district,state.category))add("p",tavilyPublicQuery(state.district,state.category));
       button("웹 출처도 찾아보기","secondary",()=>{
         if(Date.now()>=state.expires){clearWebSearch();paint();return;}
         changeStage("choose");
