@@ -35,6 +35,16 @@ def quota_path(main):
     return path
 
 
+def available(main):
+    if tavily_search.enabled_key() is None:
+        return False
+    try:
+        quota_path(main)
+        return True
+    except HTTPException:
+        return False
+
+
 def reserve(path, seat_hash, ticket_hash):
     now = int(time.time())
     day = int(datetime.fromtimestamp(now, UTC).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
@@ -122,11 +132,22 @@ async def handle(request, main):
 
     async def charge():
         nonlocal reservation
-        if await main.analysis_account(request) != account or not valid(payload["ticket"]):
-            reservation = "expired"
-            return False
         reservation = await asyncio.to_thread(reserve, path, seat_hash, ticket_hash)
-        return reservation == "ok"
+        if reservation != "ok":
+            return False
+        # Storage may have waited on a concurrent transaction; re-check
+        # authenticated scope and ticket after the await and before outbound.
+        try:
+            still_authorized = await main.analysis_account(request) == account and valid(payload["ticket"])
+        except HTTPException:
+            still_authorized = False
+        if not still_authorized:
+            reservation = "expired"
+            # Keep charged attempt (including the one-use ticket), release
+            # only this lease. A storage failure leaves the bounded lease.
+            await asyncio.to_thread(finish, path, ticket_hash, "expired")
+            return False
+        return True
 
     try:
         result = await tavily_search.search(intent, reserve=charge)

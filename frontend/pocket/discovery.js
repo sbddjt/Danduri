@@ -1056,7 +1056,7 @@ function discoveryPage() {
       push("assistant",result.reply,"workers",null,followup);
       // No provider search on a chat turn: the model may offer a separate,
       // user-confirmed regional/category lookup, never generate its query.
-      if(permission.dialogueFirst&&tavilyPropose(result.proposal,query))
+      if(permission.dialogueFirst&&permission.webSearch===true&&tavilyPropose(result.proposal,query))
         webSearch={stage:"offer",district:"",category:"",consent:false,turn:ticket,expires:Date.now()+120000};
       let nearby=null;
       if(permission.dialogueFirst){

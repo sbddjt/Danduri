@@ -101,6 +101,36 @@ class TavilyRouteTest(TestCase):
             self.assertEqual(self.post(turn).status_code, 403)
         self.assertEqual(len(self.calls), 1)
 
+    def test_scope_changed_during_reservation(self):
+        original = tavily_route.reserve
+        def reserve_then_switch(*args):
+            result = original(*args)
+            self.state["space"]["seat"] = 2
+            return result
+        turn = self.preview()
+        with patch.object(tavily_route, "reserve", side_effect=reserve_then_switch):
+            result = self.post(turn)
+        self.assertEqual(result.status_code, 403, result.text)
+        self.assertEqual(self.calls, [])
+        with transaction(self.path) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM tavily_attempts").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT lease_until FROM tavily_guard WHERE singleton=1").fetchone()[0], 0)
+        self.state["space"]["seat"] = 1
+        self.assertEqual(self.post(turn).json()["detail"], "already_used")
+
+    def test_nonsecret_capability_flag(self):
+        flags = {"DANDURI_WORKERS_CHAT": "1", "DANDURI_WORKERS_AI_FREE_CONFIRMED": "1",
+                 "DANDURI_WORKERS_AI_ACCOUNT_ID": "a"*32, "DANDURI_WORKERS_AI_TOKEN": "synthetic"}
+        def capability():
+            return self.client.post("/v1/workers-chat", json={"capability": True}, headers={"Origin": ORIGIN}).json()
+        with patch.dict(os.environ, flags):
+            self.assertIs(capability().get("webSearch"), True)
+            with patch.dict(os.environ, {"DANDURI_TAVILY_SEARCH": "0"}):
+                self.assertNotIn("webSearch", capability())
+            with patch.object(main, "HOSTED", True):
+                self.assertNotIn("webSearch", capability())
+        self.assertEqual(self.calls, [])
+
     def test_usage_ambiguity_halts(self):
         self.reply = {"results": [SAMPLE], "usage": {"credits": 2}}
         self.assertEqual(self.post(self.preview()).status_code, 503)

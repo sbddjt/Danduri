@@ -1,6 +1,6 @@
 # Optional public web source search
-Backend commit 3a8319a was verified with Python 3.12.16/httpx 0.28.1:
-9 transport + 8 actual FastAPI/SQLite fixtures, and 73 related tests in total.
+Backend commit 3a8319a and the reviewed child were verified with Python 3.12.16/httpx 0.28.1:
+9 transport + 10 actual FastAPI/SQLite fixtures, and 75 related tests in total (after review fixes).
 The existing CI dependency pins and browser/Android are separate gates.
 No live Tavily query or real account was used.
 
@@ -8,7 +8,7 @@ No live Tavily query or real account was used.
 Save server-only DANDURI_TAVILY_API_KEY; no key in frontend or chat.
 Keep DANDURI_TAVILY_SEARCH, DANDURI_TAVILY_FREE_CONFIRMED and
 DANDURI_TAVILY_PAYG_OFF_CONFIRMED unset/0 until reviewed integrated UI and CI.
-All three must equal 1 and the key must be valid. These flags are operator
+All three must equal 1 and the key must be valid. The existing worker readiness capability advertises only a nonsecret webSearch:true field when configured and storage is available; otherwise the optional chat CTA stays hidden. These flags are operator
 attestations that Researcher Free (1000 credits/month) and pay-as-you-go OFF
 have been verified in the account. No paid fallback, no automatic retries.
 Hosted Render requires existing DANDURI_DATABASE_URL (durable PostgreSQL);
@@ -53,3 +53,5 @@ https://help.tavily.com/articles/4025347510-displaying-publishing-output
 https://www.tavily.com/privacy
 https://www.tavily.com/terms
 https://www.tavily.com/acceptable-use-policy
+
+The mocked conversation fixture also checks one explicit preview/send and late response rejection after new chat, logout, seat change, consent revoke and tab navigation. Standalone offline mobile smoke includes 320/390 px web cards and tap bounds; generation only was checked in cloud because Chromium/WebKit executable binaries were absent. Do not treat this as measured browser layout.

@@ -1156,7 +1156,7 @@ const v3Chooser=c.fetch;
 c.fetch=async(path,req)=>{
   assert.equal(path,"/v1/workers-chat");
   const body=JSON.parse(req.body);
-  if(body.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3})};
+  if(body.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3,webSearch:true})};
   v3Requests.push(body);
   if(body.kind==="choose_course")return v3Chooser(path,req);
   assert.equal(body.proposalVersion,3);
@@ -1523,3 +1523,38 @@ await v3Turn("카페 보여줘","open_explore",true);await tapOffer();
 const idx=vm.runInContext("discoverSession.messages.length-1",c);
 node("#near-add-"+idx+"-1").onclick();assert.deepEqual(Array.from(drafts.at(-1).ids),[nearbyIds[1]]);
 console.log("PASS model-selected local places, names, map IDs, scoped draft and cancellation");
+
+// A pending web lookup may finish after abort, scope change or navigation;
+// it must never render in the new view, and user actions cannot resend.
+for(const event of ["new","seat","logout","revoke","tab"]){
+  const workersFetch=c.fetch;let releaseWeb,webCount=0;
+  c.fetch=async(path,req)=>{
+    if(path!=="/v1/tavily-search")return workersFetch(path,req);
+    webCount++;const data=JSON.parse(req.body);
+    if(data.mode==="preview")return {ok:true,json:async()=>({query:"서울 마포구 카페",ticket:webProof})};
+    await new Promise(resolve=>{releaseWeb=resolve;});
+    return {ok:true,json:async()=>({query:"서울 마포구 카페",status:"ok",
+      sources:[{title:"이전 화면 출처",url:"https://tour.seoul.go.kr/stale",snippet:"늦은 응답"}]})};
+  };
+  const writesBeforeWeb=drafts.length;
+  await v3Start();v3Proposal="open_explore";await send("합성 카페 검색해줘");
+  assert(offerShown());assert.equal(drafts.length,writesBeforeWeb);
+  element("button","웹 출처도 찾아보기").onclick();
+  const inputs=children(webSection).filter(x=>x?.tag==="select");
+  inputs[0].value="마포구";inputs[0].onchange();inputs[1].value="cafe";inputs[1].onchange();
+  element("input").checked=true;element("input").onchange();
+  await element("button","보낼 검색어 확인").onclick();
+  const staleButton=element("button","이 검색어로 웹 검색");
+  const inFlight=staleButton.onclick();
+  for(let i=0;i<10&&!releaseWeb;i++)await flushWorkers();
+  assert(releaseWeb);assert.equal(webCount,2);
+  if(event==="new")node("#discover-new-chat").onclick();
+  if(event==="seat"){scope++;c.discoveryPage();}
+  if(event==="logout")c.clearDiscoverSession();
+  if(event==="revoke")node("#workers-chat-revoke").onclick();
+  if(event==="tab")c.H("plans");
+  releaseWeb();await inFlight;await staleButton.onclick();
+  assert.equal(webCount,2,event);assert(!element("strong","이전 화면 출처"),event);
+  c.fetch=workersFetch;
+}
+console.log("PASS web search pending response cancellation on new chat, seat change, logout, consent revoke, and tab navigation");
