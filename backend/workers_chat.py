@@ -724,8 +724,12 @@ def discard_native_companion(value):
         return
     try:
         neutral = native_reply(value)
-        # Do not silently turn an explicit refusal into a search offer.
-        if re.search(r"죄송|거절|불가능|(?:검색|조회|확인|제안)(?:을|를)?(?:할수없|하지못|할수없습|못하)",
+        # Do not turn a prospective refusal into a search offer. Compact
+        # whitespace catches polite/spaced negatives; truthful past tense
+        # ("아직 검색하지 않았어요") is not a refusal. Exclude "제안해"
+        # from the separate "안 해" pattern.
+        if re.search(r"죄송|거절|불가능|수없|하지못|못하|지않(?:을|겠|으려|기로)|"
+                     r"(?<!제)안(?:해|할|하겠|찾|검색|조회|확인|제안)",
                      re.sub(r"\s+", "", neutral)):
             raise ProviderResponseError("semantic_mixed")
     except ProviderResponseError:
