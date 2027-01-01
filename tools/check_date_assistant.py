@@ -413,18 +413,44 @@ def check_normal_motion(browser, server):
     expect(page.locator(".phone")).not_to_have_attribute("inert","")
     page.locator("#tabs [data-act=assistant]").click()
     wait_for_page_condition(page,"() => document.querySelector('.discover-heart-photo')?.naturalWidth>0 && document.querySelector('#discover-companion')?.dataset.visible==='true'",3500)
-    def assert_moving():
+    def assert_moving(name="discover-heart-float"):
         before=page.evaluate("""() => {const el=document.querySelector('.discover-heart-media');return {transform:getComputedStyle(el).transform,time:el.getAnimations()[0]?.currentTime,name:getComputedStyle(el).animationName};}""")
-        assert before["name"]=="discover-heart-float" and before["time"] is not None,before
+        assert before["name"]==name and before["time"] is not None,before
         # Actual browser clock must advance AND the rendered transform change.
         page.evaluate("value => {window.qaMotionBefore=value;}",before)
         wait_for_page_condition(page,"""() => {const el=document.querySelector('.discover-heart-media'),s=getComputedStyle(el);return s.animationPlayState==='running' && el.getAnimations()[0]?.currentTime>window.qaMotionBefore.time+100 && s.transform!==window.qaMotionBefore.transform;}""",3500)
+    def assert_body_motion(name,minimum_lift):
+        # Deterministically sample the real CSS motion while the wrapper and
+        # composer stay in flow. The normal clock assertion above separately
+        # proves that the animation plays rather than just having keyframes.
+        values=page.evaluate("""() => {
+          const avatar=document.querySelector('#discover-companion');
+          const media=avatar.querySelector('.discover-heart-media');
+          const form=document.querySelector('#discover-search-form');
+          const animation=media.getAnimations()[0],original=animation.currentTime;
+          const duration=animation.effect.getComputedTiming().duration;
+          const rect=el=>[el.offsetWidth,el.offsetHeight,el.offsetTop,el.offsetLeft];
+          const before=[rect(avatar),rect(form)], samples=[];
+          try {
+            for(const phase of [0,.18,.23,.25,.35,.5,.65,.75,.76,.9]){
+              animation.currentTime=Number(duration)*phase;
+              const matrix=new DOMMatrixReadOnly(getComputedStyle(media).transform);
+              samples.push({x:matrix.e,y:matrix.f,angle:Math.atan2(matrix.b,matrix.a)*180/Math.PI});
+            }
+          } finally { animation.currentTime=original; }
+          return {name:getComputedStyle(media).animationName,samples,layout:JSON.stringify(before)===JSON.stringify([rect(avatar),rect(form)]),
+            count:document.querySelectorAll('#discover-companion').length};
+        }""")
+        assert values["name"]==name and values["layout"] and values["count"]==1,values
+        assert min(p["y"] for p in values["samples"])<=-minimum_lift,values
+        assert min(p["angle"] for p in values["samples"])<=-4 and max(p["angle"] for p in values["samples"])>=4,values
     def assert_face(mode):
         face=page.locator(".discover-heart-face")
         expect(face).to_be_visible()
         expected={"idle":"idle","thinking":"think","answer":"answer","rest":"rest"}[mode]
         assert face.evaluate("(el,expected)=> [...el.querySelectorAll('.discover-heart-mouth>*')].filter(p=>getComputedStyle(p).visibility==='visible').map(p=>p.getAttribute('class')).join('') === 'discover-heart-mouth-'+expected",expected)
     assert_moving()
+    assert_body_motion("discover-heart-float",9)
     assert_face("idle")
     before=page.evaluate("""() => {const face=document.querySelector('.discover-heart-face');return [...face.querySelectorAll('.discover-heart-eyes,.discover-heart-gaze')].map(el=>({time:el.getAnimations()[0]?.currentTime, name:getComputedStyle(el).animationName}));}""")
     assert [item["name"] for item in before]==["discover-heart-gaze","discover-heart-blink"] and all(item["time"] is not None for item in before),before
@@ -435,17 +461,20 @@ def check_normal_motion(browser, server):
     for mode in ("thinking","rest","idle"):
         page.locator("#discover-companion .discover-heart").evaluate("(el,mode)=>{el.className='discover-heart '+mode}",mode)
         assert_face(mode)
+        if mode=="thinking":
+            assert_body_motion("discover-heart-think",6)
     for _ in range(9):
         page.locator("#discover-query").fill("안녕")
         page.locator("#discover-search-form button[type=submit]").click()
     wait_for_page_condition(page,"() => document.querySelector('#discover-companion')?.dataset.visible==='true'",3500)
-    assert_moving()
+    assert_moving("discover-heart-answer")
+    assert_body_motion("discover-heart-answer",6)
     assert_face("answer")
     page.locator(".discover-scroll").evaluate("el => {el.scrollTop=0;}")
     wait_for_page_condition(page,"() => document.querySelector('#discover-companion')?.dataset.visible==='false' && getComputedStyle(document.querySelector('.discover-heart-media')).animationPlayState==='paused' && [...document.querySelectorAll('.discover-heart-face .discover-heart-eyes,.discover-heart-face .discover-heart-gaze')].every(el=>getComputedStyle(el).animationPlayState==='paused')",3500)
     page.locator(".discover-scroll").evaluate("el => {el.scrollTop=el.scrollHeight;}")
     wait_for_page_condition(page,"() => document.querySelector('#discover-companion')?.dataset.visible==='true'",3500)
-    assert_moving()
+    assert_moving("discover-heart-answer")
     page.emulate_media(reduced_motion="reduce")
     wait_for_page_condition(page,"() => getComputedStyle(document.querySelector('.discover-heart-media')).animationName==='none' && [...document.querySelectorAll('.discover-heart-face .discover-heart-eyes,.discover-heart-face .discover-heart-gaze')].every(el=>getComputedStyle(el).animationName==='none')",3500)
     assert draft(page) is None and not server.saves

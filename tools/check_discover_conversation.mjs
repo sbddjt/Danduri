@@ -505,7 +505,7 @@ assert.equal(node(".workers-chat-status-row").hidden,false);
 assert.match(node("#workers-chat-status").textContent,/연결 확인/);
 assert.equal(node("#workers-chat-stop").hidden,false);
 assert.equal(node("#workers-chat-unavailable").hidden,true);
-assert.match(css,/rotate\(-3deg\)/);assert.match(css,/rotate\(3deg\)/);assert.match(css,/42%,43%,85%,86%\{transform:scaleY\(\.12\)/);
+const floatMotion=css.split("@keyframes discover-heart-float")[1]?.split("@keyframes")[0]||"";assert(floatMotion.includes("rotate(-6deg)")&&floatMotion.includes("rotate(6deg)")&&floatMotion.includes("var(--heart-lift)"));assert(css.includes(".discover-heart.thinking .discover-heart-media{animation:discover-heart-think"));assert(css.includes(".discover-heart.answer .discover-heart-media{animation:discover-heart-answer"));assert.match(css,/42%,43%,85%,86%\{transform:scaleY\(\.12\)/);
 console.log("AI readiness: guest/paired/native/security status and explicit existing auth actions; reduced-motion safe sway passed.");
 
 // A verified same-scope membership change must update the live assistant.
