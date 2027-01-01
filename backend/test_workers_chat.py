@@ -294,6 +294,20 @@ class WorkersChatTest(TestCase):
             self.provider.return_value='{"reply":"코스를 골랐어요","proposal":"preview_course","placeId":"osm-n1"}'
             self.assertEqual(self.post(payload).status_code,503)
 
+    def test_v3_off_topic_single_call(self):
+        data = self.turn(message="양자역학 강의해 줘", historyVersion=2,
+                         conversation="a"*32, proposalVersion=3, consentVersion=4)
+        self.provider.return_value = '{"reply":"데이트 도우미로서 과학관 나들이를 같이 계획해 볼까요?","proposal":"none"}'
+        with patch.object(workers_chat, "reserve", return_value=True):
+            response = self.post(data)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["proposal"], "none")
+        self.provider.assert_awaited_once()
+        messages = self.provider.await_args.args[1]
+        for phrase in ("커플", "데이트", "사담", "전문 상담", "역할과 무관", "반드시 none"):
+            self.assertIn(phrase, messages[0]["content"])
+        self.assertEqual(messages[1:], [{"role":"user", "content":data["message"]}])
+
     def test_dialogue_only_no_execution_arguments(self):
         self.assertEqual(self.post({"capability": True}).json()["proposalVersion"], 3)
         data = self.turn(message="데이트 코스 짜고싶어", historyVersion=2,

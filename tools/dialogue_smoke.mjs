@@ -11,13 +11,15 @@ const fixture=async function(window){
     pairReady=()=>true,storedDateDraft=()=>null,courseBasket=new Set(),h=String,
     personalPage=(_title,html)=>{Ue.innerHTML=html;},O=String,S=()=>"",u=()=>"",
     seoulDay=()=>"2027-01-01",fe=seoulDay,_=String,transientDatePlace=()=>false,hasPoint=()=>true;
-  let calls=0;
+  let calls=0,release;
   const proof=()=>Math.floor(Date.now()/1000)+"."+"a".repeat(64);
   const fetch=async(url,{body})=>{
     if(url!=="/v1/workers-chat")throw Error("unexpected route");
     const req=JSON.parse(body);
     if(req.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3})};
     calls++;
+    if(req.message==="잠시만")await new Promise(resolve=>{release=resolve;});
+    if(req.message==="연결 확인")return {ok:false,status:503,headers:{get:()=>null}};
     return {ok:true,json:()=>({reply:"우리 같이 생각해 봐요.",historyProof:proof(),
       proposal:req.message.includes("짜고")?"ask_course":"preview_course"})};
   };
@@ -46,6 +48,21 @@ const fixture=async function(window){
   check(!k("#discover-context-apply")&&!k("[data-course-turn]"),"stale action");
   check(calls===6&&k("#discover-conversation").querySelectorAll(".workers-reply-label").length===6,"response count");
   check(document.documentElement.scrollWidth<=innerWidth+1,"overflow");
+  const submit=k("#discover-search-form button[type=submit]"),input=k("#discover-query");
+  for(let i=0;i<20;i++)await send("안녕");
+  check(k("#discover-conversation").querySelectorAll(".assistant-message").length===20,"bounded transcript");
+  await send("연결 확인");
+  const row=k(".workers-chat-status-row"),rect=row.getBoundingClientRect();
+  check(!submit.disabled&&!row.hidden&&!row.closest(".discover-scroll")&&row.nextElementSibling===input.form,"status location");
+  check(row.textContent.includes("연결은 유지")&&rect.height>0&&rect.top>=0&&rect.bottom<=input.getBoundingClientRect().top&&
+        input.getBoundingClientRect().bottom<=innerHeight+1,"visible recovery "+JSON.stringify(rect));
+  await send("잠시만");
+  check(row.hidden&&submit.disabled&&!input.disabled&&!input.readOnly,"pending");
+  const sent=calls;
+  await send("다음 문장");
+  check(calls===sent,"duplicate");
+  release();await wait();
+  check(!submit.disabled&&input.value==="다음 문장"&&calls===sent,"draft retained");
   document.body.textContent="PASS "+innerWidth;
 };
 const body=fixture.toString().replace("// SOURCE",()=>[core,src("workers-chat"),src("discovery")].join("\n"));

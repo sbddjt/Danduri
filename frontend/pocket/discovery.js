@@ -590,8 +590,9 @@ function discoveryPage() {
     '<div id="workers-chat-unavailable" class="workers-chat-unavailable" hidden><p id="workers-chat-unavailable-reason" role="status"></p><button type="button" id="workers-chat-unavailable-action" class="secondary" hidden></button></div>'+
     '<div id="workers-chat-connect" class="workers-chat-connect" hidden>'+
       '<div id="workers-chat-consent" class="workers-chat-consent" hidden><strong>AI 대화 사용하기</strong><p>'+h(typeof workersChatDisclosure==="string"?workersChatDisclosure:"")+'</p><div><button type="button" id="workers-chat-cancel" class="secondary">나중에</button><button type="button" id="workers-chat-allow" class="primary">동의하고 사용</button></div></div>'+
-      '<div id="workers-chat-options" class="workers-chat-options" hidden><button type="button" id="workers-chat-retry" class="secondary" hidden>다시 확인</button><button type="button" id="workers-chat-revoke" class="secondary">외부 AI 사용 중지</button></div><div class="workers-chat-status-row"><p id="workers-chat-status" role="status"></p><button type="button" id="workers-chat-stop" class="secondary" hidden>취소</button></div></div>'+
+      '<div id="workers-chat-options" class="workers-chat-options" hidden><button type="button" id="workers-chat-retry" class="secondary" hidden>다시 확인</button><button type="button" id="workers-chat-revoke" class="secondary">외부 AI 사용 중지</button></div></div>'+
     '<div id="discover-conversation" role="log" aria-live="polite"></div></div>'+
+    '<div class="workers-chat-status-row" hidden><p id="workers-chat-status" role="status" aria-live="polite"></p><button type="button" id="workers-chat-stop" class="secondary" hidden>취소</button></div>'+
     '<form id="discover-search-form" class="discover-search" role="search">'+
       '<label class="visually-hidden" for="discover-query">장소 검색 또는 코스 추천 요청</label>'+
       '<input id="discover-query" type="search" maxlength="85" autocomplete="off" placeholder="예: 홍대에서 2시간 데이트 코스">'+
@@ -707,6 +708,10 @@ function discoveryPage() {
     current,paused:session.tastesPaused===true,setPaused:value=>{session.tastesPaused=value;},onChange:refreshTaste
   });};
   newChat.hidden=messages.length===0;refreshTaste();
+  const statusRow=k(".workers-chat-status-row");
+  const syncComposer=()=>{
+    form.querySelector("button[type=submit]").disabled=Boolean(pending||pendingConsent);
+  };
   const workerUi=(status="")=>{
     const cooling=workers?.cooldownStatus?.();
     if(!status&&cooling)status=workersChatConnectionMessage(cooling);
@@ -714,10 +719,11 @@ function discoveryPage() {
     toggle.disabled=workersConnecting;
     workerAllow.disabled=workersConnecting;
     workerAllow.textContent=pendingConsent?"동의하고 보내기":"동의하고 사용";
-    form.querySelector("button[type=submit]").disabled=Boolean(pendingConsent);
+    syncComposer();
+    statusRow.hidden=!workersAvailable||(!status&&!workersConnecting);
     workerStop.hidden=!workersConnecting;
     workerRetry.hidden=permission.status==="ok";
-    connect.hidden=!workersAvailable||(!status&&consent.hidden&&workerOptions.hidden);
+    connect.hidden=!workersAvailable||(consent.hidden&&workerOptions.hidden);
   };
   const resetWorkers=(keepPermission=false)=>{
     workers?.dispose(keepPermission);workers=makeWorkers();
@@ -841,7 +847,7 @@ function discoveryPage() {
   }
   async function workerTurn(query,followup=""){
     const target=workers;
-    pending=true;workersPending=true;const ticket=++turn;paint();
+    pending=true;workersPending=true;const ticket=++turn;workerUi();paint();
     let result;
     try{result=await target.send(query);}catch{result={status:"unavailable"};}
     if(!current()||ticket!==turn||target!==workers)return;
@@ -1015,13 +1021,14 @@ function discoveryPage() {
       if(pending)push("assistant","화면이 바뀌어 추천을 중단했어요. "+(places.length?"이전 코스는 그대로예요. ":"")+"다시 요청해 주세요.");
       snapshot();
     }
-    pending=false;active=false;
+    pending=false;workersPending=false;syncComposer();statusRow.hidden=true;active=false;
     if(n.refreshDiscoverPreferenceAccess===refreshTaste)delete n.refreshDiscoverPreferenceAccess;
     if(n.stopDiscoverView===stopView)delete n.stopDiscoverView;
   };
   n.stopDiscoverView=stopView;
   function paint() {
     if(!current())return;
+    syncComposer();
     paintContextChip();
     const before=companion.getBoundingClientRect?.();
     companion.getAnimations?.().forEach(animation=>animation.cancel());

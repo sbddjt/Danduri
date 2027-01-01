@@ -3202,8 +3202,8 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .workers-chat-connect>p:empty{display:none}
 .workers-chat-consent strong{display:block;margin:0 0 6px;font-size:.9rem}
 .workers-chat-options button{min-height:44px;padding:8px 12px;border-radius:14px}
-.workers-chat-status-row{display:flex;align-items:center;gap:8px;max-width:100%}
-.workers-chat-status-row:has(p:empty) {display:none}
+.workers-chat-status-row{flex:none;display:flex;align-items:center;gap:8px;max-width:100%}
+.workers-chat-status-row[hidden]{display:none}
 .workers-chat-status-row p{margin:0;font-size:.78rem;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
 .workers-chat-status-row button{min-height:44px;min-width:44px;padding:6px 10px}
 .workers-chat-status-row button[hidden],.workers-chat-options button[hidden]{display:none}

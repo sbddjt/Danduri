@@ -500,7 +500,11 @@ c.window.DanduriWeb=true;c.window.DanduriNative=false;c.window.location={protoco
 assert.equal(node("#workers-chat-connect").hidden,true);assert.equal(node("#workers-chat-unavailable").hidden,false);assert.match(node("#workers-chat-unavailable-reason").textContent,/로그인/);assert.equal(loginClicks,0);
 node("#workers-chat-unavailable-action").onclick();assert.equal(loginClicks,1);assert.equal(partnerClicks,0);
 c.coupleState={signed:true};scope++;c.discoveryPage();assert.match(node("#workers-chat-unavailable-reason").textContent,/커플 연결/);node("#workers-chat-unavailable-action").onclick();assert.equal(partnerClicks,1);
-c.pairReady=()=>true;scope++;c.discoveryPage();assert.equal(node("#workers-chat-connect").hidden,false);assert.equal(node("#workers-chat-unavailable").hidden,true);
+c.pairReady=()=>true;scope++;c.discoveryPage();
+assert.equal(node(".workers-chat-status-row").hidden,false);
+assert.match(node("#workers-chat-status").textContent,/연결 확인/);
+assert.equal(node("#workers-chat-stop").hidden,false);
+assert.equal(node("#workers-chat-unavailable").hidden,true);
 assert.match(css,/rotate\(-3deg\)/);assert.match(css,/rotate\(3deg\)/);assert.match(css,/42%,43%,85%,86%\{transform:scaleY\(\.12\)/);
 console.log("AI readiness: guest/paired/native/security status and explicit existing auth actions; reduced-motion safe sway passed.");
 
@@ -659,7 +663,9 @@ scope++;c.discoveryPage();await flushWorkers();await send("배고파");
 assert.deepEqual(warmBodies,[{capability:true}]);assert.equal(node("#workers-chat-allow").textContent,"동의하고 보내기");assert(node("#workers-chat-allow").disabled);
 warmResolve({ok:true,json:async()=>({ticket:proof()})});await flushWorkers();
 assert.equal(warmBodies.length,1);assert(!node("#workers-chat-allow").disabled);
+assert.equal(node("button[type=submit]").disabled,true,"waiting for explicit consent");
 await node("#workers-chat-allow").onclick();assert.equal(warmBodies.length,2);assert.equal(warmBodies[1].message,"배고파");
+assert.equal(node("button[type=submit]").disabled,false);
 scope++;c.discoveryPage();await flushWorkers();await send("심심해");
 const beforeInvalidation=warmBodies.length;const oldAllow=node("#workers-chat-allow").onclick;
 c.invalidateVenueSearch();assert(warmSignal.aborted);
@@ -1266,8 +1272,28 @@ for(const mode of ["args","quota","invalid"]){
   assert(!vm.runInContext("discoverSession.workerHistory.turns",c));
 }
 await v3Start();v3Mode="hold";v3Proposal="preview_course";
+const submitV3=node("button[type=submit]"),draftV3=node("#discover-query");
+const heldReply=send("홍대 코스 추천");await flushWorkers();
+assert.equal(submitV3.disabled,true);
+const heldCount=v3Requests.length;
+await send("다음에 보낼 문장");
+assert.equal(v3Requests.length,heldCount);
+releaseV3();await heldReply;
+assert.equal(submitV3.disabled,false);
+assert.equal(draftV3.value,"다음에 보낼 문장");
+v3Mode="network";await send("안녕");
+assert.equal(submitV3.disabled,false);
+assert.equal(node(".workers-chat-status-row").hidden,false);
+await v3Start();v3Mode="hold";
+const revokedReply=send("안녕");await flushWorkers();
+assert(submitV3.disabled);
+node("#workers-chat-revoke").onclick();releaseV3();await revokedReply;
+assert.equal(submitV3.disabled,false);
+await v3Start();
 const v3Pending=send("홍대 코스 추천");
-await flushWorkers();c.clearDiscoverSession();releaseV3();await v3Pending;
+await flushWorkers();assert(submitV3.disabled);c.clearDiscoverSession();
+assert.equal(submitV3.disabled,false);
+releaseV3();await v3Pending;
 assert.equal(log(),"");assert.equal(drafts.length,v3Writes);
 console.log("PASS v3 model-first dialogue, private taste, explicit actions, slots, expiry, quota and logout");
 
