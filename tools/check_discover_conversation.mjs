@@ -1687,10 +1687,17 @@ await element("button","이 검색어로 웹 검색").onclick();
 assert.equal(fallbackCalls.length,2);assert.equal(fallbackCalls[1].mode,"search");
 assert.equal(fallbackCalls[1].category,"exhibition");assert.equal(drafts.length,fallbackWrites);
 assert(!JSON.stringify(fallbackCalls).includes("응 보여줘"));
-for(const unrelated of ["오늘 기분 어때","성수 전시 말고","그만","내 일정","홍대 성수 전시","성수 전시 카페","성수동료 전시","."]){
+for(const unrelated of ["오늘 기분 어때","성수 전시 말고","그만","내 일정","홍대 성수 전시","성수 전시 카페","성수동료 전시",".","성수 카페 분위기가 참 좋아","홍대 카페는 예쁘네"]){
   await v3Start();v3Proposal="none";await send("성수 전시");assert(webSection);
   await send(unrelated);assert.equal(webSection,null,unrelated);
 }
+for(const ordinary of ["성수 카페 분위기가 참 좋아","홍대 카페는 예쁘네","성수 카페가 있어","성수 카페 자주 가고 있어"]){
+  await v3Start();v3Proposal="none";await send(ordinary);assert.equal(webSection,null,ordinary);
+  await send("응 보여줘");assert.equal(webSection,null,ordinary);
+}
+await v3Start();v3Proposal="none";await send("성수에서 볼 만한 전시 있어?");
+assert(webSection);
+await send("응 보여줘");assert(webSection);
 await v3Start();v3Proposal="none";v3Mode="answer_invalid";
 await send("성수 전시");
 assert(webSection);assert.match(log(),/답변 미수신/);assert.doesNotMatch(log(),/AI 답변/);

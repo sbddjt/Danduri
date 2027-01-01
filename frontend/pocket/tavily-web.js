@@ -20,6 +20,14 @@ function tavilyPublicContext(text,prior=null,now=Date.now()){
     const category=Object.hasOwn(tavilyCategories,prior.category)?prior.category:"";
     return {district,category,expires:prior.expires};
   }
+  // A compact public place expression or a clear lookup request only.
+  // Evaluative chat ("성수 카페가 예뻐") is not a search request.
+  const regionToken="(?:강남구|강동구|강북구|강서구|관악구|광진구|구로구|금천구|노원구|도봉구|동대문구|동작구|마포구|서대문구|서초구|성동구|성북구|송파구|양천구|영등포구|용산구|은평구|종로구|중구|중랑구|(?:성수|서울숲|뚝섬|홍대|연남|안국|북촌|인사동|연신내|구산)(?:동|역)?)";
+  const categoryToken="(?:맛집|식당|음식점|카페|커피|놀거리|체험|공방|전시회?|미술관|공연|연극|뮤지컬|행사|축제|팝업)";
+  const compact=new RegExp("^"+regionToken+"(?:에서| 근처| 쪽|에)?\\s+"+categoryToken+"[.!?？]?$").test(text);
+  const explicit=/(?:찾아\s*(?:줘|주세요|볼래|보고\s*싶어)|검색(?:해\s*(?:줘|주세요)|하고\s*싶어)|보여\s*(?:줘|주세요)|추천(?:해\s*(?:줘|주세요)|받고\s*싶어)|(?:가|보)고\s*싶(?:어|어요)|(?:볼|갈)\s*만한.{0,15}(?:있(?:어|어요|나|나요|을까)|어디)|있(?:나|나요|을까)|어디(?:야|예요|인가요|에\s*있어))\s*[.!?？]?$/;
+  const question=/(?:있어|있어요)\s*[?？]$/.test(text);
+  if(!compact&&!explicit.test(text)&&!question)return null;
   const districts=tavilyDistricts.filter(d=>new RegExp("(?:^|\\s)"+d+"(?=$|\\s|에서|근처|쪽|으로|에[\\s.!?])").test(text));
   const aliases={"성수":"성동구","서울숲":"성동구","뚝섬":"성동구","홍대":"마포구","연남":"마포구","안국":"종로구","북촌":"종로구","인사동":"종로구","연신내":"은평구","구산":"은평구"};
   for(const [alias,district] of Object.entries(aliases))

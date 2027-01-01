@@ -11,6 +11,18 @@ assert.equal(ctx.tavilyPropose("open_explore","카페 검색해줘"),false);
 assert.equal(ctx.tavilyPublicQuery("성동구","exhibition"),"서울 성동구 전시");
 assert.equal(ctx.tavilyPropose("none","카페 검색해줘"),false);
 assert.equal(ctx.tavilyPropose("open_explore","내 주소 찾아줘"),false);
+// Actual shared privacy input guard, with synthetic local policy callbacks.
+ctx.discoverChoicePrivate=()=>false;ctx.discoverSensitiveConstraint=()=>false;
+vm.runInContext(readFileSync(new URL("../frontend/pocket/workers-chat.js",import.meta.url),"utf8"),ctx);
+const now=10000, criteria=ctx.tavilyPublicContext("성수 전시",null,now);
+assert.equal(criteria.district,"성동구");assert.equal(criteria.category,"exhibition");assert.equal(criteria.expires,now+120000);
+assert.equal(ctx.tavilyPublicContext("성수에서 볼 만한 전시 있어?",null,now).category,"exhibition");
+assert.equal(ctx.tavilyPublicContext("응 보여줘",criteria,now+1).expires,criteria.expires);
+for(const statement of ["성수 카페 분위기가 참 좋아","홍대 카페는 예쁘네","성수 카페 어때","성수 카페가 있어","성수 카페 자주 가고 있어","성수 전시 말고","성수동료 전시","성수 카페 전시","홍대 성수 전시","내 주소 성수 카페","오늘 뭐해","."]){
+  assert.equal(ctx.tavilyPublicContext(statement,criteria,now+1),null,statement);
+  assert.equal(ctx.tavilyPublicContext("응 보여줘",ctx.tavilyPublicContext(statement,null,now),now+1),null,statement);
+}
+
 for(const url of ["javascript:alert(1)","http://seoul.go.kr","https://127.0.0.1","https://localhost",
   "https://x.local","https://map.naver.com/x","https://kko.to/x","https://x@seoul.go.kr","https://x.com:4433",
   "https://x.com\\a","https://a.com/a\n"])assert.equal(ctx.tavilySafeSourceUrl(url),"",url);
