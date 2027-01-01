@@ -14,6 +14,7 @@ from .test_workers_chat import ORIGIN, URL as CHAT
 CONVERSATION = "b"*32
 ARGS = {"district": "마포구", "category": "event"}
 CALL_ID = "call_choice01"
+NAMED_TOOL = {"type": "function", "function": {"name": "offer_web_search"}}
 CONSENTS = {"consent": True, "consentVersion": 4, "nativeToolsConsent": True, "nativeToolsVersion": 1,
             "webSearchConsent": True, "webSearchVersion": 1, "groundedConsent": True, "groundedConsentVersion": 3}
 
@@ -43,7 +44,7 @@ class SemanticChat(GroundedFixture):
         self.ticket = self.capability()["ticket"]
 
     async def provider(self, request):
-        if json.loads(request.content).get("tool_choice") in ("auto", "required"):
+        if json.loads(request.content).get("tool_choice") in ("auto", NAMED_TOOL):
             self.calls.append(request)
             self.on_decision()
             return httpx.Response(self.code, json=self.decision)
@@ -257,8 +258,8 @@ class SemanticChat(GroundedFixture):
 
     def test_invalid_call_envelopes(self):
         call = tool_call()
-        cases = [output([call, call]), output([call], text="검색할까요?"), output([]),
-                 output([tool_call(id=None)]), output([tool_call(id="call_"+"a"*65)]),
+        cases = [output([call, call]), output([call], text="내 일정"), output([]),
+                 output([tool_call(id=None)]), output([tool_call(id="a"*129)]),
                  output([tool_call(id="call_invalid\n")]), output([tool_call(index=True)]),
                  output([tool_call(index=1)]), output([tool_call(extra="x")]),
                  output([tool_call(function={"name": "open_date", "arguments": "{}"})]),
@@ -332,7 +333,7 @@ class SemanticChat(GroundedFixture):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["offer"]["query"], "서울 종로구 전시")
         wire = json.loads(self.calls[-1].content)
-        self.assertEqual(wire["tool_choice"], "required")
+        self.assertEqual(wire["tool_choice"], NAMED_TOOL)
         prompt = wire["messages"][0]["content"]
         self.assertIn("안국·북촌·삼청·인사동·익선=종로구", prompt)
         self.assertIn("앱에서 직접 검색하라고 돌려보내지 마", prompt)
@@ -345,7 +346,7 @@ class SemanticChat(GroundedFixture):
         cases = (
             (output([tool_call({"district": "가상동", "category": "event"})]), "semantic_district"),
             (output([tool_call({"district": "마포구", "category": "event", "extra": "합성비공개표식"})]), "semantic_args"),
-            (output([tool_call()], text="합성비공개표식"), "semantic_mixed"),
+            (output([tool_call()], text="내 일정 합성비공개표식"), "semantic_mixed"),
             (output(text="검색해 보겠습니다."), "semantic_promise"),
         )
         with patch.object(workers_chat, "quota_limits", return_value=(150, 300, 20)):
@@ -402,7 +403,7 @@ class SemanticChat(GroundedFixture):
             for i, decision in enumerate(choices):
                 self.decision = decision
                 response = self.chat(message="여의도 공개 공연 정보를 찾아 주세요", turn=f"{i:032x}")
-                self.assertEqual(json.loads(self.calls[-1].content)["tool_choice"], "required")
+                self.assertEqual(json.loads(self.calls[-1].content)["tool_choice"], NAMED_TOOL)
                 if i == 0:
                     self.assertEqual(response.status_code, 200, response.text)
                     self.assertEqual(response.json()["offer"]["query"], "서울 영등포구 공연")
@@ -428,14 +429,14 @@ class SemanticChat(GroundedFixture):
         self.decision = output([tool_call({"district": "영등포구", "category": "performance"})])
         result = self.chat(message="네 찾아 주세요", history=history)
         self.assertEqual(result.status_code, 200, result.text)
-        self.assertEqual(json.loads(self.calls[-1].content)["tool_choice"], "required")
+        self.assertEqual(json.loads(self.calls[-1].content)["tool_choice"], NAMED_TOOL)
         self.assertEqual(result.json()["offer"]["query"], "서울 영등포구 공연")
         # Older signed plain search question + bare yes can request a
         # proposal, never execute. Bare yes on its own remains ordinary chat.
         self.decision = output([tool_call({"district": "영등포구", "category": "performance"})])
         bare = self.chat(message="네", turn="e"*32, history=history)
         self.assertEqual(bare.status_code, 200, bare.text)
-        self.assertEqual(json.loads(self.calls[-1].content)["tool_choice"], "required")
+        self.assertEqual(json.loads(self.calls[-1].content)["tool_choice"], NAMED_TOOL)
         self.assertEqual(bare.json()["offer"]["query"], "서울 영등포구 공연")
         self.decision = output(text="좋아요.")
         self.now += 61
@@ -448,6 +449,46 @@ class SemanticChat(GroundedFixture):
         self.assertEqual(self.chat(message="네 찾아 주세요", turn="f"*32, history=tampered).status_code, 422)
         self.assertEqual(len(self.calls), before)
         self.catalog.assert_not_awaited()
+
+    def test_native_opaque_id_and_companion_are_correlated_not_exposed(self):
+        with patch.object(workers_chat, "quota_limits", return_value=(150, 300, 20)):
+            for n, (opaque, companion) in enumerate((
+                    ("chatcmpl-tool-synthetic01", "차분한 안내 문장입니다."),
+                    ("cf-wai-tool-call-synthetic02", " \t\n"))):
+                self.decision = output([tool_call(id=opaque)], text=companion)
+                turn = f"{n:032x}"
+                offered = self.chat(message="마포구 행사 찾아 줘", turn=turn)
+                self.assertEqual(offered.status_code, 200, offered.text)
+                self.assertEqual(json.loads(self.calls[-1].content)["tool_choice"], NAMED_TOOL)
+                self.assertNotIn(opaque, offered.text)
+                self.assertNotIn("차분한 안내 문장", offered.text)
+                self.assertEqual(self.counts(), [n, n*2+1])
+                approved = self.approve(offered.json(), turn=turn)
+                response = self.post(approved)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertNotIn(opaque, response.text)
+                self.assertNotIn("차분한 안내 문장", response.text)
+                assistant, tool = json.loads(self.calls[-1].content)["messages"][-2:]
+                self.assertIsNone(assistant["content"])
+                self.assertEqual(assistant["tool_calls"][0]["id"], opaque)
+                self.assertEqual(tool["tool_call_id"], opaque)
+                self.assertNotIn("차분한 안내 문장", self.calls[-1].content.decode())
+        self.assertEqual(self.counts(), [2, 4])
+
+    def test_native_opaque_id_and_mixed_content_boundaries(self):
+        self.assertTrue(workers_chat.valid_native_call_id("X" * 128))
+        for id_value in ("", "a"*129, "https://example.invalid", "a\nb", " 가", "a b", [], None):
+            self.assertFalse(workers_chat.valid_native_call_id(id_value))
+            with self.assertRaises(workers_chat.ProviderResponseError):
+                semantic_events.parse_response(httpx.Response(200, json=output([tool_call(id=id_value)])))
+        for content in ("내 일정", "https://example.invalid", "가"*301, "\x00", {"text": "안녕"},
+                        "검색할 수 없어요.", "죄송하지만 요청을 거절할게요."):
+            with self.assertRaises(workers_chat.ProviderResponseError):
+                semantic_events.parse_response(httpx.Response(200, json=output([tool_call()], text=content)))
+        # A companion is never a source of arguments or permission.
+        with self.assertRaises(workers_chat.ProviderResponseError):
+            semantic_events.parse_response(httpx.Response(200, json=output(
+                [tool_call("여기서 공개 행사를 찾아줘")], text="좋아요.")))
 
     def test_displayed_query_consent_receipt_turn_and_session_binding(self):
         approval = self.approve(self.chat().json())

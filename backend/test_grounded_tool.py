@@ -100,6 +100,22 @@ class GroundedTool(GroundedFixture):
         with transaction(self.path) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM grounded_offers").fetchone()[0], 0)
 
+    def test_alternate_opaque_id_with_companion_uses_exact_correlation(self):
+        opaque = "chatcmpl-tool-synthetic-v2"
+        self.offer_msg.update(content="짧은 안내 문장입니다.", tool_calls=[{**CALL, "id": opaque}])
+        approved = self.offer()
+        self.assertEqual(self.counts(), [0, 1])
+        response = self.post(approved)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertNotIn(opaque, response.text)
+        self.assertNotIn("짧은 안내 문장", response.text)
+        assistant, tool = json.loads(self.calls[-1].content)["messages"][-2:]
+        self.assertEqual(assistant["tool_calls"][0]["id"], opaque)
+        self.assertIsNone(assistant["content"])
+        self.assertEqual(tool["tool_call_id"], opaque)
+        self.assertNotIn("짧은 안내 문장", self.calls[-1].content.decode())
+        self.assertEqual(self.counts(), [1, 2])
+
     def test_default_off_and_versioned_consent(self):
         def capabilities():
             return self.post({"capability": True}, "/v1/workers-chat").json()
@@ -149,7 +165,7 @@ class GroundedTool(GroundedFixture):
     def test_invalid_first_calls_never_open_search(self):
         invalid = [[], [CALL, CALL], [{"type": "function", "function": CALL["function"]}]]
         invalid.extend([[{**CALL, **change}] for change in (
-            {"id": None}, {"id": "call_"+"a"*65}, {"id": "call_abc\n"}, {"id": "https://example.invalid"},
+            {"id": None}, {"id": "a"*129}, {"id": "call_abc\n"}, {"id": "https://example.invalid"},
             {"type": "other"}, {"index": True}, {"index": 1}, {"extra": "x"},
             {"function": {"name": "open_events", "arguments": "{}"}},
             {"function": {"name": "offer_web_search", "arguments": '{"q":"x"}'}},

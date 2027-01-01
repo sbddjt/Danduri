@@ -19,7 +19,7 @@
 {"mode":"offer","turn":"11111111111111111111111111111111","district":"마포구","category":"event","consent":true,"consentVersion":1,"chatConsent":true,"chatConsentVersion":4,"nativeToolsConsent":true,"nativeToolsVersion":1,"groundedConsent":true,"groundedConsentVersion":2}
 ```
 
-서버는 검증된 구·종류를 보관할 해시에 결합한다. 모델에는 고정 문장만 주며 `native_definitions`에서 인자 없는 `offer_web_search` 하나만 제공한다. `tool_choice:"auto"`, `parallel_tool_calls:false`다. 모델은 선택지만 제안하며 검색어나 실행 권한을 만들지 않는다. `finish_reason:"tool_calls"`, 단일 assistant 메시지, 단일 함수, 문자열로 된 빈 JSON 객체, `call_[a-zA-Z0-9_-]{1,64}` 형식의 ID만 허용한다. 자유문·추론·다른 도구·복수 호출·임의 인자·일반 종료는 차단한다.
+서버는 검증된 구·종류를 보관할 해시에 결합한다. 모델에는 고정 문장만 주며 `native_definitions`에서 인자 없는 `offer_web_search` 하나만 제공한다. `tool_choice:"auto"`, `parallel_tool_calls:false`다. 모델은 선택지만 제안하며 검색어나 실행 권한을 만들지 않는다. `finish_reason:"tool_calls"`, 단일 assistant 메시지, 단일 함수, 문자열로 된 빈 JSON 객체, 최대 128자의 안전한 ASCII 불투명 ID(`[A-Za-z0-9][A-Za-z0-9_-]{0,127}`)만 허용한다. 특정 공급자 접두사를 요구하지 않는다. 유효한 단일 도구에 수반된 최대 300자의 안전한 문장 또는 공백은 버리고 표시·서명·재전송하지 않는다. 개인정보·추론·다른 도구·복수 호출·임의 인자·일반 종료는 차단한다.
 
 성공 응답 예시
 

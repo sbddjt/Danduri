@@ -706,6 +706,32 @@ def native_reply(value):
     return text
 
 
+def valid_native_call_id(value):
+    # The provider owns this opaque correlation string; neither prefixes nor
+    # format beyond bounded URL/control-free ASCII are part of our contract.
+    return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", value) is not None
+
+
+def discard_native_companion(value):
+    # Only use this after a strict single native call has been validated.
+    # Some providers emit prose/whitespace alongside tool_calls. Never sign,
+    # display, log, retain or replay it. Reject unsafe or malformed text.
+    if value is None:
+        return
+    if not isinstance(value, str) or len(value) > 300:
+        raise ProviderResponseError("semantic_mixed")
+    if re.fullmatch(r"[ \t\r\n]*", value):
+        return
+    try:
+        neutral = native_reply(value)
+        # Do not silently turn an explicit refusal into a search offer.
+        if re.search(r"죄송|거절|불가능|(?:검색|조회|확인|제안)(?:을|를)?(?:할수없|하지못|할수없습|못하)",
+                     re.sub(r"\s+", "", neutral)):
+            raise ProviderResponseError("semantic_mixed")
+    except ProviderResponseError:
+        raise ProviderResponseError("semantic_mixed") from None
+
+
 def native_receipt(name):
     return "앱 제안 · " + NATIVE_OFFERS[name] + " · 실행 전"
 
@@ -731,13 +757,17 @@ def native_offer(response, web, *, event_offer=False):
     data, choice, msg = native_message(response)
     calls = msg.get("tool_calls")
     content = msg.get("content")
-    if event_offer and (content not in (None, "") or data.get("error") or data.get("success") is False):
-        raise ProviderResponseError("tool_calls")
-    if content is not None and content != "":
+    if event_offer:
+        if (data.get("error") or data.get("success") is False or msg.get("reasoning") or
+                msg.get("reasoning_content") or msg.get("function_call") is not None or
+                msg.get("tool_call_id") is not None or
+                type(choice.get("index", 0)) is not int or choice.get("index", 0) != 0):
+            raise ProviderResponseError("tool_calls")
+    elif content is not None and content != "":
         content = native_reply(content)
     elif msg.get("reasoning") or msg.get("reasoning_content"):
         raise ProviderResponseError("reasoning_only")
-    if choice.get("finish_reason") == "stop" and (calls is None or calls == []) and content:
+    if not event_offer and choice.get("finish_reason") == "stop" and (calls is None or calls == []) and content:
         return content, "none", False
     if choice.get("finish_reason") != "tool_calls" or not isinstance(calls, list) or len(calls) != 1:
         raise ProviderResponseError("tool_calls")
@@ -755,10 +785,10 @@ def native_offer(response, web, *, event_offer=False):
         raise ProviderResponseError("tool_calls")
     if event_offer:
         call_id = call.get("id")
-        if (name != "offer_web_search" or not isinstance(call_id, str) or
-                not re.fullmatch(r"call_[a-zA-Z0-9_-]{1,64}", call_id) or
+        if (name != "offer_web_search" or not valid_native_call_id(call_id) or
                 type(call.get("index", 0)) is not int or call.get("index", 0) != 0):
             raise ProviderResponseError("tool_calls")
+        discard_native_companion(content)
         return call_id
     # Sign the fixed non-execution receipt, never an empty or fabricated AI
     # utterance. On replay it is context only, never dispatched as a call.
@@ -774,7 +804,7 @@ async def complete(settings, messages, narrative_course=False, structured_propos
     if semantic:
         from . import semantic_events
         options = {"tools": [semantic_events.definition()], "parallel_tool_calls": False,
-                   "tool_choice": "required" if semantic_required else "auto"}
+                   "tool_choice": {"type": "function", "function": {"name": "offer_web_search"}} if semantic_required else "auto"}
     elif event_offer:
         options = {"tools": [tool for tool in native_definitions(True)
                              if tool["function"]["name"] == "offer_web_search"],

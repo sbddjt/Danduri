@@ -174,14 +174,12 @@ def parse_response(response):
         return Decision(reply)
     if choice.get("finish_reason") != "tool_calls":
         raise workers_chat.ProviderResponseError("semantic_finish")
-    if content not in (None, ""):
-        raise workers_chat.ProviderResponseError("semantic_mixed")
     if not isinstance(calls, list) or len(calls) != 1:
         raise invalid
     call = calls[0]
     if (not isinstance(call, dict) or set(call) - {"id", "type", "function", "index"} or
             call.get("type") != "function" or type(call.get("index", 0)) is not int or call.get("index", 0) != 0 or
-            not isinstance(call.get("id"), str) or not re.fullmatch(r"call_[a-zA-Z0-9_-]{1,64}", call["id"])):
+            not workers_chat.valid_native_call_id(call.get("id"))):
         raise invalid
     fn = call.get("function")
     if (not isinstance(fn, dict) or set(fn) != {"name", "arguments"} or fn["name"] != route.WEB_OFFER or
@@ -197,6 +195,7 @@ def parse_response(response):
                 args["category"] not in events.CATEGORIES):
             raise ValueError()
         if args["district"] == UNKNOWN:
+            workers_chat.discard_native_companion(content)
             return Decision("서울 어느 구에서 찾아볼까요?", call["id"])
         if args["district"] not in tavily_search.DISTRICTS:
             raise workers_chat.ProviderResponseError("semantic_district")
@@ -206,6 +205,7 @@ def parse_response(response):
         raise
     except (ValueError, TypeError, RecursionError):
         raise workers_chat.ProviderResponseError("semantic_args") from None
+    workers_chat.discard_native_companion(content)
     return Decision(workers_chat.native_receipt(route.WEB_OFFER), call["id"], intent)
 
 
