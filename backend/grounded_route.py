@@ -268,9 +268,17 @@ async def infer(turn, *, facts=None, cards=None, call_id=None, chat_messages=Non
             raw = await workers_chat.complete(turn.settings, messages, ranking=True)
         return events.ranked_cards(raw, facts, cards)
     except httpx.HTTPStatusError as error:
+        if turn.semantic:
+            workers_chat.report_failure(error, phase="semantic_offer" if offering else "semantic_ranking")
         raise await workers_chat.provider_error(turn.path, error) from None
-    except workers_chat.ProviderResponseError:
+    except workers_chat.ProviderResponseError as error:
+        if turn.semantic:
+            workers_chat.report_failure(error, phase="semantic_offer" if offering else "semantic_ranking")
         raise HTTPException(503, "unavailable", headers={"X-Danduri-AI-Status": "answer_invalid"}) from None
+    except (TimeoutError, httpx.RequestError) as error:
+        if turn.semantic:
+            workers_chat.report_failure(error, phase="semantic_offer" if offering else "semantic_ranking")
+        raise
 
 
 async def recommend(turn, intent, call_id=None):

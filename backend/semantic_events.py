@@ -10,13 +10,27 @@ from fastapi import HTTPException
 
 from . import grounded_events as events, grounded_route as route, tavily_route, tavily_search, workers_chat
 
+# Public neighborhood aliases already supported by assistant-results.js.
+# This is static reference material for model reasoning, not input-derived
+# intent or permission to execute. The approved search is always district-wide.
+PUBLIC_AREA_HINT = (
+    "공개 지명 참고(동·역 이름 포함): 성수·서울숲·뚝섬·왕십리=성동구, "
+    "홍대·홍대입구·연남·합정·망원·서교·상수=마포구, "
+    "안국·북촌·삼청·인사동·익선=종로구, 구산·연신내·역촌·불광=은평구, "
+    "건대·건대입구=광진구, 잠실=송파구, 여의도=영등포구, "
+    "이태원·한남=용산구, 압구정·신사역·가로수길=강남구. "
+)
+
 PROMPT = (
     "너는 단둘이 앱의 한국어 AI 비서 단둘이야. 최근 대화와 지금 질문을 함께 이해하고 자연스럽게 답해. "
     "인사, 잡담, 이름이나 정체성 질문, 일반 아이디어에는 검색 없이 한두 문장으로 답해. "
     "이름을 물으면 ‘나는 단둘이야’처럼 답해. "
     "지금 요청이 서울의 실제 행사, 전시, 공연을 찾아보는 것이고 종류와 구가 분명할 때만 "
-    "offer_web_search를 한 번 제안할 수 있어. 전시 exhibition, 공연 performance, 일반 행사 event야. "
-    "이미 나온 조건은 이어 쓰고, 구나 종류가 모호하다면 추측하지 말고 빠진 조건 하나만 짧게 물어봐. "
+    "offer_web_search를 한 번 제안해. 앱에서 직접 검색하라고 돌려보내지 마. 전시 exhibition, 공연 performance, 일반 행사 event야. "
+    + PUBLIC_AREA_HINT +
+    "이미 나온 조건은 이어 써. 동네가 위의 공개 지명과 명확히 일치하면 정식 구 이름을 도구에 써. "
+    "검색은 해당 구 전체가 대상이고 정확한 동네 반경을 보장하지 않아. 구나 종류가 정말 모호하거나 여러 구가 "
+    "상충하면 추측하지 말고 빠진 조건 하나만 짧게 물어봐. unknown은 구를 확정할 수 없을 때만 사용해. "
     "서울 밖, 카페, 식당, 영화, 후기나 인기순 검색은 제공하지 않아. 해당 검색을 약속하거나 행사로 바꾸지 마. "
     "도구 제안은 검색 전이며 별도 승인이 필요해. 도구를 쓰면 본문 없이 호출만, 아니면 한국어 문장만 답해. "
     "검색·예약·저장이나 계정 조회를 했다고 말하지 마. 실제 장소, 운영 상태, 평점, 가격을 꾸미지 마. "
@@ -90,10 +104,13 @@ def parse_response(response):
     if choice.get("finish_reason") == "stop" and (calls is None or calls == []):
         reply = workers_chat.native_reply(content)
         if PROMISE.search(re.sub(r"\s+", "", reply)):
-            raise invalid
+            raise workers_chat.ProviderResponseError("semantic_promise")
         return Decision(reply)
-    if (choice.get("finish_reason") != "tool_calls" or content not in (None, "") or
-            not isinstance(calls, list) or len(calls) != 1):
+    if choice.get("finish_reason") != "tool_calls":
+        raise workers_chat.ProviderResponseError("semantic_finish")
+    if content not in (None, ""):
+        raise workers_chat.ProviderResponseError("semantic_mixed")
+    if not isinstance(calls, list) or len(calls) != 1:
         raise invalid
     call = calls[0]
     if (not isinstance(call, dict) or set(call) - {"id", "type", "function", "index"} or
@@ -115,10 +132,14 @@ def parse_response(response):
             raise ValueError()
         if args["district"] == UNKNOWN:
             return Decision("서울 어느 구에서 찾아볼까요?", call["id"])
+        if args["district"] not in tavily_search.DISTRICTS:
+            raise workers_chat.ProviderResponseError("semantic_district")
         intent = tavily_search.PublicIntent(args["district"], args["category"])
         intent.query()
+    except workers_chat.ProviderResponseError:
+        raise
     except (ValueError, TypeError, RecursionError):
-        raise invalid from None
+        raise workers_chat.ProviderResponseError("semantic_args") from None
     return Decision(workers_chat.native_receipt(route.WEB_OFFER), call["id"], intent)
 
 

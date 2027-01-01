@@ -29,14 +29,15 @@ class ProviderResponseError(ValueError):
     """Only fixed, non-content categories may be reported."""
     reasons = frozenset({"oversized", "json", "envelope_json", "proposal_json", "shape", "finish_length", "finish_other",
                          "tool_calls", "refusal", "reasoning_only", "empty", "unsafe",
-                         "unsafe_length", "unsafe_normalization", "unsafe_control", "unsafe_marker", "unsafe_empty"})
+                         "unsafe_length", "unsafe_normalization", "unsafe_control", "unsafe_marker", "unsafe_empty",
+                         "semantic_promise", "semantic_finish", "semantic_mixed", "semantic_district", "semantic_args"})
 
     def __init__(self, reason):
         self.reason = reason if reason in self.reasons else "shape"
         super().__init__(self.reason)
 
 
-def report_failure(error):
+def report_failure(error, *, phase=""):
     if isinstance(error, ProviderResponseError):
         category = "response_" + error.reason
     elif isinstance(error, httpx.HTTPStatusError):
@@ -51,7 +52,10 @@ def report_failure(error):
         category = "invalid_response"
     else:
         category = "internal"
-    log.warning("workers_chat failure=%s", category)
+    if phase in ("semantic_offer", "semantic_ranking"):
+        log.warning("workers_chat phase=%s failure=%s", phase, category)
+    else:
+        log.warning("workers_chat failure=%s", category)
 
 
 MODEL = "@cf/google/gemma-4-26b-a4b-it"

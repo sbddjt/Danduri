@@ -324,6 +324,43 @@ class SemanticChat(GroundedFixture):
                 decision = semantic_events.parse_response(httpx.Response(200, json=output(text=text)))
                 self.assertEqual(decision, semantic_events.Decision(text))
 
+    def test_public_neighborhood_hint_preserves_model_choice_and_exact_preview(self):
+        # Synthetic public locality. The mock chooses the canonical enum;
+        # the backend does not infer a tool or rewrite model arguments.
+        self.decision = output([tool_call({"district": "종로구", "category": "exhibition"})])
+        response = self.chat(message="안국 부근 공개 전시 정보를 추천해 주세요")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["offer"]["query"], "서울 종로구 전시")
+        wire = json.loads(self.calls[-1].content)
+        self.assertEqual(wire["tool_choice"], "auto")
+        prompt = wire["messages"][0]["content"]
+        self.assertIn("안국·북촌·삼청·인사동·익선=종로구", prompt)
+        self.assertIn("앱에서 직접 검색하라고 돌려보내지 마", prompt)
+        self.assertIn("해당 구 전체", prompt)
+        self.assertEqual(wire["messages"][-1]["content"], "안국 부근 공개 전시 정보를 추천해 주세요")
+        self.assertEqual(self.counts(), [0, 1])
+        self.catalog.assert_not_awaited()
+
+    def test_semantic_failure_logs_fixed_categories_only(self):
+        cases = (
+            (output([tool_call({"district": "가상동", "category": "event"})]), "semantic_district"),
+            (output([tool_call({"district": "마포구", "category": "event", "extra": "합성비공개표식"})]), "semantic_args"),
+            (output([tool_call()], text="합성비공개표식"), "semantic_mixed"),
+            (output(text="검색해 보겠습니다."), "semantic_promise"),
+        )
+        with patch.object(workers_chat, "quota_limits", return_value=(150, 300, 20)):
+            for i, (decision, reason) in enumerate(cases):
+                self.decision = decision
+                with self.assertLogs(workers_chat.log, level="WARNING") as captured:
+                    response = self.chat(turn=f"{i:032x}")
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.headers["X-Danduri-AI-Status"], "answer_invalid")
+                self.assertEqual(response.json(), {"detail": "unavailable"})
+                self.assertEqual([record.getMessage() for record in captured.records],
+                                 ["workers_chat phase=semantic_offer failure=response_" + reason])
+        self.assertEqual(self.counts(), [0, len(cases)])
+        self.catalog.assert_not_awaited()
+
     def test_displayed_query_consent_receipt_turn_and_session_binding(self):
         approval = self.approve(self.chat().json())
         for extra in ({"confirmed": False}, {"chatConsent": False}, {"consent": False}, {"groundedConsent": False},
