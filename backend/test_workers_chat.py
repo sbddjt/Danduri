@@ -464,6 +464,56 @@ class WorkersChatTest(TestCase):
             self.assertEqual(fallback.json()["proposal"], "none")
             self.assertEqual(transport.post.await_count, before+1)
 
+    def test_v3_web_tool_negotiation_synthetic_exhibition_sequence(self):
+        from . import tavily_route
+        sequence = [
+            ("안녕하세요", "안녕! 오늘도 반가워요.", "none"),
+            ("오늘 즐거운 날이야", "좋은 날이라니 나도 기뻐요.", "none"),
+            ("이 동네에서 실내 데이트 하고 싶어", "실내 데이트를 함께 생각해 봐요.", "none"),
+            ("지금 이 지역에서 볼 만한 전시가 있나요?",
+             "웹 출처에서 현재 전시 정보를 찾아볼까요?", "offer_web_search"),
+        ]
+        turns = []
+        proof = None
+        with patch.object(tavily_route, "available", return_value=True), patch.object(workers_chat, "reserve", return_value=True):
+            capability = self.post({"capability": True}).json()
+            self.assertEqual(capability["webSearchVersion"], 1)
+            self.assertIs(capability["webSearch"], True)
+            base = {"ticket": capability["ticket"], "consent": True, "historyVersion": 2,
+                    "conversation": "c"*32, "proposalVersion": 3, "consentVersion": 4,
+                    "webSearchVersion": 1}
+            for user, reply, action in sequence:
+                self.provider.return_value = json.dumps({"reply": reply, "proposal": action})
+                payload = {**base, "message": user}
+                if turns:
+                    payload["history"] = {"turns": turns[-2:], "proof": proof}
+                response = self.post(payload)
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()["proposal"], action)
+                proof = response.json()["historyProof"]
+                turns.append({"user": user, "reply": reply})
+                messages = self.provider.await_args.args[1]
+                self.assertIn(workers_chat.WEB_SEARCH_PROPOSAL, messages[0]["content"])
+                self.assertEqual(messages[-1]["content"], user)
+            self.assertEqual(self.provider.await_count, len(sequence))
+            # The same natural search-shaped request on an old client sees
+            # no unfamiliar action and no web prompt.
+            legacy = {k:v for k,v in base.items() if k != "webSearchVersion"}
+            self.provider.return_value = json.dumps({"reply":"장소를 찾아볼까요?", "proposal":"open_explore"})
+            self.assertEqual(self.post({**legacy, "message": sequence[-1][0]}).json()["proposal"], "open_explore")
+            self.assertNotIn(workers_chat.WEB_SEARCH_PROPOSAL, self.provider.await_args.args[1][0]["content"])
+            self.provider.return_value = json.dumps({"reply":"웹에서 확인할까요?", "proposal":"offer_web_search"})
+            self.assertEqual(self.post({**legacy, "message":sequence[-1][0]}).status_code, 503)
+            # Plain recovery remains no action, even on a negotiated turn.
+            self.provider.return_value = "웹 출처에서 현재 전시 정보를 찾아볼까요?"
+            plain = self.post({**base, "message":sequence[-1][0]})
+            self.assertEqual(plain.json()["proposal"], "none")
+            with patch.object(tavily_route, "available", return_value=False):
+                self.provider.return_value = json.dumps({"reply":"웹에서 확인할까요?", "proposal":"offer_web_search"})
+                self.assertEqual(self.post({**base,"message":sequence[-1][0]}).status_code, 503)
+                self.assertNotIn(workers_chat.WEB_SEARCH_PROPOSAL, self.provider.await_args.args[1][0]["content"])
+            self.assertEqual(self.post({**base,"message":"안녕","webSearchVersion":True}).status_code, 422)
+
     def test_provider_429_and_stale(self):
         p=self.turn()
         async def changed(*args):

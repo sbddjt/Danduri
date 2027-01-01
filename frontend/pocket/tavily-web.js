@@ -5,9 +5,8 @@ const tavilyDisclosure="선택한 서울 지역과 장소 종류만 Tavily에 �
 function tavilyPublicQuery(district,category){
   return tavilyDistricts.includes(district)&&Object.hasOwn(tavilyCategories,category)?"서울 "+district+" "+tavilyCategories[category]:"";
 }
-function tavilyPropose(proposal,query){
-  return proposal==="open_explore"&&typeof query==="string"&&/검색|찾아|웹|인터넷|출처/.test(query)&&
-    !/내\s*(?:주소|집|일정|기록|연락처)|개인정보|비밀번호|전화번호/.test(query);
+function tavilyPropose(proposal){
+  return proposal==="offer_web_search";
 }
 function tavilySafeSourceUrl(value){
   if(typeof value!=="string"||value.length>1000||!value.startsWith("https://")||/[\s\\\p{C}]/u.test(value))return "";

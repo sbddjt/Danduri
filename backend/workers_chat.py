@@ -163,6 +163,7 @@ PROPOSAL_PROMPT = (
 class ProposalTurn(HistoryTurn):
     proposalVersion: int = Field(ge=1, le=3, strict=True)
     consentVersion: int = Field(ge=4, le=4)
+    webSearchVersion: int | None = Field(default=None, ge=1, le=1, strict=True)
 
 
 COURSE_PROPOSAL = (
@@ -189,6 +190,15 @@ DIALOGUE_PROPOSAL = (
 )
 
 
+WEB_SEARCH_PROPOSAL = (
+    " 추가로 현재 앱에는 별도 웹 출처 검색을 제안하는 offer_web_search가 있다. "
+    "지금 열리는 전시, 행사, 최신 공개 장소 정보 등 실제 웹 확인이 필요한 데이트 질문에는 open_explore, open_events, none 대신 offer_web_search를 고르세요. "
+    "예를 들어 ‘지금 이 지역에서 볼 만한 전시가 있나요?’에는 offer_web_search로 웹 출처 검색을 제안해. "
+    "지도만 안내하거나 이미 확인했다고 말하지 마. 검색은 아직 하지 않았으며 사용자가 서울 행정구와 종류를 선택하고 별도 동의, 검색어 확인과 검색 버튼을 누른 뒤에만 실행돼. "
+    "사용자가 직접 공개 지역과 종류를 선택하도록 안내하고 검색어, URL 등의 실행 인자를 출력하지 마. "
+    "일상 대화나 단순 앱 메뉴 요청에는 기존 proposal을 유지해. 웹 결과도 최신 여부와 정확성을 확인해야 해. 제안 시에도 실제 장소, 행사명, 운영시간, 후기나 가격을 꾸며내지 마. "
+)
+
 # Plain fallback is deliberately Korean-only, unformatted, and cannot carry
 # an action. Reject structural delimiters, code, links, identifiers, digits,
 # known private context, and overt reasoning/refusal markers. No extraction.
@@ -211,12 +221,14 @@ def plain_proposal(reply):
     return reply, "none"
 
 
-def parse_proposal(reply, version=1):
+def parse_proposal(reply, version=1, web_search=False):
     allowed = PROPOSALS
     if version >= 2:
         allowed = allowed | {"preview_course"}
     if version == 3:
         allowed = (allowed - {"open_saved"}) | {"ask_course"}
+        if web_search:
+            allowed = allowed | {"offer_web_search"}
     if not isinstance(reply, str) or len(reply) > 400:
         raise ProviderResponseError("shape")
     # Only an exact whole Markdown JSON wrapper is tolerated. Never extract
@@ -516,7 +528,7 @@ async def handle(request, main):
             # configured availability bit, and no new field when disabled.
             from . import tavily_route
             return {"ticket": sign(int(time.time()), "workers-chat"), "proposalVersion": 3,
-                    **({"webSearch": True} if tavily_route.available(main) else {})}
+                    **({"webSearch": True, "webSearchVersion": 1} if tavily_route.available(main) else {})}
         course = isinstance(payload, dict) and payload.get("kind") == "choose_course"
         narrative = course and "narrativeVersion" in payload
         expanded = isinstance(payload, dict) and "historyVersion" in payload
@@ -541,9 +553,17 @@ async def handle(request, main):
             if not turn.consent or not public_chat_input(turn.message):
                 raise ValueError()
             instructions = ""
+            web_search_enabled = False
             if proposing:
                 instructions = {1: PROPOSAL_PROMPT, 2: PROPOSAL_PROMPT + COURSE_PROPOSAL,
                                 3: DIALOGUE_PROPOSAL}[turn.proposalVersion]
+                # Old cached clients do not negotiate this new enum; never
+                # prompt for or return it to them, even when search is enabled.
+                if turn.proposalVersion == 3 and turn.webSearchVersion == 1:
+                    from . import tavily_route
+                    web_search_enabled = tavily_route.available(main)
+                    if web_search_enabled:
+                        instructions += WEB_SEARCH_PROPOSAL
             messages = [{"role": "system", "content": SYSTEM + instructions}]
             history = []
             if expanded and turn.history is not None:
@@ -581,7 +601,7 @@ async def handle(request, main):
             if not isinstance(reply, str):
                 raise ProviderResponseError("shape")
             if proposing:
-                reply, proposal = parse_proposal(reply, turn.proposalVersion)
+                reply, proposal = parse_proposal(reply, turn.proposalVersion, web_search_enabled)
             elif not narrative and not public_text(reply, limit=400):
                 raise ProviderResponseError("unsafe")
         except Exception as error:

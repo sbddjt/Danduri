@@ -6,7 +6,9 @@ vm.runInContext(readFileSync(new URL("../frontend/pocket/tavily-web.js",import.m
 assert.equal(ctx.tavilyPublicQuery("마포구","cafe"),"서울 마포구 카페");
 assert.equal(ctx.tavilyPublicQuery("내 주소","cafe"),"");
 assert.equal(ctx.tavilyPublicQuery("마포구","비밀번호"),"");
-assert.equal(ctx.tavilyPropose("open_explore","카페 검색해줘"),true);
+assert.equal(ctx.tavilyPropose("offer_web_search"),true);
+assert.equal(ctx.tavilyPropose("open_explore","카페 검색해줘"),false);
+assert.equal(ctx.tavilyPublicQuery("성동구","exhibition"),"서울 성동구 전시");
 assert.equal(ctx.tavilyPropose("none","카페 검색해줘"),false);
 assert.equal(ctx.tavilyPropose("open_explore","내 주소 찾아줘"),false);
 for(const url of ["javascript:alert(1)","http://seoul.go.kr","https://127.0.0.1","https://localhost",

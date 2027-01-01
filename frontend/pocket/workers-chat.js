@@ -135,7 +135,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       const result=await boundedPost({capability:true},controller,8000);
       if(!good(controller))return "cancelled";
       if(!validProof(result?.ticket))return fail("protocol");
-      permission.dialogueFirst=result.proposalVersion===3;permission.webSearch=result.webSearch===true;
+      permission.dialogueFirst=result.proposalVersion===3;permission.webSearch=result.webSearch===true&&result.webSearchVersion===1;
       permission.ticket=result.ticket;permission.status="ok";delete permission.quotaReason;
       return "ok";
     }catch(error){
@@ -166,7 +166,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
         if(!good(controller))return {status:"stale"};
         if(!validProof(capability?.ticket))throw new WorkersChatFailure("protocol");
         if(permission.dialogueFirst&&capability.proposalVersion!==3)throw new WorkersChatFailure("protocol");
-        permission.ticket=capability.ticket;permission.webSearch=capability.webSearch===true;
+        permission.ticket=capability.ticket;permission.webSearch=capability.webSearch===true&&capability.webSearchVersion===1;
       }
       // Only the last two complete server-signed Cloudflare pairs, never local
       // chat history. A proof authenticates their exact order and nonce.
@@ -179,10 +179,12 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       const recent=turns.length?{turns,proof:history.proof}:null;
       inference=true;
       const result=await boundedPost({ticket:permission.ticket,consent:true,message,historyVersion:2,proposalVersion:permission.dialogueFirst?3:2,consentVersion:4,conversation,
+        ...(permission.dialogueFirst&&permission.webSearch===true?{webSearchVersion:1}:{}),
         ...(recent?{history:recent}:{})},controller,12000);
       if(!good(controller))return {status:"stale"};
       const allowed=["none","open_explore","open_date","open_movies","open_events","preview_course",
         permission.dialogueFirst?"ask_course":"open_saved"];
+      if(permission.dialogueFirst&&permission.webSearch===true)allowed.push("offer_web_search");
       if(!workersChatSafeText(result?.reply,400)||!validProof(result?.historyProof)||
          Object.keys(result).sort().join(",")!=="historyProof,proposal,reply"||
          !allowed.includes(result.proposal))throw new WorkersChatFailure("protocol");

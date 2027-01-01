@@ -1156,11 +1156,11 @@ const v3Chooser=c.fetch;
 c.fetch=async(path,req)=>{
   assert.equal(path,"/v1/workers-chat");
   const body=JSON.parse(req.body);
-  if(body.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3,webSearch:true})};
+  if(body.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3,webSearch:true,webSearchVersion:1})};
   v3Requests.push(body);
   if(body.kind==="choose_course")return v3Chooser(path,req);
-  assert.equal(body.proposalVersion,3);
-  assert(Object.keys(body).every(k=>["ticket","consent","message","history","historyVersion","proposalVersion","consentVersion","conversation"].includes(k)));
+  assert.equal(body.proposalVersion,3);assert.equal(body.webSearchVersion,1);
+  assert(Object.keys(body).every(k=>["ticket","consent","message","history","historyVersion","proposalVersion","consentVersion","conversation","webSearchVersion"].includes(k)));
   if(v3Mode==="hold")await new Promise(resolve=>{releaseV3=resolve;});
   if(["minute","busy"].includes(v3Mode))return {ok:false,status:v3Mode==="minute"?429:503,
     headers:{get:key=>key==="Retry-After"?"5":key==="X-Danduri-AI-Status"?v3Mode:null}};
@@ -1240,31 +1240,32 @@ c.fetch=async(path,req)=>{
   if(path!=="/v1/tavily-search")return priorFetch(path,req);
   const data=JSON.parse(req.body);webCalls.push(data);
   assert.equal(req.mode,"same-origin");assert.equal(req.redirect,"error");
-  return {ok:true,json:async()=>data.mode==="preview"?{query:"서울 마포구 카페",ticket:webProof}:
-    {query:"서울 마포구 카페",status:"ok",sources:[{title:"합성 공개 출처",url:"https://tour.seoul.go.kr/fake",snippet:"공개 안내"}]}};
+  return {ok:true,json:async()=>data.mode==="preview"?{query:"서울 성동구 전시",ticket:webProof}:
+    {query:"서울 성동구 전시",status:"ok",sources:[{title:"합성 공개 출처",url:"https://tour.seoul.go.kr/fake",snippet:"공개 안내"}]}};
 };
-// Even when capability is enabled, a plain-reply hotfix result carries
-// proposal none. A search-shaped user input alone must not show the web CTA.
-await v3Turn("합성 카페 검색해줘","none",false);
-assert.equal(webCalls.length,0);assert.equal(webSection,null);
-await v3Turn("합성 카페 검색해줘","open_explore",true);
+// Synthetic natural query, with no literal "search" keyword; the model enum
+// alone offers the bounded public search. A separate fresh-view fixture
+// below verifies the preceding four-turn conversation without aging out the
+// existing 20-message bounded course-history test.
+await v3Turn("지금 이 지역에서 볼 만한 전시가 있나요?","offer_web_search",false);
 assert.equal(webCalls.length,0);assert(webSection);assert.equal(drafts.length,v3Writes);
 element("button","웹 출처도 찾아보기").onclick();
 await element("button","보낼 검색어 확인").onclick();assert.equal(webCalls.length,0);
 const selects=children(webSection).filter(x=>x?.tag==="select");
-selects[0].value="마포구";selects[0].onchange();selects[1].value="cafe";selects[1].onchange();
+selects[0].value="성동구";selects[0].onchange();selects[1].value="exhibition";selects[1].onchange();
 element("input").checked=true;element("input").onchange();
 await element("button","보낼 검색어 확인").onclick();
-assert.deepEqual(webCalls,[{mode:"preview",district:"마포구",category:"cafe",consent:true,consentVersion:1}]);
-assert(element("strong","서울 마포구 카페"));assert(!element("a","원문 보기 ↗"));
+assert.deepEqual(webCalls,[{mode:"preview",district:"성동구",category:"exhibition",consent:true,consentVersion:1}]);
+assert(element("strong","서울 성동구 전시"));assert(!element("a","원문 보기 ↗"));
 const confirmWeb=element("button","이 검색어로 웹 검색");
 await confirmWeb.onclick();
-assert.deepEqual(webCalls[1],{mode:"search",district:"마포구",category:"cafe",consent:true,consentVersion:1,ticket:webProof});
+assert.deepEqual(webCalls[1],{mode:"search",district:"성동구",category:"exhibition",consent:true,consentVersion:1,ticket:webProof});
 assert.equal(element("a","원문 보기 ↗").href,"https://tour.seoul.go.kr/fake");
 assert.equal(element("a","원문 보기 ↗").rel,"noopener noreferrer");
 assert.equal(drafts.length,v3Writes);
 await confirmWeb.onclick();assert.equal(webCalls.length,2,"stale confirmation cannot re-send");
 element("button","닫기").onclick();assert.equal(webSection,null);
+await v3Turn("합성 카페 검색해줘","open_explore",true);assert.equal(webSection,null);
 assert.equal(submitted.length,v3Search);await tapOffer();assert.equal(submitted.at(-1),"합성 카페");
 c.fetch=priorFetch;
 console.log("PASS model-offered public web source search: separate consent, local preview, single confirmed dispatch, safe link and no save");
@@ -1549,8 +1550,8 @@ for(const event of ["new","seat","logout","revoke","tab"]){
       sources:[{title:"이전 화면 출처",url:"https://tour.seoul.go.kr/stale",snippet:"늦은 응답"}]})};
   };
   const writesBeforeWeb=drafts.length;
-  await v3Start();v3Proposal="open_explore";await send("합성 카페 검색해줘");
-  assert(offerShown());assert.equal(drafts.length,writesBeforeWeb);
+  await v3Start();v3Proposal="offer_web_search";await send("합성 카페 검색해줘");
+  assert(!offerShown());assert.equal(drafts.length,writesBeforeWeb);
   element("button","웹 출처도 찾아보기").onclick();
   const inputs=children(webSection).filter(x=>x?.tag==="select");
   inputs[0].value="마포구";inputs[0].onchange();inputs[1].value="cafe";inputs[1].onchange();
@@ -1570,3 +1571,22 @@ for(const event of ["new","seat","logout","revoke","tab"]){
   c.fetch=workersFetch;
 }
 console.log("PASS web search pending response cancellation on new chat, seat change, logout, consent revoke, and tab navigation");
+
+
+// Synthetic multi-turn current-exhibition conversation in a fresh chat. A plain recovery
+// result cannot trigger the separate web action, even when available.
+await v3Start();
+const writesBeforeNaturalWeb=drafts.length;
+const callsBeforeNaturalWeb=v3Requests.length;
+for(const message of ["안녕하세요","오늘 즐거운 날이야","이 동네에서 실내 데이트 하고 싶어"]){
+  v3Proposal="none";await send(message);assert.equal(webSection,null);
+}
+const currentExhibition="지금 이 지역에서 볼 만한 전시가 있나요?";
+v3Proposal="none";await send(currentExhibition);assert.equal(webSection,null);
+v3Proposal="offer_web_search";await send(currentExhibition);
+assert(element("button","웹 출처도 찾아보기"));
+assert.equal(v3Requests.length,callsBeforeNaturalWeb+5);
+assert.equal(drafts.length,writesBeforeNaturalWeb);
+element("button","취소").onclick();
+assert.equal(webSection,null);
+console.log("PASS synthetic current exhibition dialogue, negotiated offer only, plain fallback none, no automatic search");

@@ -21,7 +21,7 @@ const fixture=async function(window){
         {query:"서울 마포구 카페",status:"ok",sources:[{title:"합성 공개 카페 출처",url:"https://tour.seoul.go.kr/fixture",snippet:"합성 공개 설명"}]}};
     }
     if(url!=="/v1/workers-chat")throw Error("unexpected route");
-    if(req.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3,webSearch:true})};
+    if(req.capability)return {ok:true,json:()=>({ticket:proof(),proposalVersion:3,webSearch:true,webSearchVersion:1})};
     calls++;
     if(req.message==="다시 물어볼게")return {ok:false,status:429,headers:{get:key=>key==="Retry-After"?"1":key==="X-Danduri-AI-Status"?"minute":null}};
     if(req.message==="너 이름이 뭐야?"&&!limited){
@@ -31,7 +31,7 @@ const fixture=async function(window){
     if(req.message==="잠시만")await new Promise(resolve=>{release=resolve;});
     if(req.message==="연결 확인")return {ok:false,status:503,headers:{get:()=>null}};
     return {ok:true,json:()=>({reply:"우리 같이 생각해 봐요.",historyProof:proof(),
-      proposal:req.message==="합성 카페 검색해줘"?"open_explore":req.message.includes("짜고")?"ask_course":"preview_course"})};
+      proposal:req.message==="합성 카페 검색해줘"?"offer_web_search":req.message.includes("짜고")?"ask_course":"preview_course"})};
   };
   // SOURCE
   ot=[];

@@ -125,6 +125,7 @@ class TavilyRouteTest(TestCase):
             return self.client.post("/v1/workers-chat", json={"capability": True}, headers={"Origin": ORIGIN}).json()
         with patch.dict(os.environ, flags):
             self.assertIs(capability().get("webSearch"), True)
+            self.assertEqual(capability().get("webSearchVersion"), 1)
             with patch.dict(os.environ, {"DANDURI_TAVILY_SEARCH": "0"}):
                 self.assertNotIn("webSearch", capability())
             with patch.object(main, "HOSTED", True):
