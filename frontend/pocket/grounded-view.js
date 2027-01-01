@@ -47,13 +47,16 @@ function renderGroundedTurn(container,entry,{closed,expired=false,live,actions})
     status(Object.hasOwn(groundedErrors,entry.error)?groundedErrors[entry.error]:groundedErrors.unavailable);
   }else if(entry.phase==="done"){
     const result=entry.result;
+    section.classList.add("grounded-results");
     const card=(row,ranked)=>{
       const item=add("article","",section,"discover-web-source web-official");
       item.setAttribute("data-event",row.id);
-      add("strong",row.title,item,"web-event-title");
-      add("p",row.venue+" · "+row.district+" "+row.kind,item);
-      add("p",row.start+(row.start===row.end?"":" ~ "+row.end)+" · "+row.price,item);
-      if(ranked)add("p",result.verified.length>1?"AI 추천 "+row.rank+"순위 · "+row.reasonText:"AI 추천 · "+row.reasonText,item,"web-reason");
+      const facts=add("div","",item,"grounded-facts");
+      if(ranked)add("small",result.verified.length>1?"AI 추천 "+row.rank+"순위":"AI 추천",facts,"grounded-rank");
+      add("strong",row.title,facts,"web-event-title");
+      add("p",row.start+(row.start===row.end?"":" ~ "+row.end)+" · "+row.price,facts,"grounded-date");
+      add("p",row.venue+" · "+row.district+" "+row.kind,facts,"grounded-place");
+      if(ranked)add("p",row.reasonText,item,"web-reason");
       const buttons=add("div","",item,"web-event-actions");
       if(!expired){
         button("상세·지도 보기","secondary",()=>actions.open(row,false),buttons);
