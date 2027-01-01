@@ -75,14 +75,14 @@ async function workersChatPost(body,signal){
   catch{throw new WorkersChatFailure(signal.aborted?"cancelled":"protocol");}
 }
 // Mirrors the server: prose that promises an action it did not take is invalid.
-const workersChatPromise=/(?:검색|조회|확인|예약|저장|찾아)(?:해|하|해드리|해드릴|드릴|해볼|볼|할)?(?:게|겠|드릴게)/;
+const workersChatPromise=/(?:검색|조회|확인|예약|저장|실행)(?:을|를|이|가)?(?:(?:하|해보|해주|해드리|해보도록하|해드리도록하|진행하|진행해보|진행해드리|실행하)겠(?:습니다|어요|다|네요|죠)|(?:할|해볼|해줄|해드릴|해보도록할|해드리도록할|진행할|진행해볼|진행해드릴|실행할|드릴)게(?:요)?|(?:할|해볼|해줄|해드릴|진행할|실행할)예정(?:입니다|이에요|이야|이다)|(?:하려고|해보려고|진행하려고)합니다|(?:했|해봤|해드렸|해주었|진행했|실행했|완료했|마쳤|마무리했)(?:습니다|어요|다|네요|죠)|(?:중|진행중)(?:입니다|이에요|이야|이다|이죠)|(?:하|해보|진행하)고있(?:습니다|어요|다|네요|죠)|완료(?:됐|되었|했)(?:습니다|어요|다|네요|죠)|완료(?=[.!?]|$))|찾아(?:(?:보|주|드리|보도록하)겠(?:습니다|어요|다|네요|죠)|(?:볼|줄|드릴|보도록할)게(?:요)?|(?:볼|드릴)예정(?:입니다|이에요|이야|이다)|(?:봤|드렸|주었)(?:습니다|어요|다|네요|죠)|보고있(?:습니다|어요|다|네요|죠))|(?:검색|조회)결과(?:가|를)?(?:나왔|찾았|확인했|가져왔)(?:습니다|어요|다|네요|죠)|(?:검색|조회)결과(?:입니다|이에요|예요)|찾았(?:습니다|어요|다|네요|죠)/;
 const workersChatOfferQuery=/^서울 [가-힣]{1,4}구 (?:전시|공연|행사)$/;
 // A v4 reply is one of three exact shapes; anything else is rejected whole.
 function workersChatSemanticResult(result){
   const keys=value=>value&&typeof value==="object"?Object.keys(value).sort().join(","):"";
   const shape=keys(result),offer=result?.offer;
   if(shape==="historyProof,proposal,reply,toolOnly")
-    return result.proposal==="none"&&result.toolOnly===false&&!workersChatPromise.test(String(result.reply).replace(/ /g,""));
+    return result.proposal==="none"&&result.toolOnly===false&&!workersChatPromise.test(String(result.reply).replace(/\s+/g,""));
   if(shape==="clarification,historyProof,proposal,reply,toolOnly")
     return result.proposal==="none"&&result.toolOnly===true&&result.clarification==="district";
   return shape==="historyProof,offer,proposal,reply,toolOnly"&&result.proposal==="offer_web_search"&&result.toolOnly===true&&
@@ -117,6 +117,12 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     if(!keepPermission){delete permission.groundedConsent;delete permission.groundedDeclined;delete permission.groundedAvailable;delete permission.semanticConsent;delete permission.semanticAvailable;delete permission.cooldown;delete permission.quotaReason;Object.assign(permission,{consent:false,ticket:"",status:"idle",declined:false,historyVersion:0});}
   }
   const ready=()=>!sealed&&allowed()&&current()&&permission.status==="ok";
+  const consentedDialogue=()=>permission.consent===true&&permission.dialogueFirst===true&&permission.consentVersion===4&&permission.historyVersion===2&&!permission.declined;
+  const readinessTransient=status=>status==="unavailable"||status==="timeout";
+  const recovering=()=>!sealed&&allowed()&&current()&&consentedDialogue()&&readinessTransient(permission.status);
+  const canSend=()=>permission.consent&&(ready()||recovering());
+  const deferReadiness=status=>{permission.ticket="";permission.status=status;return status;};
+  const semanticReady=()=>permission.dialogueFirst&&permission.semanticAvailable===true&&permission.semanticConsent===true;
   const fresh=()=>validProof(permission.ticket)&&Date.now()/1000-Number(permission.ticket.split(".")[0])>=0&&Date.now()/1000-Number(permission.ticket.split(".")[0])<240;
   const cooldownStatus=()=>{
     const cooldown=permission.cooldown;
@@ -155,18 +161,24 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     if(sealed||!allowed()||!current()||active)return "cancelled";
     if(fresh()&&permission.status==="ok")return "ok";
     if(!retry&&!["idle","ok"].includes(permission.status))return permission.status;
+    const cooling=cooldownStatus();if(cooling)return cooling;
+    const expectedSemantic=semanticReady();
     const controller=new AbortController();
     active=controller;
     try{
       const result=await boundedPost({capability:true},controller,8000);
       if(!good(controller))return "cancelled";
-      if(!validProof(result?.ticket))return fail("protocol");
+      if(!validProof(result?.ticket)||consentedDialogue()&&result.proposalVersion!==3)return fail("protocol");
       negotiateTools(result);
+      if(expectedSemantic&&!semanticReady())return fail("protocol");
       permission.dialogueFirst=result.proposalVersion===3;permission.webSearch=result.webSearch===true&&result.webSearchVersion===1;
       permission.ticket=result.ticket;permission.status="ok";delete permission.quotaReason;
       return "ok";
     }catch(error){
-      return sealed||!current()||active!==controller?"cancelled":fail(workersChatFailureStatus(error),error?.quotaReason);
+      if(sealed||!current()||active!==controller)return "cancelled";
+      const status=workersChatFailureStatus(error);
+      if(allowed()&&consentedDialogue()&&readinessTransient(status))return deferReadiness(status);
+      return fail(status,error?.quotaReason);
     }finally{if(active===controller)active=null;}
   }
   function authorize(accepted){
@@ -179,12 +191,13 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     return status==="ok"?(authorize(true)?"ok":"cancelled"):status;
   }
   async function send(message){
-    if(!permission.consent||!ready()||active)return {status:"disabled"};
+    if(!canSend()||active)return {status:"disabled"};
     if(!workersChatSafeInput(message))return {status:"private"};
     const cooling=cooldownStatus();if(cooling)return {status:cooling};
     const controller=new AbortController();
     active=controller;
-    let inference=false,native=false,semantic=false,turn="",released=false;
+    const expectedSemantic=semanticReady();
+    let inference=false,native=false,semantic=expectedSemantic,turn="",released=false;
     // A dropped, timed-out or unreadable v4 turn may still hold an offer.
     const drop=()=>{
       if(!semantic||!inference||released)return;
@@ -200,7 +213,8 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
         if(!validProof(capability?.ticket))throw new WorkersChatFailure("protocol");
         if(permission.dialogueFirst&&capability.proposalVersion!==3)throw new WorkersChatFailure("protocol");
         negotiateTools(capability);
-        permission.ticket=capability.ticket;permission.webSearch=capability.webSearch===true&&capability.webSearchVersion===1;
+        if(expectedSemantic&&!semanticReady())throw new WorkersChatFailure("protocol");
+        permission.ticket=capability.ticket;permission.status="ok";delete permission.quotaReason;permission.webSearch=capability.webSearch===true&&capability.webSearchVersion===1;
       }
       // Only the last two complete server-signed Cloudflare pairs, never local
       // chat history. A proof authenticates their exact order and nonce.
@@ -211,7 +225,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       const conversation=history.conversation||nonce();
       const turns=history.turns||[];
       const recent=turns.length?{turns,proof:history.proof}:null;
-      semantic=permission.dialogueFirst&&permission.semanticAvailable===true&&permission.semanticConsent===true;
+      semantic=expectedSemantic&&semanticReady();
       native=!semantic&&permission.dialogueFirst&&permission.nativeAvailable===true&&permission.nativeConsent===true;
       turn=semantic?nonce():"";
       inference=true;
@@ -242,6 +256,9 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
       const status=sealed||!current()||active!==controller?"stale":workersChatFailureStatus(error);
       if(status==="protocol")drop();
       if(status!=="stale"){
+        if(!inference&&allowed()&&current()&&!sealed&&active===controller&&consentedDialogue()&&readinessTransient(status)){
+          deferReadiness(status);return {status,recoverable:true,...(semantic?{semantic}:{})};
+        }
         // Only a future explicit message can use the old contract. No replay.
         if(native&&["protocol","answer_invalid","unavailable"].includes(status)){
           // Suspend until the next normal ticket refresh. A renewed capability
@@ -265,5 +282,5 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     }
     finally{controller.signal.removeEventListener("abort",drop);if(active===controller)active=null;}
   }
-  return {check,authorize,enable,send,dispose,cooldownStatus,enabled:()=>permission.consent&&ready()};
+  return {check,authorize,enable,send,dispose,cooldownStatus,canSend,enabled:()=>permission.consent&&ready()};
 }

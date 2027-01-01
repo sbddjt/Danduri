@@ -6,8 +6,8 @@ import vm from "node:vm";
 const read=name=>readFileSync(new URL("../frontend/pocket/"+name+".js",import.meta.url),"utf8");
 const c=vm.createContext({window:{},n:{},URL,setTimeout,clearTimeout,AbortController,globalThis:{crypto:globalThis.crypto}});
 vm.runInContext(["tavily-web","workers-chat","grounded-turn"].map(read).join("")+
-  ";globalThis_={createGroundedTurn,groundedReply,groundedQuery,groundedOfferFromIntent,groundedValidResult,createWorkersChat}",c);
-const {createGroundedTurn,groundedReply,groundedQuery,groundedOfferFromIntent,groundedValidResult,createWorkersChat}=c.globalThis_;
+  ";globalThis_={createGroundedTurn,groundedReply,groundedQuery,groundedOfferFromIntent,groundedValidResult,groundedActionFresh,createWorkersChat}",c);
+const {createGroundedTurn,groundedReply,groundedQuery,groundedOfferFromIntent,groundedValidResult,groundedActionFresh,createWorkersChat}=c.globalThis_;
 const plain=value=>JSON.parse(JSON.stringify(value));
 const day="2027-01-01",start=1798772400000;
 
@@ -66,6 +66,8 @@ assert.equal(h.entry.phase,"offered");
 assert.equal(await h.turn.confirm(),true);
 assert.deepEqual(h.calls[1].body,{...first,mode:"recommend",confirmed:true,ticket:"a".repeat(64),receipt:"1798772400."+"b".repeat(64)});
 assert.equal(h.entry.phase,"done");assert(!h.entry.ticket&&!h.entry.receipt,"single-use values are dropped");
+assert.equal(h.entry.actionUntil,start+600000);assert(groundedActionFresh(h.entry,()=>start));
+assert(!groundedActionFresh(h.entry,()=>start+600000));assert(!groundedActionFresh(h.entry,()=>start-1));
 assert.equal(await h.turn.confirm(),false);assert.equal(h.turn.cancel(),false);
 assert.deepEqual(h.modes(),["offer","recommend"]);
 
@@ -104,6 +106,8 @@ h=harness();await h.turn.start(h.entry);h.consent=false;
 assert.equal(await h.turn.confirm(),false);assert.deepEqual(h.modes(),["offer"]);
 h=harness();await h.turn.start(h.entry);h.mode="hold";const running=h.turn.confirm();await tick();h.scope=false;h.held();
 assert.equal(await running,false);assert.notEqual(h.entry.phase,"done");
+h=harness();await h.turn.start(h.entry);h.mode="hold";const revoked=h.turn.confirm();await tick();h.consent=false;h.held();
+assert.equal(await revoked,false);assert.notEqual(h.entry.phase,"done");assert(!h.entry.result);
 
 // Expiry: the timer ends the offer, and a stale confirm sends nothing.
 h=harness();await h.turn.start(h.entry);h.time=start+180000;
@@ -178,7 +182,7 @@ const plain4={reply:"어느 구가 좋아요?",proposal:"none",toolOnly:false,hi
 for(const answer of [plain4,{...plain4,toolOnly:true,clarification:"district"}]){
   t=await chat({answer});assert.equal((await t.client.send("전시 보고 싶어")).status,"ok");assert.equal(t.released.length,0);
 }
-for(const answer of [{...plain4,reply:"지금 검색해 드릴게요."},{...plain4,toolOnly:true},{...good4,proposal:"none"},
+for(const answer of [{...plain4,reply:"검색해 보겠습니다."},{...plain4,reply:"웹에서 검색을 진행할게요."},{...plain4,reply:"검색 결과가 나왔습니다."},{...plain4,reply:"지금 검색해 드릴게요."},{...plain4,toolOnly:true},{...good4,proposal:"none"},
   {...good4,offer:{...offer,district:"성동구"}},{...plain4,offer}]){
   t=await chat({answer});r=await t.client.send("성동구 전시 보고 싶어");await tick();
   assert.equal(r.status,"protocol",JSON.stringify(answer));assert(r.semantic);
@@ -186,4 +190,21 @@ for(const answer of [{...plain4,reply:"지금 검색해 드릴게요."},{...plai
 }
 t=await chat({hold:true});const waiting4=t.client.send("성동구 전시 보고 싶어");await tick();t.client.dispose(true);
 assert.equal((await waiting4).status,"stale");await tick();assert.deepEqual(t.released,[t.sent[0].turn]);
-console.log("PASS model-chosen offer: signed entry, own consent, v4 body and shapes, cancel on drop");
+// A capability refresh may not silently turn a semantic message into v3.
+{
+ const p={},history={},requests=[],released=[];let advertised=true,mode="ok";
+ const post=async body=>{requests.push(plain(body));if(body.capability){
+   if(mode==="unavailable")throw new (vm.runInContext("WorkersChatFailure",c))("unavailable");
+   return {...capability,ticket:Math.floor(Date.now()/1000)+"."+"f".repeat(64),...(advertised?{semanticEventsVersion:1}:{})};
+ }return plain4;};
+ const make=()=>createWorkersChat({current:()=>true,permission:p,history,release:turn=>released.push(turn),post});
+ let api=make();assert.equal(await api.enable(true),"ok");p.semanticConsent=true;
+ assert.equal((await api.send("가벼운 이야기")).status,"ok");const signed=JSON.stringify(history);
+ api.dispose(true,true);p.ticket=(Math.floor(Date.now()/1000)-241)+"."+"f".repeat(64);mode="unavailable";
+ api=make();assert.equal(await api.check(),"unavailable");assert(api.canSend()&&!api.enabled());
+ assert.equal(JSON.stringify(history),signed);const n=requests.length;
+ mode="ok";advertised=false;const rejected=await api.send("다른 행사 추천해 줘");
+ assert.equal(rejected.status,"protocol");assert(rejected.semantic);assert.equal(requests.length,n+1);
+ assert.deepEqual(requests.at(-1),{capability:true});assert.equal(released.length,0);
+}
+console.log("PASS model-chosen offer: signed entry, own consent, v4 body and shapes, cancel on drop, no capability downgrade");

@@ -1,10 +1,10 @@
 // Draws one grounded turn under its chat message. All server text is plain text.
 // actions: consent, decline, confirm, cancel, open(card, plan) — every button
 // is an explicit user step; nothing here sends or saves on its own.
-function renderGroundedTurn(container,entry,{closed,live,actions}){
+function renderGroundedTurn(container,entry,{closed,expired=false,live,actions}){
   const section=document.createElement("section");
   section.className="discover-course-preview discover-web-search discover-grounded web-event-results";
-  section.setAttribute("aria-label","행사 검색과 AI 비교");
+  section.setAttribute("aria-label",entry?.result?.status==="no_verified"?"웹·서울시 자료 확인 · AI 비교 없음":"행사 검색과 AI 비교");
   const add=(tag,text,parent=section,className="")=>{
     const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;
     parent.append(node);return node;
@@ -30,6 +30,7 @@ function renderGroundedTurn(container,entry,{closed,live,actions}){
     status("AI가 검색을 제안하는 중이에요. 아직 검색하지 않았어요.");
     button("취소","secondary wide",actions.cancel);
   }else if(entry.phase==="offered"){
+    section.setAttribute("data-grounded-offer","");
     add("p","보낼 검색어",section,"meta");
     add("strong",entry.query,section,"web-query");
     add("p",entry.semantic?"승인하면 웹 검색을 한 번 하고, 서울시 자료와 일치한 후보가 있으면 AI가 한 번 더 비교해요. ‘응’이나 ‘찾아줘’라고 답해도 돼요.":
@@ -54,8 +55,10 @@ function renderGroundedTurn(container,entry,{closed,live,actions}){
       add("p",row.start+(row.start===row.end?"":" ~ "+row.end)+" · "+row.price,item);
       if(ranked)add("p",result.verified.length>1?"AI 추천 "+row.rank+"순위 · "+row.reasonText:"AI 추천 · "+row.reasonText,item,"web-reason");
       const buttons=add("div","",item,"web-event-actions");
-      button("상세·지도 보기","secondary",()=>actions.open(row,false),buttons);
-      button("일정에 담기","primary",()=>actions.open(row,true),buttons);
+      if(!expired){
+        button("상세·지도 보기","secondary",()=>actions.open(row,false),buttons);
+        button("일정에 담기","primary",()=>actions.open(row,true),buttons);
+      }
       const footer=add("div","",item,"web-event-footer");
       add("small",ranked?"웹 검색과 서울시 자료 일치":"웹 일치·AI 추천 아님",footer);
       link("서울시 원문 ↗",row.sourceUrl,footer,row.title+" 서울시 원문 보기");
@@ -75,7 +78,7 @@ function renderGroundedTurn(container,entry,{closed,live,actions}){
       }
     }
     add("p",result.asOf+" 서울시 자료 기준. 당일 운영, 잔여석, 평점, 후기, 인기는 확인하지 않았어요. 담거나 저장하려면 카드 버튼을 눌러 주세요.",section,"meta");
-    add("p","",section,"meta grounded-note").setAttribute("role","status");
+    add("p",expired?"확인 시간이 지났거나 연결 상태가 바뀌었어요. 다시 물어봐 주세요.":"",section,"meta grounded-note").setAttribute("role","status");
   }
   container.append(section);
 }

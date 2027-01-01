@@ -4,6 +4,9 @@
 // No DOM and no intent guessing. See backend/GROUNDED_TOOL.md.
 const groundedDisclosure="AI가 웹 검색을 한 번 제안해요. 검색어를 확인하고 승인하면 공개 검색을 한 번 하고, 서울시 행사 자료와 일치한 익명 후보만 AI가 한 번 비교해요. 제안만 받아도 AI 한 번을 사용해요.";
 const groundedDataNote="검색어(서울 자치구와 행사 종류)는 Tavily에 보내며, 해외에서 보관·서비스 개선·다른 검색 서비스 전송이 가능해요. AI에는 행사 종류, 무료 표시, 기간 구분과 임시 번호만 보내요. 대화, 이름, 링크, 정확한 날짜는 보내지 않아요. AI 설정에서 중지할 수 있어요.";
+const semanticDisclosure="AI가 현재 공개 질문과 최근 대화 최대 두 쌍을 보고 서울 행사 검색을 제안해요. 승인하면 웹 검색을 한 번 하고, 일치한 공식 후보가 있으면 AI가 한 번 더 비교해요.";
+const semanticDataNote="승인한 공개 검색어(서울 자치구와 행사 종류)만 Tavily에 보내며 해외 보관·서비스 개선·다른 검색 서비스 전송이 가능해요. 비교 AI에는 임시 번호(index), 행사 종류(kind), 무료 표시(free), 진행·예정 구분(window), 하루·여러 날 구분(span)만 보내요. 대화, 이름, 링크, 정확한 날짜, 개인 기록은 비교에 보내지 않아요.";
+const groundedActionFresh=(entry,now=Date.now)=>entry?.phase==="done"&&Number.isFinite(entry.actionUntil)&&now()<entry.actionUntil&&entry.actionUntil<=now()+600000;
 const groundedKinds=Object.freeze({exhibition:"전시",performance:"공연",event:"행사"});
 function groundedQuery(district,category){
   return tavilyDistricts.includes(district)&&Object.hasOwn(groundedKinds,category)?"서울 "+district+" "+groundedKinds[category]:"";
@@ -130,6 +133,7 @@ function createGroundedTurn({post=groundedPost,current,consented,onChange,now=Da
     try{
       const body=await bounded(entry,{mode:"offer",...request(entry)},20000);
       if(!owns(entry,"offering"))return;
+      if(!consented(entry)){cancel("scope");return;}
       adopt(entry,body);
     }catch(error){if(owns(entry,"offering"))fail(entry,groundedFailure(error));}
   }
@@ -179,9 +183,10 @@ function createGroundedTurn({post=groundedPost,current,consented,onChange,now=Da
       try{
         const reply=await bounded(entry,body,66000);
         if(!owns(entry,"running"))return false;
+        if(!consented(entry)){cancel("scope");return false;}
         const result=groundedValidResult(reply,entry.district,entry.category,today());
         if(!result){fail(entry,"unavailable");return false;}
-        set(entry,"done",{result});
+        set(entry,"done",{result,actionUntil:now()+600000});
         return true;
       }catch(error){
         if(owns(entry,"running"))fail(entry,groundedFailure(error));

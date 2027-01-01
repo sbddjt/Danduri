@@ -1387,6 +1387,34 @@ assert.equal(v3Requests.length,afterTerminal);assert.equal(ids().length,0);
 assert.match(node("#workers-chat-status").textContent,/로그인|보안 연결/);
 console.log("PASS deployed v3 screenshot recovery: one explicit new inference, preserved valid history, invalid history cleared, terminal scope never sends or silently plans");
 
+// Reopening a consented conversation can fail its expired-ticket probe.
+// A new explicit message, not a redraw or old message, reconnects once.
+await v3Start();v3Mode="";await v3Turn("안녕");
+{
+  const beforeHistory=JSON.stringify(vm.runInContext("discoverSession.workerHistory",c));
+  const savedFetch=c.fetch;let unavailable=true,probes=0;
+  c.fetch=async(path,req)=>{
+    if(path==="/v1/workers-chat"&&JSON.parse(req.body).capability){
+      probes++;if(unavailable)return {ok:false,status:503,headers:{get:()=>null}};
+    }
+    return savedFetch(path,req);
+  };
+  vm.runInContext('discoverSession.workerPermission.ticket=(Math.floor(Date.now()/1000)-241)+"."+"a".repeat(64)',c);
+  c.discoveryPage();await flushWorkers();
+  assert.equal(probes,1);
+  assert.equal(vm.runInContext("discoverSession.workerPermission.status",c),"unavailable");
+  assert.equal(vm.runInContext("discoverSession.workerPermission.consent",c),true);
+  assert.equal(JSON.stringify(vm.runInContext("discoverSession.workerHistory",c)),beforeHistory);
+  c.discoveryPage();await flushWorkers();assert.equal(probes,1);
+  unavailable=false;const n=v3Requests.length;
+  await send("고마워");await flushWorkers();
+  assert.equal(probes,2);assert.equal(v3Requests.length,n+1);
+  assert.equal(v3Requests.at(-1).message,"고마워");
+  assert.equal(v3Requests.at(-1).history.turns.at(-1).user,"안녕");
+  assert.equal(vm.runInContext("discoverSession.workerPermission.status",c),"ok");
+  assert.equal(drafts.length,v3Writes);c.fetch=savedFetch;
+}
+console.log("PASS same-seat expired readiness recovery: no redraw probe, one explicit new turn, signed history and no draft write");
 // The five-second gate is local. A timer can update controls but cannot send.
 await v3Start();v3Mode="";v3Proposal="none";
 let nowV3=Date.now(),tickV3;

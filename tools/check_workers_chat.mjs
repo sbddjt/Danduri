@@ -218,3 +218,39 @@ for(const text of ["다시 세시","오후 세 시에 만나","오후열두시�
  assert.equal(sent[4].nativeToolsVersion,undefined);assert.equal(sent.length,5);api.dispose();
  console.log("PASS native opt-in, signed receipt continuity, disabled after invalid result without replay");
 }
+
+// A transient post-navigation readiness failure keeps consent and the last
+// signed history, but does not pretend to be connected or replay inference.
+for(const failure of ["unavailable","timeout"]){
+  const p={}, h={}, log=[];
+  let mode="ok";
+  const post=async body=>{log.push(JSON.parse(JSON.stringify(body)));
+    if(body.capability){
+      if(mode==="timeout")return new Promise(()=>{});
+      if(mode!=="ok")throw new (vm.runInContext("WorkersChatFailure",ctx))(mode);
+      return {ticket:proof(),proposalVersion:3};
+    }
+    return {reply:"hello",proposal:"none",historyProof:proof()};
+  };
+  const make=()=>ctx.create({current:()=>true,allowed:()=>true,post,permission:p,history:h});
+  let chat=make();assert.equal(await chat.enable(true),"ok");
+  assert.equal((await chat.send("hello")).status,"ok");
+  const signed=JSON.stringify(h),conversation=h.conversation;
+  chat.dispose(true,true);p.ticket=(Math.floor(Date.now()/1000)-241)+"."+"a".repeat(64);mode=failure;
+  chat=make();assert.equal(await chat.check(),failure);
+  assert(p.consent);assert(!chat.enabled());assert(chat.canSend());assert.equal(p.ticket,"");
+  assert.equal(JSON.stringify(h),signed);
+  assert.equal(await chat.check(),failure);assert.equal(log.length,3,"no automatic repeat on redraw");
+  assert.equal((await chat.send("hello again")).status,failure);
+  assert.equal(log.length,4,"one explicit failed readiness probe, zero inference");
+  assert.equal(JSON.stringify(h),signed);
+  mode="ok";assert.equal((await chat.send("hello again")).status,"ok");
+  assert.equal(log.length,6,"one explicit readiness probe and one inference");
+  assert.deepEqual(log[4],{capability:true});assert.equal(log[5].conversation,conversation);
+  assert.deepEqual(log[5].history.turns,[{user:"hello",reply:"hello"}]);
+  assert(chat.enabled());
+  chat.dispose(true,true);p.ticket="";mode="scope";chat=make();
+  assert.equal(await chat.check(),"scope");assert(!p.consent);assert(!chat.canSend());
+  assert.equal(Object.keys(h).length,0);
+}
+console.log("Transient readiness after same-scope navigation: consent/history retained; explicit reconnect only, no inference replay, fatal scope closes.");

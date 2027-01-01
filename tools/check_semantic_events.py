@@ -17,12 +17,16 @@ CONFIRM = {"mode", "confirmed", "conversation", "turn", "semanticEventsVersion",
            "nativeToolsVersion", "groundedConsent", "groundedConsentVersion"}
 PROOF = "1798772400."
 IDEA = "비 오는 날 실내에서 가볍게 놀 거리 있을까"
-ASK = "성동구에서 이번 주말에 볼 만한 전시가 궁금해"
+ASK = "성동구에서 볼 만한 전시가 궁금해"
 
 
 class Semantic(App):
     def route(self, r):
         req = r.request
+        if req.url.endswith("/v1/events?seoul_only=true") and self.mode == "hold_event":
+            self.feeds.append("seoul_only=true")
+            self.held.append((r, self.feed()))
+            return None
         if req.url.endswith("/v1/workers-chat"):
             body = json.loads(req.post_data)
             if body.get("capability"):
@@ -48,7 +52,7 @@ class Semantic(App):
         text = body["message"]
         base = dict(proposal="none", toolOnly=False, historyProof=proof)
         if "약속" in text:
-            return dict(base, reply="바로 검색해 드릴게요.")
+            return dict(base, reply="검색해 보겠습니다.")
         said = " ".join([pair["user"] for pair in body.get("history", {}).get("turns", [])]+[text])
         if "전시" not in said or not ("전시" in text or "성동구" in text):
             return dict(base, reply="어떤 분위기를 좋아해요?")
@@ -112,10 +116,12 @@ def check(browser, engine, width):
         assert not app.errors and not app.outside, (app.errors, app.outside)
 
     try:
-        # Small talk, an indoor idea, then a dated request: one chat request each, no lookup.
+        # Small talk, an indoor idea, then an undated event request: one chat request each, no lookup.
         app.open()
         expect(loc("#semantic-consent")).to_be_visible()
         expect(loc("#semantic-consent")).to_contain_text("AI가 한 번 더 비교")
+        for term in ("다른 검색 서비스 전송", "index", "kind", "free", "window", "span"):
+            expect(loc("#semantic-consent")).to_contain_text(term)
         loc("#semantic-allow").scroll_into_view_if_needed()
         shot("consent")
         loc("#semantic-allow").click()
@@ -159,6 +165,20 @@ def check(browser, engine, width):
             assert app.modes() == ["recommend"] and len(app.calls) == 1, word
             quiet()
 
+        # Bare agreement cannot confirm an offer that is not visible.
+        app.start()
+        app.offer()
+        app.card().evaluate("node=>node.style.display='none'")
+        app.send("응")
+        expect(loc("#discover-query")).to_have_value("응")
+        expect(loc("#workers-chat-status")).to_contain_text("검색어 카드에서 확인")
+        assert not app.turns and len(app.calls)==1
+        app.card().evaluate("node=>node.style.display=''")
+        app.btn("응, 찾아줘").click()
+        expect(app.card().locator(".web-official")).to_have_count(3)
+        assert app.modes()==["recommend"] and len(app.calls)==1
+        quiet()
+
         # A missing district is asked by the server; the answer is a new signed turn.
         app.start()
         app.say("전시 보고 싶은 날이야")
@@ -175,9 +195,65 @@ def check(browser, engine, width):
         expect(loc("#workers-chat-status")).to_contain_text("AI 답변을 받지 못했어요")
         app.settle()
         expect(loc(".discover-grounded")).to_have_count(0)
-        expect(loc("#discover-conversation")).not_to_contain_text("검색해 드릴게요")
+        expect(loc("#discover-conversation")).not_to_contain_text("검색해 보겠습니다")
+        expect(loc("#workers-chat-status")).to_contain_text("검색은 실행하지 않았어요")
         assert app.modes() == ["cancel"] and len(app.calls) == 1
         quiet()
+
+        # Date conditions stay local: never silently send an unfiltered query.
+        app.start()
+        app.send("내일 성동구 전시 뭐 있어?")
+        expect(loc(".web-date-note")).to_contain_text("외부 AI로 보내지 않았어요")
+        assert not app.calls and not app.turns and app.feeds == ["seoul_only=true"] and not app.writes
+        app.start()
+        app.send("이번 주말에 성동구에서 볼 만한 전시가 궁금해")
+        app.settle()
+        assert not app.calls and not app.turns
+        expect(loc("#discover-conversation")).to_contain_text("검색은 아직 하지 않았어요")
+
+        # No verified match: never label independent Seoul candidates as AI-ranked.
+        app.start()
+        original_sources=app.sources
+        app.sources=["https://leads.synthetic-blog.com/post/7"]
+        app.offer()
+        app.btn("응, 찾아줘").click()
+        expect(app.card().locator(".web-official")).to_have_count(3)
+        expect(loc(".discover-reply-note").last).to_have_text("웹·서울시 자료 확인 · AI 비교 없음")
+        expect(app.card()).not_to_contain_text("AI 추천 ·")
+        app.sources=original_sources
+        quiet()
+
+        # Retained results expire, and direct or detached stale actions never open a draft.
+        app.start()
+        app.offer()
+        app.btn("응, 찾아줘").click()
+        expect(app.card().locator(".web-official")).to_have_count(3)
+        old=app.btn("일정에 담기", app.card().locator(".web-official").first).element_handle()
+        page.evaluate("window.__realNow=Date.now;Date.now=()=>window.__realNow()+600001")
+        old.click()
+        expect(app.card().locator(".grounded-note")).to_contain_text("다시 물어봐 주세요")
+        expect(loc("#sheet")).to_be_hidden()
+        assert not app.feeds and not app.writes
+        page.evaluate("Date.now=window.__realNow")
+        loc("#discover-new-chat").click()
+        old.evaluate("button=>button.click()")
+        expect(loc("#sheet")).to_be_hidden()
+        assert not app.feeds and not app.writes
+
+        # Revocation during the public-coordinate check discards the delayed row.
+        app.start()
+        app.offer()
+        app.btn("응, 찾아줘").click()
+        expect(app.card().locator(".web-official")).to_have_count(3)
+        app.mode="hold_event"
+        app.btn("상세·지도 보기", app.card().locator(".web-official").first).click()
+        expect(app.card().locator(".grounded-note")).to_contain_text("위치를 확인")
+        loc("#workers-chat-toggle").click()
+        loc("#semantic-accept").uncheck()
+        app.fulfill_held()
+        expect(loc("#sheet")).to_be_hidden()
+        assert app.feeds==["seoul_only=true"] and not app.writes
+        app.mode=""
 
         # A changed condition replaces the offer; only one stays on screen.
         app.start()
