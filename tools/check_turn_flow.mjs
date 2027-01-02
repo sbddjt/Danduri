@@ -58,6 +58,9 @@ const place=(edit,name="done_places_explained",act=placeAction)=>parse(change(na
 for(const edit of [l=>{l.items[0].n=2;},l=>{l.items[0].rating=5;},l=>{l.items[0].id="n902";},l=>{l.items[0].sourceUrl="https://www.openstreetmap.org/node/1";},
   l=>{l.items[0].source="SEMAS";},l=>{l.items[0].source="KAKAO";},l=>{l.items[0].district="마포구";},l=>{l.items[0].category="food";},l=>{l.items[1]={...l.items[0],n:2};},
   l=>{l.items=[];},l=>{l.status="empty";},l=>{l.relaxed="no";},(l,r)=>{r.query.keyword="";},(l,r)=>{r.explanation.text="";},(l,r)=>{r.explanation.status="fallback";},
+  (l,r)=>{r.explanation={status:"fallback",text:"x".repeat(2001)};},
+  (l,r)=>{r.explanation={status:"skipped",text:" "};r.usage.modelCalls=0;},
+  (l,r)=>{r.usage.modelCalls=0;},(l,r)=>{r.explanation={status:"limited",text:""};},
   (l,r)=>{r.usage.modelCalls=2;},(l,r)=>{r.reviews=[];}])assert.equal(place(edit),null,String(edit));
 assert.equal(place(()=>{},"done_places_explained",action),null,"places never answer an event search");
 for(const edit of [a=>{a.web="auto";},a=>{a.args.need="basic";},a=>{a.args.category="bar";},a=>{a.args.keyword="빵";},a=>{a.label="서울 마포구 카페 · 디저트";},a=>{a.unsupported=["date"];}])

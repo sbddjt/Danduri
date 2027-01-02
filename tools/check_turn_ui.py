@@ -326,6 +326,7 @@ def check(browser, engine, width, part):
             app.start()
             reply = app.case("done_places_no_explanation")
             reply["body"]["result"]["explanation"]["status"] = status
+            reply["body"]["result"]["usage"]["modelCalls"] = int(status == "fallback")
             items = reply["body"]["result"]["list"]["items"]
             app.say(want, app.case("ready_places"), reply)
             shown()

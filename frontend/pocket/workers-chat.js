@@ -382,7 +382,10 @@ function readTurnPlaces(raw,action){
   if(!turnKeys(list,["status","relaxed","more","items"])||!["ok","empty"].includes(list.status)||typeof list.relaxed!=="boolean"||
      typeof list.more!=="boolean"||list.relaxed&&!keyword||!Array.isArray(list.items)||list.items.length>3||(list.status==="ok")!==list.items.length>0||
      !turnKeys(explanation,["status","text"])||!["ok","fallback","limited","skipped"].includes(explanation.status)||typeof explanation.text!=="string"||
-     (explanation.status==="ok")!==turnText(explanation.text)||
+     (explanation.status==="ok"?!turnText(explanation.text):explanation.text!=="")||
+     (list.status==="empty"&&explanation.status!=="skipped")||
+     (explanation.status==="ok"&&usage?.modelCalls!==1)||
+     (["limited","skipped"].includes(explanation.status)&&usage?.modelCalls!==0)||
      !turnKeys(usage,["modelCalls"])||!Number.isInteger(usage.modelCalls)||usage.modelCalls<0||usage.modelCalls>1)return null;
   const origin=row=>{
     if(row.source==="SEMAS")return row.id.startsWith("semas-")&&(row.sourceUrl===""||tavilySafeSourceUrl(row.sourceUrl)!=="");
