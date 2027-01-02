@@ -27,6 +27,8 @@ WRITE_ACTIONS = {"passwordLogin", "logout", "invite", "join", "heart", "plan", "
                  "submitFeedback", "setProfilePhoto", "resetProfilePhoto", "readProfilePhoto",
                  posts.LIST, posts.SAVE} | SOCIAL_ACTIONS
 router = APIRouter()
+# Leave most of the 6.5s web search budget for catalog/provider work.
+VENUE_AUTH_TIMEOUT = 1.5
 
 
 def same_origin(request):
@@ -80,9 +82,9 @@ async def signed_account(request):
         raise HTTPException(503, "couple_unavailable")
     try:
         state = result.json()
-    except ValueError:
+    except (ValueError, RecursionError):
         raise HTTPException(503, "couple_unavailable") from None
-    if not result.is_success or not isinstance(state, dict) or not state.get("signed"):
+    if result.status_code != 200 or not isinstance(state, dict) or state.get("signed") is not True:
         raise HTTPException(401, "unauthorized")
 
 
@@ -133,6 +135,20 @@ async def couple(request: Request):
             raise HTTPException(422, "confirmation_required")
     token = session_token(request)
     if payload and payload["action"] == "venueSearch":
+        # Like other server-side catalog searches, require a current signed
+        # session before any catalog lookup or external quota reservation.
+        # Guests can still browse the bundled local index.
+        clock = asyncio.get_running_loop()
+        deadline = clock.time() + VENUE_AUTH_TIMEOUT
+        try:
+            async with asyncio.timeout_at(deadline):
+                await signed_account(request)
+            # Do not release the request even if a slow adapter swallowed
+            # timeout cancellation and returned a late signed response.
+            if clock.time() >= deadline:
+                raise TimeoutError
+        except TimeoutError:
+            raise HTTPException(503, "couple_unavailable") from None
         from .venue_search import search
         try:
             result = await search(request.app.state.post_catalog, request.app.state.venue_search, payload)
