@@ -106,6 +106,7 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     // Model-chosen offers (v4) need one more field. Its consent is separate
     // and is never inherited from the v1/v2 event consents.
     permission.semanticAvailable=permission.groundedAvailable&&capability.semanticEventsVersion===1;
+    permission.assistant=capability.assistantVersion===1;
   };
   // A prior disclosure authorized one pair, not the expanded memory.
   if(permission.historyVersion!==2||permission.consentVersion!==4){permission.consent=false;clearHistory();delete permission.cooldown;}
@@ -283,4 +284,146 @@ function createWorkersChat({current,post=workersChatPost,allowed=()=>window.loca
     finally{controller.signal.removeEventListener("abort",drop);if(active===controller)active=null;}
   }
   return {check,authorize,enable,send,dispose,cooldownStatus,canSend,enabled:()=>permission.consent&&ready()};
+}
+
+// ---- /v1/assistant v1. The only code that knows its field names. ----
+// Off in every build. Switching it on still needs assistantVersion:1 from the
+// server; until then the older chat is used exactly as before.
+const assistantBuild=false;
+async function assistantPost(op,fields,signal){
+  let response;
+  try{
+    response=await fetch("/v1/assistant",{method:"POST",mode:"same-origin",credentials:"same-origin",redirect:"error",
+      cache:"no-store",referrerPolicy:"strict-origin",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({v:1,op,...fields}),...(signal?{signal}:{keepalive:true})});
+  }catch{throw {code:"network"};}
+  try{return {http:response.status,body:await response.json()};}catch{throw {code:"protocol"};}
+}
+const turnKeys=(value,required,optional=[])=>Boolean(value)&&typeof value==="object"&&!Array.isArray(value)&&
+  required.every(key=>Object.hasOwn(value,key))&&Object.keys(value).every(key=>required.includes(key)||optional.includes(key));
+const turnText=value=>typeof value==="string"&&value.trim().length>0&&value.length<=2000;
+const turnSigned=value=>typeof value==="string"&&/^\d{10}\.[a-f0-9]{64}$/.test(value);
+const turnSubset=(value,all)=>Array.isArray(value)&&new Set(value).size===value.length&&value.every(item=>all.includes(item));
+// One row per tool and per result kind. Adding one adds no state and no path;
+// a name this build does not know shows the server's sentence and runs nothing.
+// The listed names are also sent as the message's "tools".
+const turnTools=Object.freeze({
+  search_events:Object.freeze({wait:"행사를 찾고 있어요…",web:["auto","once","off"],reasons:["clear","consent","area","wording","web_consent"],
+    unsupported:["date","reviews","new","web"],labelled(args,label){
+      return turnKeys(args,["district","category","need"])&&["basic","web","reviews","new"].includes(args.need)&&
+        label!==""&&label===groundedQuery(args.district,args.category);
+    }}),
+  search_places:Object.freeze({wait:"공개 장소 목록에서 찾고 있어요…",web:["off"],reasons:["clear","area","wording","consent"],
+    unsupported:["keyword","quality"],labelled(args,label){
+      return turnKeys(args,["district","category","keyword"])&&tavilyDistricts.includes(args.district)&&turnPlaceKinds.includes(args.category)&&
+        typeof args.keyword==="string"&&args.keyword.length<=20&&turnText(label)&&label.startsWith("서울 "+args.district+" ")&&
+        (!args.keyword||label.endsWith(" · "+args.keyword));
+    }})
+});
+const turnPlaceKinds=Object.freeze(["food","cafe","culture","shop","experience"]);
+const turnResults=Object.freeze({events:readTurnEvents,places:readTurnPlaces});
+function readTurnConsent(value,ids){
+  return turnKeys(value,["rev","purposes"])&&turnText(value.rev)&&turnKeys(value.purposes,ids)&&
+    ids.every(id=>turnKeys(value.purposes[id],["granted","version","epoch"])&&typeof value.purposes[id].granted==="boolean"&&
+      Number.isInteger(value.purposes[id].version)&&Number.isInteger(value.purposes[id].epoch))?value:null;
+}
+function readTurnHello({http,body}){
+  if(http!==200||!turnKeys(body,["v","kind","ticket","notice","consent","features"])||body.v!==1||body.kind!=="hello"||!turnSigned(body.ticket)||
+     !turnKeys(body.notice,["version","purposes"])||!Number.isInteger(body.notice.version)||!Array.isArray(body.notice.purposes)||
+     !turnKeys(body.features,["officialAuto","web","places"])||typeof body.features.officialAuto!=="boolean"||typeof body.features.places!=="boolean"||!["off","manual","auto"].includes(body.features.web)||
+     body.notice.purposes.some(row=>!turnKeys(row,["id","version","required","title","purpose","data","recipient","overseas"])||
+       !Number.isInteger(row.version)||typeof row.required!=="boolean"||typeof row.overseas!=="boolean"||typeof row.recipient!=="string"||
+       ![row.id,row.title,row.purpose,row.data].every(turnText)))return null;
+  const ids=body.notice.purposes.map(row=>row.id);
+  return ids.includes("chat")&&new Set(ids).size===ids.length&&readTurnConsent(body.consent,ids)?
+    {ticket:body.ticket,notice:body.notice,consent:body.consent}:null;
+}
+const readTurnSaved=({http,body},ids)=>http===200&&turnKeys(body,["v","kind","consent"])&&body.v===1&&body.kind==="consent"?readTurnConsent(body.consent,ids):null;
+function readTurnAction(raw,state,now,tools){
+  const tool=tools[raw.name],auto=state==="ready",seconds=now/1000;
+  return turnKeys(raw,["name","args","label","trigger","web","reason","unsupported","expiresAt","receipt"])&&
+    tool.labelled(raw.args,raw.label)&&raw.trigger===(auto?"auto":"user")&&tool.web.includes(raw.web)&&
+    (auto?raw.reason==="clear"&&raw.web!=="once":tool.reasons.includes(raw.reason))&&
+    turnSubset(raw.unsupported,tool.unsupported)&&Number.isInteger(raw.expiresAt)&&
+    raw.expiresAt>seconds&&raw.expiresAt<=seconds+600&&turnSigned(raw.receipt)?raw:null;
+}
+// Titles, dates, venues and reasons are the server's own strings. A source that
+// could not be read keeps its own status and is never turned into "none".
+const turnSameQuery=(value,args)=>turnKeys(value,Object.keys(args))&&Object.keys(args).every(key=>value[key]===args[key]);
+function readTurnEvents(raw,action){
+  if(action.name!=="search_events"||!turnKeys(raw,["kind","asOf","query","official","web","unsupported"])||!tavilyEventDay(raw.asOf)||!turnSameQuery(raw.query,action.args)||
+     !turnSubset(raw.unsupported,["date","reviews","new","web"]))return null;
+  const {official,web}=raw,{district,category}=raw.query;
+  if(!turnKeys(official,["status","source","sourceUrl","total","items"])||!["ok","empty","unavailable"].includes(official.status)||
+     !turnText(official.source)||!tavilySafeSourceUrl(official.sourceUrl)||!Array.isArray(official.items)||official.items.length>3||
+     (official.status==="ok")!==official.items.length>0||!Number.isInteger(official.total)||official.total<official.items.length||
+     !turnKeys(web,["status","reason","items"])||!["not_needed","not_allowed","ok","empty","limited","unavailable"].includes(web.status)||
+     ![null,"official_empty","requested","reviews","new"].includes(web.reason)||!Array.isArray(web.items)||web.items.length>10||
+     (web.status==="ok")!==web.items.length>0)return null;
+  const items=official.items.map(row=>turnKeys(row,["id","title","venue","district","kind","start","end","price","free","sourceUrl","rank","reason","reasonText"])&&
+    ["free","ongoing","soon","later"].includes(row.reason)?groundedCard(row,district,category,true):null);
+  if(items.some((row,index)=>!row||row.rank!==index+1)||new Set(items.map(row=>row.id)).size!==items.length)return null;
+  const links=web.items.map(row=>{
+    if(!turnKeys(row,["title","host","url","verified"])||row.verified!==false||typeof row.title!=="string"||row.title.length>500||!tavilySafeSourceUrl(row.url))return null;
+    const host=new URL(row.url).hostname;
+    return turnText(row.host)&&(host===row.host||host.endsWith("."+row.host))?{title:row.title,host:row.host,url:row.url}:null;
+  });
+  if(links.some(row=>!row))return null;
+  return Object.freeze({kind:"events",asOf:raw.asOf,category,status:"found",verified:items,independent:[],
+    official:{status:official.status,source:official.source,sourceUrl:official.sourceUrl,total:official.total},web:{status:web.status,items:links}});
+}
+// Every value is the public list's own. The card number, the public ID and the
+// source stay separate. A missing explanation, or an address or link the public
+// list itself leaves empty, never removes a place.
+function readTurnPlaces(raw,action){
+  if(action.name!=="search_places"||!turnKeys(raw,["kind","query","list","explanation","usage","unsupported"])||!turnSameQuery(raw.query,action.args)||
+     !turnSubset(raw.unsupported,["keyword","quality"]))return null;
+  const {list,explanation,usage}=raw,{district,category,keyword}=raw.query;
+  if(!turnKeys(list,["status","relaxed","more","items"])||!["ok","empty"].includes(list.status)||typeof list.relaxed!=="boolean"||
+     typeof list.more!=="boolean"||list.relaxed&&!keyword||!Array.isArray(list.items)||list.items.length>3||(list.status==="ok")!==list.items.length>0||
+     !turnKeys(explanation,["status","text"])||!["ok","fallback","limited","skipped"].includes(explanation.status)||typeof explanation.text!=="string"||
+     (explanation.status==="ok")!==turnText(explanation.text)||
+     !turnKeys(usage,["modelCalls"])||!Number.isInteger(usage.modelCalls)||usage.modelCalls<0||usage.modelCalls>1)return null;
+  const origin=row=>{
+    if(row.source==="SEMAS")return row.id.startsWith("semas-")&&(row.sourceUrl===""||tavilySafeSourceUrl(row.sourceUrl)!=="");
+    const type={n:"node",w:"way",r:"relation"}[row.id[4]];
+    return row.source==="OpenStreetMap"&&row.id.startsWith("osm-")&&Boolean(type)&&row.sourceUrl==="https://www.openstreetmap.org/"+type+"/"+row.id.slice(5);
+  };
+  const items=list.items.map((row,index)=>turnKeys(row,["n","id","name","category","categoryLabel","district","address","lat","lng","source","sourceLabel","sourceUrl"])&&
+    row.n===index+1&&[row.id,row.name,row.categoryLabel,row.sourceLabel].every(turnText)&&(row.address===""||turnText(row.address))&&row.category===category&&row.district===district&&
+    Number.isFinite(row.lat)&&Number.isFinite(row.lng)&&origin(row)?Object.freeze({...row}):null);
+  if(items.some(row=>!row)||new Set(items.map(row=>row.id)).size!==items.length)return null;
+  return Object.freeze({kind:"places",keyword,relaxed:list.relaxed,more:list.more,items,explanation:explanation.text,verified:[],independent:[]});
+}
+// One validated step, or null. The execution value must be the one the contract
+// gives for that state; none of them ever means that the app saved something.
+function readTurnReply({http,body},{turn,step,action=null,now,tools=turnTools,results=turnResults}){
+  const state=body?.state,bad=state==="failed"||state==="cancelled",acts=state==="confirm"||state==="ready",done=state==="done";
+  if(!turnKeys(body,["v","turn","state","text","execution"],["action","result","historyProof","error"])||body.v!==1||!turnText(body.text)||
+     !(body.turn===turn||state==="failed"&&body.turn===null)||
+     !(bad||(step==="message"?["answered","asking","confirm","ready"]:["done"]).includes(state))||
+     !(state==="failed"?http>=400:state==="cancelled"?[200,409].includes(http):http===200)||
+     !(state==="failed"?["none","read","unknown"]:state==="cancelled"?["none","unknown"]:[done?"read":"none"]).includes(body.execution)||
+     acts!==Object.hasOwn(body,"action")||done!==Object.hasOwn(body,"result")||!bad!==Object.hasOwn(body,"historyProof")||
+     Object.hasOwn(body,"error")!==(state==="failed"||state==="cancelled"&&http===409))return null;
+  if(bad){
+    const error=body.error||{code:"cancelled"};
+    return turnKeys(error,["code"],["retryAfter"])&&turnText(error.code)?{state,text:body.text,code:error.code,
+      retryAfter:Number.isInteger(error.retryAfter)&&error.retryAfter>0?error.retryAfter:0}:null;
+  }
+  const history=body.historyProof;
+  if(!turnKeys(history,["turns","proof"])||!turnSigned(history.proof)||!Array.isArray(history.turns)||!history.turns.length||history.turns.length>2)return null;
+  if(acts){
+    if(typeof body.action?.name!=="string")return null;
+    if(!Object.hasOwn(tools,body.action.name))return {state:"answered",text:body.text,history};
+    const checked=readTurnAction(body.action,state,now,tools);
+    return checked&&{state,text:body.text,history,action:checked};
+  }
+  if(done){
+    if(typeof body.result?.kind!=="string")return null;
+    if(!Object.hasOwn(results,body.result.kind))return {state,text:body.text,history,result:null};
+    const result=results[body.result.kind](body.result,action);
+    return result&&{state,text:body.text,history,result};
+  }
+  return {state,text:body.text,history};
 }

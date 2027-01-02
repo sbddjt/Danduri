@@ -3338,6 +3338,27 @@ a[data-ext]:focus-visible { outline: 2px solid currentColor; outline-offset: -5p
 .discover-grounded.grounded-results .meta{padding-inline:3px;line-height:1.55}
 .discover-grounded .grounded-note:empty{margin:0;padding:0}
 .discover-grounded button:focus-visible,.discover-grounded a:focus-visible,.discover-grounded summary:focus-visible{outline:2px solid #754359;outline-offset:2px}
+/* /v1/assistant: hidden until the build and the server both allow it. */
+#turn-consent{margin:0 0 10px}
+.turn-consent strong{padding-right:0}
+.turn-purpose{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;min-height:44px;padding:8px 0;border-bottom:1px solid var(--j-line);font-size:.82rem;line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}
+.turn-purpose input{width:20px;height:20px;margin:1px 0 0}
+.turn-purpose>span{display:grid;gap:2px;color:#645360}
+.turn-purpose b{color:#382536;font-size:.85rem}
+.turn-purpose small{font-size:.75rem}
+.workers-chat-consent.turn-consent .meta{margin:8px 0;font-size:.78rem}
+.turn-wait{justify-self:start;margin-top:4px}
+.turn-wait button{font-size:.78rem}
+.turn-wait button[hidden]{display:none}
+.web-links-only{display:grid;gap:8px}
+.discover-grounded .turn-note{margin:0;padding:0 3px;font-size:.88rem;line-height:1.5;color:#4f3441;overflow-wrap:anywhere}
+.turn-note small{display:inline-block;margin-inline-end:6px;padding:1px 6px;border-radius:6px;background:#f5eff2;color:#664455;font-size:.75rem}
+.turn-origin a{display:inline-flex;align-items:center;min-height:44px;color:#754359;text-decoration:underline;text-underline-offset:3px}
+.discover-scroll:has(#turn-consent:not([hidden])) .discover-chat-hero{flex-direction:row;justify-content:center;gap:8px;padding:5px 0 10px}
+.discover-scroll:has(#turn-consent:not([hidden])) #discover-hero-slot .discover-heart{width:46px;height:46px;--heart-lift:5px}
+.discover-scroll:has(#turn-consent:not([hidden])) .discover-greeting-bubble{padding:9px 12px}
+.discover-scroll:has(#turn-consent:not([hidden])) .discover-welcome{margin:0;font-size:1rem}
+.discover-scroll:has(#turn-consent:not([hidden])) .discover-chat-sub{display:none}
 @media(prefers-reduced-motion:reduce){.discover-grounded.grounded-results .web-official{animation:none!important}}
 
 /* App status, not a model-authored conversation reply. */

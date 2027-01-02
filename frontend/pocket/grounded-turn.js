@@ -215,3 +215,173 @@ function groundedReply(raw){
   if(/^(?:(?:응+|웅|네|예|그래|좋아(?:요)?|오케이|ㅇㅋ)[,.!~\s]*)?(?:(?:그럼|한\s*번|바로)\s*)?(?:찾아|검색해|비교해)\s*(?:줘|줘요|주세요|봐|봐\s*줘|줄래)[.!~ㅎㅋ\s]*$/.test(text))return "confirm";
   return /^(?:응+|웅|네|예|그래|좋아(?:요)?|오케이|ㅇㅇ|ㅇㅋ)[.!~ㅎㅋ\s]*$/.test(text)?"ack":"other";
 }
+
+// ---- /v1/assistant: one visible state for every tool. No DOM, no field checks. ----
+const turnSteps=Object.freeze({
+  idle:["waiting"],waiting:["answered","asking","confirm","ready","failed","cancelled"],ready:["searching","failed","cancelled"],
+  confirm:["searching","failed","cancelled"],searching:["done","failed","cancelled"],
+  answered:["waiting"],asking:["waiting"],done:["waiting"],failed:["waiting"],cancelled:["waiting"]
+});
+// Only what the app itself observed. Every other sentence comes from the server.
+const turnLines=Object.freeze({network:"연결에 실패해 답변을 받지 못했어요.",timeout:"기다리는 시간이 지나 답변을 받지 못했어요.",
+  protocol:"답변을 확인하지 못해 보여드리지 않았어요.",expired:"확인 시간이 지났어요. 다시 물어봐 주세요."});
+const turnFinal=["login","scope","consent_required","consent_changed","notice_changed","disabled","ai_daily","invalid","too_large"];
+// local: "" | "later:<notice version>" | "stop". A device note only: it can keep
+// the AI off, never turn it on.
+function createTurnFlow({post=assistantPost,current,onChange,onSlow=()=>{},memory={},local={get:()=>"",set(){}},now=Date.now,slowMs=2000,
+    read=readTurnReply,nonce=()=>Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("")}){
+  let phase="idle",entry=null,controller=null,slowTimer=null,expiry=null,slow=false,hello=null,helloAt=0,choice={state:"unknown"},epoch=0;
+  const busy=()=>["waiting","ready","searching"].includes(phase);
+  const accepted=()=>choice.state==="on"&&current();
+  const owns=(item,step)=>entry===item&&phase===step&&current();
+  const changed=next=>{choice=next;onChange(entry,"consent",phase);};
+  function move(to,extra={}){
+    if(!turnSteps[phase].includes(to))return false;
+    const from=phase;phase=to;Object.assign(entry,extra);
+    if(!busy()){clearTimeout(slowTimer);slow=false;controller=null;}
+    if(to!=="confirm")clearTimeout(expiry);
+    onChange(entry,to,from);
+    return true;
+  }
+  function wait(){
+    clearTimeout(slowTimer);slow=false;
+    slowTimer=setTimeout(()=>{if(busy()){slow=true;onSlow();}},slowMs);slowTimer?.unref?.();
+  }
+  async function bounded(op,fields,ms,track=true){
+    const own=new AbortController();
+    let limit;
+    if(track)controller=own;
+    try{
+      return await Promise.race([Promise.resolve().then(()=>post(op,fields,own.signal)),new Promise((_,reject)=>{
+        limit=setTimeout(()=>{reject({code:"timeout"});own.abort();},ms);
+        own.signal.addEventListener("abort",()=>reject({code:"cancelled"}),{once:true});
+      })]);
+    }finally{clearTimeout(limit);}
+  }
+  // At most once per turn; the server drops whatever it still holds.
+  function release(item){
+    if(!item.sent||item.released)return;
+    item.released=true;Promise.resolve().then(()=>post("cancel",{turn:item.turn})).catch(()=>{});
+  }
+  function fail(code,text="",retryAfter=0){
+    if(!text)release(entry);
+    if(code==="expired"){hello=hello&&{...hello,ticket:""};delete memory.history;}
+    const stage=phase;
+    if(!move("failed",{code,stage,text:text||turnLines[code]||turnLines.protocol,retryAfter,again:!turnFinal.includes(code)}))return;
+    if(["consent_required","consent_changed","notice_changed"].includes(code))api.check();
+  }
+  function cancel(reason="user"){
+    if(!entry||!busy()&&phase!=="confirm")return false;
+    const pending=controller,stage=phase;
+    release(entry);move("cancelled",{reason,stage,text:"멈췄어요. 늦게 온 결과는 보여 드리지 않아요."});pending?.abort();
+    return true;
+  }
+  const history=()=>{
+    const saved=memory.history,age=saved?now()/1000-Number(saved.proof.split(".")[0]):-1;
+    // The server decides validity; the slack only covers a slow device clock.
+    if(saved&&(age<-300||age>=570))delete memory.history;
+    return memory.history?{history:memory.history}:{};
+  };
+  function settle(item,raw,step){
+    const reply=read(raw,{turn:item.turn,step,action:item.action||null,now:now()});
+    if(!reply){delete memory.history;fail("protocol");return;}
+    if(reply.state==="failed"){fail(reply.code,reply.text,reply.retryAfter);return;}
+    if(reply.state==="cancelled"){move("cancelled",{reason:"server",stage:phase,text:reply.text});return;}
+    memory.history=reply.history;
+    if(reply.state==="confirm"){
+      expiry=setTimeout(()=>{if(owns(item,"confirm"))fail("expired");},Math.max(0,reply.action.expiresAt*1000-now()));expiry?.unref?.();
+    }
+    if(!move(reply.state,{text:reply.text,action:reply.action||item.action||null,result:reply.result||null,
+      ...(reply.result?{actionUntil:now()+600000}:{})}))return;
+    // "ready" is the server's own decision on a listed read-only tool under the
+    // saved consent. The same object goes back; nothing claims a user tap.
+    if(reply.state==="ready")return execute(item);
+  }
+  async function execute(item){
+    if(!accepted()){cancel("scope");return false;}
+    if(now()>=item.action.expiresAt*1000){fail("expired");return false;}
+    if(phase==="confirm")wait();
+    if(!move("searching"))return false;
+    try{
+      const raw=await bounded("run",{turn:item.turn,conversation:item.conversation,consentRev:hello.consent.rev,action:item.action,...history()},60000);
+      if(!owns(item,"searching"))return false;
+      if(!accepted()){cancel("scope");return false;}
+      settle(item,raw,"run");return phase==="done";
+    }catch(error){if(owns(item,"searching"))fail(error?.code);return false;}
+  }
+  async function greet(track){
+    const raw=await bounded("hello",{},8000,track),found=readTurnHello(raw);
+    if(found)return found;
+    const error=read(raw,{turn:null,step:"message",now:now()});
+    throw {code:error?.code||"protocol",text:error?.text||""};
+  }
+  const keep=found=>{hello=found;helloAt=now();};
+  function decide(){
+    const chat=hello.consent.purposes.chat,shown=hello.notice.purposes.find(row=>row.id==="chat"),note=local.get();
+    return note==="stop"?"paused":chat.granted?"on":chat.epoch>0&&chat.version===shown.version||note==="later:"+hello.notice.version?"off":"choose";
+  }
+  const api={
+    // "consent" stands in for "idle" while the first choice is open.
+    phase:()=>phase==="idle"&&choice.state==="choose"?"consent":phase,
+    entry:()=>entry,busy,slow:()=>slow,ready:accepted,cancel,consent:()=>({...choice,notice:hello?.notice,purposes:hello?.consent.purposes}),
+    async send(message){
+      if(!accepted()||busy())return false;
+      if(phase==="confirm")cancel("replaced");
+      memory.conversation=memory.conversation||nonce();
+      const item=entry={turn:nonce(),conversation:memory.conversation,message,sent:false,action:null,result:null};
+      wait();move("waiting");
+      try{
+        if(!hello.ticket||now()-helloAt>150000){
+          const found=await greet(true);
+          if(!owns(item,"waiting"))return false;
+          keep(found);
+          if(decide()!=="on"){fail("consent_required","AI 사용 동의를 다시 확인해 주세요.");return true;}
+        }
+        item.sent=true;
+        const raw=await bounded("message",{ticket:hello.ticket,turn:item.turn,conversation:item.conversation,
+          consentRev:hello.consent.rev,message,tools:Object.keys(turnTools),...history()},25000);
+        if(!owns(item,"waiting"))return false;
+        if(!accepted()){cancel("scope");return false;}
+        await settle(item,raw,"message");
+      }catch(error){if(owns(item,"waiting"))fail(error?.code,error?.text);}
+      return true;
+    },
+    // Called only from the user's own tap or typed yes to the card on screen.
+    confirm(){return phase==="confirm"?execute(entry):Promise.resolve(false);},
+    forget(){cancel("left");delete memory.history;delete memory.conversation;},
+    async check(){
+      const mine=++epoch;changed({state:"checking"});
+      try{
+        const found=await greet(false);
+        if(mine!==epoch||!current())return;
+        keep(found);changed({state:decide()});
+      }catch(error){
+        if(mine===epoch&&current())changed({state:"error",code:error?.code||"protocol",text:error?.text||"AI를 사용할 수 있는지 확인하지 못했어요."});
+      }
+    },
+    later(){local.set("later:"+hello.notice.version);changed({state:"off"});},
+    // Sends only what differs. On or off is shown only after the server's 200.
+    async save(choices){
+      if(!["choose","on","off","paused"].includes(choice.state)||!current())return false;
+      const before=choice.state,saved=hello.consent.purposes,ids=hello.notice.purposes.map(row=>row.id);
+      const diff=Object.fromEntries(ids.filter(id=>typeof choices[id]==="boolean"&&choices[id]!==saved[id].granted).map(id=>[id,choices[id]]));
+      const stops=Object.values(diff).includes(false);
+      if(!Object.keys(diff).length){if(before==="paused")local.set("");changed({state:decide()});return true;}
+      // Any change voids running turns, and a stop applies here before it is sent.
+      cancel("revoked");
+      if(stops){delete memory.history;delete memory.conversation;local.set("stop");}
+      const mine=++epoch;changed({state:"saving"});
+      let raw=null,consent=null,code="";
+      try{raw=await bounded("consent",{noticeVersion:hello.notice.version,consentRev:hello.consent.rev,choices:diff},8000,false);consent=readTurnSaved(raw,ids);}catch{raw=null;}
+      if(mine!==epoch||!current())return false;
+      if(consent){hello={...hello,consent};local.set("");changed({state:decide(),saved:true});return true;}
+      code=raw&&read(raw,{turn:null,step:"message",now:now()})?.code;
+      if(["consent_changed","notice_changed"].includes(code)){
+        await api.check();
+        if(current()&&mine+1===epoch&&choice.state!=="error")changed({...choice,note:"내용이 바뀌어 저장하지 않았어요. 지금 상태를 확인해 주세요."});
+      }else changed({state:stops?"paused":before,note:"변경을 확인하지 못했어요. 다시 저장해 주세요."});
+      return false;
+    }
+  };
+  return api;
+}
