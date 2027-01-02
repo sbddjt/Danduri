@@ -372,6 +372,39 @@ def check(browser, engine, width):
             for text in texts:
                 send(text)
 
+        pending_place = loc("#discover-context-apply")
+        # Fictional conversations. Exercise stale UI nodes as well as the latest reply.
+        area, broad = "북촌", "식당 갈래"
+        cases = ("금속공방에 가 볼래", "키즈 카페 추천해 주세요", "방탈출카페 갈래",
+                 "보드 게임 카페 가자", "북촌 애견카페 보여줘", "향수 공방에 가고 싶어")
+        answer = "어떤 분위기를 좋아해?"
+        script.update({area: ("동네를 정했구나.", "none"), broad: ("식사를 생각 중이구나.", "open_explore")})
+        for index, text in enumerate(cases):
+            script[text] = (answer, "offer_web_search" if index == 4 else "open_explore")
+            fixture_turns(area, broad)
+            expect(pending_place).to_be_visible()
+            old = pending_place.element_handle()
+            send(text)
+            expect(loc(".discover-reply-row.latest .assistant-message.reply")).to_have_text(answer)
+            expect(pending_place).to_have_count(0)
+            expect(card).to_have_count(0)
+            old.evaluate("button => button.click()")
+            expect(loc('[id^="near-add-"]')).to_have_count(0)
+            expect(loc("#discover-conversation")).not_to_contain_text("지역 기준점에서 직선거리순")
+            assert [row["message"] for row in calls] == [area, broad, text]
+            assert not feeds and not web and not writes
+            if index == 0:
+                shot("qualified-place")
+        generic = "북촌 카페 갈래"
+        script[generic] = ("쉬어 가고 싶구나.", "open_explore")
+        send(generic)
+        expect(pending_place).to_be_visible()
+        pending_place.click()
+        expect(loc("#discover-conversation")).to_contain_text("주변 카페 · 지역 기준점에서 직선거리순")
+        assert not feeds and not web and not writes
+        for text in (*cases, area, broad, generic):
+            del script[text]
+
         venue = loc("#discover-context-apply")
         fixture_turns("안녕하세요", "날씨가 쌀쌀해서 실내 데이트를 하고 싶어요", "그럼 홍대에 가보고 싶었어요", "홍대", "전시회를 보고 싶어요")
         shot("synthetic-event-flow")

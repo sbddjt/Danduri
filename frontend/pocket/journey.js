@@ -1,7 +1,7 @@
 // The map and its bottom panel share a selection. Only public catalog places can become stops.
 const explorer = { query:"", group:"", stage:"list", rows:[], sequence:0, paint:0, listExpanded:false };
 function resetExplorer() {
-  Object.assign(explorer,{pendingResults:null,partial:false,providerStatus:null,providerNext:null,providerExpanded:false,preferences:null,listPose:null,listExpanded:false,remote:[],scroll:0,query:"",group:"",stage:"list",rows:[],center:null,pose:null,id:null,loaded:false,sequence:explorer.sequence+1});
+  Object.assign(explorer,{pendingResults:null,partial:false,providerStatus:null,providerNext:null,providerExpanded:false,login:false,scope:null,scopeChanged:false,localRows:[],preferences:null,listPose:null,listExpanded:false,remote:[],scroll:0,query:"",group:"",stage:"list",rows:[],center:null,pose:null,id:null,loaded:false,sequence:explorer.sequence+1});
 }
 function shortDay(date) {
   if (!date) return "날짜 선택";
@@ -205,13 +205,26 @@ function explorePage() {
     if(!x.pose) return;
     clearTimeout(x.timer); x.center={lat:x.pose.lat,lng:x.pose.lng};searchExplorer();
   };
-  if(x.loaded && !x.busy && (!x.partial || x.stage!=="list" || x.pendingResults)) showExplorerPanel(); else searchExplorer();
+  // Authentication can redraw this page before navigation completes. Never
+  // turn that redraw into a new provider lookup. Keep only the local index.
+  const scope=venueSearchContext();
+  if(x.scope!=null && x.scope!==scope){
+    clearTimeout(x.timer);
+    x.sequence++;
+    const rows=x.localRows||[];
+    const active=Boolean(x.query||x.group||x.center);
+    Object.assign(x,{scope,scopeChanged:active,rows,remote:[],pendingResults:null,
+      login:false,providerStatus:null,providerNext:null,providerExpanded:false,
+      offline:false,partial:false,busy:false,loaded:true});
+    if(!rows.some(p=>p.id===x.id)){x.id=null;x.stage="list";}
+    showExplorerPanel();
+  }else if(x.loaded && !x.busy && (!x.partial || x.stage!=="list" || x.pendingResults)) showExplorerPanel(); else searchExplorer();
 }
 async function searchExplorer() {
   const x=explorer, seq=++x.sequence, panel=k("#j-panel"), scope=venueSearchContext();
   if(!panel) return;
   if (history.state?.stage) history.replaceState(null,"",location.href);
-  x.busy=true; x.listPose=null; x.scroll=0; x.stage="list"; x.loaded=false; x.id=null; x.providerExpanded=false;
+  x.busy=true; x.listPose=null; x.scroll=0; x.stage="list"; x.loaded=false; x.id=null; x.providerExpanded=false; x.login=false; x.scope=scope; x.scopeChanged=false; x.localRows=[];
   if(!x.group || x.center) k("#j-query").classList.toggle("j-focused-group",false);
   for(const button of Ue.querySelectorAll("[data-group]")) button.setAttribute("aria-pressed",String(x.group===button.dataset.group));
   panel.innerHTML=waitingRows("장소 검색 중");
@@ -223,6 +236,7 @@ async function searchExplorer() {
   function render() {
     if(!current()) return;
     const partial=!localDone || !serverDone;
+    x.localRows=venueRadiusResults(nearby.filter(hasPoint),center).slice(0,40);
     let rows=venueRadiusResults([...(response?.candidates||[]),...nearby].filter(hasPoint),center);
     if(!center && x.query) {
       const term=ye(x.query);
@@ -236,11 +250,12 @@ async function searchExplorer() {
       if(panel.isConnected) panel.innerHTML='<p class="j-waiting" role="status">'+waitingFor+'</p>'+waitingRows(waitingFor);
       return;
     }
-    const results={rows,remote,waitingFor,
-      providerStatus:response?.kakao_status || (active && serverDone && !Array.isArray(response?.candidates) ? "unavailable" : undefined),providerNext:kakaoPage(response),
+    const login=needsLogin(response);
+    const results={rows,remote,waitingFor,login,
+      providerStatus:response?.kakao_status || (active && !login && serverDone && !Array.isArray(response?.candidates) ? "unavailable" : undefined),providerNext:kakaoPage(response),
       offline:active&&serverDone&&!Array.isArray(response?.candidates),partial};
     // A manual page may already have completed while the local index was loading.
-    if(x.providerExpanded) Object.assign(results,{remote:x.remote,providerNext:x.providerNext,providerStatus:x.providerStatus});
+    if(x.providerExpanded) Object.assign(results,{remote:x.remote,providerNext:x.providerNext,providerStatus:x.providerStatus,login:login||x.login});
     const live=k("#j-panel");
     if(!partial) {
       const waiting=live?.querySelector(".j-waiting");
@@ -252,9 +267,11 @@ async function searchExplorer() {
         results.remote.length === x.remote.length && results.remote.every((row, i) => row.id === x.remote[i].id)) {
       x.partial = false;
       x.offline = results.offline;
+      x.login = results.login;
       x.providerStatus = results.providerStatus;
       const status=live?.querySelector(".j-progress");
-      if (results.offline && rows.length && status) {
+      if (results.login) {if(status && !live.querySelector(".search-login")) status.outerHTML=searchLoginNotice(rows.length);}
+      else if (results.offline && rows.length && status) {
         status.hidden=false;
         status.textContent="일부 장소만 보여요 · 다시 검색";
         status.onclick=searchExplorer;
@@ -435,30 +452,33 @@ function showExplorerPanel() {
     body.innerHTML=(x.partial?'<p class="j-waiting" role="status">'+x.waitingFor+'</p>':"")+
       (x.partial?'<button type="button" class="textlink wide j-progress" hidden></button>':"")+
       (x.center?'<div class="j-scope"><small>선택한 위치에서 5km · 직선거리순</small><button type="button" id="j-all" class="textlink">서울 전체</button></div>':"")+
+      (x.login?searchLoginNotice(results.length,x.partial):"")+
+      (x.scopeChanged?'<p class="meta" role="status">온라인 장소는 다시 검색해 주세요.</p><button type="button" class="secondary wide" id="j-retry">다시 검색하기</button>':"")+
       (unavailable&&!x.offline?'<p class="meta" role="status">'+notice+'</p>':"")+
-      (!x.rows.length && !x.remote?.length ? (x.offline ?
+      (!x.login && !x.scopeChanged && !x.rows.length && !x.remote?.length ? (x.offline ?
         '<p class="personal-empty">지금은 이 장소를 찾을 수 없어요.</p><button type="button" class="secondary wide" id="j-retry">다시 검색하기</button>' :
         '<p class="personal-empty">이 지역에 맞는 장소가 없어요. 검색어나 필터를 바꿔 보세요.</p>'):"")+
       results.map(({p,link})=>link?explorerLinkCard(p):'<article class="j-result"><button class="j-pick" data-pick="'+O(p.id)+'">'+miniArt(p)+
         '<span><strong>'+h(he(p))+(selected.has(p.id)?'<em class="j-badge">담음</em>':'')+'</strong><small>'+h(placeLine(p))+'</small></span></button>'+
         '<button class="j-heart" aria-pressed="'+personalSaved(p.id)+'" data-private="'+O(p.id)+'" aria-label="'+O(he(p))+' 나만 보기 저장">'+S("heart",23)+'</button></article>').join("")+
       (x.providerNext?'<button type="button" class="secondary wide" data-provider-more>'+(unavailable?"더 보기 다시 시도":"더 보기")+'</button>':"")+
-      (x.offline&&x.rows.length?'<button type="button" class="textlink wide j-progress">일부 장소만 보여요 · 다시 검색</button>':"")+
+      (x.offline&&!x.login&&x.rows.length?'<button type="button" class="textlink wide j-progress">일부 장소만 보여요 · 다시 검색</button>':"")+
       '<p class="meta">영업 여부는 방문 전에 확인해 주세요.</p>';
     body.querySelectorAll("[data-pick]").forEach(b=>b.onclick=()=>selectExplorer(b.dataset.pick));
     body.querySelectorAll("[data-link-place]").forEach(b=>b.onclick=()=>selectExplorer(b.dataset.linkPlace));
     if (x.providerNext) {
       const token=x.sequence, scope=venueSearchContext();
       const current=()=>token===x.sequence && scope===venueSearchContext() && body.isConnected;
-      const rememberPage=(remote,providerStatus,providerNext)=>{
+      const rememberPage=(remote,providerStatus,providerNext,login=false)=>{
         if(!current()) return;
         // Provider rows are transient search state only, never saved as catalog places.
-        const page={remote,providerStatus,providerNext};
+        const page={remote,providerStatus,providerNext,login};
         Object.assign(x,page,{providerExpanded:true});
         if(x.pendingResults) Object.assign(x.pendingResults,page);
         x.scroll=panel.scrollTop;
         showExplorerPanel();
         panel.scrollTop=x.scroll;
+        if(login) focusSearchLogin(panel);
       };
       bindProvider(body,params,x.remote,x.providerNext,x.rows.length,current,undefined,rememberPage);
     }
@@ -490,7 +510,7 @@ function showExplorerPanel() {
       (inDraft?"담은 일정 보기":pairReady()?"데이트에 담기":"내 코스로 담기")+'</button>'+
       '<div class="j-place-secondary"><button type="button" class="secondary" data-private="'+O(place.id)+
       '" aria-pressed="'+personalSaved(place.id)+'">'+S("bookmark",19)+(personalSaved(place.id)?"나만 저장됨":"나만 저장")+'</button>'+
-      (pairReady()?placeInterests(place.id).mine?'<span class="j-shared-state">'+S("check",18)+'함께 담음</span>':
+      (pairReady()?placeInterests(place.id).mine?'<span class="j-shared-state">'+S("check",18)+'함께 담음</span>':x.login?"":
       u("sharePersonal","함께 담기","secondary","heart",place.id):"")+
       u("detail","상세 정보","secondary","chevron",place.id)+'</div></div>';
     if(hasPoint(place)) {

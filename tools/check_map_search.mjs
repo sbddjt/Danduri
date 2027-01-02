@@ -116,7 +116,7 @@ Object.assign(ctx,{
   document:{activeElement:null,createElement:()=>element("panel-body")},
   h:String,O:String,S:()=>"",placeThumbnail:()=>"",u:()=>"",T:()=>"",_:()=>"",
   k:element,waitingRows:()=>"",personalSaved:()=>false,pairReady:()=>false,storedDateDraft:()=>null,
-  ke:()=>Promise.resolve(records),clearTimeout,setTimeout,venueSearchContext:()=>0,F:{open:true},
+  ke:()=>Promise.resolve(records),clearTimeout,setTimeout,venueSearchContext:()=>0,F:{open:true},needsLogin:()=>false,
   localStorage:{getItem:()=>null,setItem(){}},coupleState:{signed:true},
   coupleRequest:payload=>new Promise(resolve=>requests.push({payload,resolve})),
   E(_title,html,key){n.dialogKey=key;ctx.F.open=true;element("#search-sort").value="relevance";element("#search-district").value="";

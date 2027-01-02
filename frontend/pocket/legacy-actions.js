@@ -489,6 +489,9 @@ function mo(e, t, a) {
     case "openCoupleLogin":
       openCoupleLogin();
       break;
+    case "searchLogin":
+      if (captureDateDraft()) openCoupleLogin("", true);
+      break;
     case "accountSettings":
       openAccountManagement();
       break;

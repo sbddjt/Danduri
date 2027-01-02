@@ -128,8 +128,9 @@ async function startProvider(provider, link) {
     window.DanduriNative.startSocial?.(provider);
   } else location.assign("/v1/social/" + provider + "/start" + (link ? "?mode=link" : ""));
 }
-async function openCoupleLogin(note = "") {
-  if (!coupleState?.signed) document.body.classList.add("auth-gate");
+// Guests who came from search return to it on cancel instead of the welcome gate.
+async function openCoupleLogin(note = "", fromSearch = false) {
+  if (!coupleState?.signed && !fromSearch) document.body.classList.add("auth-gate");
   showWelcome(false);
   saveLoginDraft();
   E(

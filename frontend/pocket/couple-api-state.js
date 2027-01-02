@@ -73,6 +73,21 @@ function coupleRequest(payload) {
   venueRequests.set(key,pending);
   return pending;
 }
+// Both bridges drop the HTTP status, so the 401 body is the only signal. Anything
+// else (503, timeout, quota) stays an ordinary connection or provider failure.
+function needsLogin(reply) {
+  return !Array.isArray(reply?.candidates) && (reply?.detail === "unauthorized" || reply?.error === "unauthorized");
+}
+function searchLoginNotice(hasPlaces, pending = false) {
+  return '<div class="search-login"><p class="meta" role="status">로그인이 필요해요.' +
+    (hasPlaces ? " 지금 보이는 장소는 그대로 볼 수 있어요." : pending ? "" : " 기기에 있는 장소에서는 찾지 못했어요.") +
+    "</p>" + u("searchLogin", "로그인", "secondary wide", "lock") + "</div>";
+}
+// A paging button replaced by the notice must not drop keyboard users to the page body.
+function focusSearchLogin(root) {
+  if (document.activeElement === document.body)
+    root.querySelector('[data-act="searchLogin"]')?.focus({ preventScroll: true });
+}
 function sendCoupleRequest(payload) {
   if (window.DanduriWeb) return window.DanduriWeb.coupleRequest(payload);
   if (!window.DanduriNative?.coupleRequest || !window.DanduriNative.remoteAnalysisAvailable()) {

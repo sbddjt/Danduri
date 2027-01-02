@@ -156,9 +156,11 @@ function setupDatePlaceSearch(addPlace, stops) {
       const rows=explorerResults({query,rows:places.filter(p=>!transientDatePlace(p)),remote});
       const status=response?.kakao_status;
       const offline=onlineDone && !Array.isArray(response?.candidates);
-      const unavailable=offline || (onlineDone && status && status!=="ok");
+      const login=needsLogin(response) || pageFailure==="login";
+      const unavailable=!login && (offline || (onlineDone && status && status!=="ok"));
       output.innerHTML=(partial?'<div id="date-search-pending" role="status" class="meta">'+
         (onlineDone?"저장된 장소도 찾는 중이에요.":"온라인 결과를 찾는 중이에요.")+'</div>':"")+
+        (login?searchLoginNotice(rows.length,partial):"")+
         (unavailable?'<p class="meta" role="status">'+(status==="quota_reached"?"오늘 검색 한도에 도달했어요.":"일부 장소 검색에 연결하지 못했어요.")+'</p>':"")+
         (rows.length?rows.map(({p:place,link},index)=>
           '<article class="date-search-result"><button type="button" class="date-result-pick" data-date-pick="'+index+'" aria-expanded="false">'+
@@ -168,7 +170,7 @@ function setupDatePlaceSearch(addPlace, stops) {
           (link?'<button type="button" class="secondary" data-kakao-save="'+O(place.id)+'">링크 저장</button>':
             '<button type="button" class="secondary" data-date-add="'+index+'" data-place-id="'+O(place.id)+'" aria-label="'+O(he(place)+" 일정에 추가")+'">추가</button>')+
           '</article>').join(""):
-          '<p class="meta" role="status">'+(partial?"장소를 찾는 중이에요…":unavailable?"다시 검색해 주세요.":"검색 결과가 없어요. 가게 이름이나 동네를 바꿔 보세요.")+'</p>')+
+          login?"":'<p class="meta" role="status">'+(partial?"장소를 찾는 중이에요…":unavailable?"다시 검색해 주세요.":"검색 결과가 없어요. 가게 이름이나 동네를 바꿔 보세요.")+'</p>')+
         (next?'<button type="button" class="secondary wide" data-date-more'+(pageFailure==="limit"?" disabled":"")+'>'+
           (pageFailure==="limit"?"검색 한도에 도달했어요.":pageFailure==="retry"?"다시 시도":"더 찾기")+'</button>':"");
       output.querySelectorAll("[data-date-pick]").forEach(button=>button.onclick=()=>{
@@ -215,6 +217,12 @@ function setupDatePlaceSearch(addPlace, stops) {
           const result=await coupleRequest({action:"venueSearch",query,page}).catch(()=>null);
           if(!current()||!more.isConnected)return;
           paging=false;
+          if(needsLogin(result)){
+            pageFailure="login";next=null;
+            more.outerHTML=searchLoginNotice(true);focusSearchLogin(output);
+            if(!localWasDone && localDone) refresh();
+            return;
+          }
           if(!Array.isArray(result?.candidates)||result.kakao_status!=="ok"){
             pageFailure=result?.kakao_status==="quota_reached"||result?.kakao_status==="rate_limited"?"limit":"retry";
             more.disabled=pageFailure==="limit";more.textContent=more.disabled?"검색 한도에 도달했어요.":"다시 시도";
@@ -240,9 +248,10 @@ function setupDatePlaceSearch(addPlace, stops) {
       if(shown && !force && (selected || output.contains(document.activeElement))){
         const pending=k("#date-search-pending");
         if(pending?.isConnected){
-          pending.innerHTML='<p class="meta">'+(Array.isArray(response?.candidates)?"추가 검색을 마쳤어요.":"온라인 검색에 연결하지 못했어요.")+'</p>'+
+          const login=needsLogin(response)||pageFailure==="login";
+          pending.innerHTML='<p class="meta">'+(login?"로그인이 필요해요.":Array.isArray(response?.candidates)?"추가 검색을 마쳤어요.":"온라인 검색에 연결하지 못했어요.")+'</p>'+
             '<button type="button" id="date-search-update" class="secondary wide">'+
-            (Array.isArray(response?.candidates)?"전체 검색 결과 보기":"검색 상태 보기")+'</button>';
+            (login||Array.isArray(response?.candidates)?"전체 검색 결과 보기":"검색 상태 보기")+'</button>';
           k("#date-search-update").onclick=()=>refresh(true);
           return;
         }

@@ -1501,6 +1501,86 @@ await tapOffer();assert.equal(submitted.at(-1),"오롯");assert.equal(drafts.len
 assert.match(log(),/같은 이름이 없어요/);
 await v3Start();await v3Turn("오롯이김밥 식당 가보고 싶어","open_explore",true);await tapOffer();
 assert.deepEqual(Array.from(vm.runInContext("discoverSession.messages.at(-1).nearby.ids",c)),["osm-n13930543847"]);
+// Independent synthetic transcripts. Only a previously offered action may be tapped.
+{
+  const seed=async()=>{
+    await v3Start();
+    await v3Turn("안국");
+    await v3Turn("식당 보여줘","open_explore",true);
+    return node("#discover-context-apply").onclick;
+  };
+  const silent=async(text,proposal="open_explore")=>{
+    const before=[submitted.length,webCalls.length];
+    await v3Turn(text,proposal);
+    assert.equal(vm.runInContext("discoverSession.messages.at(-1).text",c),"우리 같이 생각해 봐요.");
+    assert.equal(webSection,null);
+    assert.deepEqual([submitted.length,webCalls.length],before);
+    assert.doesNotMatch(log(),/near-add-|지역 기준점에서 직선거리순/);
+  };
+  const requests=[
+    "향수공방 가고 싶어","애견카페 가고 싶어","키즈카페 가고 싶어","방탈출카페 추천해줘","방탈출카페 갈래",
+    "향수 공방에 가 볼래요","도자기공방 좀 알려줘","가죽 공방 가자","반지공방을 추천해 주세요",
+    "방 탈출 카페로 가고 싶다","보드 게임 카페에 가 보고 싶어","만화 카페 갈까?",
+    "고양이 카페 가고 싶어요","드로잉카페 보여줘","VR 체험 하러 가자","유리 불기 체험 해 보고 싶어",
+    "실내 양궁장 가고 싶어","클라이밍 하고 싶어","암벽 등반 해볼래","도예 수업 듣고 싶어",
+    "채식식당 추천 좀","비건맛집 가볼래","북카페가고싶다","금속 세공 공방 가고싶어요",
+    "안국 향수공방 추천해줘","식당 말고 수채화공방 갈래","키즈카페는 싫어","애견 카페 안 갈래",
+    "방탈출카페 가지 말자","마술 카페로 바꿔줘","꽃꽂이 공방 어때?","보드게임카페가볼래"
+  ];
+  for(const request of requests){
+    const stale=await seed();
+    await silent(request);
+    await stale();
+    assert.doesNotMatch(log(),/near-add-|지역 기준점에서 직선거리순/);
+    await silent("응 보여줘");
+  }
+  for(const proposal of ["none","preview_course","ask_course","offer_web_search"]){
+    await seed();
+    await silent("안국 유리공방 추천해줘",proposal);
+  }
+  for(const proposal of ["offer_web_search","none"]){
+    await seed();
+    await silent("안국 조향공방 검색해줘",proposal);
+  }
+  for(const [request,group] of [["카페 갈래","카페"],["음식점 가보고 싶어","맛집"],
+      ["안국 카페에 가고 싶어","카페"],["안국에서 식당 가고 싶어","맛집"],["근처 카페 보여줘","카페"]]){
+    await seed();
+    await v3Turn(request,"open_explore",true);
+    assert(log().includes("안국 근처 "+group),request);
+  }
+  await seed();
+  await silent("보드게임 카페 가자");
+  await v3Turn("안국 식당 갈래","open_explore",true);
+  await v3Start();await v3Turn("달빛정원 식당 가보고 싶어","open_explore",true);
+  assert.match(log(),/달빛정원 · 지점 확인/);
+  await seed();
+  await v3Turn("안국 조향공방 검색해줘","open_explore",true);
+  const count=submitted.length;
+  await tapOffer();
+  assert.equal(submitted.length,count+1);
+  assert.equal(submitted.at(-1),"안국 조향공방");
+  console.log("PASS",requests.length,"qualified turns with stale callbacks, corrections and exact manual lookup");
+}
+// Observations only. Don't require the two independent defects to persist.
+{
+  const before=submitted.length;
+  await v3Start();
+  await v3Turn("안국");
+  v3Proposal="preview_course";
+  await send("안국에서 활쏘기와 카페 데이트 코스 추천해줘");
+  if(offerShown()&&log().includes("코스 미리보기")){
+    await tapOffer();
+    console.log("K2 synthetic course groups",ids().map(id=>c.ga(id).group),
+      "activity in title",ids().some(id=>/활쏘기|양궁/.test(c.ga(id).name)));
+  }
+  await v3Start();
+  await v3Turn("안국");
+  v3Proposal="open_explore";
+  await send("근사한 식당 가보고 싶어");
+  console.log("K3 synthetic adjective treated as name",log().includes("근사한 · 지점 확인"));
+  assert.equal(submitted.length,before);
+  assert.equal(drafts.length,v3Writes);
+}
 for(const term of ["방탈출","볼링장","클라이밍","유리공예","판화제작","가상서핑체험","천문관측"]){
   await v3Start();
   await v3Turn(term+" 껴있는 데이트하고싶어","ask_course");

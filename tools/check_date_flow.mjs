@@ -687,3 +687,35 @@ press("apply");
 assert.equal(stored(),applied);
 assert.equal(deleteRequest,null);
 console.log("Date assistant entry, clarification, cancel, native Back, explicit local apply and ABA passed");
+
+// Actual editor payload builder: no A data may enter B's explicitly saved plan.
+// Wire submit callback is captured by the existing synthetic form double;
+// no network request is sent. Existing wire tests also reject old callbacks.
+context.Se();
+const savedScope=context.coupleState;
+const a={signed:true,space:{id:"synthetic-A",seat:1,people:[1,2],planDeletion:true}};
+const b={signed:true,space:{id:"synthetic-B",seat:2,people:[1,2],planDeletion:true}};
+const aBody={title:"합성 A 일정",date:"2027-01-12",start:"11:00",note:"합성 A 메모",stops:[stops[0]]};
+const bBody={title:"합성 B 일정",date:"2027-01-14",start:"13:00",note:"합성 B 메모",stops:[stops[2]]};
+context.coupleState=a;context.writeDateDraft({item:"",revision:0,body:aBody});
+const aKey=context.dateDraftKey(),aRaw=localStorage.getItem(aKey);
+context.coupleState={signed:false};assert.equal(context.storedDateDraft(),null);
+context.coupleState=b;assert.equal(context.storedDateDraft(),null);
+context.writeDateDraft({item:"",revision:0,body:bBody});const bKey=context.dateDraftKey();
+assert.notEqual(aKey,bKey);
+context.resumeDateDraft();
+const bForm=element("#couple-form");
+bForm.elements.start.value=bBody.start;bForm.elements.note.value=bBody.note;
+const bPayload=JSON.parse(JSON.stringify(submitPayload(bForm)));
+assert.equal(bPayload.action,"plan");assert.equal(bPayload.space,b.space.id);
+assert.equal(bPayload.title,bBody.title);assert.equal(bPayload.date,bBody.date);
+assert.equal(bPayload.note,bBody.note);assert.equal(bPayload.start,bBody.start);
+assert.deepEqual(bPayload.stops,bBody.stops);
+assert.doesNotMatch(JSON.stringify(bPayload),/합성 A|synthetic-A|semas-stop0/);
+assert.equal(localStorage.getItem(aKey),aRaw);
+context.Se();context.coupleState={signed:false};assert.equal(context.storedDateDraft(),null);
+context.coupleState=a;assert.equal(localStorage.getItem(aKey),aRaw);
+assert.deepEqual(JSON.parse(JSON.stringify(context.storedDateDraft())).body,aBody);
+assert.equal(deleteRequest,null);
+context.coupleState=savedScope;
+console.log("Actual B draft editor payload excludes A title/note/stops; scoped logout/relogin restoration and no write passed.");

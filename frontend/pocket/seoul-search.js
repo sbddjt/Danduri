@@ -477,18 +477,19 @@ async function aa(query, page = 1) {
     const publicAllowed=()=>canMap&&active&&!center&&window.DanduriWeb&&!window.DanduriNative&&
       publicVenueMatches(matches,[...pe,...indexedPublic,...venueRows]);
     const params = {action:"venueSearch",query,district,group,sort,...(center||{})};
+    const login = needsLogin(response);
     const next = kakaoPage(response,page);
     const unified = !mode && active;
     const provider = !unified && active && mode !== "saved" && state !== "loading"
-      ? providerSection(params,remote,state==="offline" ? "unavailable" : response?.kakao_status,next,matches.length) : "";
+      ? providerSection(params,remote,login ? undefined : state==="offline" ? "unavailable" : response?.kakao_status,next,matches.length) : "";
     const pairSources=new Map();
-    if(unified&&pairReady()&&state!=="loading")for(const row of venueRows){
+    if(unified&&!login&&pairReady()&&state!=="loading")for(const row of venueRows){
       if(publicCourseStop(row)&&matches.includes(row))pairSources.set(row.id,row);
     }
     const shown = unified ? explorerResults({query,center,rows:matches,remote}) : matches.map(p=>({p,link:false}));
     const unavailable = unified && state !== "loading" && response?.kakao_status && response.kakao_status !== "ok";
-    const loadMore = unified && (next || ((state==="offline" || response?.kakao_status==="unavailable") && page>1 && page<=3 && remote.length ? page : null));
-    output.innerHTML = provider +
+    const loadMore = unified && !login && (next || ((state==="offline" || response?.kakao_status==="unavailable") && page>1 && page<=3 && remote.length ? page : null));
+    output.innerHTML = (login ? searchLoginNotice(shown.length || remote.length) : "") + provider +
       (unavailable?'<p class="meta" role="status">'+(response.kakao_status==="quota_reached"?"오늘 검색 한도에 도달했어요.":"일부 검색에 연결하지 못했어요.")+'</p>':"") + (hint ? '<p class="meta" role="status">' + h(hint) + '</p>' : "") +
       (canMap ? '<button id="venue-map-toggle" class="secondary wide" type="button" aria-expanded="false" aria-controls="venue-map-panel">결과를 지도에서 보기</button>' +
         '<section id="venue-map-panel" hidden><p class="meta" id="venue-map-status" role="status"></p>' +
@@ -507,14 +508,14 @@ async function aa(query, page = 1) {
         (canMap && Number.isFinite(place.lat) && Number.isFinite(place.lng) ? '<button type="button" class="textlink" aria-label="' + O(he(place) + " 지도에서 보기") + '" data-venue-locate="' + O(place.id) + '">위치</button>' : "") +
         '<button type="button" class="textlink" data-venue-save="' + O(place.id) + '" aria-label="' + O(he(place) + ' 저장') + '">' +
         (personalSaved(place.id) ? '저장됨' : '저장') + '</button><button type="button" class="secondary" data-venue-add="' + O(place.id) + '" aria-label="' + O(he(place) + (courseBasket.has(place.id) ? ' 코스에서 빼기' : ' 코스에 추가')) + '">' +
-        (courseBasket.has(place.id) ? '코스에서 빼기' : '코스에 추가') + '</button>' + (pairReady() ? u("sharePersonal", "함께 갈 곳에 담기", "textlink", "heart", place.id) : '') + '</div>' : '') +
+        (courseBasket.has(place.id) ? '코스에서 빼기' : '코스에 추가') + '</button>' + (pairReady() && !login ? u("sharePersonal", "함께 갈 곳에 담기", "textlink", "heart", place.id) : '') + '</div>' : '') +
         (pairSources.get(place.id)===place?'<button type="button" class="secondary wide" data-pair-anchor="'+O(place.id)+'">이곳부터 두 곳 코스 짜기</button><div data-public-pair role="status" hidden></div>':'')+'</article>').join("") :
-        (remote.length ? '' : state === "offline" ? '<p class="meta">지금은 이 장소를 찾을 수 없어요.</p>' : '<div class="helperbox"><strong>찾은 장소가 없어요</strong><p>동네와 업종을 함께 써 보세요. 예: 연남동 파스타</p><button type="button" id="venue-reset" class="textlink">' + (district || group || center ? "필터만 초기화" : "검색어 수정") + '</button></div>')) +
+        (remote.length || login ? '' : state === "offline" ? '<p class="meta">지금은 이 장소를 찾을 수 없어요.</p>' : '<div class="helperbox"><strong>찾은 장소가 없어요</strong><p>동네와 업종을 함께 써 보세요. 예: 연남동 파스타</p><button type="button" id="venue-reset" class="textlink">' + (district || group || center ? "필터만 초기화" : "검색어 수정") + '</button></div>')) +
       (loadMore?'<button type="button" class="secondary wide" data-provider-more>'+((state==="offline"||response?.kakao_status==="unavailable")?"다시 시도":"더 찾기")+'</button>':"")+
       '<p class="venue-credit meta">' + T("https://www.openstreetmap.org/copyright", "© OpenStreetMap contributors") +
       (unified && remote.length?' · 카카오맵 제공':"")+
       (response?.source_date ? ' · 공공 상가정보 ' + h(response.source_date) : '') + ' · 현재 영업 여부는 방문 전 확인해 주세요.</p>' +
-      (state === "offline" && !loadMore ? '<button type="button" id="venue-retry" class="secondary wide">다시 검색하기</button>' : '');
+      (state === "offline" && !login && !loadMore ? '<button type="button" id="venue-retry" class="secondary wide">다시 검색하기</button>' : '');
     output.querySelectorAll("[data-pair-anchor]").forEach(button=>{
       button.onclick=()=>previewPublicPair(pairSources.get(button.dataset.pairAnchor),button,current);
     });
@@ -578,6 +579,7 @@ async function aa(query, page = 1) {
     };
     if (k('#venue-retry')) k('#venue-retry').onclick = () => aa(query);
     renderCourseBasket();
+    if (login && page > 1) focusSearchLogin(output);
     const more = k('#venue-more'); if (more) more.hidden = Boolean(next || loadMore) || !response?.nextPage;
     const suggestions = k('#venue-suggestions');
     if (suggestions) suggestions.innerHTML = [...new Set([...readSearchList(searchHistoryKey).filter(v => typeof v === 'string'), ...matches.map(he)])].slice(0,12).map(v => '<option value="' + O(v) + '"></option>').join('');
@@ -676,7 +678,7 @@ function bindProvider(root, params, rows, next, localCount, current, onPage, onU
     // A transient connection failure may retry the same page explicitly; quota and
     // rate limits still stop pagination. Keep the already displayed results.
     const following = onUpdate && status === "unavailable" ? next : kakaoPage(response,next);
-    if (onUpdate) return onUpdate(merged,status,following);
+    if (onUpdate) return needsLogin(response) ? onUpdate(merged,undefined,null,true) : onUpdate(merged,status,following);
     panel.outerHTML = providerSection(params,merged,status,following,localCount,Boolean(onUpdate));
     bindProvider(root,params,merged,following,localCount,current,undefined,onUpdate);
     const list = root.querySelector(".provider-results details");
