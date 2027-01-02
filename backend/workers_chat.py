@@ -37,12 +37,17 @@ class ProviderResponseError(ValueError):
                          "semantic_call_shape", "semantic_call_id", "semantic_fn_shape", "semantic_fn_name",
                          "semantic_args_type"})
 
-    def __init__(self, reason):
+    # Which existing screen refused an unsafe_marker reply. For the log only:
+    # nothing may decide, retry or answer differently because of it.
+    checks = frozenset({"secret", "personal", "time_money", "claim", "role", "charset", "other"})
+
+    def __init__(self, reason, *, check="other"):
         self.reason = reason if reason in self.reasons else "shape"
+        self.check = check if check in self.checks else "other"
         super().__init__(self.reason)
 
 
-def report_failure(error, *, phase=""):
+def report_failure(error, *, phase="", path=""):
     if isinstance(error, ProviderResponseError):
         category = "response_" + error.reason
     elif isinstance(error, httpx.HTTPStatusError):
@@ -59,6 +64,8 @@ def report_failure(error, *, phase=""):
         category = "internal"
     if phase in ("semantic_offer", "semantic_ranking"):
         log.warning("workers_chat phase=%s failure=%s", phase, category)
+    elif category == "response_unsafe_marker" and path in ("native", "json", "prose"):
+        log.warning("workers_chat failure=%s path=%s check=%s", category, path, error.check)
     else:
         log.warning("workers_chat failure=%s", category)
 
@@ -125,10 +132,10 @@ def validated_reply(value, *, limit, repair=False):
             raise ProviderResponseError("unsafe_control")
         compact = _REPLY_COMPACT_BREAKS.sub("", value).translate(_REPLY_PUNCTUATION)
         if SECRET_OR_PRIVATE.search(compact):
-            raise ProviderResponseError("unsafe_marker")
+            raise ProviderResponseError("unsafe_marker", check="secret")
         value = _REPLY_BREAKS.sub(" ", value).translate(_REPLY_PUNCTUATION).strip()
     if not public_text(value, limit=limit):
-        raise ProviderResponseError(reply_failure(value, limit) or "unsafe")
+        raise ProviderResponseError(reply_failure(value, limit) or "unsafe", check="secret")
     return value
 
 
@@ -709,6 +716,31 @@ _NATIVE_META = re.compile(
 )
 
 
+_CLAIM_MARK = re.compile(r"(?i).+했|saved|executed|booked|searched|verified|confirmed|completed")
+_LINK_MARK = re.compile(r"(?i)https?|www\.|[a-z]\.[a-z]")
+
+
+def marker_check(*forms):
+    """Name the first screen that an already refused reply failed. Never a verdict.
+
+    Returns one fixed word, never the match, its position or the length.
+    """
+    if any(SECRET_OR_PRIVATE.search(form) for form in forms):
+        return "secret"
+    if any(PERSONAL_CONTEXT.search(form) for form in forms):
+        return "personal"
+    marks = [found[0] for form in forms for pattern in (PLAIN_REJECT, _NATIVE_META) for found in pattern.finditer(form)]
+    if any(_CLAIM_MARK.fullmatch(mark) for mark in marks):
+        return "claim"
+    if any(not _LINK_MARK.fullmatch(mark) for mark in marks):
+        return "role"
+    if any(EXACT_PRIVATE.search(form) for form in forms):
+        return "time_money"
+    if not marks and any(not _NATIVE_PROSE.fullmatch(form) or not re.search(r"[가-힣]", form) for form in forms):
+        return "charset"
+    return "other"
+
+
 def native_companion(value):
     # The original strict screen. Text beside any tool call only gets this one.
     text = validated_reply(value, limit=300, repair=True)
@@ -717,7 +749,7 @@ def native_companion(value):
             or any(PERSONAL_CONTEXT.search(form) or EXACT_PRIVATE.search(form)
                    or PLAIN_REJECT.search(form) or _NATIVE_META.search(form)
                    for form in (text, compact))):
-        raise ProviderResponseError("unsafe_marker")
+        raise ProviderResponseError("unsafe_marker", check=marker_check(text, compact))
     return text
 
 
@@ -793,7 +825,7 @@ def native_reply(value):
                    for pattern in (SECRET_OR_PRIVATE, PLAIN_REJECT, _NATIVE_META))
             or any(PROMISE.search(re.sub(r"\s+", "", form)) for form in (*sources, *guarded))
             or not _advice_only(guarded[0])):
-        raise ProviderResponseError("unsafe_marker")
+        raise ProviderResponseError("unsafe_marker", check=marker_check(text, *sources, *guarded))
     return text
 
 
@@ -1128,7 +1160,7 @@ async def handle(request, main):
                 elif not narrative:
                     reply = validated_reply(reply, limit=400)
             except Exception as error:
-                report_failure(error)
+                report_failure(error, path="" if course else "native" if native else "json" if proposing else "prose")
                 raise
             if await main.analysis_account(request) != account or not valid(turn.ticket, "workers-chat", 300):
                 raise HTTPException(403, "expired")

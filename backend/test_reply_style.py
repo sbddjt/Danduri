@@ -94,7 +94,16 @@ class ReplyStyle(TestCase):
         self.assertEqual((response.status_code, response.json()), (503, {"detail": "unavailable"}))
         self.assertEqual(response.headers["X-Danduri-AI-Status"], "answer_invalid")
         self.assertEqual(len(logs.records), 1)
-        self.assertIn(logs.records[0].getMessage(), ["workers_chat failure=response_" + reason for reason in reasons])
+        expected = []
+        for reason in reasons:
+            prefix = "workers_chat failure=response_" + reason
+            if reason == "unsafe_marker":
+                path = "native" if native else "json"
+                expected.extend(prefix + " path=" + path + " check=" + check
+                                for check in workers_chat.ProviderResponseError.checks)
+            else:
+                expected.append(prefix)
+        self.assertIn(logs.records[0].getMessage(), expected)
 
     def test_style_is_last_and_only_in_v3_chat(self):
         style, wrapped = workers_chat.REPLY_STYLE, workers_chat.REPLY_STYLE_JSON
@@ -155,10 +164,11 @@ class ReplyStyle(TestCase):
 
     def test_tool_call_beside_unsafe_text_is_refused(self):
         call = {"id": "call_1", "type": "function", "function": {"name": "open_explore", "arguments": "{}"}}
-        for text in ("장소를 예약했어요.", "https://fixture.invalid", "암호를 풀어요.", "한 시간 정도 걸려요."):
+        for text, check in (("장소를 예약했어요.", "claim"), ("https://fixture.invalid", "secret"),
+                            ("암호를 풀어요.", "secret"), ("한 시간 정도 걸려요.", "time_money")):
             self.answer = wire(text, "tool_calls", tool_calls=[call])
             with self.assertLogs(workers_chat.log, level="WARNING") as logs:
                 self.assertEqual(self.say(True).status_code, 503)
-            self.assertEqual(logs.records[0].getMessage(), "workers_chat failure=response_unsafe_marker")
+            self.assertEqual(logs.records[0].getMessage(), "workers_chat failure=response_unsafe_marker path=native check=" + check)
         self.answer = wire("장소 찾기를 열어 볼까요?", "tool_calls", tool_calls=[call])
         self.assertEqual(self.say(True).json()["proposal"], "open_explore")

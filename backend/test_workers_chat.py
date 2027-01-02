@@ -1224,7 +1224,8 @@ class WorkersChatTest(TestCase):
                     self.assertEqual(rejected.status_code, 503)
                     self.assertEqual(rejected.json(), {"detail": "unavailable"})
                     self.assertEqual([r.getMessage() for r in captured.records],
-                                     ["workers_chat failure=response_" + category])
+                                     ["workers_chat failure=response_" + category +
+                                  (" path=prose check=secret" if category == "unsafe_marker" else "")])
             # Only final content is returned/signed. Reasoning and usage are
             # never exposed or copied to subsequent provider requests.
             transport.post.return_value = httpx.Response(200,
