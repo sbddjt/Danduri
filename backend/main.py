@@ -467,6 +467,14 @@ async def workers_chat_turn(request: Request):
                     headers={"Cache-Control": "private, no-store"})
 
 
+@APP.post("/v1/assistant")
+async def assistant_request(request: Request):
+    from . import assistant_turn, main
+    status, result = await assistant_turn.respond(request, main)
+    return Response(json.dumps(result, ensure_ascii=False), status_code=status, media_type="application/json",
+                    headers={"Cache-Control": "private, no-store"})
+
+
 @APP.post("/v1/grounded-events")
 async def grounded_events_turn(request: Request):
     from . import grounded_route, main

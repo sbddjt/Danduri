@@ -158,7 +158,9 @@ class Decision:
     intent: tavily_search.PublicIntent | None = None
 
 
-def parse_response(response, *, required=False):
+def parse_response(response, *, required=False, decide=None):
+    # decide: the assistant v1 tools reuse these envelope checks with their own
+    # names and closed arguments. None keeps the single v4 tool unchanged.
     data, choice, message = workers_chat.native_message(response)
     if (data.get("error") or data.get("success") is False or message.get("reasoning") or
             message.get("reasoning_content") or message.get("function_call") is not None or
@@ -200,15 +202,18 @@ def parse_response(response, *, required=False):
     fn = call.get("function")
     if not isinstance(fn, dict) or set(fn) != {"name", "arguments"}:
         raise workers_chat.ProviderResponseError("semantic_fn_shape")
-    if fn["name"] != route.WEB_OFFER:
+    if decide is None and fn["name"] != route.WEB_OFFER:
         raise workers_chat.ProviderResponseError("semantic_fn_name")
     if not isinstance(fn["arguments"], str):
         raise workers_chat.ProviderResponseError("semantic_args_type")
     try:
         raw = fn["arguments"]
-        if len(raw.encode()) > 192:
+        if len(raw.encode()) > (192 if decide is None else 384):
             raise ValueError()
         args = json.loads(raw, object_pairs_hook=tavily_search.unique)
+        if decide is not None:
+            workers_chat.discard_native_companion(content)
+            return decide(fn["name"], args, call["id"])
         if (not isinstance(args, dict) or set(args) != {"district", "category"} or
                 type(args["district"]) is not str or type(args["category"]) is not str or
                 args["category"] not in events.CATEGORIES):

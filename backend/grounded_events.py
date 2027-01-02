@@ -112,7 +112,8 @@ def card(row, intent, today):
             "price": price, "free": free, "sourceUrl": row["detail_url"]}
 
 
-def match(rows, sources, intent, today):
+def usable(rows, intent, today):
+    """Official rows with one unambiguous identity that fit this district, kind and period."""
     # A second record invalidates the identity even outside this district,
     # date range or category. Count all link fields, once per row.
     ids = Counter(row["id"] for row in rows if isinstance(row.get("id"), str))
@@ -124,15 +125,20 @@ def match(rows, sources, intent, today):
             if isinstance(value, str):
                 keys.add(detail_key(value.split("#", 1)[0]))
         links.update(keys - {None})
-    hits = {match_url(source.url) for source in sources} - {None}
-    verified, independent = [], []
     for row in rows:
         key = detail_key(row.get("detail_url"))
         if not key or links[key] != 1 or not isinstance(row.get("id"), str) or ids[row["id"]] != 1:
             continue
         item = card(row, intent, today)
         if item:
-            (verified if match_url(item["sourceUrl"]) in hits else independent).append(item)
+            yield item
+
+
+def match(rows, sources, intent, today):
+    hits = {match_url(source.url) for source in sources} - {None}
+    verified, independent = [], []
+    for item in usable(rows, intent, today):
+        (verified if match_url(item["sourceUrl"]) in hits else independent).append(item)
     verified = verified[:3]
     used = {match_url(item["sourceUrl"]) for item in verified}
     leads = [{"status": "unverified", "sourceUrl": source.url}

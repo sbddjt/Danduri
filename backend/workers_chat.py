@@ -923,7 +923,7 @@ def native_offer(response, web, *, event_offer=False):
 
 
 async def complete(settings, messages, narrative_course=False, structured_proposal=False, native_web=None, *,
-                   ranking=False, event_offer=False, semantic=False, semantic_required=False):
+                   ranking=False, event_offer=False, semantic=False, semantic_required=False, assistant=None):
     account, token = settings
     # Fixed model; this is one completion even on malformed/unsupported calls.
     options = {"tool_choice": "none"} if native_web is None else {
@@ -932,6 +932,9 @@ async def complete(settings, messages, narrative_course=False, structured_propos
         from . import semantic_events
         options = {"tools": [semantic_events.definition()], "parallel_tool_calls": False,
                    "tool_choice": {"type": "function", "function": {"name": "offer_web_search"}} if semantic_required else "auto"}
+    elif assistant is not None:
+        # (request options, response parser) of the separately gated v1 route.
+        options, parse = assistant
     elif event_offer:
         options = {"tools": [tool for tool in native_definitions(True)
                              if tool["function"]["name"] == "offer_web_search"],
@@ -947,6 +950,8 @@ async def complete(settings, messages, narrative_course=False, structured_propos
         response.raise_for_status()
         if semantic:
             return semantic_events.parse_response(response, required=semantic_required)
+        if assistant is not None:
+            return parse(response)
         if event_offer:
             return native_offer(response, True, event_offer=True)
         if native_web is not None:
@@ -1022,8 +1027,9 @@ async def handle(request, main):
         if payload == {"capability": True} and payload["capability"] is True:
             # No inference or external search on readiness; only a nonsecret
             # configured availability bit, and no new field when disabled.
-            from . import grounded_route, semantic_events, tavily_route
+            from . import assistant_turn, grounded_route, semantic_events, tavily_route
             return {"ticket": sign(int(time.time()), "workers-chat"), "proposalVersion": 3,
+                    **({"assistantVersion": 1} if assistant_turn.enabled() else {}),
                     **({"semanticEventsVersion": 1} if semantic_events.enabled() else {}),
                     **({"groundedEventsVersion": 1} if grounded_route.enabled() else {}),
                     **({"groundedToolVersion": 1} if grounded_route.tool_enabled() else {}),
