@@ -110,6 +110,30 @@ function discoverPublicCandidates(area) {
 const discoverGroupWords={food:"맛집",cafe:"카페",walk:"산책",culture:"전시",shop:"소품숍",experience:"체험",popup:"팝업"};
 const discoverGroupPatterns={food:/식당|맛집|밥집|음식점|식사/,cafe:/카페|커피|디저트/,
   walk:/산책|공원|야외/,culture:/전시|미술관|박물관/,shop:/소품샵|소품숍|편집샵|편집숍|쇼핑|책방/,experience:/체험|공방|놀거리/,popup:/팝업/};
+// Negative evidence only. Never derive a destination, search term or action
+// from a qualifier that the broad local group cannot represent.
+function discoverBroadMismatch(query,priorGroup){
+  if(/코스/.test(query)||discoverRequiredSearch(query)||answerEventTalk(query))return false;
+  const request=query.match(/^(.+?)\s*(?:가(?:\s*보)?고\s*싶|갈래|갈까|가자|가\s*볼|가\s*봐|가야|가면|하러|하(?:고\s*싶|자)|해\s*보|해\s*볼|듣고\s*싶|추천|알려|보여|찾아|검색|어때|어디|있어|바꿔|싫|가지\s*마|가지\s*말|안\s*가|안\s*갈|말고|빼줘|제외)/);
+  if(!request)return false;
+  const subject=request[1].trim().replace(/\s*(?:먼저|좀|한번|한 번)$/,"").trim()
+    .replace(/(?:에서|으로|에|로|을|를|는|은|도|이|가)$/,"").trim();
+  const compact=subject.replace(/\s/g,"");
+  const group=Object.values(discoverGroupPatterns).map(pattern=>compact.match(pattern)).find(Boolean);
+  // An unsupported activity must not inherit the last group. Keep ordinary
+  // follow-ups and a change of area distinct from a new activity.
+  if(!group)return Boolean(priorGroup&&!discoverAreaResponse(subject)&&!/리뷰|후기/.test(subject)&&
+    !/^(?:응응?|그래|네|좋아|그럼|다시|다른곳|다른후보|거기|여기|그거|데이트|실내데이트)$/.test(compact)&&
+    /갈래|갈까|가자|가\s*보|가고\s*싶|하고\s*싶|해\s*볼|해\s*보|듣고\s*싶|추천|보여|알려/.test(query));
+  if(/싫|가지\s*마|가지\s*말|안\s*가|안\s*갈|말고|제외|빼줘/.test(query))return true;
+  const prefix=compact.slice(0,group.index).replace(/^(?:그럼|그러면|음+|아니|일단)/,"")
+    .replace(/(?:근처|주변|쪽|먼저)$/,"").replace(/(?:에서|에)$/,"");
+  if(!prefix||discoverAreaResponse(prefix)||answerRegion(prefix)||/^(?:한옥|조용한|좋은|다른|어떤|일반|새로운|후기가?많은|리뷰가?많은)$/.test(prefix))return false;
+  // Preserve the existing named restaurant flow and exact public venue names.
+  const named=subject.match(/^(?:앱에\s*)?([가-힣A-Za-z]{2,16})\s+(식당|음식점|카페)$/);
+  if(named&&(named[2]!=="카페"||$().some(p=>be(p.id)&&(p.name===named[1]||he(p)===named[1]))))return false;
+  return true;
+}
 const discoverWalkingPermission=/(?:좀\s*)?걸어도\s*(?:돼|괜찮|좋아)|(?:산책|야외)(?:도|는)?\s*(?:괜찮|가능)/;
 function discoverStructuredEdit(text) {
   return Boolean(discoverRainFeedback.test(text)||discoverWalkingPermission.test(text)||/바꿔|변경|(?:으?로|쪽으로)\s*(?:해|가자|갈까|옮겨|가고)/.test(text)&&discoverCourseArea(text)||
@@ -1033,6 +1057,10 @@ function discoveryPage() {
   // Short-lived, local-only public search terms. Nothing here is
   // appended to model requests. A model result alone never opens the map.
   async function placeOffer(query,proposal,ticket,target){
+    // Keep an explicit lookup out of the category fallback.
+    if(proposal==="open_explore"&&discoverExplicitSearch(query)){
+      locality=null;return null;
+    }
     const match=query.match(/(?:^|\s)(?:([가-힣]{1,6}구)\s*)?([가-힣]{1,7}동)(?=쪽|근처|에서|으로|에|\s|[?!.,]|$)/);
     const groups=Object.keys(discoverGroupPatterns).filter(g=>discoverGroupPatterns[g].test(query));
     if(locality&&Date.now()>=locality.expires)locality=null;
@@ -1249,10 +1277,17 @@ function discoveryPage() {
       }
       followNext=true;paint();return;
     }
+    // The signed event path above and independently validated public answers
+    // keep their own contracts. Preserve literal lookups and empty pickers,
+    // but never prefill a broader category for a qualified search.
+    const mismatch=permission.dialogueFirst&&!answerIntent&&discoverBroadMismatch(query,locality?.group)&&
+      !(discoverExplicitSearch(query)&&(result?.proposal==="open_explore"||!publicWebContext?.category));
+    if(mismatch){locality=null;collecting=null;publicWebContext=null;}
     if(result?.status==="ok"){
       if(row?.role==="user"){delete row.failed;delete row.failureText;}
       workerUi();
       push("assistant",result.reply,result.toolOnly?"tool_receipt":"workers",null,followup);
+      if(mismatch){followNext=true;paint();return;}
       // A reaction to a shown result adds no lookup, offer or planner step.
       if(webSearch?.kept){followNext=true;paint();return;}
       // A literal public question can attach app evidence, never a provider
