@@ -83,6 +83,26 @@ class SemanticChat(GroundedFixture):
         self.decision = output([tool_call()])
         return {"turns": [{"user": question, "reply": reply}], "proof": response.json()["historyProof"]}
 
+    def test_semantic_mutation_claim_rejected_no_offer_and_next_turn_works(self):
+        for turn, decision in (("d"*32, output(text="일정에 넣었어요")),
+                               ("e"*32, output([tool_call()], text="일정 저장 완료예요"))):
+            self.decision = decision
+            response = self.chat(message="안녕", turn=turn)
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.headers["X-Danduri-AI-Status"], "answer_invalid")
+            self.assertNotIn("historyProof", response.json())
+            self.assertNotIn("offer", response.json())
+            self.assertNotIn("일정", response.text)
+            self.now += 61
+        self.decision = output(text="일정에 넣을 수 있어요")
+        response = self.chat(message="안녕", turn="f"*32)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["reply"], "일정에 넣을 수 있어요")
+        self.assertEqual(response.json()["proposal"], "none")
+        self.assertEqual(self.counts(), [0, 3])
+        self.assertEqual(len(self.calls), 3)
+        self.catalog.assert_not_awaited()
+
     def test_signed_followup_to_exact_correlated_ranking(self):
         history = self.history()
         self.now += 61  # Let the prior turn leave the default two-attempt rolling minute.

@@ -682,6 +682,49 @@ class WorkersChatTest(TestCase):
                 with self.assertRaises(workers_chat.ProviderResponseError):
                     workers_chat.native_offer(body,False)
 
+    def test_mutation_claim_http_rejected_and_next_turn_recovers(self):
+        transport = AsyncMock()
+        transport.__aenter__.return_value = transport
+        self.provider.side_effect = self.provider_original
+        base = self.turn(message="안녕")
+        expanded = {**base, "historyVersion": 2, "conversation": "a"*32,
+                    "proposalVersion": 3, "consentVersion": 4}
+        def response(content, calls=None):
+            message = {"role": "assistant", "content": content}
+            if calls:
+                message["tool_calls"] = calls
+            return httpx.Response(200, request=httpx.Request("POST", ORIGIN), json={"choices":[{
+                "finish_reason": "tool_calls" if calls else "stop", "message": message}]})
+        with patch("backend.workers_chat.httpx.AsyncClient", return_value=transport), \
+                patch.object(workers_chat, "reserve", return_value=True) as reserve, \
+                patch.object(workers_chat, "native_available", return_value=True):
+            native = {**expanded, "nativeToolsVersion": 1, "nativeToolsConsent": True}
+            call = {"type": "function", "function": {"name": "open_date", "arguments": "{}"}}
+            profiles = ((base, response("일정 저장 완료예요")),
+                        (expanded, response("일정에 담았어요")),
+                        (expanded, response(json.dumps({"reply": "일정에 넣었어요", "proposal": "open_date"}))),
+                        (expanded, response(json.dumps({"reply": "일정이 저장됐어요", "proposal": "unrecognized"}))),
+                        (native, response("일정에 두 번째 장소를 넣었어요")),
+                        (native, response("코스에 추가해 뒀어요", [call])))
+            for payload, reply in profiles:
+                transport.post.return_value = reply
+                before = transport.post.await_count
+                with self.assertLogs(workers_chat.log, level="WARNING") as logs:
+                    rejected = self.post(payload)
+                self.assertEqual(rejected.status_code, 503)
+                self.assertEqual(rejected.headers["X-Danduri-AI-Status"], "answer_invalid")
+                self.assertEqual(transport.post.await_count, before + 1)
+                self.assertNotIn("historyProof", rejected.json())
+                self.assertNotIn("proof", rejected.json())
+                self.assertNotIn("proposal", rejected.json())
+                self.assertNotIn("일정", rejected.text + str(logs.output))
+            transport.post.return_value = response(json.dumps({"reply": "일정에 넣을 수 있어요", "proposal": "open_date"}))
+            good = self.post(expanded)
+            self.assertEqual(good.status_code, 200)
+            self.assertEqual(good.json()["proposal"], "open_date")
+            self.assertEqual(reserve.call_count, 7)
+            self.assertEqual(transport.post.await_count, 7)
+
     def test_real_http_proposal_fence_and_invalid_metadata(self):
         # Exercise actual HTTP envelope parsing, not a mock of complete().
         transport = AsyncMock()

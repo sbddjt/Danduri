@@ -30,7 +30,7 @@ class ProviderResponseError(ValueError):
     """Only fixed, non-content categories may be reported."""
     reasons = frozenset({"oversized", "json", "envelope_json", "proposal_json", "shape", "finish_length", "finish_other",
                          "tool_calls", "refusal", "reasoning_only", "empty", "unsafe",
-                         "unsafe_length", "unsafe_normalization", "unsafe_control", "unsafe_marker", "unsafe_empty",
+                         "unsafe_length", "unsafe_normalization", "unsafe_control", "unsafe_marker", "unsafe_empty", "app_claim",
                          "semantic_promise", "semantic_finish", "semantic_finish_stop", "semantic_mixed", "semantic_district", "semantic_args",
                           "semantic_required_missing", "semantic_required_mismatch",
                          "semantic_tool_meta", "semantic_stop_meta", "semantic_tool_count",
@@ -122,9 +122,61 @@ def reply_failure(value, limit):
     return ""
 
 
+# Provider prose has no authority to assert that the app changed user data.
+# A bounded, response-only screen for completed mutation claims. Do not use
+# this to infer requested actions or to alter user-confirmed app operations.
+_MUTATION_OBJECT = r"(?:데이트일정|데이트코스|일정|초안|코스)(?:에는|에도|에서|으로|을|를|이|가|은|는|에|로)?"
+_MUTATION_END = r"(?:습니다|어요|아요|네요|죠|예요|이에요|입니다|어|아|다|고|지만|으며|는데)(?!면|고말|고하|는지)"
+_MUTATION_DONE = (
+    r"(?:저장|수정|삭제|변경|추가|반영|등록|이동|확정|취소|공유)(?:"
+    r"(?:했|됐|되었|해뒀|해두었|해놨|해놓았|해드렸|해줬|해주었|하였|마쳤)" + _MUTATION_END +
+    r"|완료(?:" + _MUTATION_END + r"|(?=[.!?,]|$)|(?:됐|되었|했)" + _MUTATION_END + r"))"
+    r"|넣(?:었|어뒀|어두었|어놨|어놓았|어드렸|어줬|어주었)" + _MUTATION_END +
+    r"|담(?:았|아뒀|아두었|아놨|아놓았|아드렸|아줬|아주었)" + _MUTATION_END
+)
+_MUTATION_ORDINAL = r"(?:첫번째|두번째|세번째|네번째|다섯번째|마지막|처음|다음|[1-9]번째)"
+_COMPLETED_APP_MUTATION = re.compile(
+    _MUTATION_OBJECT + r"(?:이미|방금|모두|직접|정상적으로|성공적으로|잘)?"
+    r"(?:" + _MUTATION_ORDINAL + r"(?:을|를|도)|" + _MUTATION_ORDINAL + r"?"
+    r"(?:장소|후보|선택한장소|그장소|이곳|그곳|여기|거기|곳|걸|것)(?:을|를|도)?)?"
+    r"(?:" + _MUTATION_DONE + r")"
+)
+# Standalone app save-completion wording (not every use of "저장").
+_STANDALONE_SAVE_DONE = re.compile(
+    r"(?:^|(?<=[.!?,]))(?:(?:네|응|좋아요),?)?(?:이미|방금)?저장완료(?:"
+    + _MUTATION_END + r"|(?=[.!?]|$)|(?:됐|되었|했)" + _MUTATION_END + r")"
+)
+# Explicit quoted sample wording, not an assertion. Only closed attribution
+# forms are excused; an unlabelled quotation remains subject to the guard.
+_MUTATION_QUOTE = re.compile(
+    r"(?:“[^”]{1,80}”|‘[^’]{1,80}’|\"[^\"]{1,80}\"|'[^']{1,80}')"
+    r"(?=라는(?:문구|표현|예시))"
+)
+
+
+def reject_app_mutation_claim(value):
+    # Callers first bound length/type. Normalize guard-only, never display the
+    # compacted text. Retain sentence punctuation to avoid joining sentences.
+    compact = re.sub(r"[\s*_`~:·]+", "", value.translate(_REPLY_PUNCTUATION))
+    compact = _MUTATION_QUOTE.sub(".", compact)
+    compact = compact.translate(str.maketrans("", "", "\"“”‘’'"))
+    for pattern in (_COMPLETED_APP_MUTATION, _STANDALONE_SAVE_DONE):
+        for claim in pattern.finditer(compact):
+            # A direct question can ask if the *user* completed the action.
+            # Do not excuse a first-person assertion merely by appending '?'.
+            clause = re.split(r"[.!?]", compact[:claim.start()])[-1]
+            if (compact[claim.end():].startswith("?") and
+                    not re.search(r"제가|내가|저는|나는|단둘이가", clause)):
+                continue
+            # Distinct fixed reason prevents laundering through native prose
+            # fallback. No content or new action is returned.
+            raise ProviderResponseError("app_claim", check="claim")
+
+
 def validated_reply(value, *, limit, repair=False):
     if not isinstance(value, str) or len(value) > limit:
         raise ProviderResponseError("shape" if not isinstance(value, str) else "unsafe_length")
+    reject_app_mutation_claim(value)
     if repair:
         # Inspect an additional break-stripped form so inserted formatting
         # cannot disguise a protected token (전화\n번호, ht\ntps:// etc.).
@@ -291,7 +343,11 @@ def plain_proposal(reply):
     try:
         compact = _REPLY_COMPACT_BREAKS.sub("", reply).translate(_REPLY_PUNCTUATION)
         reply = validated_reply(reply, limit=300, repair=True)
-    except (ProviderResponseError, TypeError):
+    except ProviderResponseError as error:
+        if error.reason == "app_claim":
+            raise
+        return None
+    except TypeError:
         return None
     if not PLAIN_PROPOSAL.fullmatch(reply) or not re.search(r"[가-힣]", reply):
         return None
